@@ -52,6 +52,7 @@ import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.inLibrary
 import me.d3sox.nevumi.library.isRadio
 import me.d3sox.nevumi.library.youTubeVideoId
+import me.d3sox.nevumi.settings.TrackAction
 import me.d3sox.nevumi.youtube.YouTubeCollectionKind
 import me.d3sox.nevumi.playback.RepeatMode
 import me.d3sox.nevumi.queue.QueueEntry
@@ -287,7 +288,7 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
     }
     // A song queued again from the player or queue keeps where it first came from.
     SongActionHost(current, state, controller, artworkOrigin = { playingArtworkBounds }, artworkCornerRadius = 28.dp,
-        rightClickMenu = false, queueOrigin = state.queue.originOf(state.playback.entryId ?: state.queue.currentEntryId)) { _, _, openPlayingMenu, playingMenuOpen ->
+        rightClickMenu = false, queueOrigin = state.queue.originOf(state.playback.entryId ?: state.queue.currentEntryId)) { songActionAvailable, performSongAction, openPlayingMenu, playingMenuOpen ->
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().onGloballyPositioned { motion.origin = it.positionInRoot() }) {
         val height = maxHeight
         val heightPx = with(LocalDensity.current) { height.toPx() }
@@ -429,6 +430,15 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                                 openYouTubeLinkedPage(videoId, YouTubeCollectionKind.ALBUM)
                             else navigateContext(origin ?: me.d3sox.nevumi.queue.QueueOrigin(), current.id)
                         }
+                        // A YouTube song whose artist has no library page opens the artist's YouTube Music page instead.
+                        // A station's line names what it plays now rather than an artist, so it opens nothing.
+                        val artistVideoId = current.youTubeVideoId?.takeIf { controller.youTubeAvailable && state.preferences.youTube }
+                        val openArtist: (() -> Unit)? = when {
+                            current.isRadio -> null
+                            songActionAvailable(TrackAction.GO_ARTIST) -> ({ performSongAction(TrackAction.GO_ARTIST) })
+                            artistVideoId != null -> ({ openYouTubeLinkedPage(artistVideoId, YouTubeCollectionKind.ARTIST) })
+                            else -> null
+                        }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
                             // The docked player cannot collapse; the space keeps the context centered between the buttons.
                             if (docked) Spacer(Modifier.width(48.dp))
@@ -459,7 +469,7 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                             // it gives that room up when too little is left. A new size tries it again; lyrics the listener opened keep their place.
                             var coverless by remember(maxWidth, maxHeight) { mutableStateOf(false) }
                             val controls: @Composable (Modifier) -> Unit = { modifier ->
-                                PlayerControls(state, controller, current, requested, buffering, modifier, motion, controlsVisible, artworkSwipe, onOutput = { choosingOutput = true }, onVisualizer = { showingMilkDrop = true }, onAudioEffects = onAudioEffects, onPlaybackSettings = { showingPlaybackSettings = true }, onRepeatCount = { repeatCount = (state.queue.repeatPlays ?: 2).toString(); showRepeatCount = true }, onQueue = { show(PlayerPanel.QUEUE) }, onTitle = openSongOrigin)
+                                PlayerControls(state, controller, current, requested, buffering, modifier, motion, controlsVisible, artworkSwipe, onOutput = { choosingOutput = true }, onVisualizer = { showingMilkDrop = true }, onAudioEffects = onAudioEffects, onPlaybackSettings = { showingPlaybackSettings = true }, onRepeatCount = { repeatCount = (state.queue.repeatPlays ?: 2).toString(); showRepeatCount = true }, onQueue = { show(PlayerPanel.QUEUE) }, onTitle = openSongOrigin, onArtist = openArtist)
                             }
                             if (!side && coverless && !PlayerLyrics.shown(controller)) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 // The moving artwork shrinks into this empty anchor instead of covering the controls.
@@ -767,7 +777,7 @@ private fun PlayerCover(state: AppState, controller: MusicController, track: Tra
 @Composable
 private fun PlayerControls(state: AppState, controller: MusicController, current: Track, requested: Boolean, buffering: Boolean,
     modifier: Modifier, motion: PlayerMotion, visible: Boolean, artworkSwipe: PlayingArtworkSwipe,
-    onRepeatCount: () -> Unit, onQueue: () -> Unit, onTitle: () -> Unit, onOutput: () -> Unit, onVisualizer: () -> Unit, onAudioEffects: () -> Unit, onPlaybackSettings: () -> Unit) {
+    onRepeatCount: () -> Unit, onQueue: () -> Unit, onTitle: () -> Unit, onArtist: (() -> Unit)?, onOutput: () -> Unit, onVisualizer: () -> Unit, onAudioEffects: () -> Unit, onPlaybackSettings: () -> Unit) {
     var seeking by remember(state.playback.entryId) { mutableStateOf<Float?>(null) }
     var seekRequest by remember(state.playback.entryId) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -800,7 +810,7 @@ private fun PlayerControls(state: AppState, controller: MusicController, current
         if (controlsScroll.canScrollForward) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - edge, size.height), blendMode = BlendMode.DstIn)
     }.verticalScroll(controlsScroll, enabled = controlsScroll.maxValue > 0).padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PlayingTrackDetails(state, controller, current, motion, visible, artworkSwipe, onTitle)
+        PlayingTrackDetails(state, controller, current, motion, visible, artworkSwipe, onTitle, onArtist)
         if (current.isRadio) LiveIndicator(Modifier.fillMaxWidth())
         else Column(Modifier.fillMaxWidth()) {
             val playbackPosition = stringResource(Res.string.player_playback_position)

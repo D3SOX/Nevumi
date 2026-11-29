@@ -168,4 +168,41 @@ class PlayingOriginUiTest {
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
+
+    @Test fun theArtistOpensItsPageOrAsksWhichOfSeveral() {
+        val directory = Files.createTempDirectory("playing-artist-ui")
+        val store = openMusicStore(directory.resolve("music.db").toString())
+        val library = MusicLibrary(store)
+        val audio = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.flac").toString()
+        val songs = runBlocking { listOf("Solo artist", "Nova feat. Echo").mapIndexed { index, artist ->
+            library.importTrack(TrackMetadata("Song $index", artist, durationMs = 3_000), TrackSource("source:$index", SourceKind.LOCAL, audio))
+        } }
+        // A station that names a library artist still shows what it plays now, so its line opens nothing.
+        // Its stream needs a server, so a file stands in for the audio.
+        val station = runBlocking { library.importTrack(TrackMetadata("Station", "Solo artist"), TrackSource("radio:1", SourceKind.RADIO, audio))
+            .let { library.importTrack(it.metadata, TrackSource("station-file", SourceKind.LOCAL, audio), linkTo = it.id) } }
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"))
+        try {
+            runComposeUiTest {
+                setContent { MusicPlayerApp(controller) }
+                waitForLibrary(controller)
+                fun play(track: Track) {
+                    runBlocking { controller.playTrack(track.id, listOf(track.id), confirmed = true).join(); controller.pause().join() }
+                    onNodeWithTag("mini-player").performClick()
+                }
+                play(songs[0])
+                onNodeWithTag("now-playing-artist").assertHasClickAction().performClick()
+                waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.lastLibraryTab == LibraryTab.ARTISTS }
+                onNode(hasText("Solo artist") and !hasClickAction()).assertIsDisplayed()
+                play(songs[1])
+                onNodeWithTag("now-playing-artist").performClick()
+                onNodeWithText("Echo").performClick()
+                onNode(hasText("Echo") and !hasClickAction()).assertIsDisplayed()
+                onNodeWithTag("track-row:${songs[1].id}").assertIsDisplayed()
+                play(station)
+                waitUntil(timeoutMillis = 3_000) { onAllNodes(hasTestTag("now-playing-artist") and hasText("Solo artist")).fetchSemanticsNodes().isEmpty() }
+                onNodeWithTag("now-playing-artist").assertHasNoClickAction()
+            }
+        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    }
 }
