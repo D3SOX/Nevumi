@@ -168,4 +168,34 @@ class PlayingOriginUiTest {
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
+
+    @Test fun theArtistOpensItsPageOrAsksWhichOfSeveral() {
+        val directory = Files.createTempDirectory("playing-artist-ui")
+        val store = openMusicStore(directory.resolve("music.db").toString())
+        val library = MusicLibrary(store)
+        val audio = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.flac").toString()
+        val songs = runBlocking { listOf("Solo artist", "Nova feat. Echo").mapIndexed { index, artist ->
+            library.importTrack(TrackMetadata("Song $index", artist, durationMs = 3_000), TrackSource("source:$index", SourceKind.LOCAL, audio))
+        } }
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"))
+        try {
+            runComposeUiTest {
+                setContent { MusicPlayerApp(controller) }
+                waitForLibrary(controller)
+                fun play(track: Track) {
+                    runBlocking { controller.playTrack(track.id, listOf(track.id), confirmed = true).join(); controller.pause().join() }
+                    onNodeWithTag("mini-player").performClick()
+                }
+                play(songs[0])
+                onNodeWithTag("now-playing-artist").assertHasClickAction().performClick()
+                waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.lastLibraryTab == LibraryTab.ARTISTS }
+                onNode(hasText("Solo artist") and !hasClickAction()).assertIsDisplayed()
+                play(songs[1])
+                onNodeWithTag("now-playing-artist").performClick()
+                onNodeWithText("Echo").performClick()
+                onNode(hasText("Echo") and !hasClickAction()).assertIsDisplayed()
+                onNodeWithTag("track-row:${songs[1].id}").assertIsDisplayed()
+            }
+        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    }
 }

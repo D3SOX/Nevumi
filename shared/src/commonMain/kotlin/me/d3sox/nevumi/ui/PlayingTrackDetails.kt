@@ -20,6 +20,7 @@ import kotlin.math.abs
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.manage_playlists
 import me.d3sox.nevumi.resources.player_favorite
+import me.d3sox.nevumi.resources.player_go_to_artist
 import me.d3sox.nevumi.resources.player_in_a_playlist
 import me.d3sox.nevumi.resources.player_not_in_a_playlist
 import me.d3sox.nevumi.resources.player_open_song_origin
@@ -28,10 +29,13 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun PlayingTrackDetails(state: AppState, controller: MusicController, current: Track,
-    motion: PlayerMotion, visible: Boolean, swipe: PlayingArtworkSwipe, onTitle: () -> Unit) {
+    motion: PlayerMotion, visible: Boolean, swipe: PlayingArtworkSwipe, onTitle: () -> Unit,
+    /** Opens the artist's page, or a chooser when the song credits several; null when no page exists. */
+    onArtist: (() -> Unit)? = null) {
     var managingPlaylist by remember { mutableStateOf<String?>(null) }
     val preview = swipe.preview
     val openOrigin = stringResource(Res.string.player_open_song_origin)
+    val goToArtist = stringResource(Res.string.player_go_to_artist)
     val tracks = remember(state.tracks) { state.tracks.associateBy { it.id } }
     val entries = buildList {
         add(0 to (preview?.current ?: current))
@@ -56,7 +60,8 @@ internal fun PlayingTrackDetails(state: AppState, controller: MusicController, c
                             .clickable(onClickLabel = openOrigin, onClick = onTitle) else Modifier,
                         marqueeState = if (direction == 0) motion.marquee(PlayerElement.TITLE, track.metadata.title) else null, active = visible)
                     PlayerMarquee(artistLine(track, state), MaterialTheme.typography.titleMedium,
-                        if (direction == 0) motion.anchor(PlayerPanel.PLAYING, PlayerElement.ARTIST, visible) else Modifier,
+                        if (direction == 0) motion.anchor(PlayerPanel.PLAYING, PlayerElement.ARTIST, visible).testTag("now-playing-artist")
+                            .then(if (onArtist != null) Modifier.clickable(onClickLabel = goToArtist, onClick = onArtist) else Modifier) else Modifier,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         marqueeState = if (direction == 0) motion.marquee(PlayerElement.ARTIST, artistLine(track, state)) else null, active = visible)
                 }
