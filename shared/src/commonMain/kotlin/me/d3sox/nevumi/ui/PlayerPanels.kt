@@ -431,10 +431,12 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                             else navigateContext(origin ?: me.d3sox.nevumi.queue.QueueOrigin(), current.id)
                         }
                         // A YouTube song whose artist has no library page opens the artist's YouTube Music page instead.
+                        // A station's line names what it plays now rather than an artist, so it opens nothing.
                         val artistVideoId = current.youTubeVideoId?.takeIf { controller.youTubeAvailable && state.preferences.youTube }
                         val openArtist: (() -> Unit)? = when {
+                            current.isRadio -> null
                             songActionAvailable(TrackAction.GO_ARTIST) -> ({ performSongAction(TrackAction.GO_ARTIST) })
-                            artistVideoId != null && !current.isRadio -> ({ openYouTubeLinkedPage(artistVideoId, YouTubeCollectionKind.ARTIST) })
+                            artistVideoId != null -> ({ openYouTubeLinkedPage(artistVideoId, YouTubeCollectionKind.ARTIST) })
                             else -> null
                         }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {

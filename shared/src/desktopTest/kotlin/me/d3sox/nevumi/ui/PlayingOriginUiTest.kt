@@ -177,6 +177,10 @@ class PlayingOriginUiTest {
         val songs = runBlocking { listOf("Solo artist", "Nova feat. Echo").mapIndexed { index, artist ->
             library.importTrack(TrackMetadata("Song $index", artist, durationMs = 3_000), TrackSource("source:$index", SourceKind.LOCAL, audio))
         } }
+        // A station that names a library artist still shows what it plays now, so its line opens nothing.
+        // Its stream needs a server, so a file stands in for the audio.
+        val station = runBlocking { library.importTrack(TrackMetadata("Station", "Solo artist"), TrackSource("radio:1", SourceKind.RADIO, audio))
+            .let { library.importTrack(it.metadata, TrackSource("station-file", SourceKind.LOCAL, audio), linkTo = it.id) } }
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"))
         try {
             runComposeUiTest {
@@ -195,6 +199,9 @@ class PlayingOriginUiTest {
                 onNodeWithText("Echo").performClick()
                 onNode(hasText("Echo") and !hasClickAction()).assertIsDisplayed()
                 onNodeWithTag("track-row:${songs[1].id}").assertIsDisplayed()
+                play(station)
+                waitUntil(timeoutMillis = 3_000) { onAllNodes(hasTestTag("now-playing-artist") and hasText("Solo artist")).fetchSemanticsNodes().isEmpty() }
+                onNodeWithTag("now-playing-artist").assertHasNoClickAction()
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
