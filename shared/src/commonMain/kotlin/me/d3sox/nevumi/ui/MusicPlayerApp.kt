@@ -214,6 +214,8 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         var returnToSettings by rememberSaveable { mutableStateOf(false) }
         fun closePage() { page = if (returnToSettings) AppPage.SETTINGS else AppPage.LIBRARY }
         fun openPage(next: AppPage) { returnToSettings = true; page = next }
+        var savedQueue by rememberSaveable { mutableStateOf<String?>(null) }
+        fun openSavedQueues(id: String?) { returnToSettings = false; savedQueue = id; page = AppPage.SAVED_QUEUES }
         var searchFocus by remember { mutableIntStateOf(0) }
         LaunchedEffect(shortcuts) {
             shortcuts?.searches?.collect {
@@ -241,7 +243,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                     AppPage.SERVER -> ServerSettings(state, controller, ::closePage)
                     AppPage.DOWNLOADS -> DownloadsScreen(state, controller, downloadsFocus,
                         showInSongs = { openLibrary(me.d3sox.nevumi.library.LibraryTab.SONGS, null, it) }, dismiss = ::closePage)
-                    AppPage.SAVED_QUEUES -> SavedQueuesScreen(state, controller, ::closePage)
+                    AppPage.SAVED_QUEUES -> SavedQueuesScreen(state, controller, ::closePage, savedQueue)
                     AppPage.FILE_RECOVERY -> FileRecovery(state, controller, ::closePage)
                     AppPage.AUDIO_EFFECTS -> AudioEffectsScreen(state, controller, ::closePage)
                     AppPage.SFTP -> SftpSettings(state, controller, ::closePage)
@@ -253,7 +255,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                         audioEffects = { openPage(AppPage.AUDIO_EFFECTS) },
                         serverFiles = { openPage(AppPage.SFTP) }, tunnel = { openPage(AppPage.TUNNEL) }, pairedDevices = { openPage(AppPage.PAIRED_DEVICES) },
                         soundCloud = { openPage(AppPage.SOUNDCLOUD) },
-                        savedQueues = { openPage(AppPage.SAVED_QUEUES) }, fileRecovery = { openPage(AppPage.FILE_RECOVERY) },
+                        savedQueues = { savedQueue = null; openPage(AppPage.SAVED_QUEUES) }, fileRecovery = { openPage(AppPage.FILE_RECOVERY) },
                         categoryState = settingsCategory, onAddMusic = onAddMusic, folderPicker = folders) { page = AppPage.LIBRARY }
                     AppPage.LIBRARY -> {
                         Column(Modifier.fillMaxSize().then(if (miniPlayer && playerSheet.targetValue != PlayerPanel.MINI) Modifier.clearAndSetSemantics {} else Modifier)) {
@@ -279,7 +281,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                 if (!docked && (page == AppPage.LIBRARY || page == AppPage.SEARCH)) {
                     PlayerPanels(state, controller, playerSheet, playerNavigationHeight,
                         onPairedDevices = { returnToSettings = false; page = AppPage.PAIRED_DEVICES },
-                        onAudioEffects = { returnToSettings = false; page = AppPage.AUDIO_EFFECTS }) { returnToSettings = false; page = AppPage.SAVED_QUEUES }
+                        onAudioEffects = { returnToSettings = false; page = AppPage.AUDIO_EFFECTS }, savedQueues = ::openSavedQueues)
                 }
                 val noticeInset by animateDpAsState(when (page) {
                     AppPage.LIBRARY -> navigationHeight + if (miniPlayer) 96.dp else 0.dp
@@ -309,7 +311,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                     Box(Modifier.width(paneWidth).fillMaxHeight().testTag("now-playing-pane")) {
                         PlayerPanels(state, controller, dockedSheet, 0.dp, docked = true,
                             onPairedDevices = { returnToSettings = false; page = AppPage.PAIRED_DEVICES },
-                            onAudioEffects = { returnToSettings = false; page = AppPage.AUDIO_EFFECTS }) { returnToSettings = false; page = AppPage.SAVED_QUEUES }
+                            onAudioEffects = { returnToSettings = false; page = AppPage.AUDIO_EFFECTS }, savedQueues = ::openSavedQueues)
                     }
                 }
             }

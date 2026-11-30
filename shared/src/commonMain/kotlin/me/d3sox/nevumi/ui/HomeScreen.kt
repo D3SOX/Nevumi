@@ -221,7 +221,7 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
                         items(homeQueues.take(20), key = { it.id }) { queue ->
                             HomeCollectionCard(queue.name, countLabel(queue.snapshot.entries.size, Res.plurals.songs),
                                 queue.snapshot.entries.mapNotNull { catalog[it.trackId] }, state, controller, LibraryTab.HOME, queue.id, AppIcon.QUEUE,
-                                stringResource(Res.string.library_select_saved_queue, queue.name)) { controller.loadSavedQueue(queue.id) }
+                                stringResource(Res.string.library_select_saved_queue, queue.name), state.artwork[queue.snapshot.currentTrackId]) { controller.loadSavedQueue(queue.id) }
                         }
                     }
                 }

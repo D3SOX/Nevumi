@@ -6,12 +6,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -104,15 +106,19 @@ private fun SavedQueueKind.icon() = when (this) {
     SavedQueueKind.SNAPSHOT -> AppIcon.SAVE
     SavedQueueKind.RECOVERY -> AppIcon.UNDO
 }
+/** A saved queue's cover is the cover of the song it was playing. */
+@Composable
+internal fun SavedQueueArtwork(saved: SavedQueue, state: AppState, modifier: Modifier) =
+    CollectionArtwork(state.artwork[saved.snapshot.currentTrackId], saved.name, saved.kind.icon(), modifier.testTag("saved-queue-artwork"))
 private data class QueueNameEdit(val queue: SavedQueue, val duplicate: Boolean)
 
 @Composable
-internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dismiss: () -> Unit) {
+internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dismiss: () -> Unit, initialPage: String? = null) {
     var name by rememberSaveable { mutableStateOf("") }
     var saving by rememberSaveable { mutableStateOf(false) }
     var kind by rememberSaveable { mutableStateOf(SavedQueueKind.LIVE) }
     var filter by rememberSaveable { mutableStateOf(SavedQueueKind.LIVE) }
-    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    var page by rememberSaveable { mutableStateOf(initialPage) }
     var edit by remember { mutableStateOf<QueueNameEdit?>(null) }
     var overwrite by remember { mutableStateOf<SavedQueue?>(null) }
     var exporting by remember { mutableStateOf<SavedQueue?>(null) }
@@ -160,7 +166,9 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
         if (shown == "recovery-settings") QueueRecoverySettings(state, controller) { page = null }
         else if (saved != null) SettingsScreen(onDismissRequest = { page = null }, title = { Text(saved.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             actions = { options(saved) }, text = {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Index 0 is the summary card, so the current song sits at its queue index + 1.
+                val list = rememberLazyListState(if (saved.snapshot.currentIndex > 0) saved.snapshot.currentIndex + 1 else 0)
+                LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -248,8 +256,7 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
                                     countLabel(saved.snapshot.entries.size, Res.plurals.songs),
                                     saved.snapshot.positionMs.takeIf { it > 0 }?.let(::playbackTime),
                                     saved.capturedAt.takeIf { it > 0 && saved.kind != SavedQueueKind.LIVE }?.let(::formatListenTime)).joinToString(" · "), maxLines = 2) },
-                                leadingContent = { CollectionArtwork(saved.snapshot.entries.firstNotNullOfOrNull { state.artwork[it.trackId] }, saved.name,
-                                    saved.kind.icon(), Modifier.size(48.dp)) },
+                                leadingContent = { SavedQueueArtwork(saved, state, Modifier.size(48.dp)) },
                                 trailingContent = {
                                     Row {
                                         AppIconButton(if (active) AppIcon.CHECK else AppIcon.PLAY, stringResource(Res.string.player_load_queue, saved.name)) { load(saved) }
