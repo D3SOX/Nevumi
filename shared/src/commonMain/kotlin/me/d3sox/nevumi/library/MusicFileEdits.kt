@@ -24,7 +24,9 @@ data class LocalFileEdit(val id: String, val trackId: String, val sourcePath: St
     val needsRecovery: Boolean = false, val recoveryHash: String? = null,
     val operation: FileEditOperation = FileEditOperation.CONTENT, val sourceId: String = "",
     val destinationPath: String = "", val originalName: String = "", val changedName: String = "",
-    val originalFolder: String = "", val recoveryPath: String = "", val providerId: String = "local")
+    val originalFolder: String = "", val recoveryPath: String = "", val providerId: String = "local",
+    /** Where a deletion moved the file, for a provider with its own trash; [backupPath] then holds only what undo compares. */
+    val trashPath: String = "")
 
 interface MusicFileEdits {
     suspend fun fileName(trackId: String): String

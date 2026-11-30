@@ -1,7 +1,6 @@
 package me.d3sox.nevumi.sftp
 
 import me.d3sox.nevumi.library.MusicLibrary
-import me.d3sox.nevumi.library.contentHash
 import me.d3sox.nevumi.navidrome.*
 import me.d3sox.nevumi.storage.openMusicStore
 import io.ktor.client.HttpClient
@@ -14,6 +13,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.playlists.Playlists
 
@@ -40,23 +40,37 @@ class SftpMusicFileEditsTest {
             val authentication = SftpAuthentication(privateKey = Files.readString(fixture.resolve("client")))
             val edits = SftpMusicFileEdits(store, library, client, profile, authentication, directory.resolve("backups").toString())
             val edit = edits.delete(track.id)
-            // A deletion keeps the whole file, so it is checked by every byte rather than only by its tags.
-            assertEquals(Files.newInputStream(original).use(::contentHash), edit.originalHash)
+            // The file moves into the server's trash whole, so the edit keeps only its tags to tell that it is unchanged.
+            val trashed = music.resolve(".nevumi-trash/${edit.id}/01 Northern Light.flac")
+            assertEquals(-1L, Files.mismatch(original, trashed))
+            assertTrue(edit.originalHash.startsWith(TagLayout.FINGERPRINT))
             assertEquals(false, Files.exists(file))
             assertEquals(false, library.findTrack(track.id)!!.sources.single().available)
             assertEquals(false, client.songs().any { it.id == songId })
+            // Navidrome leaves hidden folders out, so the trashed copy doesn't come back as a song of its own.
+            assertEquals(false, client.songs(includeFilePaths = true).any { ".nevumi-trash" in it.filePath.orEmpty() })
             store.close(); store = openMusicStore(database)
             val reopened = MusicLibrary(store)
             val recovered = SftpMusicFileEdits(store, reopened, client, profile, authentication, directory.resolve("backups").toString())
             recovered.undo(edit.id)
             assertEquals(-1L, Files.mismatch(original, file))
+            assertEquals(false, Files.exists(trashed.parent))
             assertEquals(true, reopened.findTrack(track.id)!!.sources.single().available)
             assertEquals("Northern Light", client.songs().first { it.id == songId }.metadata.title)
             assertEquals(3, reopened.tracks().size)
             assertEquals(true, recovered.history().single().undone)
+            // Once its undo period ends, a deletion removes the trashed file from the server for good.
+            val expiring = recovered.delete(track.id)
+            val purged = music.resolve(".nevumi-trash/${expiring.id}/01 Northern Light.flac")
+            assertEquals(true, Files.exists(purged))
+            kotlinx.coroutines.delay(5)
+            recovered.trimHistory(0, Long.MAX_VALUE)
+            assertEquals(false, Files.exists(purged.parent))
+            assertEquals(emptyList(), recovered.history())
             Unit
         } finally {
             Files.copy(original, file, StandardCopyOption.REPLACE_EXISTING)
+            music.resolve(".nevumi-trash").toFile().deleteRecursively()
             client.rescan()
             http.close(); store.close(); directory.toFile().deleteRecursively()
         }

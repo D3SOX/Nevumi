@@ -306,6 +306,27 @@ class SftpFiles(private val profile: SftpProfile, private val authentication: Sf
 
     fun delete(relativePath: String) = connected { client -> recent = null; client.rm(path(client, relativePath)) }
 
+    /** Moves a file to [destination], creating its folders; with [removeEmptyFolder] it then deletes the folder it left if that is empty. */
+    fun move(relativePath: String, destination: String, removeEmptyFolder: Boolean = false) = connected { client ->
+        recent = null
+        val source = path(client, relativePath)
+        val target = path(client, destination, mustExist = false, createParents = true)
+        if (client.statExistence(target) != null) throw SftpFailure(SftpFailure.Kind.CONFLICT)
+        client.rename(source, target)
+        if (removeEmptyFolder) removeIfEmpty(client, source.substringBeforeLast('/'))
+    }
+
+    /** Deletes a file if it is still there, and its folder once that is empty. */
+    fun purge(relativePath: String) = connected { client ->
+        val target = path(client, relativePath, mustExist = false)
+        if (client.statExistence(target) != null) client.rm(target)
+        removeIfEmpty(client, target.substringBeforeLast('/'))
+    }
+
+    private fun removeIfEmpty(client: SFTPClient, folder: String) {
+        if (folder != root(client) && client.statExistence(folder) != null && client.ls(folder).isEmpty()) client.rmdir(folder)
+    }
+
     private fun publish(client: SFTPClient, target: String, source: File, originalFingerprint: String?,
         transferId: String = UUID.randomUUID().toString()) {
         require(source.isFile) { "Choose an existing music file to upload" }

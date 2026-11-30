@@ -48,14 +48,17 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
         Files.createDirectories(backups.toPath())
         val id = UUID.randomUUID().toString()
         val backup = backups.resolve("$id.${files.name(location).substringAfterLast('.')}")
-        files.copy(location, backup)
-        // A deletion keeps the whole file, so its checks compare every byte rather than only the tags.
-        val hash = files.contentHash(backup, location, whole = true)
+        val trash = files.trashLocation(location, id)
+        // A trashed file stays whole where it is moved, so like a rename the edit keeps only what tells undo it is unchanged.
+        // Otherwise the deletion keeps the whole file, so its checks compare every byte rather than only the tags.
+        if (trash != null) files.image(location, backup) else files.copy(location, backup)
+        val hash = files.contentHash(backup, location, whole = trash == null)
         check(sourceHash(location, hash) == hash) { "The music file changed while its backup was made" }
         val edit = LocalFileEdit(id, trackId, location, backup.path, hash, hash, "", now(), writing = true,
-            operation = FileEditOperation.DELETE, sourceId = source.id, originalName = files.name(location), originalFolder = files.folder(location), providerId = files.providerId)
+            operation = FileEditOperation.DELETE, sourceId = source.id, originalName = files.name(location), originalFolder = files.folder(location),
+            providerId = files.providerId, trashPath = trash.orEmpty())
         store.put("file-edit:$id", "file-edits", edit)
-        files.delete(location)
+        if (trash != null) files.trash(location, trash) else files.delete(location)
         library.setSourceAvailability(setOf(source.id), false)
         val completed = edit.copy(applied = true, writing = false)
         store.put("file-edit:$id", "file-edits", completed)
@@ -100,6 +103,9 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
             retainedBytes -= size(edit)
         }
         for (edit in expired) {
+            // A trashed file that can't be deleted yet, for example while the server is unreachable, keeps its edit for the next trim.
+            if (edit.trashPath.isNotBlank() && !edit.undone) try { files.purge(edit.trashPath) }
+                catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { continue }
             Files.deleteIfExists(File(edit.backupPath).toPath())
             if (edit.stagedPath.isNotBlank()) Files.deleteIfExists(File(edit.stagedPath).toPath())
             store.database.records().delete("file-edit:${edit.id}")
@@ -138,7 +144,41 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
         }
     }
 
+    /** Moves a trashed file back to where it was deleted from. */
+    private suspend fun untrash(edit: LocalFileEdit) {
+        files.untrash(edit.trashPath, edit.sourcePath)
+        files.relocate(library, edit.trackId, edit.sourceId, edit.sourcePath, edit.sourcePath)
+        localSources.scan(files.scanLocation(edit.sourcePath), force = true)
+        store.put("file-edit:${edit.id}", "file-edits", edit.copy(undone = true, writing = false, needsRecovery = false, recoveryHash = null))
+    }
+
+    private suspend fun recoverTrashed(edit: LocalFileEdit) {
+        val inTrash = files.exists(edit.trashPath)
+        val atSource = files.exists(edit.sourcePath)
+        when {
+            // The file reached the trash, and an undo had not moved it back yet.
+            inTrash && !atSource -> {
+                library.setSourceAvailability(setOf(edit.sourceId), false)
+                store.put("file-edit:${edit.id}", "file-edits", edit.copy(applied = true, writing = false, needsRecovery = false, recoveryHash = null))
+            }
+            // The deletion stopped before it moved the file, or an undo had moved it back already.
+            atSource && !inTrash && sourceHash(edit.sourcePath, edit.originalHash) == edit.originalHash -> {
+                localSources.scan(files.scanLocation(edit.sourcePath), force = true)
+                store.put("file-edit:${edit.id}", "file-edits", edit.copy(undone = true, writing = false, needsRecovery = false, recoveryHash = null))
+            }
+            else -> {
+                val location = if (inTrash) edit.trashPath else edit.sourcePath
+                val hash = if (files.exists(location)) sourceHash(location, edit.originalHash) else null
+                store.put("file-edit:${edit.id}", "file-edits", edit.copy(needsRecovery = true, recoveryHash = hash, recoveryPath = location))
+            }
+        }
+    }
+
     private suspend fun recoverDeletion(edit: LocalFileEdit) = withContext(Dispatchers.IO) {
+        if (edit.trashPath.isNotBlank()) {
+            recoverTrashed(edit)
+            return@withContext
+        }
         if (edit.applied && edit.destinationPath.isNotBlank() && files.exists(edit.destinationPath)) {
             val hash = sourceHash(edit.destinationPath, edit.originalHash)
             if (hash == edit.originalHash) {
@@ -173,6 +213,13 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
             }
             val hash = if (files.exists(location)) sourceHash(location, edit.originalHash) else null
             check(hash == edit.recoveryHash) { "The music file changed since recovery was reviewed. Refresh before restoring it." }
+            // The edit kept only the tags of a trashed file, so the file itself has to come back from the trash.
+            if (edit.trashPath.isNotBlank()) {
+                check(location == edit.trashPath && hash != null) { "The trashed music file is missing" }
+                check(!files.exists(edit.sourcePath)) { "A music file already exists there. Restoring would overwrite it." }
+                untrash(edit)
+                return@withContext
+            }
             // A backup of only the tags is put back onto the audio on the server, which has to be there and intact.
             check(!edit.partial || hash != null && files.holdsOnlyTags(hash)) { "The music file is missing or damaged, and its backup holds only the tags" }
             if (edit.operation == FileEditOperation.RENAME && location != edit.sourcePath) {
@@ -243,6 +290,15 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
             val edit = requireNotNull(readEdit(editId)) { "Edit is missing" }
             check(!edit.undone) { "This edit was already undone" }
             check(edit.applied) { "The edit has not been applied" }
+            if (edit.trashPath.isNotBlank()) {
+                check(!files.exists(edit.sourcePath)) { "A music file already exists there. Undo would overwrite it." }
+                check(files.exists(edit.trashPath) && sourceHash(edit.trashPath, edit.originalHash) == edit.originalHash) {
+                    "The trashed music file changed outside Nevumi."
+                }
+                store.put("file-edit:$editId", "file-edits", edit.copy(writing = true))
+                untrash(edit)
+                return@withContext
+            }
             if (edit.operation == FileEditOperation.DELETE) {
                 check(files.deleted(edit.sourcePath)) { "A music file already exists there. Undo would overwrite it." }
                 check(!files.exists(edit.sourcePath) || sourceHash(edit.sourcePath, edit.originalHash) == edit.originalHash) { "The trashed music file changed outside Nevumi." }

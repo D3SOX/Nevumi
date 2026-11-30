@@ -435,6 +435,7 @@ class SftpUiTest {
             runBlocking { controller.closeAndJoin() }
             Files.deleteIfExists(renamed)
             Files.copy(original, audio, StandardCopyOption.REPLACE_EXISTING)
+            music.resolve(".nevumi-trash").toFile().deleteRecursively()
             runBlocking { navidrome.client()!!.rescan(); files.disconnect() }
             http.close(); store.close(); directory.toFile().deleteRecursively()
         }

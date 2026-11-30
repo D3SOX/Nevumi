@@ -410,4 +410,17 @@ class MusicLibraryTest {
             assertEquals("Northern Light (edited)", refreshed.metadata.title)
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
+
+    @Test
+    fun collectsTheSongIdsTheCleanupKeeps() {
+        val first = "0b5e4a41-4d0c-4c55-9a3e-0e6f3f7c2a11"
+        val second = "c3d2e1f0-1234-4abc-8def-00112233aabb"
+        val text = "{\"ids\":[\"$first\",\"${second}\"],\"upper\":\"${first.uppercase()}\",\"short\":\"${first.dropLast(1)}\"}" +
+            "00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000"
+        val ids = mutableSetOf<String>()
+        collectTrackIds(text, ids)
+        val regex = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        assertEquals(regex.findAll(text).map { it.value }.toSet(), ids)
+        assertEquals(setOf(first, second, "00000000-0000-0000-0000-000000000000"), ids)
+    }
 }
