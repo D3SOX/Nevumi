@@ -174,29 +174,34 @@ class DownloadsScreenUiTest {
             library.importTrack(TrackMetadata("Hidden Song", "DJ"), TrackSource("hidden", SourceKind.LOCAL, "/music/hidden.mp3")) to
                 library.importTrack(TrackMetadata("Favorite Song", "DJ"), TrackSource("favorite", SourceKind.LOCAL, "/music/favorite.mp3"))
         }
+        val streamed = runBlocking { library.importTrack(TrackMetadata("Streamed Song", "Band"), TrackSource("streamed", SourceKind.YOUTUBE, "video")) }
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
         val notices = java.util.concurrent.CopyOnWriteArrayList<ActionNotice>()
         val listening = CoroutineScope(Dispatchers.Default).launch(start = CoroutineStart.UNDISPATCHED) { controller.notices.collect { notices += it } }
         try {
             runComposeUiTest {
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.size == 2 }
-                runBlocking { controller.setFavorite(favorite.id, true).join() }
+                waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.size == 3 }
+                runBlocking { controller.setFavorite(listOf(favorite.id, streamed.id), true).join() }
                 controller.updatePreferences { it.copy(libraryFilter = LibraryQuery(favoritesOnly = true)) }
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.libraryFilter.favoritesOnly &&
-                    controller.state.value.tracks.first { it.id == favorite.id }.favorite }
+                    controller.state.value.tracks.filter { it.favorite }.size == 2 }
                 // Marking the favorite announced itself.
+                waitUntil(timeoutMillis = 3_000) { notices.any { it.message.key == "notice_added_to_favorites" } }
                 notices.clear()
                 var destination by mutableStateOf(LibraryDestination(LibraryTab.SONGS, null, 1, hidden.id))
                 setContent { MaterialTheme { CompositionLocalProvider(LocalArtworkPicker provides ArtworkPicker { null },
                     LocalLibraryFocusHandled provides { destination = destination.copy(trackId = null) }) {
                     LibraryScreens(controller.state.value, controller, destination = destination)
                 } } }
-                waitUntil(timeoutMillis = 3_000) { destination.trackId == null }
+                waitUntil(timeoutMillis = 3_000) { destination.trackId == null && notices.isNotEmpty() }
                 assertEquals(listOf("notice_song_hidden_by_filters"), notices.map { it.message.key })
                 // A song the filters show is scrolled to without a notice.
                 destination = LibraryDestination(LibraryTab.SONGS, null, 2, favorite.id)
                 waitUntil(timeoutMillis = 3_000) { destination.trackId == null }
                 onNodeWithText("Favorite Song").assertExists()
+                // A favorite that only streams is never in Songs, so the filters are not to blame for it.
+                destination = LibraryDestination(LibraryTab.SONGS, null, 3, streamed.id)
+                waitForIdle()
                 assertEquals(1, notices.size)
             }
         } finally { listening.cancel(); runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }

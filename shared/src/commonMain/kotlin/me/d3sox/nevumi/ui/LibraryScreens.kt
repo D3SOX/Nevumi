@@ -175,7 +175,8 @@ internal fun LibraryScreens(state: AppState, controller: MusicController, modifi
     val focusHandled = LocalLibraryFocusHandled.current
     LaunchedEffect(destination, tracks, unfilteredTracks) {
         val trackId = destination?.trackId?.takeIf { destination.tab == LibraryTab.SONGS } ?: return@LaunchedEffect
-        if (tracks.none { it.id == trackId } && unfilteredTracks.any { it.id == trackId }) {
+        // Favorites that only stream are never in Songs, whatever the filters, so only library songs count.
+        if (tracks.none { it.id == trackId } && unfilteredTracks.any { it.id == trackId && it.inLibrary }) {
             controller.announceHiddenSong()
             focusHandled()
         }
