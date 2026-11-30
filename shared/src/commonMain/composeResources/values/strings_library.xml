@@ -214,7 +214,7 @@
     <string name="library_delete_local_file">Delete local file?</string>
     <string name="library_delete_server_file">Delete server file?</string>
     <string name="library_delete_local_file_description">This removes the local music file. Nevumi keeps the original so you can undo this deletion.</string>
-    <string name="library_delete_server_file_description">This removes the music file from your server. Nevumi keeps the original so you can undo this deletion.</string>
+    <string name="library_delete_server_file_description">This moves the music file into the hidden .nevumi-trash folder of your server's music directory, so you can undo this deletion. Nevumi removes it from there after the undo period ends.</string>
     <!-- A song count, e.g. "Edit 3 songs" -->
     <string name="library_edit_count">Edit %1$s</string>
     <string name="library_bulk_tag_hint">Only checked fields will change. Original files are kept for undo.</string>

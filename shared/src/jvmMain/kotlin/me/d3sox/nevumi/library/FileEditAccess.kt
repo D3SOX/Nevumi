@@ -46,6 +46,15 @@ interface FileEditAccess {
     suspend fun restoreDeleted(location: String, original: File, name: String, folder: String,
         reserve: suspend (String) -> Unit): String { throw UnsupportedOperationException("Restoring this file is unavailable") }
     suspend fun completeRestoration(location: String) {}
+    /**
+     * Where deleting the file for edit [editId] moves it, for a provider that keeps deleted files in a trash of its own; undo
+     * moves the file back, so the edit needs no copy of the audio. Null deletes the file and keeps a copy instead.
+     */
+    fun trashLocation(location: String, editId: String): String? = null
+    suspend fun trash(location: String, trash: String) { throw UnsupportedOperationException("This location has no trash") }
+    suspend fun untrash(trash: String, location: String) { throw UnsupportedOperationException("This location has no trash") }
+    /** Deletes a trashed file for good, once its edit is no longer kept. */
+    suspend fun purge(trash: String) { throw UnsupportedOperationException("This location has no trash") }
 }
 
 fun contentHash(input: InputStream): String {

@@ -355,8 +355,8 @@ class MusicLibrary(private val store: MusicStore) {
         val unusual = candidates.map { it.id }.filterNot(TRACK_ID::matches)
         for (kind in store.database.records().kinds() - setOf("tracks", "source-owners")) {
             for (record in store.database.records().list(kind)) {
-                TRACK_ID.findAll(record.key).forEach { referenced += it.value }
-                TRACK_ID.findAll(record.value).forEach { referenced += it.value }
+                collectTrackIds(record.key, referenced)
+                collectTrackIds(record.value, referenced)
                 unusual.filterTo(referenced) { it in record.key || it in record.value }
             }
         }
@@ -501,3 +501,23 @@ private data class SongPosition(val trackId: String, val positionMs: Long)
 internal val musicBrainzId = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 // Song IDs are random UUIDs, which Kotlin writes in lowercase.
 private val TRACK_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+/**
+ * Adds every song ID in [text] to [ids], like [TRACK_ID]'s findAll. Android's regex engine copies the whole text for each match
+ * findAll returns, so a record of a few megabytes with thousands of IDs kept the weekly cleanup busy for minutes.
+ */
+internal fun collectTrackIds(text: String, ids: MutableSet<String>) {
+    var start = 0
+    while (start + 36 <= text.length) {
+        if (text.isTrackIdAt(start)) { ids += text.substring(start, start + 36); start += 36 } else start++
+    }
+}
+
+private fun String.isTrackIdAt(start: Int): Boolean {
+    for (offset in 0 until 36) {
+        val char = this[start + offset]
+        val valid = if (offset == 8 || offset == 13 || offset == 18 || offset == 23) char == '-' else char in '0'..'9' || char in 'a'..'f'
+        if (!valid) return false
+    }
+    return true
+}

@@ -71,9 +71,12 @@ class LinuxPlaybackTest {
             assertEquals(2, paused.repeatPlays)
             assertEquals(first.playbackId, paused.playbackId)
             engine.play()
-            val repeated = try { withTimeout(2_000) { engine.status.first { it.playing && it.positionMs < 250 && it.repeatPlays == 1 } } }
+            // The status that starts the repeat carries its new playback and the lower count together. Waiting for a moment
+            // within its first 250 ms instead missed it on slow runners, since a status flow only keeps the latest value.
+            val repeated = try { withTimeout(4_000) { engine.status.first { it.playbackId != null && it.playbackId != first.playbackId } } }
             catch (error: Exception) { throw AssertionError("Resumed repeat: ${engine.status.value}; paused: $paused", error) }
-            assertNotEquals(first.playbackId, repeated.playbackId)
+            assertEquals(1, repeated.repeatPlays, "Resumed repeat: $repeated")
+            assertTrue(repeated.positionMs < 1_000, "Resumed repeat: $repeated")
             withTimeout(4_000) { engine.status.first { it.ended } }
             Unit
         }

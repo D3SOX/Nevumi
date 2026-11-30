@@ -182,7 +182,6 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
             }
             recover { fileEditController.recover(FileEditTarget.LOCAL) }
             recover { fileEditController.recover(FileEditTarget.SERVER) }
-            recover { fileEditController.trimFileHistory() }
             recover { pairedDevices?.start() }
             recover { historyController.loadPendingLastFmAuthorization() }
             context.operations.withLock {
@@ -196,6 +195,14 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
             context.update { it.copy(loading = it.serverRefresh?.running == true, error = recoveryError ?: it.error, started = true) }
             serverQueueController.start()
             releasesController.start()
+            // Expired deletions remove their trashed files from the server, which can wait for the network, so this follows startup.
+            try {
+                fileEditController.trimFileHistory()
+                loader.refreshDetails(loading = false)
+            } catch (error: Exception) {
+                rethrowCancellation(error)
+                context.update { it.copy(error = it.error ?: error.message ?: "File recovery failed") }
+            }
         }
     }
 

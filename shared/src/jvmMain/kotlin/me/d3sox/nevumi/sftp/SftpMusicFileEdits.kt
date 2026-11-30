@@ -39,6 +39,9 @@ private class SftpFileEditAccess(val remote: SftpFiles, profile: SftpProfile, pr
 
     override suspend fun scan(location: String, force: Boolean, onProgress: suspend (LocalScanProgress) -> Unit): List<Track> {
         client.rescan(folder = libraryId to folder(location))
+        // A deleted file's song was already marked unavailable, and finding out what else changed would download the whole
+        // catalogue, which takes minutes on a slow connection.
+        if (!exists(location)) { written = null; return emptyList() }
         val songs = changedSong(location)?.let { listOf(serverChanges.refreshSong(client, it) to it) }
             ?: serverChanges.refreshLibrary(client, includeFilePaths = true)
         songs.firstOrNull { (_, song) -> song.filePath == location && song.fileLibraryId == libraryId }?.let { (track, _) -> readArtwork(track, location) }
@@ -124,6 +127,12 @@ private class SftpFileEditAccess(val remote: SftpFiles, profile: SftpProfile, pr
         library.relocateServerFile(trackId, sourceId, serverId, libraryId, from, to)
     override fun movedSourceId(originalId: String, location: String) = originalId
     override suspend fun delete(location: String) = remote.delete(normalize(location))
+    // Deleting moves the file into a hidden folder of the music directory, which Navidrome doesn't scan, so undo works instantly
+    // on any connection instead of after downloading the whole file first.
+    override fun trashLocation(location: String, editId: String) = normalize("$TRASH/$editId/${name(location)}")
+    override suspend fun trash(location: String, trash: String) = remote.move(normalize(location), normalize(trash))
+    override suspend fun untrash(trash: String, location: String) = remote.move(normalize(trash), normalize(location), removeEmptyFolder = true)
+    override suspend fun purge(trash: String) = remote.purge(normalize(trash))
     override suspend fun restoreDeleted(location: String, original: File, name: String, folder: String,
         reserve: suspend (String) -> Unit): String {
         val target = normalize(location)
@@ -133,3 +142,5 @@ private class SftpFileEditAccess(val remote: SftpFiles, profile: SftpProfile, pr
         return target
     }
 }
+
+private const val TRASH = ".nevumi-trash"

@@ -462,8 +462,8 @@
     <string name="sources_preparing_milkdrop">Preparing the MilkDrop library…</string>
     <string name="sources_close_visualizer">Close visualizer</string>
     <string name="sources_visualizer_start_playback">Start playback to make the visualizer respond to music.</string>
-    <string name="sources_visualizer_monitor_failed">Could not monitor Nevumi\'s audio. The visualizer will retry.</string>
-    <string name="sources_visualizer_needs_pulseaudio">Audio monitoring needs a running PulseAudio service or PipeWire\'s PulseAudio service.</string>
+    <string name="sources_visualizer_monitor_failed">Could not monitor Nevumi's audio. The visualizer will retry.</string>
+    <string name="sources_visualizer_needs_pulseaudio">Audio monitoring needs a running PulseAudio service or PipeWire's PulseAudio service.</string>
     <string name="sources_allow_camera_hint">Allow camera access to scan, or use a manual invitation code.</string>
     <string name="sources_allow_camera">Allow camera</string>
     <string name="sources_android_camera_open_failed">Could not open the camera. Check camera access or use a manual invitation code.</string>
