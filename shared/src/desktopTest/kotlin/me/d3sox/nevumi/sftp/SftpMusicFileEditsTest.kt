@@ -67,6 +67,22 @@ class SftpMusicFileEditsTest {
             recovered.trimHistory(0, Long.MAX_VALUE)
             assertEquals(false, Files.exists(purged.parent))
             assertEquals(emptyList(), recovered.history())
+            // An interrupted deletion that finds a file in both places keeps both, so no recovery is left for the user to resolve.
+            Files.copy(original, file)
+            client.rescan()
+            NavidromeChanges(store, reopened) { client }.refreshLibrary(client, includeFilePaths = true)
+            val interrupted = recovered.delete(track.id)
+            Files.copy(original, file)
+            store.put("file-edit:${interrupted.id}", "file-edits", interrupted.copy(writing = true))
+            recovered.recover()
+            val settled = recovered.history().single()
+            assertEquals(Triple(true, false, false), Triple(settled.applied, settled.undone, settled.needsRecovery))
+            assertEquals(true, reopened.findTrack(track.id)!!.sources.single().available)
+            // A trash folder that is gone already counts as purged.
+            music.resolve(".nevumi-trash/${interrupted.id}").toFile().deleteRecursively()
+            kotlinx.coroutines.delay(5)
+            recovered.trimHistory(0, Long.MAX_VALUE)
+            assertEquals(emptyList(), recovered.history())
             Unit
         } finally {
             Files.copy(original, file, StandardCopyOption.REPLACE_EXISTING)

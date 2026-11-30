@@ -316,8 +316,11 @@ class SftpFiles(private val profile: SftpProfile, private val authentication: Sf
         if (removeEmptyFolder) removeIfEmpty(client, source.substringBeforeLast('/'))
     }
 
-    /** Deletes a file if it is still there, and its folder once that is empty. */
+    /** Deletes a file if it is still there, and its folder once that is empty. A missing folder counts as deleted already. */
     fun purge(relativePath: String) = connected { client ->
+        validateRelativePath(relativePath)
+        // Checking for symbolic links resolves the folder, which fails on servers that can't resolve a missing path.
+        if (client.statExistence("${root(client)}/${relativePath.substringBeforeLast('/', "")}") == null) return@connected
         val target = path(client, relativePath, mustExist = false)
         if (client.statExistence(target) != null) client.rm(target)
         removeIfEmpty(client, target.substringBeforeLast('/'))
