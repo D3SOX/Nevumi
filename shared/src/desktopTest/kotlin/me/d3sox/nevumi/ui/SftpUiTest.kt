@@ -354,7 +354,8 @@ class SftpUiTest {
                 }
                 assertEquals(-1L, Files.mismatch(local, destination))
                 assertEquals(4, controller.state.value.tracks.size)
-                onNodeWithText("Upload to server", substring = false).assertDoesNotExist()
+                // The dialog closes once the upload's refresh finishes, a moment after the library shows the server copy.
+                waitUntil(timeoutMillis = 8_000) { onAllNodesWithText("Upload to server", substring = false).fetchSemanticsNodes().isEmpty() }
             }
         } finally {
             runBlocking { controller.closeAndJoin() }
