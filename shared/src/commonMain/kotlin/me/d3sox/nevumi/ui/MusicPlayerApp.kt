@@ -239,7 +239,8 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                         }
                     }
                     AppPage.SERVER -> ServerSettings(state, controller, ::closePage)
-                    AppPage.DOWNLOADS -> DownloadsScreen(state, controller, downloadsFocus, ::closePage)
+                    AppPage.DOWNLOADS -> DownloadsScreen(state, controller, downloadsFocus,
+                        showInSongs = { openLibrary(me.d3sox.nevumi.library.LibraryTab.SONGS, null, it) }, dismiss = ::closePage)
                     AppPage.SAVED_QUEUES -> SavedQueuesScreen(state, controller, ::closePage)
                     AppPage.FILE_RECOVERY -> FileRecovery(state, controller, ::closePage)
                     AppPage.AUDIO_EFFECTS -> AudioEffectsScreen(state, controller, ::closePage)

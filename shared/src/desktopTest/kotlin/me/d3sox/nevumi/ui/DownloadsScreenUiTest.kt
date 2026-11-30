@@ -3,20 +3,24 @@ package me.d3sox.nevumi.ui
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import kotlinx.coroutines.runBlocking
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.downloads.*
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.playlists.Playlist
+import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.soundcloud.*
 import me.d3sox.nevumi.youtube.*
 import me.d3sox.nevumi.storage.openMusicStore
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class DownloadsScreenUiTest {
@@ -103,6 +107,55 @@ class DownloadsScreenUiTest {
                 waitForIdle()
                 onNodeWithText("Gate Song").assertExists()
                 onNodeWithText("Tube Song").assertDoesNotExist()
+            }
+        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun aDownloadedSongOpensInSongsOrJoinsAPlaylist() {
+        val directory = Files.createTempDirectory("downloaded-song")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val library = MusicLibrary(store)
+        val playlists = Playlists(store)
+        val (gate, tube) = runBlocking {
+            playlists.create("Evening", emptyList())
+            library.importTrack(TrackMetadata("Gate Song", "DJ"), TrackSource("gate", SourceKind.LOCAL, "/music/gate.mp3")) to
+                library.importTrack(TrackMetadata("Tube Song", "Band"), TrackSource("tube", SourceKind.LOCAL, "/music/tube.opus"))
+        }
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), playlists = playlists)
+        val job = SoundCloudJob("j", SoundCloudTrack(1, "", "Gate Song", "DJ"), ScGateDestination.CLIENT, ScGateFormat.MP3_320, "http://x",
+            state = SoundCloudJobState.COMPLETE, trackId = gate.id)
+        // The song this download added was deleted since, so there is nothing to show.
+        val deleted = SoundCloudJob("d", SoundCloudTrack(2, "", "Gone Song", "DJ"), ScGateDestination.CLIENT, ScGateFormat.MP3_320, "http://x",
+            state = SoundCloudJobState.COMPLETE, trackId = "missing")
+        val video = YouTubeJob("y", YouTubeTrack("v", "Tube Song", "Band"), YouTubeDestination.DEVICE, YouTubeJobState.COMPLETE, trackId = tube.id)
+        try {
+            // A phone's width, where the job's buttons still fit on one line and the menu stays on screen.
+            runSkikoComposeUiTest(Size(360f, 760f)) {
+                waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.size == 2 && controller.state.value.playlists.size == 1 }
+                val state = controller.state.value.copy(soundCloudJobs = listOf(job, deleted), youTubeJobs = listOf(video))
+                var shown: String? = null
+                var focus by mutableStateOf(DownloadsFocus(DownloadGroup.SOUNDCLOUD, 1))
+                setContent { MaterialTheme { DownloadsScreen(state, controller, focus, showInSongs = { shown = it }) {} } }
+                onAllNodesWithContentDescription("Track options: Gone Song").assertCountEquals(0)
+                onAllNodesWithContentDescription("Play: Gone Song").assertCountEquals(0)
+                captureUiSnapshot("downloads-soundcloud")
+                onNodeWithContentDescription("Track options: Gate Song").performClick()
+                captureUiSnapshot("downloads-soundcloud-menu", onAllNodes(isRoot()).onFirst())
+                onNodeWithText("Show in songs").performClick()
+                waitForIdle()
+                assertEquals(gate.id, shown)
+                onNodeWithContentDescription("Track options: Gate Song").performClick()
+                onNodeWithText("Add to playlist").performClick()
+                onNodeWithContentDescription("Playlist membership: Evening").performClick()
+                onNodeWithText("Apply").performClick()
+                waitUntil(timeoutMillis = 3_000) { controller.state.value.playlists.single().trackIds == listOf(gate.id) }
+                focus = DownloadsFocus(DownloadGroup.YOUTUBE, 2)
+                waitForIdle()
+                captureUiSnapshot("downloads-youtube")
+                onNodeWithContentDescription("Track options: Tube Song").performClick()
+                onNodeWithText("Show in songs").performClick()
+                waitForIdle()
+                assertEquals(tube.id, shown)
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
