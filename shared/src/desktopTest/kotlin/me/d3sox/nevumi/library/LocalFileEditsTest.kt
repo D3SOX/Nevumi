@@ -295,7 +295,8 @@ class LocalFileEditsTest {
             player = controller
             withTimeout(3_000) { controller.state.first { it.started } }
             withTimeout(3_000) { while (Files.exists(Path.of(edit.backupPath))) delay(10) }
-            assertEquals(emptyList(), controller.state.value.fileEdits)
+            // Trimming follows startup, which publishes the shorter history once the trim is done.
+            withTimeout(3_000) { controller.state.first { it.fileEdits.isEmpty() } }
             kotlin.test.assertFalse(Files.exists(Path.of(edit.backupPath)))
             assertEquals(true, controller.state.value.tracks.single().favorite)
             assertEquals(-1L, Files.mismatch(editedCopy, file))
