@@ -7,7 +7,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import me.d3sox.nevumi.app.ActionNotice
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.downloads.*
 import me.d3sox.nevumi.library.*
@@ -15,6 +20,7 @@ import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.playlists.Playlist
 import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.queue.PlaybackQueue
+import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.soundcloud.*
 import me.d3sox.nevumi.youtube.*
 import me.d3sox.nevumi.storage.openMusicStore
@@ -158,5 +164,41 @@ class DownloadsScreenUiTest {
                 assertEquals(tube.id, shown)
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun showingASongTheFiltersHideSaysSoInsteadOfWaiting() {
+        val directory = Files.createTempDirectory("hidden-song")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val library = MusicLibrary(store)
+        val (hidden, favorite) = runBlocking {
+            library.importTrack(TrackMetadata("Hidden Song", "DJ"), TrackSource("hidden", SourceKind.LOCAL, "/music/hidden.mp3")) to
+                library.importTrack(TrackMetadata("Favorite Song", "DJ"), TrackSource("favorite", SourceKind.LOCAL, "/music/favorite.mp3"))
+        }
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
+        val notices = java.util.concurrent.CopyOnWriteArrayList<ActionNotice>()
+        val listening = CoroutineScope(Dispatchers.Default).launch(start = CoroutineStart.UNDISPATCHED) { controller.notices.collect { notices += it } }
+        try {
+            runComposeUiTest {
+                waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.size == 2 }
+                runBlocking { controller.setFavorite(favorite.id, true).join() }
+                controller.updatePreferences { it.copy(libraryFilter = LibraryQuery(favoritesOnly = true)) }
+                waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.libraryFilter.favoritesOnly &&
+                    controller.state.value.tracks.first { it.id == favorite.id }.favorite }
+                // Marking the favorite announced itself.
+                notices.clear()
+                var destination by mutableStateOf(LibraryDestination(LibraryTab.SONGS, null, 1, hidden.id))
+                setContent { MaterialTheme { CompositionLocalProvider(LocalArtworkPicker provides ArtworkPicker { null },
+                    LocalLibraryFocusHandled provides { destination = destination.copy(trackId = null) }) {
+                    LibraryScreens(controller.state.value, controller, destination = destination)
+                } } }
+                waitUntil(timeoutMillis = 3_000) { destination.trackId == null }
+                assertEquals(listOf("notice_song_hidden_by_filters"), notices.map { it.message.key })
+                // A song the filters show is scrolled to without a notice.
+                destination = LibraryDestination(LibraryTab.SONGS, null, 2, favorite.id)
+                waitUntil(timeoutMillis = 3_000) { destination.trackId == null }
+                onNodeWithText("Favorite Song").assertExists()
+                assertEquals(1, notices.size)
+            }
+        } finally { listening.cancel(); runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
 }

@@ -45,6 +45,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.drop_queue_name
+import me.d3sox.nevumi.resources.notice_song_hidden_by_filters
 import me.d3sox.nevumi.resources.open_queue_name
 import me.d3sox.nevumi.resources.open_unsupported
 
@@ -236,6 +237,8 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
         playTrack(ids.first(), ids, 0, contextName = getString(Res.string.open_queue_name)).join()
     }
     fun dismissError(error: String) = context.dismissError(error)
+    /** Tells the user that the library filters hide a song they asked to see. */
+    fun announceHiddenSong() = context.confirm(Res.string.notice_song_hidden_by_filters)
 
     // File editing
     fun canEditServerTrack(track: Track) = fileEditController.canEditServerTrack(track)

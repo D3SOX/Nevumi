@@ -171,6 +171,15 @@ internal fun LibraryScreens(state: AppState, controller: MusicController, modifi
         val listened = if (streamed.isEmpty()) shown else filterTracks(visible + streamed, query, statistics, now, playlisted)
         listOf(shown, unfiltered + streamed.filter { it.favorite }, listened.filter { it.favorite }, listened)
     }
+    // Songs cannot scroll to a song its filters leave out, so the request ends with a notice instead of waiting for the filters to change.
+    val focusHandled = LocalLibraryFocusHandled.current
+    LaunchedEffect(destination, tracks, unfilteredTracks) {
+        val trackId = destination?.trackId?.takeIf { destination.tab == LibraryTab.SONGS } ?: return@LaunchedEffect
+        if (tracks.none { it.id == trackId } && unfilteredTracks.any { it.id == trackId }) {
+            controller.announceHiddenSong()
+            focusHandled()
+        }
+    }
     val currentTab = tabs[currentIndex]
     val headerContext = headers[currentTab]
     val headerTitle = headerContext?.title ?: stringResource(currentTab.label)
