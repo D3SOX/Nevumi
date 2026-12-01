@@ -23,6 +23,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
@@ -139,8 +140,8 @@ class AdaptiveLayoutUiTest {
     }
 
     @Test fun theDockedQueueMenuNavigatesAnOpenSavedQueuesScreen() = withApp(1200.dp) { controller, tracks ->
-        play(controller, tracks)
-        runBlocking { controller.saveQueue("Evening").join() }
+        runBlocking { controller.playTrack(tracks[10].id, tracks.map { it.id }, 10).join(); controller.pause().join(); controller.saveQueue("Evening").join() }
+        val current = "Snapshot song: ${controller.state.value.savedQueues.single().snapshot.currentEntryId}"
         onNodeWithContentDescription("Queue").performClick()
         fun queueMenu() = onNodeWithContentDescription("Saved queues").performClick()
         fun showDetails() { queueMenu(); onNode(hasText("Evening") and hasAnyAncestor(isPopup())).performTouchInput { longClick() } }
@@ -153,7 +154,12 @@ class AdaptiveLayoutUiTest {
         onNodeWithContentDescription("Back").performClick()
         onNodeWithText("Save current queue").assertIsDisplayed()
         showDetails()
-        onNodeWithText("Select queue").assertIsDisplayed()
+        onNodeWithContentDescription(current).assertIsDisplayed()
+        // Requesting the queue that is already open scrolls back to its current song.
+        onNode(hasScrollToIndexAction() and hasAnyDescendant(hasContentDescription("Snapshot song:", substring = true))).performScrollToIndex(0)
+        assertFalse(runCatching { onNodeWithContentDescription(current).assertIsDisplayed() }.isSuccess)
+        showDetails()
+        onNodeWithContentDescription(current).assertIsDisplayed()
         queueMenu()
         onNodeWithText("Manage saved queues").performClick()
         onNodeWithText("Save current queue").assertIsDisplayed()

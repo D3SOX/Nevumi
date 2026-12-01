@@ -169,7 +169,13 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
         else if (saved != null) SettingsScreen(onDismissRequest = { page = null }, title = { Text(saved.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             actions = { options(saved) }, text = {
                 // Index 0 is the summary card, so the current song sits at its queue index + 1.
-                val list = rememberLazyListState(if (saved.snapshot.currentIndex > 0) saved.snapshot.currentIndex + 1 else 0)
+                val anchor = if (saved.snapshot.currentIndex > 0) saved.snapshot.currentIndex + 1 else 0
+                val list = rememberLazyListState(anchor)
+                // A new page starts at the anchor; a request for the page that is already open scrolls back to it.
+                var seenRequest by remember { mutableIntStateOf(handledRequest) }
+                LaunchedEffect(handledRequest) {
+                    if (handledRequest != seenRequest) { seenRequest = handledRequest; if (initialPage == shown) list.scrollToItem(anchor) }
+                }
                 LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         Card(Modifier.fillMaxWidth()) {
