@@ -233,6 +233,7 @@
     <string name="sources_add_folder_to_library">Add folder to library</string>
     <string name="sources_cancel_download">Cancel download</string>
     <string name="sources_remove_from_list">Remove from list</string>
+    <string name="sources_show_in_songs">Show in songs</string>
     <string name="sources_paste_download_link">Paste download link</string>
     <string name="sources_gate_or_download_link">Gate or download link</string>
     <string name="sources_gate_link_hint">Hypeddit, Bandcamp and other links sc-gate-dl supports</string>

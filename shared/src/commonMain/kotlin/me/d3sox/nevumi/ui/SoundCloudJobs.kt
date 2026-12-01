@@ -46,9 +46,13 @@ import me.d3sox.nevumi.resources.sources_to_this_device
 import me.d3sox.nevumi.resources.sources_view_browser
 import org.jetbrains.compose.resources.stringResource
 
-/** One SoundCloud download in the Downloads page, with the choices sc-gate-dl waits for; [viewer] is sc-gate-dl's browser viewer. */
+/**
+ * One SoundCloud download in the Downloads page, with the choices sc-gate-dl waits for; [viewer] is sc-gate-dl's browser viewer.
+ * [librarySong] is the downloaded song while it is in the library.
+ */
 @Composable
-internal fun SoundCloudJobItem(job: SoundCloudJob, controller: MusicController, viewer: Boolean, checkTags: () -> Unit) {
+internal fun SoundCloudJobItem(job: SoundCloudJob, controller: MusicController, viewer: Boolean, librarySong: String? = null,
+    showInSongs: (String) -> Unit = {}, checkTags: () -> Unit) {
     var pastingLink by remember { mutableStateOf(false) }
     var choosingTrack by remember { mutableStateOf(false) }
     var viewerError by remember { mutableStateOf<String?>(null) }
@@ -60,9 +64,8 @@ internal fun SoundCloudJobItem(job: SoundCloudJob, controller: MusicController, 
     val browserOpenFailed = stringResource(Res.string.sources_browser_open_failed)
     Column(Modifier.semantics(mergeDescendants = false) { contentDescription = description },
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(listOf(job.track.artist, if (job.destination == ScGateDestination.LIBRARY) stringResource(Res.string.sources_to_music_server) else stringResource(Res.string.sources_to_this_device))
-            .filter { it.isNotBlank() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DownloadedSongHeader(title, listOf(job.track.artist, if (job.destination == ScGateDestination.LIBRARY) stringResource(Res.string.sources_to_music_server)
+            else stringResource(Res.string.sources_to_this_device)).filter { it.isNotBlank() }.joinToString(" · "), librarySong, controller, showInSongs)
         val failed = stringResource(Res.string.sources_job_failed)
         Text(when (job.state) {
             SoundCloudJobState.NEEDS_LINK -> stringResource(Res.string.sources_job_needs_link)
@@ -97,7 +100,7 @@ internal fun SoundCloudJobItem(job: SoundCloudJob, controller: MusicController, 
                     catch (failure: Exception) { viewerError = failure.message ?: browserOpenFailed }
                 }
             }
-            job.trackId?.let { trackId -> JobButton(stringResource(Res.string.play), title, AppIcon.PLAY, ActionStyle.TONAL) { controller.playTrack(trackId, listOf(trackId), 0, "SoundCloud") } }
+            librarySong?.let { trackId -> JobButton(stringResource(Res.string.play), title, AppIcon.PLAY, ActionStyle.TONAL) { controller.playTrack(trackId, listOf(trackId), 0, "SoundCloud") } }
             if (job.excludedFolder != null) JobButton(stringResource(Res.string.sources_add_folder_to_library), title, AppIcon.FOLDER, ActionStyle.TONAL) { controller.addSoundCloudFolder(job.id) }
             if (job.state in setOf(SoundCloudJobState.WORKING, SoundCloudJobState.NEEDS_LINK, SoundCloudJobState.NEEDS_TRACK, SoundCloudJobState.NEEDS_TAGS))
                 JobButton(stringResource(Res.string.sources_cancel_download), title, AppIcon.CLOSE) { controller.cancelSoundCloudDownload(job.id) }

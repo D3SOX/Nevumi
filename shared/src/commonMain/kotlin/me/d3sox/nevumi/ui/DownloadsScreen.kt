@@ -24,8 +24,10 @@ import me.d3sox.nevumi.downloads.DownloadRecord
 import me.d3sox.nevumi.downloads.DownloadStatus
 import me.d3sox.nevumi.downloads.PlaylistDownloadProgress
 import me.d3sox.nevumi.library.TrackMetadata
+import me.d3sox.nevumi.library.inLibrary
 import me.d3sox.nevumi.playlists.folder
 import me.d3sox.nevumi.playlists.title
+import me.d3sox.nevumi.settings.TrackAction
 import me.d3sox.nevumi.downloads.DownloadProblem
 import me.d3sox.nevumi.soundcloud.SoundCloudJobState
 import me.d3sox.nevumi.youtube.YouTubeJobState
@@ -34,6 +36,7 @@ import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.downloads
 import me.d3sox.nevumi.resources.library_tab_playlists
 import me.d3sox.nevumi.resources.library_tab_songs
+import me.d3sox.nevumi.resources.library_track_options
 import me.d3sox.nevumi.resources.player_search_songs
 import me.d3sox.nevumi.resources.settings_soundcloud
 import me.d3sox.nevumi.resources.songs
@@ -56,6 +59,7 @@ import me.d3sox.nevumi.resources.sources_progress_downloaded
 import me.d3sox.nevumi.resources.sources_remove_download
 import me.d3sox.nevumi.resources.sources_resume_downloads
 import me.d3sox.nevumi.resources.sources_retry_failed_downloads
+import me.d3sox.nevumi.resources.sources_show_in_songs
 import me.d3sox.nevumi.resources.sources_unavailable_song
 import me.d3sox.nevumi.resources.sources_waiting_for_network
 import me.d3sox.nevumi.resources.sources_waiting_for_unmetered_network
@@ -63,7 +67,8 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun DownloadsScreen(state: AppState, controller: MusicController, focus: DownloadsFocus? = null, dismiss: () -> Unit) {
+internal fun DownloadsScreen(state: AppState, controller: MusicController, focus: DownloadsFocus? = null,
+    showInSongs: (String) -> Unit = {}, dismiss: () -> Unit) {
     fun count(group: DownloadGroup) = when (group) {
         DownloadGroup.PLAYLISTS -> state.playlistDownloads.size
         DownloadGroup.SOUNDCLOUD -> state.soundCloudJobs.size
@@ -95,6 +100,8 @@ internal fun DownloadsScreen(state: AppState, controller: MusicController, focus
     val batch = state.downloadBatch
     // Progress updates arrive several times a second, so avoid scanning the library for each song.
     val metadata = remember(state.tracks) { state.tracks.associate { it.id to it.metadata } }
+    // A finished download's song may since have been deleted, and only songs still in the library can be shown or added to playlists.
+    val libraryIds = remember(state.tracks) { state.tracks.filter { it.inLibrary }.mapTo(HashSet()) { it.id } }
     // Unfinished songs come first so failures and progress are not buried under thousands of finished ones.
     val downloads = remember(state.downloads, metadata) {
         state.downloads.values.sortedWith(compareBy({ it.status == DownloadStatus.COMPLETE }, { metadata[it.trackId]?.title }))
@@ -153,10 +160,10 @@ internal fun DownloadsScreen(state: AppState, controller: MusicController, focus
                     DownloadGroup.SOUNDCLOUD -> items(state.soundCloudJobs, key = { "soundcloud:${it.id}" }) { job ->
                         // Settings only know the viewer of the server they use now, which may not be the one running this job.
                         val viewer = state.soundCloud?.let { it.baseUrl == job.baseUrl && it.browserViewer } == true
-                        SoundCloudJobItem(job, controller, viewer) { tagging = job.id }
+                        SoundCloudJobItem(job, controller, viewer, job.trackId?.takeIf { it in libraryIds }, showInSongs) { tagging = job.id }
                     }
                     DownloadGroup.YOUTUBE -> items(state.youTubeJobs, key = { "youtube:${it.id}" }) { job ->
-                        YouTubeJobItem(job, controller) { tagging = job.id }
+                        YouTubeJobItem(job, controller, job.trackId?.takeIf { job.state == YouTubeJobState.COMPLETE && it in libraryIds }, showInSongs) { tagging = job.id }
                     }
                     DownloadGroup.SONGS -> items(shownSongs, key = { it.trackId }) { record ->
                         SongDownloadItem(record, metadata[record.trackId], controller)
@@ -175,6 +182,37 @@ internal enum class DownloadGroup(val label: StringResource) {
 
 /** Asks the downloads page to show [group]; a new [revision] repeats the request while the page is open. */
 internal data class DownloadsFocus(val group: DownloadGroup, val revision: Int)
+
+/**
+ * The title of a SoundCloud or YouTube download. Once it added [librarySong] to the library, a menu beside the title shows the song
+ * in the library or adds it to playlists, so the job's buttons below keep their room.
+ */
+@Composable
+internal fun DownloadedSongHeader(title: String, details: String, librarySong: String?, controller: MusicController, showInSongs: (String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(details, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (librarySong != null) DownloadedSongMenu(librarySong, title, controller, showInSongs)
+    }
+}
+
+@Composable
+private fun DownloadedSongMenu(trackId: String, title: String, controller: MusicController, showInSongs: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    Box {
+        AppIconButton(AppIcon.MORE, stringResource(Res.string.library_track_options, title)) { expanded = true }
+        DropdownMenu(expanded, { expanded = false }) {
+            AppMenuItem(text = { Text(stringResource(Res.string.sources_show_in_songs)) }, leadingIcon = { Icon(AppIcon.MUSIC.vector, null) },
+                onClick = { expanded = false; showInSongs(trackId) })
+            AppMenuItem(text = { Text(TrackAction.ADD_TO_PLAYLIST.displayLabel()) }, leadingIcon = { Icon(TrackAction.ADD_TO_PLAYLIST.icon().vector, null) },
+                onClick = { expanded = false; picking = true })
+        }
+    }
+    if (picking) PlaylistPicker(controller, trackId) { picking = false }
+}
 
 private val SOUNDCLOUD_NEEDS_USER = setOf(SoundCloudJobState.NEEDS_LINK, SoundCloudJobState.NEEDS_TRACK, SoundCloudJobState.NEEDS_TAGS,
     SoundCloudJobState.FAILED, SoundCloudJobState.LOST)

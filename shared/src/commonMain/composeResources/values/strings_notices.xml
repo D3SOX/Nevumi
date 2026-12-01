@@ -4,6 +4,7 @@
     <string name="notice_redone">Redone</string>
     <string name="notice_already_available_offline">Already available offline</string>
     <string name="notice_download_queued">Download queued</string>
+    <string name="notice_song_hidden_by_filters">Your library filters hide this song</string>
     <string name="notice_added_to_favorites">Added to favorites</string>
     <string name="notice_removed_from_favorites">Removed from favorites</string>
     <string name="notice_rating_cleared">Rating cleared</string>
