@@ -138,6 +138,27 @@ class AdaptiveLayoutUiTest {
         onNodeWithTag("now-playing").assertIsDisplayed()
     }
 
+    @Test fun theDockedQueueMenuNavigatesAnOpenSavedQueuesScreen() = withApp(1200.dp) { controller, tracks ->
+        play(controller, tracks)
+        runBlocking { controller.saveQueue("Evening").join() }
+        onNodeWithContentDescription("Queue").performClick()
+        fun queueMenu() = onNodeWithContentDescription("Saved queues").performClick()
+        fun showDetails() { queueMenu(); onNode(hasText("Evening") and hasAnyAncestor(isPopup())).performTouchInput { longClick() } }
+        queueMenu()
+        onNodeWithText("Manage saved queues").performClick()
+        onNodeWithText("Save current queue").assertIsDisplayed()
+        // The pane stays beside the open screen, so each request moves that screen.
+        showDetails()
+        onNodeWithText("Select queue").assertIsDisplayed()
+        onNodeWithContentDescription("Back").performClick()
+        onNodeWithText("Save current queue").assertIsDisplayed()
+        showDetails()
+        onNodeWithText("Select queue").assertIsDisplayed()
+        queueMenu()
+        onNodeWithText("Manage saved queues").performClick()
+        onNodeWithText("Save current queue").assertIsDisplayed()
+    }
+
     @Test fun wideningTheWindowMovesTheOpenPlayerIntoThePane() = withApp(400.dp) { controller, tracks ->
         play(controller, tracks)
         onNodeWithTag("mini-player").performClick()

@@ -113,12 +113,14 @@ internal fun SavedQueueArtwork(saved: SavedQueue, state: AppState, modifier: Mod
 private data class QueueNameEdit(val queue: SavedQueue, val duplicate: Boolean)
 
 @Composable
-internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dismiss: () -> Unit, initialPage: String? = null) {
+internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dismiss: () -> Unit, initialPage: String? = null, request: Int = 0) {
     var name by rememberSaveable { mutableStateOf("") }
     var saving by rememberSaveable { mutableStateOf(false) }
     var kind by rememberSaveable { mutableStateOf(SavedQueueKind.LIVE) }
     var filter by rememberSaveable { mutableStateOf(SavedQueueKind.LIVE) }
     var page by rememberSaveable { mutableStateOf(initialPage) }
+    var handledRequest by rememberSaveable { mutableIntStateOf(request) }
+    LaunchedEffect(request) { if (request != handledRequest) { handledRequest = request; page = initialPage } }
     var edit by remember { mutableStateOf<QueueNameEdit?>(null) }
     var overwrite by remember { mutableStateOf<SavedQueue?>(null) }
     var exporting by remember { mutableStateOf<SavedQueue?>(null) }
