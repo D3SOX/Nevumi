@@ -103,8 +103,39 @@ flaky = []
 executed = 0
 
 
+def adb_output(*command):
+    return subprocess.run(["adb", "-s", serial, *command], capture_output=True, text=True, check=True,
+                          timeout=30).stdout
+
+
+def answer_not_responding_dialog():
+    """Slow emulators sometimes report System UI as not responding. Its dialog keeps input focus until someone
+    answers it, so keys, the keyboard and rotation never reach the app in any later class. Choose Wait, like the
+    tests do. Nevumi's own dialog stays for the running test to report."""
+    try:
+        for attempt in range(4):
+            focus = re.search(r"mCurrentFocus=.*", adb_output("shell", "dumpsys", "window", "displays"))
+            focus = focus[0] if focus else ""
+            if "Application Not Responding" not in focus or "nevumi" in focus:
+                return
+            if attempt == 3:
+                break
+            button = re.search(r'resource-id="android:id/aerr_wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+                               adb_output("exec-out", "uiautomator", "dump", "/dev/tty"))
+            if button is None:
+                break
+            left, top, right, bottom = map(int, button.groups())
+            adb_output("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+            print(f"::warning title=System dialog answered::{focus}", flush=True)
+            time.sleep(1)
+        print(f"::warning::Could not answer {focus}", flush=True)
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError) as error:
+        print(f"::warning::Could not check for a not-responding dialog: {error}", flush=True)
+
+
 def run(name, attempt):
     """Run one class and keep its reports; return the executed cases, or None when it failed."""
+    answer_not_responding_dialog()
     print(f"::group::{name} (attempt {attempt})", flush=True)
     shutil.rmtree(reports, ignore_errors=True)
     started = time.monotonic()

@@ -189,6 +189,39 @@ sys.exit(1 if 'wait-for-device' in sys.argv and len(calls) >= 2 else print('36')
                       result.stdout + result.stderr)
         self.assertFalse(unfinished.exists())
 
+    def test_a_system_not_responding_dialog_is_answered_before_each_class(self):
+        self.source("AndroidExampleTest")
+        # System UI's dialog holds focus until Wait is tapped. Nevumi's own dialog is left for the test to report.
+        self.executable("adb", """
+import sys
+from pathlib import Path
+arguments = ' '.join(sys.argv[1:])
+taps = Path('taps')
+if 'dumpsys window' in arguments:
+    owner = Path('dialog-owner').read_text()
+    if not taps.exists():
+        print(f'  mCurrentFocus=Window{{1 u0 Application Not Responding: {owner}}}')
+elif 'uiautomator' in arguments:
+    print('<node resource-id="android:id/aerr_close" bounds="[0,0][10,10]" />'
+          '<node resource-id="android:id/aerr_wait" class="android.widget.Button" bounds="[100,200][300,260]" />')
+elif 'input tap' in arguments:
+    with taps.open('a') as log:
+        log.write(' '.join(sys.argv[-2:]) + '\\n')
+else:
+    print('36')
+""")
+        (self.root / "dialog-owner").write_text("com.android.systemui")
+        result = self.run_suite()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("System dialog answered", result.stdout)
+        self.assertEqual("200 230\n", (self.root / "taps").read_text())
+
+        (self.root / "taps").unlink()
+        (self.root / "dialog-owner").write_text("me.d3sox.nevumi")
+        result = self.run_suite()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((self.root / "taps").exists())
+
     def matrix(self):
         # Planning runs on a fresh runner with neither an Android SDK nor a device.
         self.environment.pop("ANDROID_SERIAL", None)
