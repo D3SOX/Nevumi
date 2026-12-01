@@ -67,6 +67,7 @@ class AndroidPackageTest(unittest.TestCase):
                     # A loaded emulator can take seconds per UI dump, which leaves time for only a few swipes towards
                     # About Nevumi at the end of Settings.
                     deadline = time.monotonic() + 45
+                    settled = None
                     while time.monotonic() < deadline:
                         root = tree()
                         # Answer permission prompts, and "isn't responding" dialogs that slow emulators show for system apps.
@@ -88,6 +89,11 @@ class AndroidPackageTest(unittest.TestCase):
                         nodes = [node for node in root.iter("node") if label in [node.get("text"), node.get("content-desc")]]
                         if nodes:
                             node = nodes[-1] if last else nodes[0]
+                            # A fling or overscroll can still move the page after a dump, which once moved Paired
+                            # devices under the tap meant for About Nevumi. Tap only where two dumps agree.
+                            if node.get("bounds") != settled:
+                                settled = node.get("bounds")
+                                continue
                             x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                             adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
                             previous.update(label=label, bounds=node.get("bounds"), time=time.monotonic())
