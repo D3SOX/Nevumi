@@ -189,6 +189,7 @@
     <string name="player_queue_play_pause">Queue play/pause</string>
     <string name="player_new_empty_queue">New empty queue</string>
     <string name="player_manage_saved_queues">Manage saved queues</string>
+    <string name="player_show_queue_details">Show queue details</string>
     <string name="player_clear_queue">Clear queue</string>
     <string name="player_show_less">Show less</string>
     <string name="player_show_all">Show all %1$d</string>

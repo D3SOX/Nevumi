@@ -43,8 +43,10 @@ class AndroidQueueToolsUiTest {
                 val saved = controller.state.value.savedQueues.single()
                 assertEquals(SavedQueueKind.SNAPSHOT, saved.kind)
                 compose.onNode(hasText("Phone checkpoint") and hasClickAction()).performClick()
+                // The preview opens at the current song, with the history above it.
+                compose.onNodeWithText("Now playing").assertIsDisplayed()
+                compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
                 compose.onNodeWithText("Previously played").assertIsDisplayed()
-                compose.onNodeWithText("Now playing").performScrollTo().assertIsDisplayed()
                 compose.onNodeWithText("Export queue").performClick()
                 compose.onNodeWithContentDescription("Include").performClick()
                 compose.onNode(hasText("Up next") and hasAnyAncestor(isPopup())).performClick()

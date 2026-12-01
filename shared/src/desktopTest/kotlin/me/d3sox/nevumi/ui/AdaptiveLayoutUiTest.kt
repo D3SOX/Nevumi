@@ -23,6 +23,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
@@ -136,6 +137,38 @@ class AdaptiveLayoutUiTest {
         onNodeWithTag("queue-header").assertIsDisplayed()
         onNodeWithContentDescription("Now playing").performClick()
         onNodeWithTag("now-playing").assertIsDisplayed()
+    }
+
+    @Test fun theDockedQueueMenuNavigatesAnOpenSavedQueuesScreen() = withApp(1200.dp) { controller, tracks ->
+        runBlocking { controller.playTrack(tracks[10].id, tracks.map { it.id }, 10).join(); controller.pause().join(); controller.saveQueue("Evening").join(); controller.saveQueue("Morning").join() }
+        val current = "Snapshot song: ${controller.state.value.savedQueues.first { it.name == "Evening" }.snapshot.currentEntryId}"
+        onNodeWithContentDescription("Queue").performClick()
+        fun queueMenu() = onNodeWithContentDescription("Saved queues").performClick()
+        fun showDetails(name: String = "Evening") { queueMenu(); onNode(hasText(name) and hasAnyAncestor(isPopup())).performTouchInput { longClick() } }
+        fun scrollDetailsToTop() = onNode(hasScrollToIndexAction() and hasAnyDescendant(hasContentDescription("Snapshot song:", substring = true))).performScrollToIndex(0)
+        queueMenu()
+        onNodeWithText("Manage saved queues").performClick()
+        onNodeWithText("Save current queue").assertIsDisplayed()
+        // The pane stays beside the open screen, so each request moves that screen.
+        showDetails()
+        onNodeWithText("Select queue").assertIsDisplayed()
+        onNodeWithContentDescription("Back").performClick()
+        onNodeWithText("Save current queue").assertIsDisplayed()
+        showDetails()
+        onNodeWithContentDescription(current).assertIsDisplayed()
+        // Requesting the queue that is already open scrolls back to its current song.
+        scrollDetailsToTop()
+        assertFalse(runCatching { onNodeWithContentDescription(current).assertIsDisplayed() }.isSuccess)
+        showDetails()
+        onNodeWithContentDescription(current).assertIsDisplayed()
+        // Returning from another queue's details restores this page, which still scrolls to the current song.
+        scrollDetailsToTop()
+        showDetails("Morning")
+        showDetails()
+        onNodeWithContentDescription(current).assertIsDisplayed()
+        queueMenu()
+        onNodeWithText("Manage saved queues").performClick()
+        onNodeWithText("Save current queue").assertIsDisplayed()
     }
 
     @Test fun wideningTheWindowMovesTheOpenPlayerIntoThePane() = withApp(400.dp) { controller, tracks ->

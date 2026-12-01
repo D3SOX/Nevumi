@@ -11,6 +11,11 @@ import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.*
+import androidx.compose.ui.graphics.toPixelMap
+import me.d3sox.nevumi.artwork.ArtworkLibrary
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 
 @OptIn(ExperimentalTestApi::class)
 class SavedQueuesUiTest {
@@ -92,6 +97,73 @@ class SavedQueuesUiTest {
                 onNodeWithContentDescription("Saved queues").performClick()
                 onNodeWithText("Manage saved queues").performClick()
                 onNodeWithText("Save current queue").assertIsDisplayed()
+                assertNull(controller.state.value.error)
+            }
+        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun longPressingAQueueInTheQueueMenuOpensItsDetailsAtTheCurrentSong() {
+        val directory = Files.createTempDirectory("saved-queue-details-ui")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val library = MusicLibrary(store)
+        val audio = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.flac").toString()
+        val tracks = runBlocking { (1..40).map { library.importTrack(TrackMetadata("Song $it", durationMs = 3_000), TrackSource("source:$it", SourceKind.LOCAL, audio)) } }
+        val queue = PlaybackQueue(store)
+        val controller = MusicController(library, queue, MpvPlaybackEngine("null"))
+        try {
+            runComposeUiTest {
+                setContent { MusicPlayerApp(controller) }
+                waitForLibrary(controller)
+                runBlocking {
+                    controller.playTrack(tracks[30].id, tracks.map { it.id }, 30, "Album").join(); controller.pause().join()
+                    controller.saveQueue("Evening").join(); controller.detachSavedQueue().join()
+                }
+                val entries = controller.state.value.savedQueues.single().snapshot.entries
+                onNodeWithTag("mini-player").performClick()
+                onNodeWithContentDescription("Queue").performClick()
+                onNodeWithContentDescription("Saved queues").performClick()
+                onNode(hasText("Evening") and hasAnyAncestor(isPopup())).performTouchInput { longClick() }
+                onNodeWithText("Select queue").assertIsDisplayed()
+                onNodeWithContentDescription("Snapshot song: ${entries[30].id}").assertIsDisplayed()
+                onNodeWithContentDescription("Snapshot song: ${entries[0].id}").assertDoesNotExist()
+                assertNull(controller.state.value.queue.selectedSavedQueueId)
+                onNodeWithContentDescription("Back").performClick()
+                onNodeWithText("Save current queue").assertIsDisplayed()
+                assertNull(controller.state.value.error)
+            }
+        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun savedQueueCoversShowTheCurrentSong() {
+        val directory = Files.createTempDirectory("saved-queue-cover-ui")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val library = MusicLibrary(store)
+        val artwork = ArtworkLibrary(directory.resolve("artwork").toString())
+        val audio = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.flac").toString()
+        fun png(color: java.awt.Color) = ByteArrayOutputStream().also { output ->
+            ImageIO.write(BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB).apply {
+                createGraphics().let { graphics -> graphics.color = color; graphics.fillRect(0, 0, 32, 32); graphics.dispose() }
+            }, "png", output)
+        }.toByteArray()
+        val tracks = runBlocking { (1..2).map { library.importTrack(TrackMetadata("Song $it", durationMs = 3_000), TrackSource("source:$it", SourceKind.LOCAL, audio)) }
+            .also { artwork.save(it[0].id, png(java.awt.Color.BLUE)); artwork.save(it[1].id, png(java.awt.Color.RED)) } }
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), artwork = artwork)
+        try {
+            runComposeUiTest {
+                setContent { MusicPlayerApp(controller) }
+                waitForLibrary(controller)
+                runBlocking { controller.playTrack(tracks[1].id, tracks.map { it.id }, 1, "Album").join(); controller.pause().join(); controller.saveQueue("Evening").join() }
+                fun SemanticsNodeInteraction.isRed() = captureToImage().toPixelMap().let { it[it.width / 2, it.height / 2] }.let { it.red > .8f && it.blue < .2f }
+                // The home card's cover is the square at its top.
+                openLibraryPage("Home")
+                waitUntil(timeoutMillis = 5_000) { onNodeWithContentDescription("Select saved queue: Evening").captureToImage().toPixelMap()
+                    .let { it[it.width / 2, it.width / 2] }.let { it.red > .8f && it.blue < .2f } }
+                onNodeWithTag("mini-player").performClick()
+                onNodeWithContentDescription("Queue").performClick()
+                onNodeWithContentDescription("Saved queues").performClick()
+                waitUntil(timeoutMillis = 5_000) { onNode(hasTestTag("saved-queue-artwork") and hasAnyAncestor(isPopup()), useUnmergedTree = true).isRed() }
+                onNodeWithText("Manage saved queues").performClick()
+                waitUntil(timeoutMillis = 5_000) { onNodeWithTag("saved-queue-artwork", useUnmergedTree = true).isRed() }
                 assertNull(controller.state.value.error)
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }

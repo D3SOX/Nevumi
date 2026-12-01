@@ -103,6 +103,8 @@ import me.d3sox.nevumi.resources.player_elapsed_time
 import me.d3sox.nevumi.resources.player_enter_positive_number
 import me.d3sox.nevumi.resources.player_jump_to_song
 import me.d3sox.nevumi.resources.player_manage_saved_queues
+import me.d3sox.nevumi.resources.player_show_queue_details
+import me.d3sox.nevumi.resources.player_selected
 import me.d3sox.nevumi.resources.player_manual_queue_time_remaining
 import me.d3sox.nevumi.resources.player_mini_player_artwork
 import me.d3sox.nevumi.resources.player_mini_player_position
@@ -182,7 +184,7 @@ private fun queueEntries(rows: List<QueueRow>, queue: QueueSnapshot): List<Queue
 
 @Composable
 internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: AnchoredDraggableState<PlayerPanel>, navigationHeight: androidx.compose.ui.unit.Dp = 80.dp,
-    onPairedDevices: () -> Unit = {}, onAudioEffects: () -> Unit = {}, docked: Boolean = false, savedQueues: () -> Unit) {
+    onPairedDevices: () -> Unit = {}, onAudioEffects: () -> Unit = {}, docked: Boolean = false, savedQueues: (String?) -> Unit) {
     val current = state.tracks.firstOrNull { it.id == (state.playback.trackId ?: state.queue.currentTrackId) } ?: return
     val requested = state.playback.playWhenReady && !state.playback.ended && state.playback.error == null
     val buffering = rememberBuffering(state.playback)
@@ -539,17 +541,20 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                         }
                         Box {
                             var selectingQueue by remember { mutableStateOf(false) }
+                            // Icons take the covers' width, so every label in the menu lines up.
+                            val queueMenuIcon: @Composable (AppIcon) -> Unit = { icon -> Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { Icon(icon.vector, null) } }
                             AppIconButton(AppIcon.QUEUE, stringResource(Res.string.saved_queues), onClick = { selectingQueue = true })
                             DropdownMenu(selectingQueue, { selectingQueue = false }) {
                                 state.savedQueues.filter { it.kind == me.d3sox.nevumi.queue.SavedQueueKind.LIVE }.forEach { saved ->
-                                    AppMenuItem(text = { Text(saved.name) },
-                                        leadingIcon = { Icon(if (saved.id == state.queue.selectedSavedQueueId) AppIcon.CHECK.vector else AppIcon.QUEUE.vector, null) },
-                                        onClick = { selectingQueue = false; controller.loadSavedQueue(saved.id) })
+                                    AppMenuItem(text = { Text(saved.name) }, leadingIcon = { SavedQueueArtwork(saved, state, Modifier.size(32.dp)) },
+                                        trailingIcon = if (saved.id == state.queue.selectedSavedQueueId) {{ Icon(AppIcon.CHECK.vector, stringResource(Res.string.player_selected)) }} else null,
+                                        onClick = { selectingQueue = false; controller.loadSavedQueue(saved.id) },
+                                        onLongClick = { selectingQueue = false; savedQueues(saved.id) }, onLongClickLabel = stringResource(Res.string.player_show_queue_details))
                                 }
                                 if (state.queue.selectedSavedQueueId != null)
-                                    AppMenuItem(text = { Text(stringResource(Res.string.player_use_temporary_queue)) }, onClick = { selectingQueue = false; controller.detachSavedQueue() })
-                                AppMenuItem(text = { Text(stringResource(Res.string.player_new_empty_queue)) }, onClick ={ selectingQueue = false; controller.startEmptyQueue() })
-                                AppMenuItem(text = { Text(stringResource(Res.string.player_manage_saved_queues)) }, onClick = { selectingQueue = false; savedQueues() })
+                                    AppMenuItem(text = { Text(stringResource(Res.string.player_use_temporary_queue)) }, leadingIcon = { queueMenuIcon(AppIcon.UNLINK) }, onClick = { selectingQueue = false; controller.detachSavedQueue() })
+                                AppMenuItem(text = { Text(stringResource(Res.string.player_new_empty_queue)) }, leadingIcon = { queueMenuIcon(AppIcon.PLUS) }, onClick ={ selectingQueue = false; controller.startEmptyQueue() })
+                                AppMenuItem(text = { Text(stringResource(Res.string.player_manage_saved_queues)) }, leadingIcon = { queueMenuIcon(AppIcon.SETTINGS) }, onClick = { selectingQueue = false; savedQueues(null) })
                             }
                         }
                         AppIconButton(AppIcon.SAVE, stringResource(Res.string.export_queue), enabled = state.queue.entries.isNotEmpty()) {
