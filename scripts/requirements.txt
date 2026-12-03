@@ -471,8 +471,8 @@ executing==2.3.0 \
     --hash=sha256:15919cb5d667e5cb4e099511971d00d659573fff2dd5c4e6cd8b71636c7858d2 \
     --hash=sha256:736e859c9f8701f11fcf516856f26f562e04776387824b43a35a1dfe21c84122
     # via stack-data
-fdroidserver==2.4.5 \
-    --hash=sha256:f9b52646264c732678e32e37e23a995db20cc61d45622dda5830ce23255547f4
+fdroidserver==2.4.6 \
+    --hash=sha256:7670265ee239665eb8cbaa98839e6e863aca9f2f13a41fd1c26a2cc379e22984
     # via -r requirements.in
 gitdb==4.0.12 \
     --hash=sha256:5ef71f855d191a3326fcfbc0d5da835f26b13fbcba60c32c21091c349ffdb571 \
