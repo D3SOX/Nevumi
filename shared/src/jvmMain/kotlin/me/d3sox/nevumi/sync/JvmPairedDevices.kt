@@ -191,12 +191,12 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
     private suspend fun stopListening() = withContext(NonCancellable) {
         server?.close()
         server = null
-        sockets.toList().forEach { runCatching { it.close() } }
+        sockets.forEach { runCatching { it.close() } }
         // A thread blocked in accept can keep the port listening briefly after close, so wait for it to exit.
         acceptor?.join()
         acceptor = null
         // Accept may have returned another socket after the first close pass.
-        sockets.toList().forEach { runCatching { it.close() } }
+        sockets.forEach { runCatching { it.close() } }
         mutableState.update { it.copy(listeningPort = null) }
     }
 
@@ -409,7 +409,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         closed = true
         offer.set(null)
         server?.close()
-        sockets.toList().forEach { runCatching { it.close() } }
+        sockets.forEach { runCatching { it.close() } }
         supervisor.cancel()
     }
     override suspend fun closeAndJoin() = withContext(NonCancellable) { close(); supervisor.join() }
