@@ -1,6 +1,7 @@
 package me.d3sox.nevumi.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.FastForward
@@ -249,6 +250,7 @@ internal enum class AppIcon(val vector: ImageVector) {
     UNLINK(Icons.Rounded.LinkOff),
     UNLOCK(Icons.Rounded.LockOpen),
     REFRESH(Icons.Rounded.Refresh),
+    ANOTHER_WAY(Icons.AutoMirrored.Rounded.AltRoute),
     RESET(Icons.Rounded.RestartAlt),
     SYNC(Icons.Rounded.Sync),
     CAMERA(Icons.Rounded.PhotoCamera),

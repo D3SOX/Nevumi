@@ -68,7 +68,7 @@ class SoundCloudSearchUiTest {
                     covers += url
                     respond(if ("artworks-1" in url) cover(0x3A2A80, 0x1E88E5) else cover(0xFF7043, 0xAD1457), headers = headersOf(HttpHeaders.ContentType, "image/png"))
                 }
-                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsHypedditUrl":false}""", headers = json)
+                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsGateUrl":false}""", headers = json)
                 "/api/job/j1" -> respond("""{"progress":{"stage":"ready","message":"Ready","percent":100},"outputFilename":"Other - Night Swim.mp3"}""", headers = json)
                 "/api/job/j1/file" -> respond(Files.readAllBytes(audio), headers = headersOf(HttpHeaders.ContentType, "audio/mpeg"))
                 else -> respond("""{"error":"Unexpected request"}""", HttpStatusCode.NotFound, json)
@@ -92,7 +92,7 @@ class SoundCloudSearchUiTest {
                 snapshot("search-filters")
                 onNodeWithTag("search-source:SOUNDCLOUD").performClick()
                 onNodeWithTag("search-type:FOLDERS").assertDoesNotExist()
-                onNodeWithText("Search SoundCloud for songs to download").assertIsDisplayed()
+                onNodeWithText("Search SoundCloud for songs to download, or paste a track link").assertIsDisplayed()
                 snapshot("soundcloud-search-empty")
                 // Back in the library, the category picked before is still chosen.
                 onNodeWithTag("search-source:LIBRARY").performClick()

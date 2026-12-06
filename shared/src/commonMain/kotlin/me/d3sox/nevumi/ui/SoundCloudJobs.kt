@@ -2,9 +2,12 @@ package me.d3sox.nevumi.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -12,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.app.MusicController
+import me.d3sox.nevumi.soundcloud.ScGateBrowser
 import me.d3sox.nevumi.soundcloud.ScGateDestination
 import me.d3sox.nevumi.soundcloud.SoundCloudJob
 import me.d3sox.nevumi.soundcloud.SoundCloudJobState
@@ -44,16 +48,29 @@ import me.d3sox.nevumi.resources.sources_soundcloud_download_description
 import me.d3sox.nevumi.resources.sources_to_music_server
 import me.d3sox.nevumi.resources.sources_to_this_device
 import me.d3sox.nevumi.resources.sources_view_browser
+import me.d3sox.nevumi.resources.sources_paste_different_link
+import me.d3sox.nevumi.resources.sources_paste_different_link_hint
+import me.d3sox.nevumi.resources.sources_retry_headed
+import me.d3sox.nevumi.resources.sources_retry_headed_hint
+import me.d3sox.nevumi.resources.sources_retry_headless
+import me.d3sox.nevumi.resources.sources_retry_headless_hint
+import me.d3sox.nevumi.resources.sources_retry_xvfb
+import me.d3sox.nevumi.resources.sources_retry_xvfb_hint
+import me.d3sox.nevumi.resources.sources_stream_instead
+import me.d3sox.nevumi.resources.sources_stream_instead_hint
+import me.d3sox.nevumi.resources.sources_try_another_way
+import me.d3sox.nevumi.resources.sources_try_another_way_intro
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * One SoundCloud download in the Downloads page, with the choices sc-gate-dl waits for; [viewer] is sc-gate-dl's browser viewer.
- * [librarySong] is the downloaded song while it is in the library.
+ * [librarySong] is the downloaded song while it is in the library. A failed download can retry in [retryModes], best first.
  */
 @Composable
 internal fun SoundCloudJobItem(job: SoundCloudJob, controller: MusicController, viewer: Boolean, librarySong: String? = null,
-    showInSongs: (String) -> Unit = {}, checkTags: () -> Unit) {
+    showInSongs: (String) -> Unit = {}, retryModes: List<ScGateBrowser> = emptyList(), checkTags: () -> Unit) {
     var pastingLink by remember { mutableStateOf(false) }
+    var recovering by remember { mutableStateOf(false) }
     var choosingTrack by remember { mutableStateOf(false) }
     var viewerError by remember { mutableStateOf<String?>(null) }
     val browser = LocalUriHandler.current
@@ -106,6 +123,7 @@ internal fun SoundCloudJobItem(job: SoundCloudJob, controller: MusicController, 
                 JobButton(stringResource(Res.string.sources_cancel_download), title, AppIcon.CLOSE) { controller.cancelSoundCloudDownload(job.id) }
             if (job.state in setOf(SoundCloudJobState.FAILED, SoundCloudJobState.LOST, SoundCloudJobState.CANCELLED))
                 JobButton(stringResource(Res.string.retry), title, AppIcon.REFRESH, ActionStyle.TONAL) { controller.retrySoundCloudDownload(job.id) }
+            if (job.recoverable) JobButton(stringResource(Res.string.sources_try_another_way), title, AppIcon.ANOTHER_WAY) { recovering = true }
             if (!job.active && job.state !in setOf(SoundCloudJobState.NEEDS_LINK, SoundCloudJobState.NEEDS_TRACK, SoundCloudJobState.NEEDS_TAGS))
                 JobButton(stringResource(Res.string.sources_remove_from_list), title, AppIcon.REMOVE) { controller.dismissSoundCloudDownload(job.id) }
         }
@@ -121,6 +139,31 @@ internal fun SoundCloudJobItem(job: SoundCloudJob, controller: MusicController, 
             confirmButton = { TextButton(onClick = { controller.submitSoundCloudLink(job.id, link); pastingLink = false }, enabled = link.isNotBlank()) { Text(stringResource(Res.string.sources_continue)) } },
             dismissButton = { TextButton(onClick = { pastingLink = false }) { Text(stringResource(Res.string.cancel)) } })
     }
+    if (recovering) AlertDialog(onDismissRequest = { recovering = false }, title = { Text(stringResource(Res.string.sources_try_another_way)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(Res.string.sources_try_another_way_intro), Modifier.padding(bottom = 8.dp))
+                @Composable fun Option(icon: AppIcon, label: String, hint: String, choose: () -> Unit) =
+                    ListItem(headlineContent = { Text(label) }, supportingContent = { Text(hint) }, leadingContent = { Icon(icon.vector, null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { recovering = false; choose() })
+                retryModes.forEach { mode ->
+                    val (label, hint) = when (mode) {
+                        ScGateBrowser.HEADED -> Res.string.sources_retry_headed to Res.string.sources_retry_headed_hint
+                        ScGateBrowser.XVFB -> Res.string.sources_retry_xvfb to Res.string.sources_retry_xvfb_hint
+                        ScGateBrowser.HEADLESS -> Res.string.sources_retry_headless to Res.string.sources_retry_headless_hint
+                    }
+                    Option(AppIcon.REFRESH, stringResource(label), stringResource(hint)) { controller.retrySoundCloudDownload(job.id, mode) }
+                }
+                Option(AppIcon.LINK, stringResource(Res.string.sources_paste_different_link), stringResource(Res.string.sources_paste_different_link_hint)) {
+                    pastingLink = true
+                }
+                Option(AppIcon.DOWNLOAD, stringResource(Res.string.sources_stream_instead), stringResource(Res.string.sources_stream_instead_hint)) {
+                    controller.useSoundCloudStream(job.id)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { recovering = false }) { Text(stringResource(Res.string.cancel)) } })
     if (choosingTrack) AlertDialog(onDismissRequest = { choosingTrack = false }, title = { Text(stringResource(Res.string.sources_choose_the_song)) },
         text = {
             Column {

@@ -92,7 +92,7 @@ class ScGateClientTest {
             assertEquals("library", body.getValue("destination").jsonPrimitive.content)
             // Without a choice sc-gate-dl uses its own browser mode and finishes the job unattended.
             assertFalse("browserMode" in body || "reviewTags" in body)
-            respond("""{"jobId":"job-1","track":null,"hypedditUrl":null,"needsHypedditUrl":true,"started":false,
+            respond("""{"jobId":"job-1","track":null,"gateUrl":null,"needsGateUrl":true,"started":false,
                 "soundcloudDownloadWarning":null,"destination":"library"}""", headers = json)
         })
         try {
@@ -159,7 +159,7 @@ class ScGateClientTest {
             val body = Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject
             assertEquals("headed", body.getValue("browserMode").jsonPrimitive.content)
             assertTrue(body.getValue("reviewTags").jsonPrimitive.boolean)
-            respond("""{"jobId":"job-1","started":true,"needsHypedditUrl":false}""", headers = json)
+            respond("""{"jobId":"job-1","started":true,"needsGateUrl":false}""", headers = json)
         })
         try {
             val created = ScGateClient(http, "http://homelan:3000").createJob("https://soundcloud.com/a/night", ScGateFormat.MP3_320,
@@ -189,7 +189,7 @@ class ScGateClientTest {
             val waiting = client.job("waiting")
             assertEquals(ScGateTags("Night [FREE DL]", "A", "", "House"), waiting.tags)
             assertEquals(ScGateTags("Night", "Artist A", "Night EP"), waiting.fileTags)
-            assertTrue(waiting.hasCover && waiting.hasFileCover && waiting.lossySource)
+            assertTrue(waiting.hasCover && waiting.hasFileCover && waiting.losslessSource == false)
             assertEquals("Night [123].m4a", waiting.downloadFilename)
         } finally { http.close() }
     }

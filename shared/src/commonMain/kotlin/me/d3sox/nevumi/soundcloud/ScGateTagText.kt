@@ -61,17 +61,29 @@ internal fun ScGateTags.withoutPromo(): ScGateTags {
 
 private val unsafeFileCharacters = Regex("""[<>:"/\\|?*]""")
 private val whitespace = Regex("""\s+""")
-private val convertedToMp3 = Regex("""\.(wav|aiff|aif|flac|m4a|aac|ogg|opus|webm)$""", RegexOption.IGNORE_CASE)
+private val losslessExtensions = listOf(".wav", ".aiff", ".aif", ".flac", ".ape", ".wv", ".alac", ".tta")
+private val lossyExtensions = listOf(".m4a", ".aac", ".ogg", ".opus", ".webm")
+private val extension = Regex("""\.[^.]+$""")
 
 private fun fileNamePart(value: String) = whitespace.replace(unsafeFileCharacters.replace(value, ""), " ").trim()
 
-/** The name sc-gate-dl gives the tagged file of [fileName]. */
-internal fun taggedFileName(fileName: String?, format: ScGateFormat, artistTitle: Boolean, tags: ScGateTags): String {
+/**
+ * The name sc-gate-dl gives the tagged file of [fileName], like its `previewProcessedFilename`: MP3 and AAC downloads
+ * keep their format unless FLAC is chosen, other ones are converted. [losslessSource] is sc-gate-dl's probe of the source.
+ */
+internal fun taggedFileName(fileName: String?, format: ScGateFormat, artistTitle: Boolean, tags: ScGateTags, losslessSource: Boolean? = null): String {
     if (fileName.isNullOrEmpty()) return ""
-    val extension = if (format == ScGateFormat.FLAC) ".flac" else ".mp3"
-    return when {
-        artistTitle -> "${fileNamePart(tags.artist).ifEmpty { "Unknown Artist" }} - ${fileNamePart(tags.title).ifEmpty { "Unknown Title" }}$extension"
-        format == ScGateFormat.FLAC -> fileName.replace(Regex("""\.[^.]+$"""), ".flac")
-        else -> convertedToMp3.replace(fileName, ".mp3")
+    val name = fileName.lowercase()
+    val own = extension.find(fileName)?.value.orEmpty()
+    val converted = when {
+        !name.endsWith(".mp3") && (losslessExtensions + lossyExtensions).none(name::endsWith) -> null
+        format == ScGateFormat.FLAC -> ".flac"
+        name.endsWith(".mp3") || losslessSource != true && (name.endsWith(".m4a") || name.endsWith(".aac")) -> null
+        format == ScGateFormat.M4A_AAC -> ".m4a"
+        else -> ".mp3"
     }
+    // A raw AAC stream moves into an M4A file when it is tagged.
+    val result = converted ?: if (own.equals(".aac", ignoreCase = true)) ".m4a" else own
+    return if (artistTitle) "${fileNamePart(tags.artist).ifEmpty { "Unknown Artist" }} - ${fileNamePart(tags.title).ifEmpty { "Unknown Title" }}$result"
+    else if (own.isEmpty()) fileName + result else fileName.dropLast(own.length) + result
 }

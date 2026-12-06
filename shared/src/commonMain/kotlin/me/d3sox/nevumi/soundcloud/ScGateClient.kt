@@ -40,9 +40,12 @@ import me.d3sox.nevumi.artwork.readArtwork
 import me.d3sox.nevumi.navidrome.normalizeServerAddress
 import kotlin.math.roundToInt
 
-/** Output formats Nevumi asks sc-gate-dl for; its original format may be AIFF or OGG, which the local scanner cannot index. */
+/**
+ * Output formats Nevumi asks sc-gate-dl for; its original format may be AIFF or OGG, which the local scanner cannot index.
+ * The server's `SC_GATE_DL_BITRATE` sets the MP3 and AAC bitrate, and MP3 or AAC downloads keep their own format.
+ */
 @Serializable
-enum class ScGateFormat(val apiName: String, val label: String) { MP3_320("mp3-320", "MP3 320"), FLAC("flac", "FLAC") }
+enum class ScGateFormat(val apiName: String, val label: String) { MP3_320("mp3-320", "MP3"), M4A_AAC("m4a-aac", "M4A (AAC)"), FLAC("flac", "FLAC") }
 
 /** Where sc-gate-dl leaves the finished file: in the music server's library or for this device to download. */
 @Serializable
@@ -58,8 +61,12 @@ enum class ScGateBrowser(val apiName: String, val label: String) {
 @Serializable
 enum class SoundCloudSource { DOWNLOAD, GATE, NONE }
 
+/** [signInWarning] is sc-gate-dl's notice that it cannot sign in to SoundCloud, such as without Firefox. */
 data class ScGateCapabilities(val search: Boolean, val libraryDestination: Boolean,
-    val browserModes: List<ScGateBrowser> = emptyList(), val browserViewUrl: String? = null)
+    val browserModes: List<ScGateBrowser> = emptyList(), val browserViewUrl: String? = null, val signInWarning: String? = null)
+
+/** sc-gate-dl runs [commit], which is behind the [latestCommit] of its repository. */
+data class ScGateUpdate(val commit: String, val latestCommit: String)
 
 /** Tags sc-gate-dl writes into a downloaded file. */
 @Serializable
@@ -83,8 +90,8 @@ data class ScGateJobStatus(val stage: String, val message: String, val percent: 
     val totalBytes: Long? = null, val requiresAttention: Boolean = false, val bandcampTracks: List<BandcampChoice> = emptyList(),
     val queuePosition: Int? = null, val libraryFilename: String? = null, val outputFilename: String? = null,
     val error: String? = null, val tags: ScGateTags? = null, val browserActive: Boolean = false, val fileTags: ScGateTags? = null,
-    val hasCover: Boolean = false, val hasFileCover: Boolean = false, val lossySource: Boolean = false, val downloadFilename: String? = null,
-    val browserMode: ScGateBrowser? = null)
+    val hasCover: Boolean = false, val hasFileCover: Boolean = false, val losslessSource: Boolean? = null, val downloadFilename: String? = null,
+    val browserMode: ScGateBrowser? = null, val fileSize: Long? = null)
 
 /** The tags to finish a job with; [keepFileTags] keeps a downloaded MP3's own tags instead. */
 class ScGateTagChoice(val tags: ScGateTags, val keepFileTags: Boolean = false, val artistTitleName: Boolean = true,
@@ -110,7 +117,15 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
         val modes = (body["browserModes"] as? JsonArray).orEmpty().mapNotNull { mode ->
             ScGateBrowser.entries.firstOrNull { it.apiName == (mode as? JsonPrimitive)?.contentOrNull }
         }
-        return ScGateCapabilities(body.boolean("search"), body.boolean("libraryDestination"), modes, body.text("browserViewUrl")?.takeIf { it.isNotBlank() })
+        return ScGateCapabilities(body.boolean("search"), body.boolean("libraryDestination"), modes, body.text("browserViewUrl")?.takeIf { it.isNotBlank() },
+            body.text("signInWarning")?.takeIf { it.isNotBlank() })
+    }
+
+    /** The update sc-gate-dl is missing, or null when it runs the latest commit or cannot tell, like servers without this check. */
+    suspend fun update(): ScGateUpdate? {
+        val body = try { json(HttpMethod.Get, "/api/version") } catch (_: ScGateException) { return null }
+        if (!body.boolean("outdated")) return null
+        return ScGateUpdate(body.text("commit") ?: return null, body.text("latestCommit") ?: return null)
     }
 
     suspend fun search(query: String, offset: Int = 0, limit: Int = 20): SoundCloudPage {
@@ -145,7 +160,7 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
             if (reviewTags) put("reviewTags", true)
         })
         return ScGateJobStart(requireNotNull(body.text("jobId")) { "sc-gate-dl did not return a job" }, body.boolean("started"),
-            body.boolean("needsHypedditUrl"), body.text("soundcloudDownloadWarning"))
+            body.boolean("needsGateUrl"), body.text("soundcloudDownloadWarning"))
     }
 
     suspend fun job(id: String): ScGateJobStatus = scGateRequest {
@@ -159,8 +174,8 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
                 BandcampChoice(it.jsonObject.text("title").orEmpty(), it.jsonObject.text("url").orEmpty())
             }, progress["queuePosition"]?.jsonPrimitive?.intOrNull, body.text("libraryFilename"), body.text("outputFilename"),
             body.text("error"), tags(body["defaultMetadata"]), progress.boolean("browserActive"), tags(body["existingMetadata"]),
-            body.boolean("hasArtwork"), body.boolean("hasExistingArtwork"), (body["sourceIsLossless"] as? JsonPrimitive)?.booleanOrNull == false,
-            body.text("downloadFilename"), ScGateBrowser.entries.firstOrNull { it.apiName == body.text("browserMode") })
+            body.boolean("hasArtwork"), body.boolean("hasExistingArtwork"), (body["sourceIsLossless"] as? JsonPrimitive)?.booleanOrNull,
+            body.text("downloadFilename"), ScGateBrowser.entries.firstOrNull { it.apiName == body.text("browserMode") }, body.long("fileSize"))
     }
 
     /** The cover sc-gate-dl found for the job, or with [fromFile] the one the downloaded MP3 already has. */
@@ -190,10 +205,13 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
 
     /** A gate link, or the SoundCloud track itself to download its stream. */
     suspend fun setGateLink(id: String, link: String) {
-        json(HttpMethod.Post, "/api/job/$id/hypeddit", body = buildJsonObject { put("hypedditUrl", link) })
+        json(HttpMethod.Post, "/api/job/$id/gate", body = buildJsonObject { put("gateUrl", link) })
     }
 
-    suspend fun start(id: String) { json(HttpMethod.Post, "/api/job/$id/start", body = JsonObject(emptyMap())) }
+    /** Starts or restarts a job, with [browser] instead of the browser mode it was created with. */
+    suspend fun start(id: String, browser: ScGateBrowser? = null) {
+        json(HttpMethod.Post, "/api/job/$id/start", body = buildJsonObject { browser?.let { put("browserMode", it.apiName) } })
+    }
 
     suspend fun chooseBandcampTrack(id: String, trackUrl: String) {
         json(HttpMethod.Post, "/api/job/$id/bandcamp-track", body = buildJsonObject { put("trackUrl", trackUrl) })

@@ -69,7 +69,7 @@ internal fun BulkTagEditor(tracks: List<Track>, controller: MusicController, tar
             fields.forEach { field ->
                 Row(Modifier.fillMaxWidth().toggleable(field in changed, enabled = !saving, role = Role.Checkbox) {
                     changed = if (it) changed + field else changed - field
-                }, verticalAlignment = Alignment.CenterVertically) {
+                }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Checkbox(field in changed, onCheckedChange = null, enabled = !saving)
                     Text(stringResource(field.change))
                 }

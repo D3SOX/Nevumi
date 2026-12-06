@@ -53,19 +53,23 @@ data class SoundCloudProfile(val baseUrl: String, val format: ScGateFormat = ScG
      * sc-gate-dl offers a viewer for its visible browser, such as noVNC. Its address can carry a password, so it is not saved
      * but asked for each time it opens.
      */
-    val browserViewer: Boolean = false) {
+    val browserViewer: Boolean = false,
+    /** sc-gate-dl cannot sign in to SoundCloud, such as without Firefox, so gates that need an account fail. */
+    val signInWarning: String? = null) {
     internal fun with(capabilities: ScGateCapabilities) = copy(libraryDestination = capabilities.libraryDestination,
-        browserModes = capabilities.browserModes, browserViewer = capabilities.browserViewUrl != null,
+        browserModes = capabilities.browserModes, browserViewer = capabilities.browserViewUrl != null, signInWarning = capabilities.signInWarning,
         browser = browser?.takeIf { it in capabilities.browserModes })
 }
 
 /** What sc-gate-dl offers for the tags of a downloaded file; [fileTags] and [fileCover] come from the file itself. */
 @Serializable
 data class SoundCloudTagReview(val tags: ScGateTags, val fileTags: ScGateTags? = null, val cover: Boolean = false, val fileCover: Boolean = false,
-    /** A FLAC download whose source was lossy. */
-    val lossySource: Boolean = false,
+    /** Whether sc-gate-dl found the downloaded source lossless; null when it did not check. */
+    val losslessSource: Boolean? = null,
     /** The downloaded file's name on the server. */
-    val fileName: String? = null)
+    val fileName: String? = null,
+    /** The downloaded file's size in bytes. */
+    val fileSize: Long? = null)
 
 @Serializable
 enum class SoundCloudJobState { STARTING, WORKING, NEEDS_LINK, NEEDS_TRACK, NEEDS_TAGS, TRANSFERRING, IMPORTING, COMPLETE, FAILED, LOST, CANCELLED }
@@ -112,11 +116,15 @@ data class SoundCloudJob(
     val tags: ScGateTags? = null,
     /** sc-gate-dl's visible gate browser is open, so its browser viewer shows it. */
     val browser: Boolean = false,
+    /** The browser mode sc-gate-dl last ran the job's gate in. */
+    val browserMode: ScGateBrowser? = null,
 ) {
     val active: Boolean get() = state in setOf(SoundCloudJobState.STARTING, SoundCloudJobState.WORKING,
         SoundCloudJobState.TRANSFERRING, SoundCloudJobState.IMPORTING)
     val finished: Boolean get() = state in setOf(SoundCloudJobState.COMPLETE, SoundCloudJobState.FAILED,
         SoundCloudJobState.LOST, SoundCloudJobState.CANCELLED)
+    /** sc-gate-dl still has the failed job, so it can try another browser mode, another gate link or the SoundCloud stream. */
+    val recoverable: Boolean get() = state == SoundCloudJobState.FAILED && remoteId != null && fileName == null
 }
 
 /** Saves finished downloads on this device. */
@@ -255,6 +263,9 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
 
     private suspend fun client(job: SoundCloudJob) = ScGateClient(http, job.baseUrl, route(job.baseUrl))
 
+    /** The browser mode chosen for the job's server in Settings, which may have changed since the job started. */
+    private suspend fun browser(job: SoundCloudJob) = store.read<SoundCloudProfile>("soundcloud:profile")?.takeIf { it.baseUrl == job.baseUrl }?.browser
+
     /** Also updates the connected server's profile, which may have gained a library folder or a browser viewer since it was set up. */
     suspend fun capabilities(baseUrl: String): ScGateCapabilities {
         val address = normalizeServerAddress(baseUrl)
@@ -270,6 +281,9 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
         }
         return capabilities
     }
+
+    /** The update the sc-gate-dl server at [baseUrl] is missing, if it can tell. */
+    suspend fun serverUpdate(baseUrl: String): ScGateUpdate? = normalizeServerAddress(baseUrl).let { ScGateClient(http, it, route(it)).update() }
 
     suspend fun connect(baseUrl: String, format: ScGateFormat, destination: SoundCloudDestination, browser: ScGateBrowser? = null,
         reviewTags: Boolean = false): SoundCloudProfile {
@@ -347,30 +361,30 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
     private suspend fun withBaseline(job: SoundCloudJob): SoundCloudJob = if (job.destination != ScGateDestination.LIBRARY) job
         else job.copy(knownSongsRevision = store.revision("source-owners"), knownSongIds = knownMatches(job, null))
 
-    /** Restarts [job] as a new server job when nobody changed it meanwhile. */
-    private suspend fun restart(job: SoundCloudJob) {
+    /** Restarts [job] as a new server job, in [browser] or the mode chosen in Settings, when nobody changed it meanwhile. */
+    private suspend fun restart(job: SoundCloudJob, browser: ScGateBrowser? = null) {
         // A new server job goes to the server configured now, which may differ from the one that lost or canceled it.
         val profile = requireNotNull(store.read<SoundCloudProfile>("soundcloud:profile")) { "Set up SoundCloud downloads in Settings first" }
         val restarted = withBaseline(job.copy(state = SoundCloudJobState.STARTING, message = "Looking for a download", remoteId = null,
             baseUrl = profile.baseUrl, musicServerId = musicServerFor(profile, job.destination)))
         creating.update { it + job.id }
-        if (replace(job, restarted)) create(restarted) else creating.update { it - job.id }
+        if (replace(job, restarted)) create(restarted, browser) else creating.update { it - job.id }
     }
 
-    /** Asks sc-gate-dl to create the job saved as [job]; the caller has marked it as [creating]. */
-    private suspend fun create(job: SoundCloudJob): SoundCloudJob {
+    /** Asks sc-gate-dl to create the job saved as [job], in [browser] or the mode chosen in Settings; the caller has marked it as [creating]. */
+    private suspend fun create(job: SoundCloudJob, browser: ScGateBrowser? = null): SoundCloudJob {
         // Keeps a keep-offline request made while sc-gate-dl was creating the job.
         suspend fun finish(change: (SoundCloudJob) -> SoundCloudJob) = edits.withLock {
             change(job.copy(keepOffline = store.read<SoundCloudJob>("soundcloud-job:${job.id}")?.keepOffline ?: job.keepOffline)).also { save(it) }
         }
         try {
-            // The browser mode was chosen for the server in Settings, which may have changed since the job started.
-            val browser = store.read<SoundCloudProfile>("soundcloud:profile")?.takeIf { it.baseUrl == job.baseUrl }?.browser
-            val created = client(job).createJob(job.track.url, job.format, job.destination, browser, job.reviewTags)
+            val mode = browser ?: browser(job)
+            val created = client(job).createJob(job.track.url, job.format, job.destination, mode, job.reviewTags)
             val next = finish {
                 it.copy(remoteId = created.jobId, state = if (created.needsGateLink) SoundCloudJobState.NEEDS_LINK else SoundCloudJobState.WORKING,
                     message = if (created.needsGateLink) "No download link found" else created.warning ?: "Starting", percent = 0,
-                    attention = false, fileName = null, location = null, trackId = null, excludedFolder = null, review = null, tags = null, browser = false)
+                    attention = false, fileName = null, location = null, trackId = null, excludedFolder = null, review = null, tags = null, browser = false,
+                    browserMode = mode)
             }
             if (next.active) schedule()
             return next
@@ -382,16 +396,17 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
         } finally { creating.update { it - job.id } }
     }
 
-    /** Continues a job that needs a gate link; the SoundCloud track itself downloads its stream. */
+    /** Continues a job that needs a gate link or failed with the one it had; the SoundCloud track itself downloads its stream. */
     suspend fun submitLink(id: String, link: String) {
         val job = job(id)
-        require(job.state == SoundCloudJobState.NEEDS_LINK) { "This download does not need a link" }
+        require(job.state == SoundCloudJobState.NEEDS_LINK || job.recoverable) { "This download does not need a link" }
         require(link.isNotBlank()) { "Paste a download link" }
         val client = client(job)
         val remoteId = requireNotNull(job.remoteId)
         client.setGateLink(remoteId, link.trim())
         client.start(remoteId)
-        replace(job, job.copy(state = SoundCloudJobState.WORKING, message = "Starting"))
+        failures.update { it - id }
+        replace(job, job.copy(state = SoundCloudJobState.WORKING, message = "Starting", attention = false))
         schedule()
     }
 
@@ -448,8 +463,11 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
         }
     }
 
-    /** Resumes where the job stopped: indexing or saving a finished file, restarting the server's job, or starting a new one. */
-    suspend fun retry(id: String) {
+    /**
+     * Resumes where the job stopped: indexing or saving a finished file, restarting the server's job, or starting a new one.
+     * The gate runs in [browser], or else in the mode chosen in Settings.
+     */
+    suspend fun retry(id: String, browser: ScGateBrowser? = null) {
         val job = job(id)
         require(job.state in setOf(SoundCloudJobState.FAILED, SoundCloudJobState.LOST, SoundCloudJobState.CANCELLED)) { "This download is not stopped" }
         failures.update { it - id }
@@ -459,16 +477,17 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
             replace(job, job.copy(state = next, message = "Retrying"))
         // A canceled job may have stopped before it had a download link, which sc-gate-dl cannot resume.
         } else if (remoteId == null || job.state == SoundCloudJobState.LOST || job.state == SoundCloudJobState.CANCELLED) {
-            restart(job)
+            restart(job, browser)
             return
         } else {
-            try { client(job).start(remoteId) }
+            val mode = browser ?: browser(job)
+            try { client(job).start(remoteId, mode) }
             catch (error: ScGateException) {
-                if (error.status == 404) { restart(job); return }
+                if (error.status == 404) { restart(job, browser); return }
                 // A job that is already running or waits for a link reports its real stage on the next poll.
                 if (error.status != 400) throw error
             }
-            replace(job, job.copy(state = SoundCloudJobState.WORKING, message = "Retrying", attention = false))
+            replace(job, job.copy(state = SoundCloudJobState.WORKING, message = "Retrying", attention = false, browserMode = mode ?: job.browserMode))
         }
         schedule()
     }
@@ -519,12 +538,12 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
     private suspend fun poll(job: SoundCloudJob) {
         val status = client(job).job(requireNotNull(job.remoteId))
         val next = when (status.stage) {
-            "waiting_hypeddit" -> job.copy(state = SoundCloudJobState.NEEDS_LINK, message = "No download link found", attention = false, browser = false)
+            "waiting_gate" -> job.copy(state = SoundCloudJobState.NEEDS_LINK, message = "No download link found", attention = false, browser = false)
             "waiting_bandcamp_track" -> job.copy(state = SoundCloudJobState.NEEDS_TRACK, message = "Choose the song on the Bandcamp album",
                 bandcampTracks = status.bandcampTracks, attention = false, browser = false)
             "waiting_metadata" -> job.copy(state = SoundCloudJobState.NEEDS_TAGS, message = "Check the tags to finish", percent = 100, attention = false,
                 browser = false, review = SoundCloudTagReview(status.tags ?: ScGateTags(job.track.title, job.track.artist), status.fileTags?.takeUnless { it.blank },
-                    status.hasCover, status.hasFileCover, status.lossySource, status.downloadFilename ?: status.outputFilename))
+                    status.hasCover, status.hasFileCover, status.losslessSource, status.downloadFilename ?: status.outputFilename, status.fileSize))
             "error" -> job.copy(state = SoundCloudJobState.FAILED, message = status.error ?: status.message.ifBlank { "sc-gate-dl could not download this song" },
                 attention = false, browser = false)
             "cancelled" -> job.copy(state = SoundCloudJobState.CANCELLED, message = "Canceled on sc-gate-dl", attention = false, browser = false)
@@ -540,7 +559,7 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
             else -> job.copy(message = status.message.ifBlank { "Downloading" }, percent = status.percent.coerceIn(0, 100),
                 attention = status.requiresAttention, browser = status.browserMode == ScGateBrowser.HEADED &&
                     (status.browserActive || job.browser && status.stage !in setOf("downloading", "processing_audio")))
-        }
+        }.let { if (status.browserMode != null) it.copy(browserMode = status.browserMode) else it }
         if (replace(job, next) && next.state != SoundCloudJobState.WORKING) advance(next)
     }
 
