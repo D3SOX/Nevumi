@@ -91,6 +91,8 @@ internal class DownloadTagReview(val key: String, val intro: String, val origina
 @Composable
 private fun rememberCover(review: DownloadTagReview, available: Boolean, fromFile: Boolean): ArtworkImage {
     val cover by produceState(ArtworkImage(null, loading = available), review.key, available) {
+        // A new review or cover starts loading again instead of showing the previous one.
+        value = ArtworkImage(null, loading = available)
         if (!available) return@produceState
         value = ArtworkImage(try {
             review.loadCover(fromFile)?.let { withContext(Dispatchers.Default) { decodeArtwork(it, 512) } }
@@ -141,6 +143,7 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
     val serverCover = rememberCover(review, review.cover, fromFile = false)
     val fileCover = rememberCover(review, review.fileCover, fromFile = true)
     val chosenCover by produceState(ArtworkImage(null, loading = cover != null), cover) {
+        value = ArtworkImage(null, loading = cover != null)
         value = ArtworkImage(cover?.let { withContext(Dispatchers.Default) { decodeArtwork(it, 512) } }, loading = false)
     }
     val writeFailed = stringResource(Res.string.sources_write_tags_failed)
@@ -167,9 +170,8 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
     @Composable fun Field(field: TagField, modifier: Modifier) {
         val value = field.of(tags)
         val default = field.of(original)
-        // The file's own tag, where it differs from sc-gate-dl's, cleaned or not; it stays while the form changes.
-        val inFile = fileTags?.let { field.of(it).trim() }
-            ?.takeIf { it.isNotEmpty() && it != default.trim() && it != field.of(cleanedOriginal).trim() }
+        // The file's own tag, where it differs from sc-gate-dl's. It stays while the form changes, so it can always be copied back.
+        val inFile = fileTags?.let { field.of(it).trim() }?.takeIf { it.isNotEmpty() && it != default.trim() }
         val resetDescription = stringResource(field.reset)
         val copyDescription = stringResource(field.copy)
         OutlinedTextField(value, { tags = field.set(tags, it) }, modifier, label = { Text(stringResource(field.label)) }, singleLine = true,

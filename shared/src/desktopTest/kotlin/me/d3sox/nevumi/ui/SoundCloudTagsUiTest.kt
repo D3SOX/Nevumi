@@ -128,6 +128,10 @@ class SoundCloudTagsUiTest {
                 onNodeWithText("Other - Night Swim [FREE DL]").assertDoesNotExist()
                 onNodeWithText("Undo cleanup").assertExists()
                 onNodeWithText("In the file: Swim EP").performClick()
+                // The file's title matches the cleaned one, and stays to copy back after an edit.
+                onNode(hasSetTextAction() and hasText("Night Swim")).performTextReplacement("Draft")
+                onNodeWithText("In the file: Night Swim").performClick()
+                onNode(hasSetTextAction() and hasText("Night Swim")).assertExists()
                 onNodeWithText("Change cover").performScrollTo().performClick()
                 onNodeWithText("Use the file’s cover").assertIsDisplayed()
                 snapshot("soundcloud-tags-cover-menu")
