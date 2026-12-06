@@ -25,12 +25,35 @@ private val lineBreaks = Regex("""\s*[\r\n]+\s*""")
 /** Joins pasted lines with spaces, since a single-line search field holds them but shows only the first line. */
 internal fun String.joinLines(): String = if ('\n' in this || '\r' in this) replace(lineBreaks, " ") else this
 
-/** Joins pasted lines like [String.joinLines], keeping the cursor after the text it followed. */
+/** Joins pasted lines like [String.joinLines]. A cursor inside a joined line break moves after its space. */
 internal fun TextFieldValue.joinLines(): TextFieldValue {
     val joined = text.joinLines()
     if (joined == text) return this
-    fun offset(old: Int) = text.substring(0, old).joinLines().length.coerceAtMost(joined.length)
+    val breaks = lineBreaks.findAll(text).toList()
+    fun offset(old: Int): Int {
+        var removed = 0
+        for (lineBreak in breaks) {
+            if (old <= lineBreak.range.first) break
+            if (old <= lineBreak.range.last + 1) return lineBreak.range.first - removed + 1
+            removed += lineBreak.value.length - 1
+        }
+        return old - removed
+    }
     return TextFieldValue(joined, TextRange(offset(selection.start), offset(selection.end)))
+}
+
+/**
+ * The value for a single-line search field whose text the caller keeps as a String. Pasted lines join with spaces,
+ * and the field keeps its own cursor, so a paste in the middle of the text leaves the cursor after the pasted text.
+ */
+@Composable
+internal fun rememberJoinedLines(text: String, onText: (String) -> Unit): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
+    var value by remember { mutableStateOf(TextFieldValue(text)) }
+    // Like Compose's String text fields, a text change from the caller keeps the cursor where it is, within the new text.
+    return (if (value.text == text) value else TextFieldValue(text, value.selection)) to { changed ->
+        value = changed.joinLines()
+        if (value.text != text) onText(value.text)
+    }
 }
 
 /** Where a search looks: the library, or SoundCloud or YouTube, which [SearchType] names for their results. */

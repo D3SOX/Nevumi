@@ -237,7 +237,10 @@ internal fun LibraryQueryFields(initial: LibraryQuery, includeSearchAndOrder: Bo
             notPlayedWithinDays = integer(unplayedDays))
     }
     SideEffect { change(result.getOrNull()) }
-    if (includeSearchAndOrder) OutlinedTextField(base.text, { base = base.copy(text = it.joinLines()) }, label = { Text(stringResource(Res.string.sources_search_text)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    if (includeSearchAndOrder) {
+        val (text, changeText) = rememberJoinedLines(base.text) { base = base.copy(text = it) }
+        OutlinedTextField(text, changeText, label = { Text(stringResource(Res.string.sources_search_text)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    }
     OutlinedTextField(base.genre.orEmpty(), { base = base.copy(genre = it.takeIf(String::isNotBlank)) }, label = { Text(stringResource(Res.string.sources_genre)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     if (includeSearchAndOrder) {
         QueryToggle(stringResource(Res.string.sources_favorites_only), base.favoritesOnly) { base = base.copy(favoritesOnly = it) }
