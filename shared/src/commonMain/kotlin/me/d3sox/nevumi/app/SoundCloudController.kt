@@ -60,6 +60,10 @@ class SoundCloudController internal constructor(private val context: ControllerC
         server.scGateAccess(address)
         return service().capabilities(address)
     }
+    suspend fun soundCloudServerUpdate(address: String): ScGateUpdate? {
+        server.scGateAccess(address)
+        return service().serverUpdate(address)
+    }
     suspend fun connectSoundCloud(address: String, format: ScGateFormat, destination: SoundCloudDestination, browser: ScGateBrowser? = null,
         reviewTags: Boolean = false): SoundCloudProfile {
         server.scGateAccess(address)
@@ -87,7 +91,10 @@ class SoundCloudController internal constructor(private val context: ControllerC
         reachProfile()
         service().submitLink(id, link)
     }
-    fun useSoundCloudStream(id: String) = context.action(serialized = false) { service().useStream(id) }
+    fun useSoundCloudStream(id: String) = context.action(serialized = false) {
+        reachProfile()
+        service().useStream(id)
+    }
     fun chooseSoundCloudTrack(id: String, url: String) = context.action(serialized = false) { service().chooseBandcampTrack(id, url) }
     suspend fun soundCloudCover(id: String, fromFile: Boolean): ByteArray = service().cover(id, fromFile)
     suspend fun finishSoundCloudTags(id: String, choice: ScGateTagChoice) {
@@ -100,9 +107,10 @@ class SoundCloudController internal constructor(private val context: ControllerC
         return service().browserView(id)
     }
     fun cancelSoundCloudDownload(id: String) = context.action(serialized = false) { service().cancel(id) }
-    fun retrySoundCloudDownload(id: String) = context.action(serialized = false) {
+    /** Retries in [browser], or else in the browser mode chosen in Settings. */
+    fun retrySoundCloudDownload(id: String, browser: ScGateBrowser? = null) = context.action(serialized = false) {
         reachProfile()
-        service().retry(id)
+        service().retry(id, browser)
     }
     fun dismissSoundCloudDownload(id: String) = context.action(serialized = false) { service().dismiss(id) }
     /** Adds the folder a finished download was saved to, so the song joins the library. */

@@ -79,7 +79,7 @@ class SoundCloudDownloadsTest {
         var polls = 0
         val fixture = fixture { request ->
             when (request.url.encodedPath) {
-                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsHypedditUrl":false}""", headers = json)
+                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsGateUrl":false}""", headers = json)
                 "/api/job/j1" -> respond(if (polls++ == 0) status("downloading", 40) else status("ready", 100, outputFilename = "Artist - Night Drive.mp3"),
                     headers = json)
                 "/api/job/j1/file" -> respond(audio, headers = headersOf(HttpHeaders.ContentType, "audio/mpeg"))
@@ -113,7 +113,7 @@ class SoundCloudDownloadsTest {
                     "browserViewUrl":"http://{host}:6080/vnc.html?autoconnect=true"}""", headers = json)
                 "/api/job" -> {
                     created = Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject
-                    respond("""{"jobId":"j1","started":true,"needsHypedditUrl":false}""", headers = json)
+                    respond("""{"jobId":"j1","started":true,"needsGateUrl":false}""", headers = json)
                 }
                 "/api/job/j1" -> respond(when (stage.get()) {
                     "gate" -> """{"progress":{"stage":"handling_gates","message":"Opening the gate","percent":30,"browserActive":true},"browserMode":"headed"}"""
@@ -191,7 +191,7 @@ class SoundCloudDownloadsTest {
             when (request.url.encodedPath) {
                 "/api/capabilities" -> respond("""{"search":true,"libraryDestination":false,"browserModes":["headless","headed"],
                     "browserViewUrl":"http://{host}:6080/vnc.html?autoconnect=true&resize=scale"}""", headers = json)
-                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsHypedditUrl":false}""", headers = json)
+                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsGateUrl":false}""", headers = json)
                 "/api/job/j1" -> respond(status("downloading", 40), headers = json)
                 else -> null
             }
@@ -210,13 +210,13 @@ class SoundCloudDownloadsTest {
         var started = false
         val fixture = fixture { request ->
             when (request.url.encodedPath) {
-                "/api/job" -> respond("""{"jobId":"j1","started":false,"needsHypedditUrl":true}""", headers = json)
-                "/api/job/j1/hypeddit" -> {
+                "/api/job" -> respond("""{"jobId":"j1","started":false,"needsGateUrl":true}""", headers = json)
+                "/api/job/j1/gate" -> {
                     linked = request.body.toByteArray().decodeToString()
                     respond("""{"success":true}""", headers = json)
                 }
                 "/api/job/j1/start" -> { started = true; respond("""{"success":true}""", headers = json) }
-                "/api/job/j1" -> respond(if (started) status("ready", 100, outputFilename = "Artist - Night Drive.mp3") else status("waiting_hypeddit"),
+                "/api/job/j1" -> respond(if (started) status("ready", 100, outputFilename = "Artist - Night Drive.mp3") else status("waiting_gate"),
                     headers = json)
                 "/api/job/j1/file" -> respond(audio, headers = headersOf(HttpHeaders.ContentType, "audio/mpeg"))
                 else -> null
@@ -234,11 +234,68 @@ class SoundCloudDownloadsTest {
     }
 
     @Test
+    fun retryingAFailedJobUsesTheBrowserChosenNowAndAsksForAGateLinkWhenItHasNone() = runBlocking {
+        val stage = java.util.concurrent.atomic.AtomicReference("error")
+        var restarted: kotlinx.serialization.json.JsonObject? = null
+        val fixture = fixture { request ->
+            when (request.url.encodedPath) {
+                "/api/capabilities" -> respond("""{"search":true,"libraryDestination":false,"browserModes":["headless","headed"]}""", headers = json)
+                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsGateUrl":false}""", headers = json)
+                "/api/job/j1/start" -> {
+                    restarted = Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject
+                    stage.set("waiting_gate")
+                    respond("""{"error":"Gate URL not set"}""", HttpStatusCode.BadRequest, json)
+                }
+                "/api/job/j1" -> respond(status(stage.get()), headers = json)
+                else -> null
+            }
+        }
+        try {
+            fixture.downloads.connect("http://sc-gate.test", ScGateFormat.MP3_320, SoundCloudDestination.ASK, ScGateBrowser.HEADLESS)
+            val job = fixture.downloads.download(track, ScGateDestination.CLIENT)
+            withTimeout(10_000) { fixture.downloads.jobs.first { jobs -> jobs?.singleOrNull()?.state == SoundCloudJobState.FAILED } }
+            fixture.downloads.update(ScGateFormat.MP3_320, SoundCloudDestination.ASK, ScGateBrowser.HEADED, reviewTags = false)
+            fixture.downloads.retry(job.id)
+            withTimeout(10_000) { fixture.downloads.jobs.first { jobs -> jobs?.singleOrNull()?.state == SoundCloudJobState.NEEDS_LINK } }
+            assertEquals("headed", restarted?.getValue("browserMode")?.jsonPrimitive?.content)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun aFailedGateCanContinueWithADifferentLink() = runBlocking {
+        var linked: String? = null
+        val fixture = fixture { request ->
+            when (request.url.encodedPath) {
+                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsGateUrl":false}""", headers = json)
+                "/api/job/j1/gate" -> {
+                    linked = request.body.toByteArray().decodeToString()
+                    respond("""{"success":true}""", headers = json)
+                }
+                "/api/job/j1/start" -> respond("""{"success":true}""", headers = json)
+                "/api/job/j1" -> respond(if (linked == null) status("error") else status("ready", 100, outputFilename = "Artist - Night Drive.mp3"),
+                    headers = json)
+                "/api/job/j1/file" -> respond(audio, headers = headersOf(HttpHeaders.ContentType, "audio/mpeg"))
+                else -> null
+            }
+        }
+        try {
+            fixture.downloads.connect("http://sc-gate.test", ScGateFormat.MP3_320, SoundCloudDestination.ASK)
+            val job = fixture.downloads.download(track, ScGateDestination.CLIENT)
+            val failed = withTimeout(10_000) { fixture.downloads.jobs.first { jobs -> jobs?.singleOrNull()?.state == SoundCloudJobState.FAILED } }!!.single()
+            assertTrue(failed.recoverable)
+            val completed = async(start = CoroutineStart.UNDISPATCHED) { fixture.downloads.completed.first() }
+            fixture.downloads.submitLink(job.id, "https://hypeddit.com/artist/night-drive")
+            assertEquals(SoundCloudJobState.COMPLETE, withTimeout(10_000) { completed.await() }.state)
+            assertEquals("https://hypeddit.com/artist/night-drive", Json.parseToJsonElement(linked.orEmpty()).jsonObject.getValue("gateUrl").jsonPrimitive.content)
+        } finally { fixture.close() }
+    }
+
+    @Test
     fun aJobForgottenByARestartedServerIsLostAndRetryStartsANewOne() = runBlocking {
         var created = 0
         val fixture = fixture { request ->
             when (request.url.encodedPath) {
-                "/api/job" -> respond("""{"jobId":"j${++created}","started":true,"needsHypedditUrl":false}""", headers = json)
+                "/api/job" -> respond("""{"jobId":"j${++created}","started":true,"needsGateUrl":false}""", headers = json)
                 "/api/job/j1" -> respond("""{"error":"Job not found"}""", HttpStatusCode.NotFound, json)
                 "/api/job/j2" -> respond(status("ready", 100, outputFilename = "Artist - Night Drive.mp3"), headers = json)
                 "/api/job/j2/file" -> respond(audio, headers = headersOf(HttpHeaders.ContentType, "audio/mpeg"))
@@ -265,7 +322,7 @@ class SoundCloudDownloadsTest {
         val fixture = fixture { request ->
             if (request.url.encodedPath.startsWith("/api/job")) hosts += request.url.host
             when (request.url.encodedPath) {
-                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsHypedditUrl":false}""", headers = json)
+                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsGateUrl":false}""", headers = json)
                 "/api/job/j1" -> respond(if (ready.get()) status("ready", 100, outputFilename = "Artist - Night Drive.mp3") else status("downloading", 40),
                     headers = json)
                 "/api/job/j1/file" -> respond(audio, headers = headersOf(HttpHeaders.ContentType, "audio/mpeg"))
@@ -289,7 +346,7 @@ class SoundCloudDownloadsTest {
         var resumed = false
         val fixture = fixture { request ->
             when (request.url.encodedPath) {
-                "/api/job" -> respond("""{"jobId":"j${++created}","started":${created > 1},"needsHypedditUrl":${created == 1}}""", headers = json)
+                "/api/job" -> respond("""{"jobId":"j${++created}","started":${created > 1},"needsGateUrl":${created == 1}}""", headers = json)
                 "/api/job/j1/cancel" -> respond("""{"success":true}""", headers = json)
                 // sc-gate-dl cannot resume a job that was canceled before it had a download link.
                 "/api/job/j1/start" -> { resumed = true; respond("""{"error":"Gate URL not set"}""", HttpStatusCode.BadRequest, json) }
@@ -315,7 +372,7 @@ class SoundCloudDownloadsTest {
     fun aSongOutsideTheIncludedFoldersJoinsTheLibraryOnceItsFolderIsAdded() = runBlocking {
         val fixture = fixture { request ->
             when (request.url.encodedPath) {
-                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsHypedditUrl":false}""", headers = json)
+                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsGateUrl":false}""", headers = json)
                 "/api/job/j1" -> respond(status("ready", 100, outputFilename = "Artist - Night Drive.mp3"), headers = json)
                 "/api/job/j1/file" -> respond(audio, headers = headersOf(HttpHeaders.ContentType, "audio/mpeg"))
                 else -> null
@@ -349,7 +406,7 @@ class SoundCloudDownloadsTest {
         val http = HttpClient(MockEngine { request ->
             when (request.url.encodedPath) {
                 "/api/capabilities" -> respond("""{"search":true,"libraryDestination":true}""", headers = json)
-                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsHypedditUrl":false}""", headers = json)
+                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsGateUrl":false}""", headers = json)
                 "/api/job/j1" -> respond(if (ready.get()) status("ready", 100, libraryFilename = "Artist - Night Drive.mp3") else status("downloading", 40),
                     headers = json)
                 else -> respond("""{"error":"Unexpected request"}""", HttpStatusCode.NotFound, json)
@@ -377,7 +434,7 @@ class SoundCloudDownloadsTest {
         val http = HttpClient(MockEngine { request ->
             when (request.url.encodedPath) {
                 "/api/capabilities" -> respond("""{"search":true,"libraryDestination":true}""", headers = json)
-                "/api/job" -> respond("""{"jobId":"${request.url.host}","started":true,"needsHypedditUrl":false}""", headers = json)
+                "/api/job" -> respond("""{"jobId":"${request.url.host}","started":true,"needsGateUrl":false}""", headers = json)
                 "/api/job/first.test/cancel" -> respond("""{"success":true}""", headers = json)
                 else -> if (request.url.encodedPath.startsWith("/api/job/")) respond(status("downloading", 40), headers = json)
                     else respond("""{"error":"Unexpected request"}""", HttpStatusCode.NotFound, json)
@@ -411,7 +468,7 @@ class SoundCloudDownloadsTest {
         val http = HttpClient(MockEngine { request ->
             when (request.url.encodedPath) {
                 "/api/capabilities" -> respond("""{"search":true,"libraryDestination":true}""", headers = json)
-                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsHypedditUrl":false}""", headers = json)
+                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsGateUrl":false}""", headers = json)
                 "/api/job/j1" -> respond(status("ready", 100, libraryFilename = "Artist - Night Drive.mp3"), headers = json)
                 "/rest/startScan.view", "/rest/ping.view" -> respond(subsonic(""), headers = json)
                 "/rest/getScanStatus.view" -> respond(subsonic(""","scanStatus":{"scanning":false}"""), headers = json)
@@ -450,7 +507,7 @@ class SoundCloudDownloadsTest {
             val path = request.url.encodedPath
             when {
                 path == "/api/capabilities" -> respond("""{"search":true,"libraryDestination":true}""", headers = json)
-                path == "/api/job" -> respond("""{"jobId":"j1","started":true,"needsHypedditUrl":false}""", headers = json)
+                path == "/api/job" -> respond("""{"jobId":"j1","started":true,"needsGateUrl":false}""", headers = json)
                 path == "/api/job/j1" -> respond(if (tagged) status("ready", 100, libraryFilename = "Artist - ${title ?: "Night Drive"}.mp3")
                     else status("waiting_metadata", 100), headers = json)
                 path == "/api/job/j1/metadata" -> { tagged = true; respond("""{"success":true}""", headers = json) }

@@ -276,6 +276,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
 
     // SoundCloud
     suspend fun testSoundCloud(address: String): ScGateCapabilities = soundCloudController.testSoundCloud(address)
+    suspend fun soundCloudServerUpdate(address: String): ScGateUpdate? = soundCloudController.soundCloudServerUpdate(address)
     suspend fun connectSoundCloud(address: String, format: ScGateFormat, destination: SoundCloudDestination, browser: ScGateBrowser? = null,
         reviewTags: Boolean = false): SoundCloudProfile = soundCloudController.connectSoundCloud(address, format, destination, browser, reviewTags)
     fun updateSoundCloud(format: ScGateFormat, destination: SoundCloudDestination, browser: ScGateBrowser?, reviewTags: Boolean) =
@@ -292,7 +293,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     suspend fun finishSoundCloudTags(id: String, choice: ScGateTagChoice) = soundCloudController.finishSoundCloudTags(id, choice)
     suspend fun soundCloudBrowserView(id: String): String = soundCloudController.soundCloudBrowserView(id)
     fun cancelSoundCloudDownload(id: String) = soundCloudController.cancelSoundCloudDownload(id)
-    fun retrySoundCloudDownload(id: String) = soundCloudController.retrySoundCloudDownload(id)
+    fun retrySoundCloudDownload(id: String, browser: ScGateBrowser? = null) = soundCloudController.retrySoundCloudDownload(id, browser)
     fun dismissSoundCloudDownload(id: String) = soundCloudController.dismissSoundCloudDownload(id)
     fun addSoundCloudFolder(id: String) = soundCloudController.addSoundCloudFolder(id)
 

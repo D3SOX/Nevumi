@@ -13,6 +13,7 @@ import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.soundcloud.ScGateBrowser
 import me.d3sox.nevumi.soundcloud.ScGateFormat
+import me.d3sox.nevumi.soundcloud.ScGateUpdate
 import me.d3sox.nevumi.soundcloud.SoundCloudDestination
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.cancel
@@ -20,6 +21,7 @@ import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.sources_ask_every_time
 import me.d3sox.nevumi.resources.sources_browser_view_hint
 import me.d3sox.nevumi.resources.sources_browser_view_setup_hint
+import me.d3sox.nevumi.resources.sources_sc_gate_outdated
 import me.d3sox.nevumi.resources.sources_change_server
 import me.d3sox.nevumi.resources.sources_check_tags_before_saving
 import me.d3sox.nevumi.resources.sources_check_tags_before_saving_description
@@ -49,7 +51,7 @@ import me.d3sox.nevumi.resources.sources_when_you_pick_a_song
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-private fun ScGateBrowser.displayName() = stringResource(when (this) {
+internal fun ScGateBrowser.displayName() = stringResource(when (this) {
     ScGateBrowser.HEADLESS -> Res.string.sources_gate_browser_headless
     ScGateBrowser.XVFB -> Res.string.sources_gate_browser_xvfb
     ScGateBrowser.HEADED -> Res.string.sources_gate_browser_headed
@@ -82,11 +84,20 @@ internal fun SoundCloudSettings(state: AppState, controller: MusicController, di
         }
     }
     val connected = profile.takeUnless { editing }
-    // Servers set up before Nevumi knew sc-gate-dl's browser modes list them once asked again.
+    // Refreshes what sc-gate-dl offers, such as new browser modes or a sign-in warning.
     LaunchedEffect(connected?.baseUrl) {
-        if (connected != null && connected.browserModes.isEmpty()) try { controller.testSoundCloud(connected.baseUrl) }
+        if (connected != null) try { controller.testSoundCloud(connected.baseUrl) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { /* Test connection reports the problem. */ }
+    }
+    // Whether sc-gate-dl is up to date, checked again with each Test connection.
+    var checks by remember { mutableIntStateOf(0) }
+    val update by produceState<ScGateUpdate?>(null, connected?.baseUrl, checks) {
+        value = connected?.baseUrl?.let { address ->
+            try { controller.soundCloudServerUpdate(address) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { null }
+        }
     }
     fun choose(nextFormat: ScGateFormat = format, nextDestination: SoundCloudDestination = destination, nextBrowser: ScGateBrowser? = browser,
         nextReviewTags: Boolean = reviewTags) {
@@ -104,12 +115,16 @@ internal fun SoundCloudSettings(state: AppState, controller: MusicController, di
                     Text(if (connected.libraryDestination) stringResource(Res.string.sources_soundcloud_library_destination)
                         else stringResource(Res.string.sources_soundcloud_device_destination),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    connected.signInWarning?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+                    update?.let { Text(stringResource(Res.string.sources_sc_gate_outdated, it.commit.take(7), it.latestCommit.take(7)),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ActionButton(stringResource(Res.string.sources_test_connection), AppIcon.REFRESH, enabled = !busy, style = ActionStyle.OUTLINED) {
                             run(unavailable) {
                                 val capabilities = controller.testSoundCloud(connected.baseUrl)
                                 checked = if (capabilities.libraryDestination) readyLibrary
                                     else ready
+                                checks++
                             }
                         }
                         ActionButton(stringResource(Res.string.sources_disconnect), AppIcon.UNLINK, enabled = !busy, style = ActionStyle.DESTRUCTIVE) {

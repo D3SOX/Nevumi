@@ -44,9 +44,11 @@ internal fun SettingsScreen(onDismissRequest: () -> Unit, title: @Composable () 
 
 @Composable
 internal fun PageAction(label: String, icon: AppIcon = AppIcon.CHECK, enabled: Boolean = true,
-    modifier: Modifier = Modifier, secondary: Boolean = false, onClick: () -> Unit) {
+    modifier: Modifier = Modifier, secondary: Boolean = false, loading: Boolean = false, onClick: () -> Unit) {
     val content: @Composable RowScope.() -> Unit = {
-        Icon(icon.vector, null, Modifier.size(20.dp))
+        // A running action shows in place of the icon, so nothing around the button moves.
+        if (loading) CircularProgressIndicator(Modifier.size(20.dp), LocalContentColor.current, strokeWidth = 2.dp)
+        else Icon(icon.vector, null, Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
         Text(label)
     }

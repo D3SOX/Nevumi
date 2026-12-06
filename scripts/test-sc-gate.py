@@ -121,26 +121,26 @@ class Handler(BaseHTTPRequestHandler):
             song = next((song for song in SONGS if song["url"] == payload.get("soundcloudUrl")), None)
             if song is None:
                 return self.respond(400, {"error": "Failed to fetch track: not found"})
-            if payload.get("outputFormat") not in ("mp3-320", "flac") or payload.get("destination") not in ("library", "client"):
+            if payload.get("outputFormat") not in ("mp3-320", "m4a-aac", "flac") or payload.get("destination") not in ("library", "client"):
                 return self.respond(400, {"error": "Invalid format or destination"})
             needs_link = song["source"] == "none"
             job = {"id": str(uuid.uuid4()), "url": song["url"], "song": song, "destination": payload["destination"],
-                   "stage": "waiting_hypeddit" if needs_link else "downloading"}
+                   "stage": "waiting_gate" if needs_link else "downloading"}
             with lock:
                 jobs[job["id"]] = job
-            return self.respond(200, {"jobId": job["id"], "track": None, "hypedditUrl": None, "defaultMetadata": status(job)["defaultMetadata"],
+            return self.respond(200, {"jobId": job["id"], "track": None, "gateUrl": None, "defaultMetadata": status(job)["defaultMetadata"],
                                       "outputFormat": payload["outputFormat"], "destination": job["destination"],
-                                      "soundcloudDownloadWarning": None, "needsHypedditUrl": needs_link, "started": not needs_link})
+                                      "soundcloudDownloadWarning": None, "needsGateUrl": needs_link, "started": not needs_link})
         job = self.job(parts)
         if parts[:2] != ["api", "job"] or job is None or len(parts) != 4:
             return self.respond(404, {"error": "Job not found"})
         with lock:
-            if parts[3] == "hypeddit":
-                if not payload.get("hypedditUrl"):
-                    return self.respond(400, {"error": "Gate URL (hypedditUrl) is required"})
-                job["link"] = payload["hypedditUrl"]
+            if parts[3] == "gate":
+                if not payload.get("gateUrl"):
+                    return self.respond(400, {"error": "Gate URL (gateUrl) is required"})
+                job["link"] = payload["gateUrl"]
                 job["stage"] = "pending"
-                return self.respond(200, {"success": True, "hypedditUrl": job["link"]})
+                return self.respond(200, {"success": True, "gateUrl": job["link"]})
             if parts[3] == "start":
                 if job["stage"] not in ("pending", "error", "cancelled") or (job["song"]["source"] == "none" and not job.get("link")):
                     return self.respond(400, {"error": "Job is already in progress or completed"})

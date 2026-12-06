@@ -193,6 +193,7 @@
     <string name="sources_check_tags_before_saving_description">Downloads wait for you to edit their tags, like in sc-gate-dl’s web interface</string>
     <string name="sources_flac_hint">FLAC keeps lossless sources lossless. A lossy source does not gain quality in a FLAC file.</string>
     <string name="sources_browser_view_hint">Watch sc-gate-dl’s browser from a download and take over when a gate needs you.</string>
+    <string name="sources_sc_gate_outdated">sc-gate-dl runs %1$s, but the latest commit is %2$s. Update it and restart the server.</string>
     <string name="sources_browser_view_setup_hint">Set BROWSER_VIEW_URL on sc-gate-dl to watch its browser from Nevumi.</string>
 
     <!-- SoundCloudSearch -->
@@ -226,6 +227,18 @@
     <string name="sources_job_excluded_folder">Your local folder rules leave out %1$s.</string>
     <string name="sources_paste_link">Paste link</string>
     <string name="sources_save_soundcloud_stream">Save SoundCloud stream</string>
+    <string name="sources_try_another_way">Try another way</string>
+    <string name="sources_try_another_way_intro">These are ordered from the most likely to work.</string>
+    <string name="sources_retry_headed">Retry in a visible window</string>
+    <string name="sources_retry_headed_hint">Watch the gate and step in when it needs you.</string>
+    <string name="sources_retry_xvfb">Retry in a hidden window</string>
+    <string name="sources_retry_xvfb_hint">Gates detect a real window less often than headless.</string>
+    <string name="sources_retry_headless">Retry headless</string>
+    <string name="sources_retry_headless_hint">Runs the gate again without a window.</string>
+    <string name="sources_paste_different_link">Paste a different gate link</string>
+    <string name="sources_paste_different_link_hint">Use a gate link you found yourself.</string>
+    <string name="sources_stream_instead">Get the SoundCloud stream instead</string>
+    <string name="sources_stream_instead_hint">Skips the gate and saves the audio SoundCloud plays, which is usually lower quality than the gated file.</string>
     <string name="sources_choose_song">Choose song</string>
     <string name="sources_check_tags">Check tags</string>
     <string name="sources_view_browser">View browser</string>
@@ -236,7 +249,7 @@
     <string name="sources_show_in_songs">Show in songs</string>
     <string name="sources_paste_download_link">Paste download link</string>
     <string name="sources_gate_or_download_link">Gate or download link</string>
-    <string name="sources_gate_link_hint">Hypeddit, Bandcamp and other links sc-gate-dl supports</string>
+    <string name="sources_gate_link_hint">A gate link, such as from Hypeddit, Droploud or Bandcamp, or a direct file link</string>
     <string name="sources_continue">Continue</string>
     <string name="sources_choose_the_song">Choose the song</string>
     <string name="sources_choose_bandcamp_song">sc-gate-dl could not tell which song on the Bandcamp album this is.</string>
@@ -259,20 +272,19 @@
     <string name="sources_tags_intro_server">sc-gate-dl downloaded “%1$s”. It saves the song to your music server with these tags.</string>
     <string name="sources_tags_intro_device">sc-gate-dl downloaded “%1$s”. It saves the song for this device with these tags.</string>
     <string name="sources_lossy_flac_hint">The downloaded source is lossy. Saving it as FLAC cannot bring back the lost quality.</string>
-    <string name="sources_file_has_tags">The file already has tags</string>
-    <string name="sources_file_has_tags_description">Copy a tag or the cover into the form, or keep the file’s own tags and finish.</string>
     <string name="sources_cover_in_file">Cover in the file</string>
-    <string name="sources_cover">Cover</string>
-    <string name="sources_copy_cover_into_form">Copy the cover into the form</string>
-    <string name="sources_keep_file_tags">Keep the file’s tags and finish</string>
-    <string name="sources_promo_text_hint">The tags contain promo text like [FREE DL] or a repeated artist name.</string>
-    <string name="sources_remove_promo_text">Remove promo text</string>
+    <string name="sources_copy_cover_into_form">Use the file’s cover</string>
+    <string name="sources_keep_file_tags">Keep the file’s own tags</string>
+    <string name="sources_in_file">In the file: %1$s</string>
+    <string name="sources_tags_heading">Tags</string>
+    <string name="sources_choose_image">Choose an image</string>
+    <string name="sources_clean_up_tags">Clean up tags</string>
+    <string name="sources_undo_cleanup">Undo cleanup</string>
     <string name="sources_chosen_cover">Chosen cover</string>
     <string name="sources_song_cover">Song cover</string>
     <string name="sources_change_cover">Change cover</string>
     <string name="sources_reset_cover">Reset cover</string>
     <string name="sources_name_file_artist_title">Name the file “Artist - Title”</string>
-    <string name="sources_file_name">File name: %1$s</string>
     <string name="sources_write_tags">Write tags</string>
 
     <!-- PairingQr -->
@@ -407,7 +419,7 @@
     <string name="sources_close_search">Close search</string>
     <string name="sources_search_your_library">Search your library</string>
     <string name="sources_clear_search">Clear search</string>
-    <string name="sources_search_soundcloud_prompt">Search SoundCloud for songs to download</string>
+    <string name="sources_search_soundcloud_prompt">Search SoundCloud for songs to download, or paste a track link</string>
     <string name="sources_enter_search_term">Enter a search term</string>
     <string name="sources_no_results_for">No results for “%1$s”</string>
     <string name="sources_see_all">See all</string>

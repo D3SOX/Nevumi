@@ -29,6 +29,7 @@ import me.d3sox.nevumi.playlists.folder
 import me.d3sox.nevumi.playlists.title
 import me.d3sox.nevumi.settings.TrackAction
 import me.d3sox.nevumi.downloads.DownloadProblem
+import me.d3sox.nevumi.soundcloud.ScGateBrowser
 import me.d3sox.nevumi.soundcloud.SoundCloudJobState
 import me.d3sox.nevumi.youtube.YouTubeJobState
 import me.d3sox.nevumi.resources.Res
@@ -159,8 +160,11 @@ internal fun DownloadsScreen(state: AppState, controller: MusicController, focus
                     DownloadGroup.PLAYLISTS -> items(playlists, key = { "playlist:${it.playlist.id}" }) { PlaylistDownloadItem(it) }
                     DownloadGroup.SOUNDCLOUD -> items(state.soundCloudJobs, key = { "soundcloud:${it.id}" }) { job ->
                         // Settings only know the viewer of the server they use now, which may not be the one running this job.
-                        val viewer = state.soundCloud?.let { it.baseUrl == job.baseUrl && it.browserViewer } == true
-                        SoundCloudJobItem(job, controller, viewer, job.trackId?.takeIf { it in libraryIds }, showInSongs) { tagging = job.id }
+                        val server = state.soundCloud?.takeIf { it.baseUrl == job.baseUrl }
+                        // A mode the job did not just fail in, from the one most likely to get past a gate, like sc-gate-dl's web interface.
+                        val retryModes = RETRY_ORDER.filter { it in server?.browserModes.orEmpty() && it != (job.browserMode ?: server?.browser) }
+                        SoundCloudJobItem(job, controller, server?.browserViewer == true, job.trackId?.takeIf { it in libraryIds }, showInSongs,
+                            retryModes) { tagging = job.id }
                     }
                     DownloadGroup.YOUTUBE -> items(state.youTubeJobs, key = { "youtube:${it.id}" }) { job ->
                         YouTubeJobItem(job, controller, job.trackId?.takeIf { job.state == YouTubeJobState.COMPLETE && it in libraryIds }, showInSongs) { tagging = job.id }
@@ -217,9 +221,10 @@ private fun DownloadedSongMenu(trackId: String, title: String, controller: Music
 private val SOUNDCLOUD_NEEDS_USER = setOf(SoundCloudJobState.NEEDS_LINK, SoundCloudJobState.NEEDS_TRACK, SoundCloudJobState.NEEDS_TAGS,
     SoundCloudJobState.FAILED, SoundCloudJobState.LOST)
 private const val SONG_SEARCH_THRESHOLD = 20
+private val RETRY_ORDER = listOf(ScGateBrowser.HEADED, ScGateBrowser.XVFB, ScGateBrowser.HEADLESS)
 private const val MEBIBYTE = 1_048_576L
 
-private fun mebibytes(bytes: Long): String {
+internal fun mebibytes(bytes: Long): String {
     val tenths = (bytes * 10 + MEBIBYTE / 2) / MEBIBYTE
     return "${tenths / 10}.${tenths % 10} MiB"
 }
