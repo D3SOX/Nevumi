@@ -223,11 +223,16 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
     // A replaced queue gets a fresh list, because cross-fading every row can leave stale rows drawn over the new queue.
     // It changes together with the rows, so the fresh list never animates the old rows away.
     var rowsReplacement by remember { mutableIntStateOf(controller.queue.replacements) }
+    // Showing or hiding the history moves every row after it at once, and rows animating that far stay drawn over the list, so it gets a fresh list too.
+    var rowsHistoryLimit by remember { mutableIntStateOf(previousTrackLimit) }
     val displayedEntries = remember(rows, state.queue) { queueEntries(rows, state.queue) }
     val catalog = rememberDerived(null, emptyList(), listOf(state.tracks)) { state.tracks.associateBy { it.id } }
     LaunchedEffect(state.queue.entries, state.queue.currentEntryId, state.queue.contextName, previousTrackLimit, draggingEntry, committingDrag, queueLabels) {
         if (draggingEntry == null && !committingDrag) {
             rows = queueRows(state.queue, previousTrackLimit, queueLabels)
+            // The fresh list opens at the current song instead of showing the top of the history for a frame.
+            if (rowsHistoryLimit != previousTrackLimit) queueScroll.requestScrollToItem(rows.indexOfFirst { it.key == "queue:current" }.coerceAtLeast(0))
+            rowsHistoryLimit = previousTrackLimit
             // The queue counts a replacement before the controller publishes it.
             rowsReplacement = controller.queue.replacements
         }
@@ -572,7 +577,7 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                         AppIconButton(AppIcon.DOWN, stringResource(Res.string.player_now_playing)) { show(PlayerPanel.PLAYING) }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                    key(rowsReplacement) {
+                    key(rowsReplacement, rowsHistoryLimit) {
                     LazyColumn(Modifier.fillMaxSize().clipToBounds().onGloballyPositioned { queueTop = it.positionInRoot().y }
                         .pointerInput(Unit) {
                             awaitPointerEventScope {

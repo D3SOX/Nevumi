@@ -28,14 +28,18 @@ internal fun QueueSwipe(entryId: String, onRemove: () -> Unit, content: @Composa
     val scope = rememberCoroutineScope()
     val threshold = with(LocalDensity.current) { 56.dp.toPx() }
     val latestRemove by rememberUpdatedState(onRemove)
+    // A dismissed row that leaves the list before it slides out, such as when the list is recreated, still removes its song.
+    var removalPending by remember(entryId) { mutableStateOf(false) }
+    fun commitRemoval() { if (removalPending) { removalPending = false; latestRemove() } }
+    DisposableEffect(entryId) { onDispose { commitRemoval() } }
     fun settle(remove: Boolean) {
         if (dismissing) return
         val accepted = remove && offset <= -threshold
-        if (accepted) dismissing = true
+        if (accepted) { dismissing = true; removalPending = true }
         scope.launch {
             if (accepted) {
                 animate(offset, -width.toFloat(), animationSpec = tween(180, easing = FastOutLinearInEasing)) { value, _ -> offset = value }
-                latestRemove()
+                commitRemoval()
             } else animate(offset, 0f, animationSpec = spring()) { value, _ -> offset = value }
         }
     }

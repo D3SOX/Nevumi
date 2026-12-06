@@ -201,6 +201,21 @@ class QueueDesktopUiTest {
         added.forEach { onNodeWithTag("queue-entry:$it").assertDoesNotExist() }
     }
 
+    @Test fun aSwipedSongIsStillRemovedWhenTheHistoryChangesBeforeItSlidesOut() = withPlayer { controller, _ ->
+        val queue = controller.state.value.queue
+        val removed = queue.entries[queue.currentIndex + 1].id
+        val row = onNodeWithTag("queue-entry:$removed", useUnmergedTree = true)
+        waitForIdle()
+        mainClock.autoAdvance = false
+        row.performTouchInput { swipe(center, center - androidx.compose.ui.geometry.Offset(180f, 0f), durationMillis = 180) }
+        mainClock.advanceTimeBy(40)
+        // Like Show all or Show less, this recreates the queue list while the song slides out.
+        runBlocking { controller.updatePreferences { it.copy(previousQueueTrackLimit = 2) }.join() }
+        mainClock.advanceTimeBy(400)
+        mainClock.autoAdvance = true
+        waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.entries.none { it.id == removed } }
+    }
+
     @Test fun anEmptyManualQueueHasNoHeadingOrRemainingTime()= withPlayer { controller, tracks ->
         onNodeWithText("Up next").assertDoesNotExist()
         onNodeWithContentDescription("Manual queue time remaining").assertDoesNotExist()
