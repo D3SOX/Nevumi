@@ -9,6 +9,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -17,6 +19,19 @@ import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.library
 import me.d3sox.nevumi.resources.more
 import org.jetbrains.compose.resources.stringResource
+
+private val lineBreaks = Regex("""\s*[\r\n]+\s*""")
+
+/** Joins pasted lines with spaces, since a single-line search field holds them but shows only the first line. */
+internal fun String.joinLines(): String = if ('\n' in this || '\r' in this) replace(lineBreaks, " ") else this
+
+/** Joins pasted lines like [String.joinLines], keeping the cursor after the text it followed. */
+internal fun TextFieldValue.joinLines(): TextFieldValue {
+    val joined = text.joinLines()
+    if (joined == text) return this
+    fun offset(old: Int) = text.substring(0, old).joinLines().length.coerceAtMost(joined.length)
+    return TextFieldValue(joined, TextRange(offset(selection.start), offset(selection.end)))
+}
 
 /** Where a search looks: the library, or SoundCloud or YouTube, which [SearchType] names for their results. */
 internal enum class SearchSource(val type: SearchType?, val icon: AppIcon) {
