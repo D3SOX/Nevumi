@@ -598,18 +598,19 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
             val known = store.database.records().list("source-owners").mapNotNullTo(matches.toHashSet()) { record ->
                 record.key.takeIf { key -> key.startsWith(owners) && record.changed <= baseline }?.removePrefix(owners)
             }
-            known -= missing.toSet()
             // Another download with the same tags may have found its song first; that song is not this one.
             store.list<SoundCloudJob>("soundcloud-jobs").filter { it.id != job.id && it.musicServerId == client.serverId }
                 .mapNotNullTo(known) { it.serverSongId }
-            fun List<Pair<Track, ServerSong>>.indexed() = firstOrNull { (_, song) -> song.id !in known }
+            fun List<Pair<Track, ServerSong>>.indexed(except: Set<String> = known) = firstOrNull { (_, song) -> song.id !in except }
+            // A deleted file's song can be the new file's only with the file to show for it, as a restored old song can share the tags.
+            val replaceable = known - missing.toSet()
             client.rescan()
             val catalogue = changes.refreshLibrary(client, includeFilePaths = navidrome)
             // sc-gate-dl tags the file with the same title and artist the search showed, unless they were checked.
             val title = job.tags?.title ?: job.track.title
             val artist = job.tags?.artist ?: job.track.artist
             val (track, song) = job.serverSongId?.let { id -> catalogue.firstOrNull { (_, song) -> song.id == id } }
-                ?: catalogue.filter { (_, song) -> song.filePath?.let { it == name || it.endsWith("/$name") } == true }.indexed()
+                ?: catalogue.filter { (_, song) -> song.filePath?.let { it == name || it.endsWith("/$name") } == true }.indexed(replaceable)
                 ?: catalogue.filter { (_, song) -> song.metadata.title.equals(title, ignoreCase = true) &&
                     song.metadata.artist.equals(artist, ignoreCase = true) }.indexed()
                 ?: throw IllegalStateException("The music server has not indexed the song yet. Retry in a moment.")

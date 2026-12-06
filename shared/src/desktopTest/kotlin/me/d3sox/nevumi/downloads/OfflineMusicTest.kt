@@ -767,11 +767,15 @@ class OfflineMusicTest {
         val directory = Files.createTempDirectory("replaced-server-file")
         val store = openMusicStore(directory.resolve("library.db").toString())
         val audio = Files.createDirectories(directory.resolve("audio"))
+        val available = AtomicBoolean(false)
         val http = HttpClient(MockEngine { request ->
-            if (request.url.encodedPath.endsWith("getSong.view"))
-                respond("""{"subsonic-response":{"status":"ok","song":{"id":"song","title":"Song","suffix":"mp3","size":8}}}""",
-                    headers = headersOf(HttpHeaders.ContentType, "application/json"))
-            else respond(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), headers = headersOf(HttpHeaders.ContentType, "audio/mpeg"))
+            when {
+                request.url.encodedPath.endsWith("getSong.view") ->
+                    respond("""{"subsonic-response":{"status":"ok","song":{"id":"song","title":"Song","suffix":"mp3","size":8}}}""",
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"))
+                available.get() -> respond(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), headers = headersOf(HttpHeaders.ContentType, "audio/mpeg"))
+                else -> respond("Unavailable", HttpStatusCode.ServiceUnavailable)
+            }
         })
         val client = NavidromeClient(http, "https://music.example", ServerCredentials("test", "test"))
         val library = MusicLibrary(store)
@@ -781,9 +785,15 @@ class OfflineMusicTest {
         val old = Files.write(audio.resolve("old.m4a"), byteArrayOf(1, 2, 3))
         store.put("download:${track.id}", "downloads", DownloadRecord(track.id, DownloadStatus.COMPLETE, old.toString(), 3, 3, sourceId = sourceId))
         library.importTrack(track.metadata, TrackSource("download:${track.id}", SourceKind.DOWNLOAD, old.toString()), linkTo = track.id)
-        AudioDownloads(store, library, null, audio.toString()).pin(track.id, "manual")
         val worker = OfflineMusic(store, library, { client }, audio.toString(), Playlists(store), scheduleWork = { _, _ -> })
         try {
+            // A failed attempt keeps the old copy playable and asks for another.
+            worker.runPending()
+            assertEquals(true, worker.awaitingRetry)
+            assertEquals(DownloadStatus.COMPLETE to 3L, worker.state.value.getValue(track.id).let { it.status to it.sizeBytes })
+            assertEquals(true, Files.exists(old))
+            assertEquals(old.toString(), library.findTrack(track.id)!!.sources.single { it.kind == SourceKind.DOWNLOAD }.location)
+            available.set(true)
             worker.runPending()
             val record = worker.state.value.getValue(track.id)
             assertEquals(DownloadStatus.COMPLETE to 8L, record.status to record.sizeBytes)

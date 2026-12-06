@@ -459,7 +459,13 @@ class SoundCloudDownloadsTest {
     }
 
     @Test
-    fun anOlderSongWithTheSameTagsDoesNotCompleteAServerDownload() = runBlocking {
+    fun anOlderSongWithTheSameTagsDoesNotCompleteAServerDownload() = olderSongWithTheSameTags(missing = false)
+
+    // A song whose file was gone when the download started, but which came back, can only be the download by its file.
+    @Test
+    fun aRestoredOlderSongWithTheSameTagsDoesNotCompleteAServerDownload() = olderSongWithTheSameTags(missing = true)
+
+    private fun olderSongWithTheSameTags(missing: Boolean) = runBlocking {
         val subsonic = { body: String -> """{"subsonic-response":{"status":"ok","version":"1.16.1","type":"gonic"$body}}""" }
         val directory = Files.createTempDirectory("soundcloud-unindexed")
         val store = openMusicStore(directory.resolve("library.db").toString())
@@ -482,7 +488,8 @@ class SoundCloudDownloadsTest {
         val changes = NavidromeChanges(store, library, client = { navidrome })
         val downloads = SoundCloudDownloads(store, http, server = { navidrome }, serverChanges = changes, pollMillis = 10)
         try {
-            changes.refreshLibrary(navidrome)
+            val old = changes.refreshLibrary(navidrome).single().first
+            if (missing) library.setSourceAvailability(old.sources.mapTo(HashSet()) { it.id }, false)
             downloads.connect("http://sc-gate.test", ScGateFormat.MP3_320, SoundCloudDestination.SERVER)
             downloads.download(track, ScGateDestination.LIBRARY)
             val failed = withTimeout(10_000) { downloads.jobs.first { it?.singleOrNull()?.state == SoundCloudJobState.FAILED } }!!.single()
