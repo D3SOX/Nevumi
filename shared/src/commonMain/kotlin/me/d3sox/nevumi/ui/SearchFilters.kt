@@ -9,6 +9,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -17,6 +19,48 @@ import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.library
 import me.d3sox.nevumi.resources.more
 import org.jetbrains.compose.resources.stringResource
+
+private val lineBreaks = Regex("""\s*[\r\n]+\s*""")
+
+/** Joins pasted lines with spaces, since a single-line search field holds them but shows only the first line. */
+internal fun String.joinLines(): String = if ('\n' in this || '\r' in this) replace(lineBreaks, " ") else this
+
+/** Joins pasted lines like [String.joinLines]. A cursor inside a joined line break moves after its space. */
+internal fun TextFieldValue.joinLines(): TextFieldValue {
+    val joined = text.joinLines()
+    if (joined == text) return this
+    val breaks = lineBreaks.findAll(text).toList()
+    fun offset(old: Int): Int {
+        var removed = 0
+        for (lineBreak in breaks) {
+            if (old <= lineBreak.range.first) break
+            if (old <= lineBreak.range.last + 1) return lineBreak.range.first - removed + 1
+            removed += lineBreak.value.length - 1
+        }
+        return old - removed
+    }
+    return TextFieldValue(joined, TextRange(offset(selection.start), offset(selection.end)))
+}
+
+/**
+ * The value for a single-line search field whose text the caller keeps as a String. Pasted lines join with spaces,
+ * and the field keeps its own cursor, so a paste in the middle of the text leaves the cursor after the pasted text.
+ */
+@Composable
+internal fun rememberJoinedLines(text: String, onText: (String) -> Unit): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
+    var value by remember { mutableStateOf(TextFieldValue(text)) }
+    // Like Compose's String text fields, compare with the text reported last, since several edits can land before the next
+    // composition, and keep the cursor where it is, within the new text, when the caller changes the text.
+    var reported by remember(text) { mutableStateOf(text) }
+    return (if (value.text == text) value else TextFieldValue(text, value.selection)) to { changed ->
+        val joined = changed.joinLines()
+        value = joined
+        if (joined.text != reported) {
+            reported = joined.text
+            onText(joined.text)
+        }
+    }
+}
 
 /** Where a search looks: the library, or SoundCloud or YouTube, which [SearchType] names for their results. */
 internal enum class SearchSource(val type: SearchType?, val icon: AppIcon) {

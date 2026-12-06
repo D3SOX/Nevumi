@@ -343,7 +343,8 @@ private fun PlaylistSongSearch(query: String, change: (String) -> Unit, close: (
     val focusManager = LocalFocusManager.current
     val label = stringResource(Res.string.library_search_playlist)
     PlatformBackHandler(close)
-    TextField(query, change, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus)
+    val (value, changeValue) = rememberJoinedLines(query, change)
+    TextField(value, changeValue, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus)
         .semantics { contentDescription = label },
         placeholder = { Text(label) }, singleLine = true, leadingIcon = { Icon(AppIcon.SEARCH.vector, null) },
         trailingIcon = { AppIconButton(AppIcon.CLOSE, stringResource(Res.string.sources_close_search), onClick = close) },
@@ -443,9 +444,12 @@ internal fun PlaylistPicker(controller: MusicController, trackIds: List<String>,
             if (state.playlists.size > 1) SettingChoice(stringResource(Res.string.library_sort_by), sort, PlaylistPickerSort.entries.map { it to it.label() }, card = false) { choice ->
                 controller.updatePreferences { it.copy(playlistPickerSort = choice) }
             }
-            if (state.playlists.isNotEmpty()) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
-                label = { Text(stringResource(Res.string.library_search_playlists)) }, singleLine = true,
-                trailingIcon = { if (query.isNotEmpty()) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.library_clear_search)) { query = "" } })
+            if (state.playlists.isNotEmpty()) {
+                val (value, change) = rememberJoinedLines(query) { query = it }
+                OutlinedTextField(value, change, Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(Res.string.library_search_playlists)) }, singleLine = true,
+                    trailingIcon = { if (query.isNotEmpty()) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.library_clear_search)) { query = "" } })
+            }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                 items(rows, key = { it.key }) { row ->
                     if (row.section) return@items Text(row.label, Modifier.fillMaxWidth().padding(top = 8.dp),

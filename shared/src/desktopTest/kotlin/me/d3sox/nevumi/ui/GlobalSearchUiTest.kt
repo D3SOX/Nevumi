@@ -108,6 +108,24 @@ class GlobalSearchUiTest {
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
 
+    @Test fun pastedLinesJoinIntoOneLine() {
+        val directory = Files.createTempDirectory("search-paste-ui")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
+        try {
+            runSkikoComposeUiTest(size = Size(420f, 900f)) {
+                setContent { MusicPlayerApp(controller) }
+                waitForLibrary(controller)
+                onNodeWithContentDescription("Search").performClick()
+                onNodeWithContentDescription("Search your library").performTextInput("Signal\r\n  song\nmix")
+                captureSearch("search-pasted-lines")
+                onNodeWithContentDescription("Search your library")
+                    .assertTextEquals("Signal song mix")
+                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(15)))
+            }
+        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    }
+
     @Test fun openingTheQueueFromSearchAndSwipingDownTwicePreservesTheSearch() {
         val directory = Files.createTempDirectory("search-queue-ui")
         val store = openMusicStore(directory.resolve("library.db").toString())

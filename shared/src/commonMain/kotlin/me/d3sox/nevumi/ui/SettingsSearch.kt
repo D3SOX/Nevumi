@@ -279,7 +279,8 @@ internal fun SettingsSearch(query: String, onQuery: (String) -> Unit, back: () -
     LaunchedEffect(Unit) { focus.requestFocus() }
     val queryDescription = stringResource(Res.string.settings_search_query)
     SettingsScreen(onDismissRequest = back, title = {
-        TextField(query, onQuery, placeholder = { Text(stringResource(Res.string.settings_search_settings)) }, singleLine = true,
+        val (value, change) = rememberJoinedLines(query, onQuery)
+        TextField(value, change, placeholder = { Text(stringResource(Res.string.settings_search_settings)) }, singleLine = true,
             modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = queryDescription },
             colors = TextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface,
                 unfocusedContainerColor = MaterialTheme.colorScheme.surface))

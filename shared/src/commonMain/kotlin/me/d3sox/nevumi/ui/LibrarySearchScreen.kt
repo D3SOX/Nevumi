@@ -126,7 +126,7 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
             if (selection.active) SongSelectionHeader(selection, controller)
             else Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = if (openedPage == null && dismiss == null) 16.dp else 0.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (openedPage != null || dismiss != null) AppIconButton(AppIcon.BACK, stringResource(Res.string.sources_close_search)) { stopTyping(); if (openedPage != null) openedId = null else dismiss?.invoke() }
-                TextField(search, { if (it.text != query) openedId = null; search = it }, placeholder = { Text(searchLabel) }, singleLine = true,
+                TextField(search, { val value = it.joinLines(); if (value.text != query) openedId = null; search = value }, placeholder = { Text(searchLabel) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { stopTyping() }),
                     trailingIcon = { if (query.isNotEmpty()) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.sources_clear_search)) { search = TextFieldValue(); openedId = null } },
                     modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = searchLabel })
