@@ -763,6 +763,46 @@ class OfflineMusicTest {
     }
 
     @Test
+    fun aDownloadOfAServerFileThatWasReplacedIsDownloadedAgain() = runBlocking {
+        val directory = Files.createTempDirectory("replaced-server-file")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val audio = Files.createDirectories(directory.resolve("audio"))
+        val available = AtomicBoolean(false)
+        val http = HttpClient(MockEngine { request ->
+            when {
+                request.url.encodedPath.endsWith("getSong.view") ->
+                    respond("""{"subsonic-response":{"status":"ok","song":{"id":"song","title":"Song","suffix":"mp3","size":8}}}""",
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"))
+                available.get() -> respond(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), headers = headersOf(HttpHeaders.ContentType, "audio/mpeg"))
+                else -> respond("Unavailable", HttpStatusCode.ServiceUnavailable)
+            }
+        })
+        val client = NavidromeClient(http, "https://music.example", ServerCredentials("test", "test"))
+        val library = MusicLibrary(store)
+        val sourceId = "server:${client.serverId}:song"
+        // The server now indexes a larger file for the song than the copy on the device.
+        val track = library.importTrack(TrackMetadata("Song"), TrackSource(sourceId, SourceKind.SERVER, "song", indexedSize = 8))
+        val old = Files.write(audio.resolve("old.m4a"), byteArrayOf(1, 2, 3))
+        store.put("download:${track.id}", "downloads", DownloadRecord(track.id, DownloadStatus.COMPLETE, old.toString(), 3, 3, sourceId = sourceId))
+        library.importTrack(track.metadata, TrackSource("download:${track.id}", SourceKind.DOWNLOAD, old.toString()), linkTo = track.id)
+        val worker = OfflineMusic(store, library, { client }, audio.toString(), Playlists(store), scheduleWork = { _, _ -> })
+        try {
+            // A failed attempt keeps the old copy playable and asks for another.
+            worker.runPending()
+            assertEquals(true, worker.awaitingRetry)
+            assertEquals(DownloadStatus.COMPLETE to 3L, worker.state.value.getValue(track.id).let { it.status to it.sizeBytes })
+            assertEquals(true, Files.exists(old))
+            assertEquals(old.toString(), library.findTrack(track.id)!!.sources.single { it.kind == SourceKind.DOWNLOAD }.location)
+            available.set(true)
+            worker.runPending()
+            val record = worker.state.value.getValue(track.id)
+            assertEquals(DownloadStatus.COMPLETE to 8L, record.status to record.sizeBytes)
+            assertContentEquals(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), Files.readAllBytes(Path.of(record.path!!)))
+            assertEquals(false, Files.exists(old))
+        } finally { worker.closeAndJoin(); http.close(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
     fun songsLinkedToTheirServerFileOnTheDeviceDropTheirDownloadsUntilTheFileLeavesTheDevice() = runBlocking {
         val directory = Files.createTempDirectory("device-file-downloads")
         val store = openMusicStore(directory.resolve("library.db").toString())

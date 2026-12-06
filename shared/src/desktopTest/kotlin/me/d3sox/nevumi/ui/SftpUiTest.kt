@@ -425,6 +425,12 @@ class SftpUiTest {
                 assertEquals(false, Files.exists(audio))
                 assertEquals(-1L, Files.mismatch(original, local))
                 onNodeWithText("Server file deleted").assertIsDisplayed()
+                // A new file for the song, such as one downloaded again, makes it available and ends the deleted state.
+                val deleted = controller.state.value.fileEdits.single { it.applied && !it.undone }.sourceId
+                runBlocking { library.setSourceAvailability(setOf(deleted), true); controller.refresh() }
+                waitUntil(timeoutMillis = 3_000) { onAllNodesWithText("Server file deleted").fetchSemanticsNodes().isEmpty() }
+                runBlocking { library.setSourceAvailability(setOf(deleted), false); controller.refresh() }
+                waitUntil(timeoutMillis = 3_000) { onAllNodesWithText("Server file deleted").fetchSemanticsNodes().isNotEmpty() }
                 onNodeWithContentDescription("Track options: Northern Light").performClick()
                 onNodeWithText("File actions").performClick()
                 onNodeWithText("Undo file edit").performClick()

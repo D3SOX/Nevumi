@@ -28,6 +28,8 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import okio.FileSystem
+import okio.Path.Companion.toPath
 
 @Serializable
 internal data class OfflineRequest(val trackId: String)
@@ -295,6 +297,7 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
             // Without a music server nothing can download until one connects, which wakes the worker.
             return if (downloadsPaused) PassResult.PAUSED else if (paused) PassResult.RETRY else PassResult.FINISHED
         }
+        val replaced = replaceChangedDownloads(downloads, connection)
         val requests = store.list<OfflineRequest>("offline-requests")
             .filterNot { it.trackId in excluded || library.findTrack(it.trackId)?.onDevice() == true }
         // A few songs are cheaper to look up one by one; a large share of the library is cheaper as one catalogue download,
@@ -304,7 +307,7 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
         val serverSongs = library.tracks().count { track -> track.sources.any { it.kind == SourceKind.SERVER && it.id.startsWith("server:${connection.serverId}:") } }
         val catalogue = if (PlaylistDownloads.catalogueCheaper(requests.size, serverSongs)) catalogue() else null
         val releases = mutableMapOf<String, String>()
-        var completed = true
+        var completed = replaced
         for (request in requests) {
             currentCoroutineContext().ensureActive()
             val track = library.findTrack(request.trackId) ?: continue
@@ -347,6 +350,40 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
             else store.database.records().delete("request:${track.id}")
             if (record.status != DownloadStatus.COMPLETE || track.id !in playing) downloads.remove(track.id, unpin = false)
         }
+    }
+
+    /**
+     * Downloads again the copies of server files that changed since, such as a song deleted and downloaded again in better quality.
+     * The old copy stays until the new one is complete, so a failed attempt leaves the song playable offline. Returns whether
+     * nothing needs another attempt.
+     */
+    private suspend fun replaceChangedDownloads(downloads: AudioDownloads, connection: NavidromeClient): Boolean {
+        val playing = inUseTracks()
+        val prefix = "server:${connection.serverId}:"
+        val tracks = library.tracks().associateBy { it.id }
+        var replaced = true
+        for (record in store.list<DownloadRecord>("downloads")) {
+            if (record.status != DownloadStatus.COMPLETE || record.sizeBytes <= 0 || record.trackId in playing) continue
+            val source = tracks[record.trackId]?.sources?.firstOrNull { it.id == record.sourceId && it.id.startsWith(prefix) } ?: continue
+            if (source.indexedSize <= 0 || source.indexedSize == record.sizeBytes) continue
+            currentCoroutineContext().ensureActive()
+            // The library may know an older size than the server, which still has the downloaded file then.
+            val song = try { connection.song(source.location) }
+                catch (gone: NavidromeException) { if (gone.code != 70) replaced = false; continue }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { replaced = false; continue }
+            if (song.sizeBytes == record.sizeBytes) continue
+            val result = try { downloads.download(record.trackId, song) }
+                catch (cancelled: CancellationException) {
+                    withContext(NonCancellable) { store.put("download:${record.trackId}", "downloads", record) }
+                    throw cancelled
+                }
+            if (result.status != DownloadStatus.COMPLETE) {
+                store.put("download:${record.trackId}", "downloads", record)
+                replaced = false
+            } else if (record.path != result.path) record.path?.let { FileSystem.SYSTEM.delete(it.toPath(), mustExist = false) }
+        }
+        return replaced
     }
 
     // The device holds this song's server file when a readable local copy has the same byte size.

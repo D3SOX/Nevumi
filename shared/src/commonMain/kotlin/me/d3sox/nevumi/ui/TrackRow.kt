@@ -102,7 +102,8 @@ internal fun TrackRow(track: Track, controller: MusicController, contextTrackIds
                         extraInfo?.let { Text(it, style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically)) }
                     }
-                    if (lastEdit?.operation == FileEditOperation.DELETE)
+                    // A file in its place, such as the same song downloaded again, makes the song available again under the same source.
+                    if (lastEdit?.operation == FileEditOperation.DELETE && track.sources.none { it.id == lastEdit.sourceId && it.available })
                         Text(if (lastEdit.providerId.startsWith("sftp:")) strings.serverFileDeleted else strings.localFileDeleted,
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     state.downloads[track.id]?.let { record ->
