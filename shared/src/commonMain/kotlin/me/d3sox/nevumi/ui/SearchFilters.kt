@@ -49,10 +49,16 @@ internal fun TextFieldValue.joinLines(): TextFieldValue {
 @Composable
 internal fun rememberJoinedLines(text: String, onText: (String) -> Unit): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
     var value by remember { mutableStateOf(TextFieldValue(text)) }
-    // Like Compose's String text fields, a text change from the caller keeps the cursor where it is, within the new text.
+    // Like Compose's String text fields, compare with the text reported last, since several edits can land before the next
+    // composition, and keep the cursor where it is, within the new text, when the caller changes the text.
+    var reported by remember(text) { mutableStateOf(text) }
     return (if (value.text == text) value else TextFieldValue(text, value.selection)) to { changed ->
-        value = changed.joinLines()
-        if (value.text != text) onText(value.text)
+        val joined = changed.joinLines()
+        value = joined
+        if (joined.text != reported) {
+            reported = joined.text
+            onText(joined.text)
+        }
     }
 }
 
