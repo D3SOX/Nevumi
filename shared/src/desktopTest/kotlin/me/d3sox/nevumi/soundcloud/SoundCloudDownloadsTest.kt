@@ -491,6 +491,48 @@ class SoundCloudDownloadsTest {
         } finally { downloads.closeAndJoin(); http.close(); store.close(); directory.toFile().deleteRecursively() }
     }
 
+    @Test
+    fun aServerDownloadReplacingADeletedFileTakesOverItsSong() = runBlocking {
+        val subsonic = { body: String -> """{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome"$body}}""" }
+        val directory = Files.createTempDirectory("soundcloud-replaced")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val library = MusicLibrary(store)
+        var path = "SoundCloud/Artist - Night Drive.m4a"
+        // Navidrome gives the new file the song of the deleted one with the same tags, at the new file's path.
+        val http = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/capabilities" -> respond("""{"search":true,"libraryDestination":true}""", headers = json)
+                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsGateUrl":false}""", headers = json)
+                "/api/job/j1" -> respond(status("ready", 100, libraryFilename = "Artist - Night Drive.mp3"), headers = json)
+                "/rest/startScan.view" -> { path = "SoundCloud/Artist - Night Drive.mp3"; respond(subsonic(""), headers = json) }
+                "/rest/ping.view" -> respond(subsonic(""), headers = json)
+                "/rest/getScanStatus.view" -> respond(subsonic(""","scanStatus":{"scanning":false}"""), headers = json)
+                "/rest/search3.view" -> respond(subsonic(if (request.url.parameters["songOffset"] == "0")
+                    ""","searchResult3":{"song":[{"id":"song","title":"Night Drive","artist":"Artist"}]}""" else ""","searchResult3":{}"""), headers = json)
+                "/rest/getPlaylists.view" -> respond(subsonic(""","playlists":{}"""), headers = json)
+                "/auth/login" -> respond("""{"token":"token"}""", headers = json)
+                "/api/song" -> respond(if (request.url.parameters["_start"] == "0") """[{"id":"song","path":"$path","libraryId":1}]""" else "[]",
+                    headers = json)
+                else -> respond("""{"error":"Unexpected request"}""", HttpStatusCode.NotFound, json)
+            }
+        })
+        val navidrome = NavidromeClient(http, "http://music.test", ServerCredentials("fixture", "fixture-password"))
+        val changes = NavidromeChanges(store, library, client = { navidrome })
+        val downloads = SoundCloudDownloads(store, http, server = { navidrome }, serverChanges = changes, pollMillis = 10)
+        try {
+            val known = changes.refreshLibrary(navidrome, includeFilePaths = true).single().first
+            // Deleting the server file marks the song unavailable until the server has a file for it again.
+            library.setSourceAvailability(known.sources.mapTo(HashSet()) { it.id }, false)
+            downloads.connect("http://sc-gate.test", ScGateFormat.MP3_320, SoundCloudDestination.SERVER)
+            val completed = async(start = CoroutineStart.UNDISPATCHED) { downloads.completed.first() }
+            downloads.download(track, ScGateDestination.LIBRARY)
+            assertEquals(known.id, withTimeout(10_000) { completed.await() }.trackId)
+            val source = assertNotNull(library.findTrack(known.id)).sources.single()
+            assertTrue(source.available)
+            assertEquals("SoundCloud/Artist - Night Drive.mp3", source.filePath)
+        } finally { downloads.closeAndJoin(); http.close(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
     /**
      * Saves [track] to a mocked music server of [type], with [title] written after checking the tags when it is given;
      * returns the imported song and whether Navidrome's own API was used.

@@ -105,6 +105,11 @@ data class SoundCloudJob(
      */
     val knownSongsRevision: Long? = null,
     val knownSongIds: List<String>? = null,
+    /**
+     * The known songs whose files were gone then, such as one deleted to download it again. Navidrome gives a new file with the
+     * same tags the song of the file it replaces, so such a song can still be this download's.
+     */
+    val missingSongIds: List<String>? = null,
     /** The device folder the song was saved to while the local folder rules leave it out of the library. */
     val excludedFolder: String? = null,
     val createdAt: Long = 0,
@@ -359,7 +364,7 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
 
     /** Records what the library knows before sc-gate-dl can save the file, so no refresh can have added this download's own song yet. */
     private suspend fun withBaseline(job: SoundCloudJob): SoundCloudJob = if (job.destination != ScGateDestination.LIBRARY) job
-        else job.copy(knownSongsRevision = store.revision("source-owners"), knownSongIds = knownMatches(job, null))
+        else job.copy(knownSongsRevision = store.revision("source-owners"), knownSongIds = knownMatches(job, null), missingSongIds = missingSongs(job))
 
     /** Restarts [job] as a new server job, in [browser] or the mode chosen in Settings, when nobody changed it meanwhile. */
     private suspend fun restart(job: SoundCloudJob, browser: ScGateBrowser? = null) {
@@ -551,7 +556,7 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
                 val name = downloadFileName(requireNotNull(status.libraryFilename) { "sc-gate-dl did not report where it saved the song" })
                 job.copy(state = SoundCloudJobState.IMPORTING, message = "Adding to your music server", percent = 100, attention = false, browser = false,
                     knownSongsRevision = job.knownSongsRevision ?: store.revision("source-owners"),
-                    knownSongIds = job.knownSongIds ?: knownMatches(job, name), fileName = name)
+                    knownSongIds = job.knownSongIds ?: knownMatches(job, name), missingSongIds = job.missingSongIds ?: missingSongs(job), fileName = name)
             }
             else job.copy(state = SoundCloudJobState.TRANSFERRING, message = "Saving to this device", percent = 100, attention = false, browser = false,
                 fileName = downloadFileName(requireNotNull(status.outputFilename) { "sc-gate-dl did not report the finished file" }))
@@ -586,12 +591,14 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
             // that an earlier version started records them here, before its first attempt, and keeps them for its retries.
             val baseline = job.knownSongsRevision ?: store.revision("source-owners")
             val matches = job.knownSongIds ?: knownMatches(job, name)
-            if (job.knownSongsRevision == null || job.knownSongIds == null)
-                job.copy(knownSongsRevision = baseline, knownSongIds = matches).let { if (replace(job, it)) job = it }
+            val missing = job.missingSongIds ?: missingSongs(job)
+            if (job.knownSongsRevision == null || job.knownSongIds == null || job.missingSongIds == null)
+                job.copy(knownSongsRevision = baseline, knownSongIds = matches, missingSongIds = missing).let { if (replace(job, it)) job = it }
             val owners = "source-owner:server:${client.serverId}:"
             val known = store.database.records().list("source-owners").mapNotNullTo(matches.toHashSet()) { record ->
                 record.key.takeIf { key -> key.startsWith(owners) && record.changed <= baseline }?.removePrefix(owners)
             }
+            known -= missing.toSet()
             // Another download with the same tags may have found its song first; that song is not this one.
             store.list<SoundCloudJob>("soundcloud-jobs").filter { it.id != job.id && it.musicServerId == client.serverId }
                 .mapNotNullTo(known) { it.serverSongId }
@@ -629,6 +636,14 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
             track.sources.filter { source -> source.kind == SourceKind.SERVER && source.id.startsWith(prefix) &&
                 (tagged || fileName != null && source.filePath?.let { it == fileName || it.endsWith("/$fileName") } == true) }
                 .map { it.id.removePrefix(prefix) }
+        }.distinct()
+    }
+
+    /** The music server songs the library knows whose files are gone, such as ones deleted from the server. */
+    private suspend fun missingSongs(job: SoundCloudJob): List<String> {
+        val prefix = "server:${job.musicServerId}:"
+        return MusicLibrary(store).tracks().flatMap { track ->
+            track.sources.filter { it.kind == SourceKind.SERVER && !it.available && it.id.startsWith(prefix) }.map { it.id.removePrefix(prefix) }
         }.distinct()
     }
 

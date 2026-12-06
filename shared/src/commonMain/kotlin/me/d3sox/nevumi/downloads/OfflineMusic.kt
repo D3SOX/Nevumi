@@ -295,6 +295,7 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
             // Without a music server nothing can download until one connects, which wakes the worker.
             return if (downloadsPaused) PassResult.PAUSED else if (paused) PassResult.RETRY else PassResult.FINISHED
         }
+        dropReplacedDownloads(downloads)
         val requests = store.list<OfflineRequest>("offline-requests")
             .filterNot { it.trackId in excluded || library.findTrack(it.trackId)?.onDevice() == true }
         // A few songs are cheaper to look up one by one; a large share of the library is cheaper as one catalogue download,
@@ -346,6 +347,21 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
                 store.put("request:${track.id}", "offline-requests", OfflineRequest(track.id))
             else store.database.records().delete("request:${track.id}")
             if (record.status != DownloadStatus.COMPLETE || track.id !in playing) downloads.remove(track.id, unpin = false)
+        }
+    }
+
+    // A copy of a server file that changed since, such as one deleted and downloaded again in better quality, is downloaded again.
+    // This waits for a connection, so the old copy keeps the song playable until then.
+    private suspend fun dropReplacedDownloads(downloads: AudioDownloads) {
+        val playing = inUseTracks()
+        val tracks = library.tracks().associateBy { it.id }
+        for (record in store.list<DownloadRecord>("downloads")) {
+            if (record.status != DownloadStatus.COMPLETE || record.sizeBytes <= 0 || record.trackId in playing) continue
+            val source = tracks[record.trackId]?.sources?.firstOrNull { it.id == record.sourceId } ?: continue
+            if (source.indexedSize <= 0 || source.indexedSize == record.sizeBytes) continue
+            if (store.read<TrackPins>("pins:${record.trackId}")?.owners?.contains("manual") == true)
+                store.put("request:${record.trackId}", "offline-requests", OfflineRequest(record.trackId))
+            downloads.remove(record.trackId, unpin = false)
         }
     }
 
