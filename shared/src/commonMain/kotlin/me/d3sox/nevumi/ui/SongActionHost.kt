@@ -91,11 +91,12 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     var uploading by remember { mutableStateOf(false) }
     var sources by remember { mutableStateOf(false) }
     var choosingArtist by remember { mutableStateOf(false) }
-    var choosingPlaylist by remember { mutableStateOf(false) }
+    // The song the playlist chooser opened for, which stays its song when playback moves on.
+    var choosingPlaylist by remember { mutableStateOf<String?>(null) }
     val navigate = LocalLibraryNavigate.current
     // Opens a playlist scrolled to this song, like jumping to the playing song's context.
     val navigateToSong = LocalPlayingContextNavigate.current
-    fun openPlaylist(id: String) = navigateToSong(me.d3sox.nevumi.queue.QueueOrigin(LibraryTab.PLAYLISTS, id), track.id)
+    fun openPlaylist(id: String, trackId: String) = navigateToSong(me.d3sox.nevumi.queue.QueueOrigin(LibraryTab.PLAYLISTS, id), trackId)
     val origin = LocalLibraryOrigin.current
     var rating by remember { mutableStateOf(false) }
     val lastEdit = state.fileEdits.lastOrNull { it.trackId == track.id && it.applied && !it.undone }
@@ -150,7 +151,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
             TrackAction.GO_ALBUM_ARTIST -> navigate(LibraryTab.ALBUM_ARTISTS, track.metadata.albumArtist)
             TrackAction.GO_GENRE -> navigate(LibraryTab.GENRES, track.metadata.genres.first())
             TrackAction.GO_FOLDER -> navigate(LibraryTab.FOLDERS, track.metadata.folder)
-            TrackAction.GO_PLAYLIST -> state.playlists.filter { track.id in it.trackIds }.singleOrNull()?.let { openPlaylist(it.id) } ?: run { choosingPlaylist = true }
+            TrackAction.GO_PLAYLIST -> state.playlists.filter { track.id in it.trackIds }.singleOrNull()?.let { openPlaylist(it.id, track.id) } ?: run { choosingPlaylist = track.id }
             TrackAction.SELECT -> onSelect?.invoke()
             TrackAction.SHOW_SOURCES -> sources = true
         }
@@ -287,21 +288,21 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
             if (!joining && joinable.isNotEmpty()) TextButton(onClick = { joining = true }) { Text(stringResource(Res.string.keep_as_one_artist)) }
         }, dismissButton = { TextButton(onClick = close) { Text(stringResource(Res.string.cancel)) } })
     }
-    if (choosingPlaylist) {
-        val playlists = remember(state.playlists, track.id) { state.playlists.filter { track.id in it.trackIds }.sortedBy { it.name.lowercase() } }
+    choosingPlaylist?.let { trackId ->
+        val playlists = remember(state.playlists, trackId) { state.playlists.filter { trackId in it.trackIds }.sortedBy { it.name.lowercase() } }
         // Removing the song from its last playlist elsewhere closes the chooser.
-        LaunchedEffect(playlists.isEmpty()) { if (playlists.isEmpty()) choosingPlaylist = false }
-        AlertDialog(onDismissRequest = { choosingPlaylist = false }, title = { Text(TrackAction.GO_PLAYLIST.displayLabel()) }, text = {
+        LaunchedEffect(playlists.isEmpty()) { if (playlists.isEmpty()) choosingPlaylist = null }
+        AlertDialog(onDismissRequest = { choosingPlaylist = null }, title = { Text(TrackAction.GO_PLAYLIST.displayLabel()) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 playlists.forEach { playlist ->
                     ListItem(headlineContent = { Text(playlist.name) },
                         supportingContent = { Text(countLabel(playlist.trackIds.size, Res.plurals.songs)) },
                         leadingContent = { CollectionArtwork(playlist.artworkPath(state), playlist.name, AppIcon.QUEUE, Modifier.size(40.dp)) },
                         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                        modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { choosingPlaylist = false; openPlaylist(playlist.id) })
+                        modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { choosingPlaylist = null; openPlaylist(playlist.id, trackId) })
                 }
             }
-        }, confirmButton = {}, dismissButton = { TextButton(onClick = { choosingPlaylist = false }) { Text(stringResource(Res.string.cancel)) } })
+        }, confirmButton = {}, dismissButton = { TextButton(onClick = { choosingPlaylist = null }) { Text(stringResource(Res.string.cancel)) } })
     }
     if (rating) SongRating(track, controller) { rating = false }
     if (playlistPicker) PlaylistPicker(controller, track.id) { playlistPicker = false }

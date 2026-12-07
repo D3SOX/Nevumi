@@ -131,8 +131,11 @@ internal fun PlaylistsScreen(state: AppState, controller: MusicController, backE
         if (destination?.tab == me.d3sox.nevumi.library.LibraryTab.PLAYLISTS && destination.revision != handledDestination) {
             val id = destination.collectionId
             if (id?.startsWith(PLAYLIST_FOLDER_PREFIX) == true) { folder = id.removePrefix(PLAYLIST_FOLDER_PREFIX); selected = null }
-            // A song to show could be hidden by the playlist's search, so it closes.
-            else { selected = id; folder = null; songSearch = null }
+            else {
+                selected = id; folder = null
+                // A song to show could be hidden by the playlist's search or rearranging, so both close.
+                if (destination.trackId != null) { songSearch = null; rearrangingSongs = false }
+            }
             handledDestination = destination.revision
         }
     }

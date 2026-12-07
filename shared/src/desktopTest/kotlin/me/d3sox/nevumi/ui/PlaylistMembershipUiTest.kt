@@ -400,12 +400,19 @@ class PlaylistMembershipUiTest {
                     onNodeWithContentDescription("Track options: ${song.metadata.title}").performClick()
                     onNodeWithText("Go to playlist").performScrollTo().performClick()
                 }
+                // The playlist being rearranged switches back to its songs to show the one asked for.
+                openLibraryPage("Playlists"); onNodeWithText("Long mix").performClick()
+                onNodeWithContentDescription("Playlist options").performClick()
+                onNodeWithText("Rearrange").performClick()
+                onNodeWithTag("playlist-reorder:0", useUnmergedTree = true).assertExists()
                 // A song in several playlists asks which one, then shows the song far down that playlist.
                 goToPlaylist(songs[39])
+                // The chooser stays with its song when playback moves on.
+                runBlocking { player.playTrack(songs[5].id).join(); player.pause().join() }
                 onNode(hasText("Short mix") and hasAnyAncestor(isDialog())).assertIsDisplayed()
                 onNode(hasText("Long mix") and hasAnyAncestor(isDialog())).performClick()
-                waitUntil(timeoutMillis = 3_000) { player.state.value.preferences.lastLibraryTab == LibraryTab.PLAYLISTS }
                 waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("track-row:${songs[39].id}").fetchSemanticsNodes().isNotEmpty() }
+                onNodeWithTag("playlist-reorder:0", useUnmergedTree = true).assertDoesNotExist()
                 onNodeWithTag("track-row:${songs[39].id}").assertIsDisplayed()
                 onNodeWithTag("track-row:${songs[0].id}").assertDoesNotExist()
                 // A song in one playlist opens it right away.
