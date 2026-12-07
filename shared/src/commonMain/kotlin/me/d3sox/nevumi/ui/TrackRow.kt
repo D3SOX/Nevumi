@@ -109,7 +109,8 @@ internal fun TrackRow(track: Track, controller: MusicController, contextTrackIds
                     state.downloads[track.id]?.let { record ->
                         when (record.status) {
                             DownloadStatus.COMPLETE -> null
-                            DownloadStatus.DOWNLOADING -> strings.downloadingTemplate.withArgs(record.bytesDownloaded, record.sizeBytes)
+                            DownloadStatus.DOWNLOADING -> strings.downloadingTemplate.withArgs(
+                                if (record.sizeBytes > 0) "${mebibytes(record.bytesDownloaded)} / ${mebibytes(record.sizeBytes)}" else mebibytes(record.bytesDownloaded))
                             DownloadStatus.PENDING -> strings.downloadQueued
                             DownloadStatus.PAUSED -> strings.downloadPaused
                             DownloadStatus.FAILED -> strings.downloadFailed

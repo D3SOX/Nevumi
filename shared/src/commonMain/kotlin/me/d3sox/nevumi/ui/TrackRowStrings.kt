@@ -7,7 +7,7 @@ import me.d3sox.nevumi.resources.player_download_failed
 import me.d3sox.nevumi.resources.player_download_paused
 import me.d3sox.nevumi.resources.player_download_queued
 import me.d3sox.nevumi.resources.player_downloaded
-import me.d3sox.nevumi.resources.player_downloading_bytes
+import me.d3sox.nevumi.resources.player_downloading_progress
 import me.d3sox.nevumi.resources.player_duration
 import me.d3sox.nevumi.resources.player_favorited
 import me.d3sox.nevumi.resources.player_local_file_deleted
@@ -70,7 +70,7 @@ internal fun trackRowStrings(): TrackRowStrings {
         quickActionTemplate = stringResource(Res.string.player_quick_action_description),
         optionsTemplate = stringResource(Res.string.player_track_options),
         artworkTemplate = stringResource(Res.string.player_song_artwork),
-        downloadingTemplate = stringResource(Res.string.player_downloading_bytes),
+        downloadingTemplate = stringResource(Res.string.player_downloading_progress),
         statisticsTemplate = stringResource(Res.string.sources_listening_statistics),
         unknownArtist = stringResource(Res.string.unknown_artist),
         favorited = stringResource(Res.string.player_favorited),
