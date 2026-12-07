@@ -22,6 +22,7 @@
     <string name="player_go_to_album_artist">Go to album artist</string>
     <string name="player_go_to_genre">Go to genre</string>
     <string name="player_go_to_folder">Go to folder</string>
+    <string name="player_go_to_playlist">Go to playlist</string>
     <string name="player_song_sources">Song sources</string>
     <string name="player_select_track">Select %1$s</string>
     <string name="player_duration">Duration: %1$s</string>

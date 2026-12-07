@@ -18,6 +18,7 @@ import me.d3sox.nevumi.resources.player_go_to_album_artist
 import me.d3sox.nevumi.resources.player_go_to_artist
 import me.d3sox.nevumi.resources.player_go_to_folder
 import me.d3sox.nevumi.resources.player_go_to_genre
+import me.d3sox.nevumi.resources.player_go_to_playlist
 import me.d3sox.nevumi.resources.player_rate_song
 import me.d3sox.nevumi.resources.player_remove_favorite
 import me.d3sox.nevumi.resources.player_song_sources
@@ -40,6 +41,7 @@ internal fun TrackAction.labelResource(favorite: Boolean = false, availableOffli
     TrackAction.GO_ALBUM_ARTIST -> Res.string.player_go_to_album_artist
     TrackAction.GO_GENRE -> Res.string.player_go_to_genre
     TrackAction.GO_FOLDER -> Res.string.player_go_to_folder
+    TrackAction.GO_PLAYLIST -> Res.string.player_go_to_playlist
     TrackAction.SELECT -> Res.string.select_song
     TrackAction.SHOW_SOURCES -> Res.string.player_song_sources
 }
@@ -63,6 +65,7 @@ internal fun TrackAction.icon(favorite: Boolean = false, rating: Int = 0, inPlay
     TrackAction.GO_ALBUM_ARTIST -> AppIcon.ALBUM_ARTIST
     TrackAction.GO_GENRE -> AppIcon.GENRE
     TrackAction.GO_FOLDER -> AppIcon.FOLDER
+    TrackAction.GO_PLAYLIST -> AppIcon.QUEUE
     TrackAction.SELECT -> AppIcon.CHECK
     TrackAction.SHOW_SOURCES -> AppIcon.LIBRARY
 }

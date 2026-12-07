@@ -374,4 +374,46 @@ class PlaylistMembershipUiTest {
             }
         } finally { runBlocking { player.closeAndJoin(); downloads.closeAndJoin() }; http.close(); store.close(); directory.toFile().deleteRecursively() }
     }
+
+    @Test
+    fun theSongMenuJumpsToTheSongInItsPlaylistOrAsksWhichOfSeveral() {
+        val directory = Files.createTempDirectory("go-to-playlist")
+        val store = openMusicStore(directory.resolve("music.db").toString())
+        val library = MusicLibrary(store)
+        val playlists = Playlists(store)
+        val audio = java.nio.file.Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.flac").toString()
+        val songs = runBlocking {
+            (0 until 40).map { index -> library.importTrack(TrackMetadata("Song $index", durationMs = 3_000),
+                TrackSource("source:$index", SourceKind.LOCAL, audio)) }.also {
+                playlists.create("Long mix", it.map { song -> song.id })
+                playlists.create("Short mix", listOf(it[39].id))
+            }
+        }
+        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), playlists = playlists)
+        try {
+            runComposeUiTest {
+                setContent { MusicPlayerApp(player) }
+                waitUntil(timeoutMillis = 3_000) { player.state.value.started && player.state.value.playlists.size == 2 }
+                fun goToPlaylist(song: Track) {
+                    runBlocking { player.playTrack(song.id).join(); player.pause().join() }
+                    onNodeWithTag("mini-player").performClick()
+                    onNodeWithContentDescription("Track options: ${song.metadata.title}").performClick()
+                    onNodeWithText("Go to playlist").performScrollTo().performClick()
+                }
+                // A song in several playlists asks which one, then shows the song far down that playlist.
+                goToPlaylist(songs[39])
+                onNode(hasText("Short mix") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+                onNode(hasText("Long mix") and hasAnyAncestor(isDialog())).performClick()
+                waitUntil(timeoutMillis = 3_000) { player.state.value.preferences.lastLibraryTab == LibraryTab.PLAYLISTS }
+                waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("track-row:${songs[39].id}").fetchSemanticsNodes().isNotEmpty() }
+                onNodeWithTag("track-row:${songs[39].id}").assertIsDisplayed()
+                onNodeWithTag("track-row:${songs[0].id}").assertDoesNotExist()
+                // A song in one playlist opens it right away.
+                goToPlaylist(songs[0])
+                onAllNodes(isDialog()).assertCountEquals(0)
+                waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("track-row:${songs[0].id}").fetchSemanticsNodes().isNotEmpty() }
+                onNodeWithTag("track-row:${songs[0].id}").assertIsDisplayed()
+            }
+        } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    }
 }
