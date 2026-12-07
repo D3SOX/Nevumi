@@ -47,6 +47,7 @@ import me.d3sox.nevumi.resources.sources_go_to_youtube_music_artist
 import me.d3sox.nevumi.resources.sources_open_on_youtube
 import me.d3sox.nevumi.resources.sources_save_to_this_device
 import me.d3sox.nevumi.resources.sources_youtube_save_to_server
+import me.d3sox.nevumi.resources.songs
 import org.jetbrains.compose.resources.stringResource
 
 /** Runs [action] on a right click that nothing inside has handled, such as to open a song's menu. */
@@ -90,7 +91,12 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     var uploading by remember { mutableStateOf(false) }
     var sources by remember { mutableStateOf(false) }
     var choosingArtist by remember { mutableStateOf(false) }
+    // The song the playlist chooser opened for, which stays its song when playback moves on.
+    var choosingPlaylist by remember { mutableStateOf<String?>(null) }
     val navigate = LocalLibraryNavigate.current
+    // Opens a playlist scrolled to this song, like jumping to the playing song's context.
+    val navigateToSong = LocalPlayingContextNavigate.current
+    fun openPlaylist(id: String, trackId: String) = navigateToSong(me.d3sox.nevumi.queue.QueueOrigin(LibraryTab.PLAYLISTS, id), trackId)
     val origin = LocalLibraryOrigin.current
     var rating by remember { mutableStateOf(false) }
     val lastEdit = state.fileEdits.lastOrNull { it.trackId == track.id && it.applied && !it.undone }
@@ -119,6 +125,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
             inLibrary { it.metadata.albumArtist.ifBlank { it.metadata.artist } == track.metadata.albumArtist }
         TrackAction.GO_GENRE -> track.metadata.genres.isNotEmpty() && inLibrary { track.metadata.genres.first() in it.metadata.genres }
         TrackAction.GO_FOLDER -> track.metadata.folder.isNotBlank()
+        TrackAction.GO_PLAYLIST -> track.id in state.playlistTrackIds
         TrackAction.SELECT -> onSelect != null
         // Stations and episodes stay outside the library, so they are neither rated nor kept in playlists.
         TrackAction.FAVORITE, TrackAction.RATE, TrackAction.ADD_TO_PLAYLIST -> !track.isRadio && !track.isPodcastEpisode
@@ -144,6 +151,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
             TrackAction.GO_ALBUM_ARTIST -> navigate(LibraryTab.ALBUM_ARTISTS, track.metadata.albumArtist)
             TrackAction.GO_GENRE -> navigate(LibraryTab.GENRES, track.metadata.genres.first())
             TrackAction.GO_FOLDER -> navigate(LibraryTab.FOLDERS, track.metadata.folder)
+            TrackAction.GO_PLAYLIST -> state.playlists.filter { track.id in it.trackIds }.singleOrNull()?.let { openPlaylist(it.id, track.id) } ?: run { choosingPlaylist = track.id }
             TrackAction.SELECT -> onSelect?.invoke()
             TrackAction.SHOW_SOURCES -> sources = true
         }
@@ -164,7 +172,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
             val primary = listOf(TrackAction.PLAY_NEXT, TrackAction.PLAY_AFTER, TrackAction.APPEND,
                 TrackAction.FAVORITE, TrackAction.RATE, TrackAction.ADD_TO_PLAYLIST,
                 TrackAction.GO_ARTIST, TrackAction.GO_ALBUM, TrackAction.GO_ALBUM_ARTIST,
-                TrackAction.GO_GENRE, TrackAction.GO_FOLDER, TrackAction.SHOW_SOURCES,
+                TrackAction.GO_GENRE, TrackAction.GO_FOLDER, TrackAction.GO_PLAYLIST, TrackAction.SHOW_SOURCES,
                 TrackAction.SELECT, TrackAction.DOWNLOAD)
             val availableOffline = track.sources.any { it.kind == SourceKind.LOCAL && it.available }
             primary.forEach { action ->
@@ -279,6 +287,22 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
         }, confirmButton = {
             if (!joining && joinable.isNotEmpty()) TextButton(onClick = { joining = true }) { Text(stringResource(Res.string.keep_as_one_artist)) }
         }, dismissButton = { TextButton(onClick = close) { Text(stringResource(Res.string.cancel)) } })
+    }
+    choosingPlaylist?.let { trackId ->
+        val playlists = remember(state.playlists, trackId) { state.playlists.filter { trackId in it.trackIds }.sortedBy { it.name.lowercase() } }
+        // Removing the song from its last playlist elsewhere closes the chooser.
+        LaunchedEffect(playlists.isEmpty()) { if (playlists.isEmpty()) choosingPlaylist = null }
+        AlertDialog(onDismissRequest = { choosingPlaylist = null }, title = { Text(TrackAction.GO_PLAYLIST.displayLabel()) }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                playlists.forEach { playlist ->
+                    ListItem(headlineContent = { Text(playlist.name) },
+                        supportingContent = { Text(countLabel(playlist.trackIds.size, Res.plurals.songs)) },
+                        leadingContent = { CollectionArtwork(playlist.artworkPath(state), playlist.name, AppIcon.QUEUE, Modifier.size(40.dp)) },
+                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { choosingPlaylist = null; openPlaylist(playlist.id, trackId) })
+                }
+            }
+        }, confirmButton = {}, dismissButton = { TextButton(onClick = { choosingPlaylist = null }) { Text(stringResource(Res.string.cancel)) } })
     }
     if (rating) SongRating(track, controller) { rating = false }
     if (playlistPicker) PlaylistPicker(controller, track.id) { playlistPicker = false }
