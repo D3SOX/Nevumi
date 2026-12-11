@@ -11,6 +11,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.material3.Icon
@@ -23,6 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.center
@@ -76,12 +78,16 @@ internal fun rememberBuffering(playback: PlaybackStatus): Boolean {
 internal fun PlayPauseIcon(requested: Boolean, buffering: Boolean, iconSize: Dp, contentDescription: String? = null) {
     val description = contentDescription ?: stringResource(if (requested) Res.string.pause else Res.string.play)
     val bufferingDescription = stringResource(Res.string.player_buffering)
-    Crossfade(buffering, label = "Play button buffering") { loading ->
-        if (loading) LoadingIndicator(Modifier.size(iconSize * (CONTAINER_SIZE / ACTIVE_SIZE)).semantics {
-            this.contentDescription = description
-            stateDescription = bufferingDescription
-        }, LocalContentColor.current)
-        else Icon((if (requested) AppIcon.PAUSE else AppIcon.PLAY).vector, description, Modifier.size(iconSize))
+    // Crossfade stacks both states top-start, so both get the indicator's footprint and centre in it; otherwise the
+    // glyph sits off-centre during the fade and jumps into place when the larger indicator leaves.
+    Crossfade(buffering, Modifier.size(iconSize * (CONTAINER_SIZE / ACTIVE_SIZE)), label = "Play button buffering") { loading ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (loading) LoadingIndicator(Modifier.fillMaxSize().semantics {
+                this.contentDescription = description
+                stateDescription = bufferingDescription
+            }, LocalContentColor.current)
+            else Icon((if (requested) AppIcon.PAUSE else AppIcon.PLAY).vector, description, Modifier.size(iconSize))
+        }
     }
 }
 
