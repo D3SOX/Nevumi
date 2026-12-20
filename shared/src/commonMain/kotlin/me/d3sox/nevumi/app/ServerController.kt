@@ -221,8 +221,10 @@ class ServerController internal constructor(private val context: ControllerConte
             pending.close()
             coroutineScope { repeat(CONCURRENT_COVERS) { launch {
                 for ((coverId, trackIds) in pending) {
+                    var downloaded = false
                     try {
-                        if (versioned) artwork.fetchChanged(trackIds, client, coverId) else artwork.fetch(trackIds, client, coverId)
+                        downloaded = if (versioned) artwork.fetchChanged(trackIds, client, coverId)
+                            else { artwork.fetch(trackIds, client, coverId); true }
                         skipped.delivered()
                     }
                     catch (cancelled: CancellationException) { throw cancelled }
@@ -230,7 +232,7 @@ class ServerController internal constructor(private val context: ControllerConte
                     catch (error: NavidromeRequestException) { if (error.serverUnavailable) skipped.cover(error) }
                     catch (_: Exception) { /* A missing cover must not prevent importing its music. */ }
                     context.update { state -> state.copy(serverRefresh = state.serverRefresh?.let {
-                        it.copy(processed = it.processed + 1, skippedCovers = skipped.covers)
+                        it.copy(processed = it.processed + 1, downloaded = it.downloaded + if (downloaded) 1 else 0, skippedCovers = skipped.covers)
                     }) }
                 }
             } } }

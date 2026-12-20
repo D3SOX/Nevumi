@@ -22,6 +22,7 @@ import me.d3sox.nevumi.resources.sources_files
 import me.d3sox.nevumi.resources.sources_library_refresh_progress
 import me.d3sox.nevumi.resources.sources_refresh_cancelled_description
 import me.d3sox.nevumi.resources.sources_refresh_checked
+import me.d3sox.nevumi.resources.sources_refresh_checked_downloaded
 import me.d3sox.nevumi.resources.sources_refresh_received
 import me.d3sox.nevumi.resources.sources_refresh_saved
 import me.d3sox.nevumi.resources.sources_refresh_skipped
@@ -66,7 +67,9 @@ internal fun ServerRefreshStatus(progress: ServerRefreshProgress, cancel: () -> 
         ServerRefreshStage.FILES -> stringResource(Res.string.sources_refresh_received, countLabel(progress.processed, Res.plurals.sources_files))
         ServerRefreshStage.IMPORTING -> stringResource(Res.string.sources_refresh_saved, progress.processed, countLabel(progress.total ?: 0, Res.plurals.songs))
         ServerRefreshStage.PLAYLISTS -> progress.total?.let { stringResource(Res.string.sources_refresh_checked, progress.processed, countLabel(it, Res.plurals.playlists)) }
-        ServerRefreshStage.ARTWORK -> progress.total?.let { stringResource(Res.string.sources_refresh_checked, progress.processed, countLabel(it, Res.plurals.sources_covers)) }
+        // Covers the device already holds are only checked, so the downloads show how much of the step is network time.
+        ServerRefreshStage.ARTWORK -> progress.total?.let { stringResource(Res.string.sources_refresh_checked_downloaded, progress.processed,
+            countLabel(it, Res.plurals.sources_covers), progress.downloaded) }
         ServerRefreshStage.COMPLETE -> stringResource(Res.string.sources_refresh_updated, countLabel(progress.processed, Res.plurals.songs))
         ServerRefreshStage.CANCELLED -> stringResource(Res.string.sources_refresh_cancelled_description)
         else -> null

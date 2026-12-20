@@ -32,25 +32,28 @@ class ArtworkLibrary(private val directory: String) {
     }
 
     /**
-     * Like [fetch], but skips tracks that already hold this server cover. Use it only where cover IDs change with the image,
-     * as on Navidrome, so a library refresh downloads new or changed covers and an interrupted refresh resumes where it stopped.
+     * Like [fetch], but skips tracks that already hold this server cover, and returns whether it downloaded the cover. Use it
+     * only where cover IDs change with the image, as on Navidrome, so a library refresh downloads new or changed covers and an
+     * interrupted refresh resumes where it stopped.
      */
-    suspend fun fetchChanged(trackIds: Collection<String>, client: NavidromeClient, coverId: String) {
-        val indexed = withIndex { index -> trackIds.filterTo(HashSet()) { index[key(it)] != null } }
-        val missing = withContext(Dispatchers.IO) {
-            trackIds.toSet().filter { id -> id !in indexed || coverIdFile(id).let {
-                FileSystem.SYSTEM.metadataOrNull(it) == null || coverId !in FileSystem.SYSTEM.read(it) { readUtf8() }.lines()
-            } }
+    suspend fun fetchChanged(trackIds: Collection<String>, client: NavidromeClient, coverId: String): Boolean {
+        val missing = withCoverIds { paths, covers ->
+            trackIds.toSet().filter { id -> key(id).let { paths[it] == null || coverId !in covers[it].orEmpty() } }
         }
-        if (missing.isEmpty()) return
+        if (missing.isEmpty()) return false
         val (original, versionedId) = client.versionedCoverArt(coverId)
         // Both IDs name this image: the server lists the versioned one once it has hashed the cover, and keeps listing the
         // requested one for covers it never hashes, such as disc covers served from the album's image.
-        val ids = setOf(coverId, versionedId).joinToString("\n")
+        val ids = setOf(coverId, versionedId)
         storedPaths().writes.withLock { withContext(Dispatchers.IO) {
             val bytes = artworkPreview(original)
-            missing.forEach { store(it, bytes); FileSystem.SYSTEM.write(coverIdFile(it)) { writeUtf8(ids) } }
+            missing.forEach {
+                store(it, bytes)
+                FileSystem.SYSTEM.write(coverIdFile(it)) { writeUtf8(ids.joinToString("\n")) }
+                coverIdsStored(key(it), ids)
+            }
         } }
+        return true
     }
 
     suspend fun save(trackId: String, original: ByteArray) = storedPaths().writes.withLock { withContext(Dispatchers.IO) {
@@ -74,6 +77,33 @@ class ArtworkLibrary(private val directory: String) {
             }
         }
         return index.lock.withLock { lookup(requireNotNull(index.paths)) }
+    }
+
+    /**
+     * Like [withIndex], along with the server cover IDs each song's image came from. They are read from disk once, on the
+     * first refresh that needs them, instead of once per song and refresh; saves and removals keep them current.
+     */
+    private suspend fun <T> withCoverIds(lookup: (Map<String, String>, Map<String, Set<String>>) -> T): T {
+        val index = storedPaths()
+        withIndex { }
+        if (index.lock.withLock { index.coverIds == null }) index.writes.withLock {
+            if (index.lock.withLock { index.coverIds == null }) {
+                val ids = withContext(Dispatchers.IO) { loadCoverIds() }
+                index.lock.withLock { index.coverIds = ids }
+            }
+        }
+        return index.lock.withLock { lookup(requireNotNull(index.paths), requireNotNull(index.coverIds)) }
+    }
+
+    private fun loadCoverIds(): HashMap<String, Set<String>> {
+        val fs = FileSystem.SYSTEM
+        val ids = HashMap<String, Set<String>>()
+        for (file in fs.listOrNull(directory.toPath()).orEmpty()) {
+            if (!file.name.endsWith(".cover")) continue
+            // A file that cannot be read counts as no server cover, so the next refresh downloads it again.
+            runCatching { fs.read(file) { readUtf8() } }.getOrNull()?.let { ids[file.name.removeSuffix(".cover")] = it.lines().toSet() }
+        }
+        return ids
     }
 
     /**
@@ -112,6 +142,10 @@ class ArtworkLibrary(private val directory: String) {
         index.paths?.let { if (path == null) it.remove(key) else it[key] = path }
     } }
 
+    private suspend fun coverIdsStored(key: String, ids: Set<String>?) = storedPaths().let { index -> index.lock.withLock {
+        index.coverIds?.let { if (ids == null) it.remove(key) else it[key] = ids }
+    } }
+
     /** The index and write lock of this directory, shared by every library that stores covers there. */
     private suspend fun storedPaths(): StoredPaths = registry.withLock {
         indexes.getOrPut(directory.toPath().normalized().toString()) { StoredPaths() }
@@ -124,6 +158,7 @@ class ArtworkLibrary(private val directory: String) {
         // Any other image replaces the server cover, so the next refresh downloads it again.
         fs.delete(coverIdFile(trackId), mustExist = false)
         val key = key(trackId)
+        coverIdsStored(key, null)
         val hash = bytes.toByteString().sha256().hex()
         // Named by content alone, so every song of an album points at one file and the memory cache decodes it once.
         val destination = root / "$hash.image"
@@ -170,6 +205,7 @@ class ArtworkLibrary(private val directory: String) {
     suspend fun remove(trackId: String) = storedPaths().writes.withLock { withContext(Dispatchers.IO) {
         val previous = storedPath(trackId)
         FileSystem.SYSTEM.delete(coverIdFile(trackId), mustExist = false)
+        coverIdsStored(key(trackId), null)
         FileSystem.SYSTEM.delete(directory.toPath() / "${key(trackId)}.current", mustExist = false)
         if (previous != null && previous.isLegacy()) FileSystem.SYSTEM.delete(previous, mustExist = false)
         indexed(key(trackId), null)
@@ -182,6 +218,8 @@ class ArtworkLibrary(private val directory: String) {
         val writes = Mutex()
         val lock = Mutex()
         var paths: HashMap<String, String>? = null
+        /** The server cover IDs of each song's image, by song key, once a refresh has read them. */
+        var coverIds: HashMap<String, Set<String>>? = null
     }
 
     private companion object {

@@ -17,6 +17,8 @@ import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import me.d3sox.nevumi.library.LocalFiles
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.TrackMetadata
@@ -376,10 +378,11 @@ class ArtworkLibraryTest {
         try {
             val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "fixture-password"))
             val artwork = ArtworkLibrary(directory.toString())
-            artwork.fetchChanged(listOf("one", "two"), client, "al-1_a")
-            ArtworkLibrary(directory.toString()).fetchChanged(listOf("one", "two"), client, "al-1_a")
+            assertTrue(artwork.fetchChanged(listOf("one", "two"), client, "al-1_a"), "A new cover must count as downloaded")
+            assertFalse(ArtworkLibrary(directory.toString()).fetchChanged(listOf("one", "two"), client, "al-1_a"),
+                "A cover the library already holds must count as checked only")
             assertEquals(listOf("al-1_a"), requests, "A refresh must not download covers the library already holds")
-            artwork.fetchChanged(listOf("one", "two", "three"), client, "al-1_a")
+            assertTrue(artwork.fetchChanged(listOf("one", "two", "three"), client, "al-1_a"))
             assertEquals(listOf("al-1_a", "al-1_a"), requests, "A new song must receive its cover")
             assertContentEquals(png(0x0000FF), artwork.read("three"))
             artwork.fetchChanged(listOf("one"), client, "al-1_b")
