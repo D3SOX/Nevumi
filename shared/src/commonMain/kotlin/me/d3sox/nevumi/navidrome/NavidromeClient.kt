@@ -188,10 +188,14 @@ class NavidromeClient(
 
     // OkHttp gives up on a response that takes more than ten seconds to start, long before a busy server answers.
     // Its socket timeout bounds each wait for data, from the first byte of the response to every later read of the body.
-    private fun client(followRedirects: Boolean = true) = http.config {
+    // Both share the engine's connections and live as long as this client, so a refresh's thousands of requests set up none.
+    private fun configured(followRedirects: Boolean) = http.config {
         this.followRedirects = followRedirects
         install(HttpTimeout) { socketTimeoutMillis = this@NavidromeClient.idleTimeoutMillis }
     }
+    private val redirecting by lazy { configured(followRedirects = true) }
+    private val direct by lazy { configured(followRedirects = false) }
+    private fun client(followRedirects: Boolean = true) = if (followRedirects) redirecting else direct
 
     private suspend fun <T : Any> timedRequest(block: suspend () -> T): T =
         withTimeoutOrNull(requestDeadlineMillis) { block() }
@@ -361,7 +365,7 @@ class NavidromeClient(
         val access = listOf("u" to credentials.username, "t" to passwordToken(credentials.password, salt), "s" to salt,
             "v" to "1.13.0", "c" to "Nevumi", "f" to "json")
         // Access stays in the URL, so a server that ignores the form still answers in JSON, with error 10 for the missing fields.
-        val response = client().use { http ->
+        val response = client().let { http ->
             if (form) http.submitForm(address, Parameters.build { parameters.forEach { (key, value) -> append(key, value) } }) {
                 access.forEach { (key, value) -> url.parameters.append(key, value) }
             }
@@ -396,7 +400,7 @@ class NavidromeClient(
     /** Downloads a cover like [coverArt], along with the ID the server lists that image under; see [versionedCoverId]. */
     internal suspend fun versionedCoverArt(coverId: String, size: Int? = 1024): Pair<ByteArray, String> = retried { serverRequest { timedRequest {
         val salt = Uuid.random().toString()
-        client().use { it.prepareGet("${baseUrl.trimEnd('/')}/rest/getCoverArt.view") {
+        client().prepareGet("${baseUrl.trimEnd('/')}/rest/getCoverArt.view") {
             parameter("u", credentials.username)
             parameter("t", passwordToken(credentials.password, salt))
             parameter("s", salt)
@@ -411,7 +415,7 @@ class NavidromeClient(
                 "Server returned no artwork"
             }
             response.readArtwork("Server artwork is too large") to versionedCoverId(coverId, response.headers[HttpHeaders.ETag])
-        } }
+        }
     } } }
 
     // One salt per client keeps a song's URL stable, so queue updates can tell an unchanged stream from a new route.
@@ -449,7 +453,7 @@ class NavidromeClient(
     }
 
     private suspend fun nativeRequest(send: suspend HttpClient.(token: String) -> HttpResponse): HttpResponse = nativeAccess.withLock {
-        client(followRedirects = false).use { nativeHttp ->
+        client(followRedirects = false).let { nativeHttp ->
             var response = nativeHttp.send(nativeSession(nativeHttp))
             if (response.status.value == 401) {
                 response.bodyAsText()
@@ -495,7 +499,7 @@ class NavidromeClient(
     /** Looks up one song's music file without downloading the file catalogue; null once the server no longer has the song. */
     suspend fun musicFile(songId: String): NavidromeMusicFile? = serverRequest {
         nativeAccess.withLock {
-            client(followRedirects = false).use { nativeHttp ->
+            client(followRedirects = false).let { nativeHttp ->
                 val body = timedRequest {
                     val response = nativeGet(nativeHttp, "$baseUrl/api/song/${songId.encodeURLPathPart()}")
                     when (response.status.value) {
@@ -514,7 +518,7 @@ class NavidromeClient(
     /** Finds the song of the music file at [path] in [libraryId] without downloading the file catalogue; null when none matches. */
     suspend fun musicFileAt(libraryId: Long, path: String): NavidromeMusicFile? = serverRequest {
         nativeAccess.withLock {
-            client(followRedirects = false).use { nativeHttp ->
+            client(followRedirects = false).let { nativeHttp ->
                 val body = timedRequest {
                     // Navidrome matches the path as a prefix, so the exact file is picked from the results.
                     val response = nativeGet(nativeHttp, "$baseUrl/api/song") {
@@ -555,7 +559,7 @@ class NavidromeClient(
         if (!isNavidrome())
             throw NavidromeRequestException("Remote file editing requires Navidrome's file catalogue. Other Subsonic servers support streaming and library actions.")
         nativeAccess.withLock {
-            client(followRedirects = false).use { nativeHttp ->
+            client(followRedirects = false).let { nativeHttp ->
                 val files = mutableListOf<NavidromeMusicFile>()
                 val seen = mutableSetOf<String>()
                 var offset = 0
@@ -759,7 +763,7 @@ class NavidromeClient(
     suspend fun downloadSong(songId: String, offset: Long = 0, ifRange: String? = null,
         onValidator: suspend (String?) -> Unit = {},
         onStart: suspend (Long) -> Unit = {}, onChunk: suspend (ByteArray) -> Unit): Long = serverRequest {
-        client().use { http ->
+        client().let { http ->
             // A partial the server cannot extend, such as one already at full size, restarts the file.
             downloadSong(http, songId, offset, ifRange, onValidator, onStart, onChunk)
                 ?: downloadSong(http, songId, 0, null, onValidator, onStart, onChunk)

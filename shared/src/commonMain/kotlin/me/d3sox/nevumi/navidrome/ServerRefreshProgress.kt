@@ -15,6 +15,8 @@ data class ServerRefreshProgress(
     /** Playlists and covers the server did not deliver; the refresh went on without them and the next one fetches them again. */
     val skippedPlaylists: Int = 0,
     val skippedCovers: Int = 0,
+    /** Covers the artwork stage downloaded; the rest of [processed] were already saved, or skipped. */
+    val downloaded: Int = 0,
 ) {
     val running: Boolean get() = stage !in setOf(ServerRefreshStage.COMPLETE, ServerRefreshStage.CANCELLED, ServerRefreshStage.FAILED)
 }

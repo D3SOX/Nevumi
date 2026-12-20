@@ -108,12 +108,12 @@ class ServerRefreshUiTest {
                                 MusicTheme(settings, null) {
                                     Box(Modifier.size(width.dp, height.dp)) {
                                         ServerSettings(AppState(loading = true, server = ServerProfile("https://music.example.test", "fixture"),
-                                            serverRefresh = ServerRefreshProgress(ServerRefreshStage.ARTWORK, 3210, 4000)), controller, {})
+                                            serverRefresh = ServerRefreshProgress(ServerRefreshStage.ARTWORK, 3210, 4000, downloaded = 120)), controller, {})
                                     }
                                 }
                             }
                         }
-                        for (text in listOf("Updating artwork", "3210 of 4000 covers checked"))
+                        for (text in listOf("Updating artwork", "3210 of 4000 covers checked, 120 downloaded"))
                             assertFullyReadable(text, "$width x $height with font scale $fontScale")
                         onNodeWithText("Cancel refresh").performScrollTo().assertIsDisplayed()
                         assertTrue(onNodeWithText("Cancel refresh").fetchSemanticsNode().boundsInRoot.height >= 48f)
