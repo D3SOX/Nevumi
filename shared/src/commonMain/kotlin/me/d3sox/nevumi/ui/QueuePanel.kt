@@ -34,6 +34,7 @@ import me.d3sox.nevumi.queue.QueueSnapshot
 import me.d3sox.nevumi.queue.QueueClear
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -131,7 +132,9 @@ private fun queueEntries(rows: List<QueueRow>, queue: QueueSnapshot): List<Queue
 
 /** The queue list's state. The player keeps it while it is collapsed and the queue panel leaves the composition. */
 @Stable
-internal class QueueListState(rows: List<QueueRow>, replacements: Int, historyLimit: Int) {
+internal class QueueListState(rows: List<QueueRow>, replacements: Int, historyLimit: Int,
+    /** Commits a dragged row even when the queue panel leaves the composition first. */
+    val scope: CoroutineScope) {
     var rows by mutableStateOf(rows)
     // A replaced queue gets a fresh list, because cross-fading every row can leave stale rows drawn over the new queue.
     // It changes together with the rows, so the fresh list never animates the old rows away.
@@ -158,9 +161,10 @@ private fun previousTrackLimit(preferences: MusicSettings, expandedHistory: Bool
 internal fun rememberQueueListState(state: AppState, controller: MusicController, queueScroll: LazyListState): QueueListState {
     val queueLabels = QueueLabels(stringResource(Res.string.player_previously_played), stringResource(Res.string.player_now_playing),
         stringResource(Res.string.queue_export_up_next), stringResource(Res.string.player_playing_from_context, state.queue.contextName))
+    val scope = rememberCoroutineScope()
     val queueList = remember {
         val limit = previousTrackLimit(state.preferences, expandedHistory = false)
-        QueueListState(queueRows(state.queue, limit, queueLabels), controller.queue.replacements, limit)
+        QueueListState(queueRows(state.queue, limit, queueLabels), controller.queue.replacements, limit, scope)
     }
     val previousTrackLimit = queueList.previousTrackLimit(state.preferences)
     LaunchedEffect(state.queue.entries, state.queue.currentEntryId, state.queue.contextName, previousTrackLimit, queueList.draggingEntry, queueList.committingDrag, queueLabels) {
@@ -181,7 +185,6 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
     catalog: Map<String, Track>, sheet: AnchoredDraggableState<PlayerPanel>, motion: PlayerMotion, current: Track, requested: Boolean,
     buffering: Boolean, queueProgress: Float, docked: Boolean, heightPx: Float, panelThreshold: Float, show: (PlayerPanel) -> Unit,
     savedQueues: (String?) -> Unit, modifier: Modifier) {
-    val scope = rememberCoroutineScope()
     val displayedEntries = remember(queueList.rows, state.queue) { queueEntries(queueList.rows, state.queue) }
     val reorderable = rememberReorderableLazyListState(queueScroll) { from, to ->
         val source = queueList.rows.indexOfFirst { it.key == from.key }
@@ -202,7 +205,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
         val destination = finalEntries.indexOfFirst { it.id == entryId }
         queueList.committingDrag = true
         queueList.draggingEntry = null
-        scope.launch {
+        queueList.scope.launch {
             try {
                 if (destination >= 0) {
                     controller.moveQueueEntry(entryId, destination, finalEntries[destination].section).join()
