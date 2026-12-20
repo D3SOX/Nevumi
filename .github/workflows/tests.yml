@@ -34,9 +34,9 @@ jobs:
           import os
           import subprocess
 
-          include = ['.github/workflows/tests.yml', '.github/actions/*', 'androidApp/*', 'desktopApp/*', 'shared/*',
-                     'native/*', 'gradle/*', '*.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat', 'scripts/*',
-                     'packaging/*', '.fdroid.yml']
+          include = ['.github/workflows/tests.yml', '.github/actions/*', 'androidApp/*', 'baselineprofile/*', 'desktopApp/*',
+                     'shared/*', 'native/*', 'gradle/*', '*.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat',
+                     'scripts/*', 'packaging/*', '.fdroid.yml']
           exclude = ['scripts/package-website.py', 'packaging/screenshots/*', 'packaging/fdroid-qr*.png']
           # Like `on: paths`, `*` matches `/`, but patterns without a `/` only match files at the root.
           def matches(path, patterns):
@@ -235,8 +235,9 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - run: bash scripts/sdkmanager-retry.sh --package_file=scripts/android-sdk-packages
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      # Development and release builds run these through this workflow before they build.
-      - run: ./gradlew :androidApp:lintDevelopment :androidApp:lintRelease --console=plain
+      # Development and release builds run these through this workflow before they build. Compiling the baseline profile
+      # generator catches dependency updates that break it, which nothing else builds.
+      - run: ./gradlew :androidApp:lintDevelopment :androidApp:lintRelease :baselineprofile:compileNonMinifiedReleaseKotlin --console=plain
   tests:
     name: Tests
     needs: [changes, android-shards, desktop, android, android-lint]

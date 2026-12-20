@@ -25,6 +25,10 @@ bouncycastle = "1.87"
 camerax = "1.7.0"
 zxing = "3.5.4"
 glance = "1.2.0"
+# The Baseline Profile Gradle plugin and Macrobenchmark share their version.
+benchmark = "1.5.0"
+profileinstaller = "1.4.1"
+uiautomator = "2.4.1"
 # JitPack builds this from a movable tag, so gradle/verification-metadata.xml pins its checksums. After a bump, regenerate them with
 # ./gradlew --write-verification-metadata sha256 :shared:dependencies --configuration desktopRuntimeClasspath
 newpipeExtractor = "v0.27.1"
@@ -70,6 +74,9 @@ android-test-orchestrator = { module = "androidx.test:orchestrator", version.ref
 startup-runtime = { module = "androidx.startup:startup-runtime", version = "1.2.0" }
 glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
 work-runtime = { module = "androidx.work:work-runtime", version = "2.12.0" }
+profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
+benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
+uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 
 [plugins]
@@ -79,5 +86,7 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose" }
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-test = { id = "com.android.test", version.ref = "agp" }
 android-multiplatform = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+baselineprofile = { id = "androidx.baselineprofile", version.ref = "benchmark" }
