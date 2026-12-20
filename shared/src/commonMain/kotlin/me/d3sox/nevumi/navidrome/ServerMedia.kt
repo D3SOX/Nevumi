@@ -102,3 +102,91 @@ internal fun parseBookmarks(envelope: JsonObject): Map<String, Long> = envelope[
     val id = (bookmark["entry"] as? JsonObject)?.string("id")?.ifBlank { null } ?: return@mapNotNull null
     id to ((bookmark["position"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null).coerceAtLeast(0)
 }.toMap()
+
+// Internet radio, podcasts and shares are optional too: each list is null when the server does not offer it.
+
+suspend fun NavidromeClient.radioStations(): List<RadioStation>? = serverRequest {
+    optionalCatalogueRequest("getInternetRadioStations")?.let(::parseRadioStations)
+}
+
+suspend fun NavidromeClient.createRadioStation(name: String, streamUrl: String, homepageUrl: String = "") {
+    request("createInternetRadioStation", radioParameters(name, streamUrl, homepageUrl))
+}
+
+suspend fun NavidromeClient.updateRadioStation(id: String, name: String, streamUrl: String, homepageUrl: String = "") {
+    request("updateInternetRadioStation", listOf("id" to id) + radioParameters(name, streamUrl, homepageUrl))
+}
+
+suspend fun NavidromeClient.deleteRadioStation(id: String) { request("deleteInternetRadioStation", listOf("id" to id)) }
+
+private fun radioParameters(name: String, streamUrl: String, homepageUrl: String): List<Pair<String, String>> {
+    fun web(address: String) = address.startsWith("http://", ignoreCase = true) || address.startsWith("https://", ignoreCase = true)
+    require(name.isNotBlank()) { "Name the station" }
+    require(web(streamUrl.trim())) { "Enter the stream's HTTP or HTTPS address" }
+    require(homepageUrl.isBlank() || web(homepageUrl.trim())) { "Enter the homepage's HTTP or HTTPS address" }
+    return buildList {
+        add("streamUrl" to streamUrl.trim()); add("name" to name.trim())
+        if (homepageUrl.isNotBlank()) add("homepageUrl" to homepageUrl.trim())
+    }
+}
+
+/** Every podcast channel with its episodes, newest first. */
+suspend fun NavidromeClient.podcasts(): List<PodcastChannel>? = serverRequest {
+    optionalCatalogueRequest("getPodcasts", listOf("includeEpisodes" to "true"))?.let(::parsePodcasts)
+}
+
+suspend fun NavidromeClient.newestPodcasts(count: Int = 20, channels: List<PodcastChannel> = emptyList()): List<PodcastEpisode>? = serverRequest {
+    optionalCatalogueRequest("getNewestPodcasts", listOf("count" to count.toString()))?.let { parseNewestPodcasts(it, channels) }
+}
+
+/** Subscribes to the podcast feed at [url]; the server reads the feed and lists its episodes. */
+suspend fun NavidromeClient.subscribePodcast(url: String) {
+    require(url.trim().startsWith("http://", ignoreCase = true) || url.trim().startsWith("https://", ignoreCase = true)) {
+        "Enter the feed's HTTP or HTTPS address"
+    }
+    request("createPodcastChannel", listOf("url" to url.trim()))
+}
+
+suspend fun NavidromeClient.deletePodcastChannel(id: String) { request("deletePodcastChannel", listOf("id" to id)) }
+
+/** Asks the server to check every channel for new episodes. */
+suspend fun NavidromeClient.refreshPodcasts() { request("refreshPodcasts") }
+
+/** Asks the server to download an episode, which it streams once the download completes. */
+suspend fun NavidromeClient.downloadPodcastEpisode(id: String) { request("downloadPodcastEpisode", listOf("id" to id)) }
+
+suspend fun NavidromeClient.deletePodcastEpisode(id: String) { request("deletePodcastEpisode", listOf("id" to id)) }
+
+/** The account's share links; null where the server cannot share, such as Navidrome with sharing turned off. */
+suspend fun NavidromeClient.shares(): List<ServerShare>? = serverRequest { optionalCatalogueRequest("getShares")?.let(::parseShares) }
+
+/** Creates a public link to [ids], which are songs, or a single album or playlist. */
+suspend fun NavidromeClient.createShare(ids: List<String>, description: String = ""): ServerShare = serverRequest {
+    require(ids.isNotEmpty()) { "Choose something to share" }
+    val response = request("createShare", ids.map { "id" to it } + listOfNotNull(description.takeIf { it.isNotBlank() }?.let { "description" to it }))
+    parseShares(response).firstOrNull() ?: throw NavidromeRequestException("The music server created no share link")
+}
+
+suspend fun NavidromeClient.deleteShare(id: String) { request("deleteShare", listOf("id" to id)) }
+
+/** Saved playback positions by song or episode stream ID, which servers keep so any client can resume. */
+suspend fun NavidromeClient.bookmarks(): Map<String, Long>? = serverRequest {
+    optionalCatalogueRequest("getBookmarks")?.let(::parseBookmarks)
+}
+
+suspend fun NavidromeClient.saveBookmark(id: String, positionMs: Long) {
+    require(positionMs >= 0) { "The position cannot be negative" }
+    request("createBookmark", listOf("id" to id, "position" to positionMs.toString()))
+}
+
+suspend fun NavidromeClient.deleteBookmark(id: String) {
+    // A bookmark that is already gone is just as deleted.
+    try { request("deleteBookmark", listOf("id" to id)) } catch (missing: NavidromeException) { if (missing.code != 70) throw missing }
+}
+
+/** What this account may do; servers that do not answer are assumed to allow everything they offer. */
+suspend fun NavidromeClient.roles(): ServerRoles = serverRequest {
+    // Some servers only let administrators look up accounts.
+    try { optionalCatalogueRequest("getUser", listOf("username" to username))?.let(::parseRoles) ?: ServerRoles() }
+    catch (_: NavidromeException) { ServerRoles() }
+}
