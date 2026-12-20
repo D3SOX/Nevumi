@@ -1,6 +1,6 @@
 module nevumi.app/tailscale
 
-go 1.27.4
+go 1.27.5
 
 require tailscale.com v1.106.5
 
