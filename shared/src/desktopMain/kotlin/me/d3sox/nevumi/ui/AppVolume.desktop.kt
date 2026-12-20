@@ -25,7 +25,9 @@ internal actual fun AppVolume(controller: MusicController, modifier: Modifier) {
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon((if (volume == 0.0) AppIcon.MUTE else AppIcon.VOLUME).vector, null, Modifier.size(20.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Slider(volume.toFloat(), { controller.setVolume(it.toDouble()) }, valueRange = 0f..1f,
+        val slider = remember { SliderState() }
+        slider.value = volume.toFloat()
+        Slider(slider, { controller.setVolume(it.toDouble()) },
             colors = appSliderColors(), modifier = Modifier.weight(1f).semantics { contentDescription = description })
         Text("${(volume * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.width(40.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

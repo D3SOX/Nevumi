@@ -3,8 +3,10 @@ package me.d3sox.nevumi.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -34,7 +36,9 @@ internal fun PreciseSlider(label: String, valueText: String, value: Float, range
             AppIconButton(AppIcon.MINUS, stringResource(Res.string.library_decrease, label), enabled = enabled && value > range.start) { adjust(-1) }
             AppIconButton(AppIcon.PLUS, stringResource(Res.string.library_increase, label), enabled = enabled && value < range.endInclusive) { adjust(1) }
         }
-        Slider(value, change, Modifier.fillMaxWidth().semantics { contentDescription = label }, enabled = enabled,
-            valueRange = range, steps = steps, colors = appSliderColors(), onValueChangeFinished = finish)
+        val slider = remember(steps, range) { SliderState(value, steps, range) }
+        slider.value = value
+        Slider(slider, change, Modifier.fillMaxWidth().semantics { contentDescription = label }, enabled = enabled,
+            colors = appSliderColors(), onValueChangeFinished = finish)
     }
 }

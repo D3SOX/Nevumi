@@ -824,7 +824,9 @@ private fun PlayerControls(state: AppState, controller: MusicController, current
         if (current.isRadio) LiveIndicator(Modifier.fillMaxWidth())
         else Column(Modifier.fillMaxWidth()) {
             val playbackPosition = stringResource(Res.string.player_playback_position)
-            Slider(value = (seeking ?: positionMs.toFloat()).coerceIn(0f, duration), valueRange = 0f..duration, colors = sliderColors,
+            val seekbar = remember(duration) { SliderState(trackRange = 0f..duration) }
+            seekbar.value = (seeking ?: positionMs.toFloat()).coerceIn(0f, duration)
+            Slider(state = seekbar, colors = sliderColors,
                 enabled = durationMs > 0 && state.playback.entryId != null, onValueChange = { seekRequest++; seeking = it },
                 onValueChangeFinished = {
                     val entry = state.playback.entryId
@@ -982,7 +984,9 @@ private fun MiniPlayerSeekBar(controller: MusicController, modifier: Modifier) {
     val interaction = remember { MutableInteractionSource() }
     val dragging by interaction.collectIsDraggedAsState()
     val description = stringResource(Res.string.player_mini_player_position)
-    Slider(value = value, onValueChange = { seekRequest++; seeking = it }, valueRange = 0f..duration,
+    val seekbar = remember(duration) { SliderState(trackRange = 0f..duration) }
+    seekbar.value = value
+    Slider(state = seekbar, onValueChange = { seekRequest++; seeking = it },
         enabled = playback.durationMs > 0, interactionSource = interaction,
         onValueChangeFinished = {
             val entry = playback.entryId

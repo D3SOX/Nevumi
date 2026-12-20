@@ -8,7 +8,9 @@ plugins {
 
 android {
     namespace = "me.d3sox.nevumi"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     ndkVersion = "30.0.16248370"
     defaultConfig {
         applicationId = "me.d3sox.nevumi"
