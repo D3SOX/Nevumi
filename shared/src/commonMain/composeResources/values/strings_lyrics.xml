@@ -15,6 +15,7 @@
     <string name="lyrics_edit_search_description">Asks the online lyrics services for this title, artist and album instead of the song’s tags. Lyrics found are kept for this song.</string>
     <string name="lyrics_setting_online">Find lyrics online</string>
     <string name="lyrics_keywords_online">lyrics lrclib netease 163 cloud music synced words text karaoke internet</string>
+    <string name="lyrics_keywords_netease">lyrics chinese 163 cloud music timed synced</string>
     <string name="lyrics_setting_online_description">Sends the artist, title, album and length of songs without lyrics to LRCLIB.</string>
     <string name="lyrics_setting_netease">Also search NetEase Cloud Music</string>
     <string name="lyrics_setting_netease_description">Sends the song’s artist and title to NetEase Cloud Music, a Chinese streaming service, and uses its lyrics when they’re timed more precisely. Not an official API.</string>

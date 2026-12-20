@@ -17,7 +17,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.app_name
-import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.music_server
 import me.d3sox.nevumi.resources.server_files_sftp
 import me.d3sox.nevumi.resources.sources_auth_key_hint
@@ -122,21 +121,22 @@ internal fun TunnelSettings(controller: MusicController, dismiss: () -> Unit) {
                 }
             }
             routes?.let { current ->
-                Text(stringResource(Res.string.sources_connect_through_tailscale), style = MaterialTheme.typography.titleMedium)
                 fun change(updated: TunnelRoutes) = run(saveFailed) {
                     controller.updateTunnelRoutes(updated); routes = updated
                 }
-                SettingsToggle(stringResource(Res.string.music_server), AppIcon.SERVER, stringResource(Res.string.sources_tunnel_music_server_description), current.musicServer) {
-                    if (!busy) change(current.copy(musicServer = it))
+                SettingsSection(stringResource(Res.string.sources_connect_through_tailscale)) {
+                    SettingsToggle(stringResource(Res.string.music_server), AppIcon.SERVER, stringResource(Res.string.sources_tunnel_music_server_description), current.musicServer) {
+                        if (!busy) change(current.copy(musicServer = it))
+                    }
+                    if (controller.serverFilesAvailable) SettingsToggle(stringResource(Res.string.server_files_sftp), AppIcon.SERVER_FILES, stringResource(Res.string.sources_tunnel_server_files_description),
+                        current.serverFiles) { if (!busy) change(current.copy(serverFiles = it)) }
+                    if (controller.soundCloudAvailable) SettingsToggle(stringResource(Res.string.sources_soundcloud_downloads), AppIcon.CLOUD, stringResource(Res.string.sources_tunnel_soundcloud_description),
+                        current.scGate) { if (!busy) change(current.copy(scGate = it)) }
                 }
-                if (controller.serverFilesAvailable) SettingsToggle(stringResource(Res.string.server_files_sftp), AppIcon.SERVER_FILES, stringResource(Res.string.sources_tunnel_server_files_description),
-                    current.serverFiles) { if (!busy) change(current.copy(serverFiles = it)) }
-                if (controller.soundCloudAvailable) SettingsToggle(stringResource(Res.string.sources_soundcloud_downloads), AppIcon.CLOUD, stringResource(Res.string.sources_tunnel_soundcloud_description),
-                    current.scGate) { if (!busy) change(current.copy(scGate = it)) }
                 if ((current.musicServer || current.serverFiles || current.scGate) && status?.state == "Stopped")
-                    Text(stringResource(Res.string.sources_tunnel_sign_in_required), color = MaterialTheme.colorScheme.error)
+                    SettingsNote(stringResource(Res.string.sources_tunnel_sign_in_required), error = true)
             }
             (error ?: pollError)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-    }, confirmButton = { PageAction(stringResource(Res.string.done), enabled = !busy, onClick = dismiss) })
+    })
 }

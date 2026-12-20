@@ -5,7 +5,13 @@
     <string name="sources_scrobbling_intro">Scrobbling sends recorded plays to your connected accounts. Existing history is not backfilled.</string>
     <string name="sources_scrobble_after">Scrobble after</string>
     <string name="sources_scrobble_or_after">Or after</string>
-    <string name="sources_scrobble_threshold_hint">Send a listen when either threshold is reached. Choose Off to use only the percentage. Applies to all connected services. Last.fm requires tracks longer than 30 seconds.</string>
+    <string name="sources_scrobble_threshold_hint">Applies to all connected services. Last.fm only counts songs longer than 30 seconds.</string>
+    <string name="sources_scrobble_after_description">Send a listen once this much of a song has played</string>
+    <string name="sources_scrobble_or_after_description">Or after this long, if that comes first. Off uses only the percentage.</string>
+    <string name="sources_not_connected">Not connected</string>
+    <string name="sources_connect_another_account">Add another account</string>
+    <string name="settings_section_scrobbling">Scrobbling</string>
+    <string name="settings_section_accounts">Accounts</string>
     <string name="sources_scrobble_server_forward_hint">If your music server forwards plays to Last.fm or ListenBrainz, keep the matching direct connection off here.</string>
     <string name="sources_connected_as">Connected as %1$s</string>
     <string name="sources_send_listens_to">Send listens to %1$s</string>
@@ -16,7 +22,6 @@
     <string name="sources_complete_sign_in">Complete sign-in</string>
     <string name="sources_complete_lastfm_sign_in_failed">Could not complete Last.fm sign-in</string>
     <string name="sources_cancel_sign_in">Cancel sign-in</string>
-    <string name="sources_no_pending_listens">No pending listens</string>
     <string name="sources_pending_listens">Pending listens</string>
     <string name="sources_scrobble_state_uncertain">Unconfirmed submission</string>
     <string name="sources_scrobble_state_authorization">Sign-in required</string>

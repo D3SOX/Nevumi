@@ -11,7 +11,6 @@ import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.sources_apply_prepared_edit
 import me.d3sox.nevumi.resources.sources_discard_prepared_edit
 import me.d3sox.nevumi.resources.sources_file_recovery
@@ -66,5 +65,5 @@ internal fun FileRecovery(state: AppState, controller: MusicController, dismiss:
             if (restoring) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-    }, confirmButton = { PageAction(stringResource(Res.string.done), enabled = !restoring, onClick = dismiss) })
+    })
 }

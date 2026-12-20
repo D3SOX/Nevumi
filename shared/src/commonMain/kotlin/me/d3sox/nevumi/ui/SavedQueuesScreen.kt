@@ -26,7 +26,6 @@ import me.d3sox.nevumi.settings.QueueRecoveryMode
 import org.jetbrains.compose.resources.stringResource
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.export_queue
 import me.d3sox.nevumi.resources.name
 import me.d3sox.nevumi.resources.player_capture
@@ -276,7 +275,7 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
                     }
                 }
             }
-        }, confirmButton = { PageAction(stringResource(Res.string.done), onClick = dismiss) })
+        })
     }
     if (saving) KeyboardAlertDialog(onDismissRequest = { saving = false }, title = { Text(stringResource(Res.string.player_save_current_queue)) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -174,7 +174,7 @@ class AndroidBackNavigationTest {
             compose.onNodeWithText("Connect Last.fm").performScrollTo().performClick()
             previewAndCancel()
             commit()
-            compose.onNodeWithText("No pending listens").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Record listening history").performScrollTo().assertIsDisplayed()
             commit()
             compose.onNodeWithText("Playback").performClick()
             compose.onNodeWithText("Audio effects").performScrollTo().performClick()

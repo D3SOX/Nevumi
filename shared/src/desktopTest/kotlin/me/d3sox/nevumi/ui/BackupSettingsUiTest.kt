@@ -55,7 +55,7 @@ class BackupSettingsUiTest {
                 waitUntil(timeoutMillis = 3_000) {
                     onAllNodesWithText("No backup exported on this device yet").fetchSemanticsNodes().isEmpty()
                 }
-                onNodeWithText("Last backup").assertIsDisplayed()
+                onNodeWithText("Last backup", substring = true).assertIsDisplayed()
                 val document = Json.decodeFromString<BackupDocument>(assertNotNull(files.saved))
                 assertEquals(listOf("Road"), document.playlists.map { it.name })
                 assertNull(document.settings)

@@ -114,15 +114,15 @@ class LyricsUiTest {
         val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store), lyrics = lyrics)
         try {
             runComposeUiTest {
-                setContent { MaterialTheme { LyricsSettings(controller.state.collectAsState().value.preferences, controller) } }
+                setContent { MaterialTheme { androidx.compose.foundation.layout.Column { LyricsSettings(controller.state.collectAsState().value.preferences, controller) } } }
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.libraryReady }
                 assertFalse(controller.state.value.preferences.fetchLyricsOnline)
-                onNodeWithContentDescription("Also search NetEase Cloud Music").assertDoesNotExist()
+                onNodeWithContentDescription("Also search NetEase Cloud Music").assertIsNotEnabled()
                 onNodeWithText("Sends the artist, title, album and length of songs without lyrics to LRCLIB.").assertExists()
                 onNodeWithContentDescription("Find lyrics online").assertIsOff().performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.fetchLyricsOnline }
                 onNodeWithContentDescription("Find lyrics online").assertIsOn()
-                // NetEase stays off, and only appears once online lyrics are on.
+                // NetEase stays off, and can only be turned on once online lyrics are on.
                 onNodeWithText("Sends the song’s artist and title to NetEase Cloud Music, a Chinese streaming service, and uses its lyrics when they’re timed more precisely. Not an official API.").assertExists()
                 onNodeWithContentDescription("Also search NetEase Cloud Music").assertIsOff().performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.fetchLyricsFromNetEase }

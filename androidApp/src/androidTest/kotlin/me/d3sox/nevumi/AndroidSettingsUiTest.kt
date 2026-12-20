@@ -43,7 +43,6 @@ class AndroidSettingsUiTest {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 compose.onNodeWithContentDescription("Settings").performClick()
                 compose.onNodeWithText("Appearance").performScrollTo().performClick()
-                compose.onNodeWithContentDescription("Theme").performClick()
                 compose.onNodeWithText("Dark").performClick()
                 compose.onNodeWithContentDescription("AMOLED black").performClick()
                 compose.onNodeWithContentDescription("Back").performClick()
@@ -52,8 +51,7 @@ class AndroidSettingsUiTest {
                 compose.onNodeWithText("Play after").performClick()
                 compose.onNodeWithContentDescription("Back").performClick()
                 compose.onNodeWithText("Downloads & cache").performScrollTo().performClick()
-                compose.onNodeWithContentDescription("Source priority").performClick()
-                compose.onNodeWithText("Downloads → Local → Server").performClick()
+                compose.onNodeWithContentDescription("Move Downloads up").performScrollTo().performClick()
                 compose.onNodeWithContentDescription("Back").performClick()
                 compose.onNodeWithText("Playback").performScrollTo().performClick()
                 compose.onNodeWithContentDescription("Playback speed").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(1.5f) }

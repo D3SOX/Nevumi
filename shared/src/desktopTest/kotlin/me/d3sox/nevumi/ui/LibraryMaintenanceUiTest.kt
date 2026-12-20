@@ -35,7 +35,7 @@ class LibraryMaintenanceUiTest {
             setContent { MusicPlayerApp(controller) }
             waitForLibrary(controller)
             onNodeWithContentDescription("Settings").performClick()
-            onNodeWithText("Library & gestures").performClick()
+            onNodeWithText("Backup & restore").performScrollTo().performClick()
             onNodeWithText("Clear ratings").performScrollTo().performClick()
             onNodeWithText("Cancel").performClick()
             assertEquals(listOf(2, 5), runBlocking { library.tracks().map { it.rating }.filter { it > 0 }.sorted() })
@@ -47,6 +47,8 @@ class LibraryMaintenanceUiTest {
             onNodeWithText("Undo").performClick()
             waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.count { it.rating > 0 } == 2 }
             assertEquals(listOf(2, 5), runBlocking { library.tracks().map { it.rating }.filter { it > 0 }.sorted() })
+            onNodeWithContentDescription("Back").performClick()
+            onNodeWithText("Library & gestures").performClick()
             onNodeWithContentDescription("Remember scroll positions").performScrollTo().performClick()
             waitUntil(timeoutMillis = 3_000) { !controller.state.value.preferences.rememberScrollPositions }
         }

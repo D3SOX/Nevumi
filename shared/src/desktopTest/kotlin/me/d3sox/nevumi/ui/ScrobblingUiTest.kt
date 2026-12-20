@@ -230,7 +230,7 @@ class ScrobblingUiTest {
                 onNodeWithText("Retry listen").performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.scrobbling.submissions.single().state == ScrobbleState.CONFIRMED }
                 assertEquals(2, requests)
-                onNodeWithText("No pending listens").performScrollTo().assertIsDisplayed()
+                onNodeWithText("Pending listens").assertDoesNotExist()
             }
         } finally {
             runBlocking { controller.closeAndJoin(); service.profiles().forEach { vault.delete("scrobbling:${it.id}") } }
@@ -283,8 +283,7 @@ class ScrobblingUiTest {
                 assertEquals(1, nowPlaying)
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Listening & scrobbling").performScrollTo().performClick()
-                onNodeWithContentDescription("Send listens to ListenBrainz").performClick()
-                onNode(hasText("Off") and hasAnyAncestor(isPopup())).performClick()
+                onNodeWithContentDescription("Send listens to ListenBrainz").performScrollTo().assertIsOn().performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.scrobbling.profiles.single().enabled == false }
                 onNodeWithContentDescription("Back").performClick()
                 onNodeWithContentDescription("Back").performClick()
@@ -293,10 +292,10 @@ class ScrobblingUiTest {
                 assertEquals(1, requests)
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Listening & scrobbling").performScrollTo().performClick()
-                onNodeWithText("Disconnect ListenBrainz").performScrollTo().performClick()
+                onNodeWithContentDescription("Disconnect ListenBrainz").performScrollTo().performClick()
                 onNodeWithText("Cancel").performClick()
                 assertEquals(1, controller.state.value.scrobbling.profiles.size)
-                onNodeWithText("Disconnect ListenBrainz").performScrollTo().performClick()
+                onNodeWithContentDescription("Disconnect ListenBrainz").performScrollTo().performClick()
                 onNodeWithText("Disconnect").performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.scrobbling.profiles.isEmpty() }
                 assertEquals(2, runBlocking { ListeningHistory(store, library).all() }.size)

@@ -125,7 +125,7 @@ class AndroidTrackActionsUiTest {
                 compose.onNodeWithContentDescription("Settings").performClick()
                 compose.onNodeWithText("Saved queues").performScrollTo().performClick()
                 capture("saved-queues")
-                compose.onNodeWithText("Done").assertIsDisplayed()
+                compose.onNodeWithText("Save current queue").assertIsDisplayed()
             }
         } finally { runBlocking { app.controller.pause().join(); app.controller.updatePreferences { original }.join() }; audio.delete() }
     }

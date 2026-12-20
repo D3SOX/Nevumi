@@ -246,7 +246,8 @@ internal fun LibraryQueryFields(initial: LibraryQuery, includeSearchAndOrder: Bo
         QueryToggle(stringResource(Res.string.sources_favorites_only), base.favoritesOnly) { base = base.copy(favoritesOnly = it) }
         Box {
             SettingChoice(stringResource(Res.string.music_sources), base.sourceKind, listOf<Pair<SourceKind?, String>>(
-                null to stringResource(Res.string.sources_all_sources), SourceKind.LOCAL to stringResource(Res.string.sources_device), SourceKind.SERVER to stringResource(Res.string.server), SourceKind.DOWNLOAD to stringResource(Res.string.downloads))) {
+                null to stringResource(Res.string.sources_all_sources), SourceKind.LOCAL to stringResource(Res.string.sources_device), SourceKind.SERVER to stringResource(Res.string.server), SourceKind.DOWNLOAD to stringResource(Res.string.downloads)),
+                icon = AppIcon.LIBRARY, choiceIcon = { if (it == null) AppIcon.LIBRARY else null }) {
                 base = base.copy(sourceKind = it)
             }
         }

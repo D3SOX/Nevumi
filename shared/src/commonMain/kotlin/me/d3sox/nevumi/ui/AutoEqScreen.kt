@@ -17,7 +17,6 @@ import me.d3sox.nevumi.playback.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.remove
 import me.d3sox.nevumi.resources.settings_autoeq_catalog
 import me.d3sox.nevumi.resources.settings_autoeq_download_catalog
@@ -127,7 +126,7 @@ internal fun AutoEqScreen(profiles: AutoEqProfiles, controller: MusicController,
             }
             item { ActionButton(stringResource(Res.string.settings_autoeq_license), AppIcon.LICENSE, style = ActionStyle.OUTLINED) { license = true } }
         }
-    }, confirmButton = { PageAction(stringResource(Res.string.done), onClick = dismiss) })
+    })
     }
     }
 }

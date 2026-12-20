@@ -531,7 +531,7 @@ class SftpUiTest {
                 onNode(hasText("Server music directory") and hasSetTextAction()).performScrollTo().performTextInput(root.resolve(".test-environment/sftp-music").toString())
                 onNode(hasText("Host-key fingerprint") and hasSetTextAction()).performScrollTo().performTextInput(Files.readString(fixture.resolve("fingerprint")))
                 onNode(hasText("SSH private key") and hasSetTextAction()).performScrollTo().performTextInput(Files.readString(fixture.resolve("client")))
-                onNodeWithText("Connect SFTP").performClick()
+                onNodeWithText("Connect SFTP").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 8_000) { onAllNodesWithText("SFTP connected").fetchSemanticsNodes().isNotEmpty() }
                 assertEquals(1, runBlocking { files.configuration()!!.libraryId })
                 assertEquals("127.0.0.1", runBlocking { files.configuration()!!.connection.host })

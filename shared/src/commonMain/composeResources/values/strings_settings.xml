@@ -13,6 +13,17 @@
     <string name="settings_soundcloud">SoundCloud</string>
     <string name="settings_search_settings">Search settings</string>
 
+    <!-- Settings overview sections -->
+    <string name="settings_section_library_playback">Library &amp; playback</string>
+    <string name="settings_section_sources">Sources &amp; accounts</string>
+    <string name="settings_section_data">Data &amp; devices</string>
+    <string name="settings_choose_category">Choose a category on the left</string>
+    <!-- Settings overview status lines, shown instead of the description once something is set up -->
+    <string name="settings_status_connected_to">Connected to %1$s</string>
+    <string name="settings_status_scrobbling_to">Scrobbling to %1$s</string>
+    <string name="settings_status_history_off">Listening history is off</string>
+    <string name="settings_status_last_backup">Last backup %1$s</string>
+
     <!-- Settings overview -->
     <string name="settings_appearance_description">Theme, system colors and artwork colors</string>
     <string name="settings_local_music_summary">Scan music, include folders and exclusions</string>
@@ -32,6 +43,8 @@
     <string name="settings_theme_follow_system">Follow system</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
+    <!-- Short label of the theme that follows the system, for a segmented button -->
+    <string name="settings_theme_system">System</string>
     <string name="settings_amoled_black">AMOLED black</string>
     <string name="settings_amoled_black_description">Use a black background in dark mode</string>
     <string name="settings_colors_system">System colors</string>
@@ -85,6 +98,8 @@
     <string name="settings_clear_all_ratings_message">Remove ratings from %1$s, including songs hidden by filters. Your music files will stay in your library.</string>
     <string name="settings_clear_all_favorites">Clear all favorites?</string>
     <string name="settings_clear_all_favorites_message">Remove all %1$s from favorites, including songs hidden by filters. Your music files will stay in your library.</string>
+    <string name="settings_section_library">Library</string>
+    <string name="settings_section_gestures">Gestures</string>
 
     <!-- Home customization -->
     <string name="settings_home_description">Choose the sections to show and drag them into your preferred order.</string>
@@ -129,12 +144,16 @@
     <string name="settings_resume_on_headphones">Resume when headphones connect</string>
     <string name="settings_resume_on_headphones_description">Continue the paused song when you connect wired, USB or Bluetooth audio</string>
     <string name="settings_bit_perfect">Bit-perfect USB output</string>
-    <string name="settings_bit_perfect_description">Send songs unchanged to a USB DAC that supports their format, and play others as usual. Below full media volume, Nevumi lowers the volume itself. Turns off speed, pitch, effects, crossfade, fading on play and pause, skipping silence, ReplayGain and the visualizer.</string>
+    <string name="settings_bit_perfect_description">Send songs unchanged to a USB DAC that supports their format</string>
+    <string name="settings_bit_perfect_on_note">Bit-perfect output is on, so the settings that change the sound are paused. Songs the DAC can’t play unchanged play as usual, and below full media volume Nevumi lowers the volume itself.</string>
     <string name="settings_bit_perfect_effects_off">Bit-perfect USB output is on, so audio effects are off. Changes here apply once you turn it off in Playback settings.</string>
     <string name="settings_pause_at_zero_volume">Pause at zero volume</string>
     <string name="settings_pause_at_zero_volume_description">Pause when you turn the media volume all the way down, and continue when you turn it up again</string>
     <string name="settings_tray_icon">Tray icon</string>
     <string name="settings_tray_icon_description">Closing the window keeps Nevumi in the system tray, where you can control playback, reopen it or quit</string>
+    <string name="settings_section_sound">Sound</string>
+    <string name="settings_section_now_playing">Now playing</string>
+    <string name="settings_section_devices">Devices &amp; background</string>
 
     <!-- Waveforms -->
     <string name="settings_prepare_automatically">Prepare automatically</string>
@@ -184,27 +203,30 @@
 
     <!-- Downloads & cache -->
     <string name="settings_source_local">Local</string>
-    <string name="settings_unmetered_only">Unmetered only</string>
-    <string name="settings_any_network">Any network</string>
     <string name="settings_stream_quality">Streaming quality</string>
     <string name="settings_stream_quality_metered">Streaming quality on metered networks</string>
     <string name="settings_stream_quality_original">Original</string>
     <string name="settings_stream_quality_bit_rate">Up to %1$d kbit/s</string>
     <string name="settings_manage_downloads_description">Downloads, progress and offline music</string>
+    <string name="settings_section_streaming">Streaming</string>
+    <string name="settings_download_on_metered">Download on metered networks</string>
+    <string name="settings_download_on_metered_description">Otherwise downloads wait for Wi-Fi or another unmetered network</string>
+    <string name="settings_source_priority_description">When a song is in several places, Nevumi plays the first one that has it</string>
 
     <!-- Listening & scrobbling -->
     <string name="settings_clear_listening_history">Clear listening history</string>
     <string name="settings_clear_listening_history_question">Clear listening history?</string>
     <string name="settings_clear_listening_history_message">This removes this device’s listening history and statistics.</string>
     <string name="settings_clear_history">Clear history</string>
-    <string name="settings_scrobble_after">Scrobble after</string>
-    <string name="settings_or_after">Or after</string>
+    <string name="settings_section_history">History</string>
+    <string name="settings_record_listening_history_description">Keep the songs you play for statistics, recommendations and scrobbling</string>
 
     <!-- Files & recovery -->
     <string name="settings_review_interrupted_edit">Review interrupted edit</string>
     <string name="settings_review_interrupted_edit_description">Restore or finish a pending music file edit</string>
     <string name="settings_server_files_description">Optional file editing and uploads</string>
     <string name="settings_undo_backups_note">Older backups expire. The newest edit and unfinished recovery can exceed the storage target.</string>
+    <string name="settings_section_undo_backups">Undo backups</string>
 
     <!-- Local music -->
     <string name="settings_could_not_select_folder">Could not select this folder</string>
@@ -212,6 +234,8 @@
     <string name="settings_scan_music">Scan music</string>
     <string name="settings_scanning_music">Scanning music · %1$d / %2$d</string>
     <string name="settings_scan_complete">Scan complete · %1$s</string>
+    <string name="settings_scan_music_description">Find music stored on this device</string>
+    <string name="settings_section_scanning">Scanning</string>
     <string name="settings_folder_rules_note">Selected folders include their subfolders. Exclusions take priority.</string>
     <string name="settings_include_folders">Include folders</string>
     <string name="settings_include_folders_empty">All scanned folders are included</string>
@@ -248,6 +272,9 @@
     <string name="settings_search_query">Search settings query</string>
     <string name="settings_search_hint">Find a setting in any category</string>
     <string name="settings_search_no_results">No matching settings</string>
+    <string name="settings_set_exact_value">Set %1$s</string>
+    <string name="settings_exact_value">Value</string>
+    <string name="settings_exact_value_range">From %1$s to %2$s</string>
     <!-- Extra search terms for each setting. Translate them as space-separated words people may type. -->
     <string name="settings_keywords_theme">light dark follow system</string>
     <string name="settings_keywords_amoled_black">dark background oled</string>
@@ -273,8 +300,10 @@
     <string name="settings_keywords_crossfade">transition seconds</string>
     <string name="settings_keywords_fade_play_pause">fade in out smooth soft volume ramp resume stop</string>
     <string name="settings_keywords_skip_silence">silent gaps quiet trim remove hidden track</string>
+    <string name="settings_keywords_gapless_playback">gap pause break between tracks seamless live album</string>
     <string name="settings_keywords_resume_long_songs">remember position resume bookmark audiobook dj mix live recording long minutes</string>
     <string name="settings_keywords_replay_gain">volume normalization loudness level r128 tags</string>
+    <string name="settings_keywords_replay_gain_preamp">volume normalization loudness boost gain db</string>
     <string name="settings_keywords_show_audio_info">format bitrate sample rate kb/s kHz quality</string>
     <string name="settings_keywords_smart_shuffle">random weighted favorites ratings stars recently played</string>
     <string name="settings_keywords_show_previous_tracks">history previously played</string>
@@ -288,6 +317,7 @@
     <string name="settings_keywords_tray_icon">system tray status notifier panel background quit</string>
     <string name="settings_keywords_prepare_all_waveforms">audio waveform background cache precompute progress</string>
     <string name="settings_keywords_prepare_automatically">audio waveform background cache precompute</string>
+    <string name="settings_keywords_waveforms">audio waveform seekbar progress bar cache</string>
     <string name="settings_keywords_audio_effects">equalizer headphone profiles mono balance limiter preamp</string>
     <string name="settings_keywords_source_priority">local downloads server mixed library</string>
     <string name="settings_keywords_playback_cache">storage offline</string>
@@ -317,6 +347,10 @@
         <item quantity="one">%1$d second</item>
         <item quantity="other">%1$d seconds</item>
     </plurals>
+    <plurals name="settings_status_paired_devices">
+        <item quantity="one">%1$d paired device</item>
+        <item quantity="other">%1$d paired devices</item>
+    </plurals>
     <plurals name="settings_days">
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>
@@ -328,12 +362,13 @@
     <!-- Takes the absolute number of semitones. -->
     <plurals name="settings_semitones_down">
         <item quantity="one">−%1$d semitone</item>
-        <item quantity="other">-%1$d semitones</item>
+        <item quantity="other">−%1$d semitones</item>
     </plurals>
     <string name="settings_youtube_description">Search, stream and download songs from YouTube</string>
     <string name="settings_youtube_enable">Use YouTube</string>
-    <string name="settings_youtube_enable_description">Search YouTube from Nevumi and stream or download songs. This device contacts YouTube directly, without an account, so YouTube sees its IP address.</string>
+    <string name="settings_youtube_enable_description">Search YouTube and stream or download songs</string>
     <string name="settings_youtube_review_tags_description">YouTube downloads wait for you to check their title, artist, album and cover</string>
-    <string name="settings_youtube_about">Nevumi uses NewPipe Extractor to read YouTube’s pages and streams. It prefers songs from YouTube Music, saves downloads as M4A files without converting them, and uploads them to your music server only when server file access is set up. YouTube changes often, so searches or streams can stop working until Nevumi is updated.</string>
+    <string name="settings_youtube_about">This device contacts YouTube directly, without an account, so YouTube sees its IP address. Nevumi uses NewPipe Extractor to read YouTube’s pages and streams. It prefers songs from YouTube Music, saves downloads as M4A files without converting them, and uploads them to your music server only when server file access is set up. YouTube changes often, so searches or streams can stop working until Nevumi is updated.</string>
     <string name="settings_keywords_youtube">youtube music video stream download newpipe topic channel m4a</string>
+    <string name="settings_keywords_youtube_review_tags">tags metadata check edit title artist album cover download youtube</string>
 </resources>

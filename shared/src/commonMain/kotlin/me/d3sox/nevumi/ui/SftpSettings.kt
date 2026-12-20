@@ -15,7 +15,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.music_library
 import me.d3sox.nevumi.resources.server_files_sftp
 import me.d3sox.nevumi.resources.sources_connect_sftp
@@ -117,10 +116,10 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
             Text(stringResource(Res.string.sources_sftp_intro))
-            if (controller.tunnel != null) Text(stringResource(Res.string.sources_sftp_tunnel_hint),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (controller.tunnel != null) SettingsNote(stringResource(Res.string.sources_sftp_tunnel_hint))
             if (loading || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (libraries.isNotEmpty()) SettingChoice(stringResource(Res.string.music_library), libraryId, libraries.map { it.id as Long? to it.name }) { libraryId = it }
+            if (libraries.isNotEmpty()) SettingChoice(stringResource(Res.string.music_library), libraryId, libraries.map { it.id as Long? to it.name }, icon = AppIcon.FOLDER,
+                choiceIcon = { AppIcon.FOLDER }) { libraryId = it }
             OutlinedTextField(host, { host = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_sftp_host)) }, leadingIcon = { Icon(AppIcon.CLOUD.vector, null) }, singleLine = true, enabled = !busy)
             OutlinedTextField(port, { port = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_sftp_port)) }, leadingIcon = { Icon(AppIcon.LINK.vector, null) }, singleLine = true, enabled = !busy,
                 isError = port.toIntOrNull() !in 1..65535)
@@ -128,7 +127,8 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
             OutlinedTextField(directory, { directory = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_server_music_directory)) }, leadingIcon = { Icon(AppIcon.FOLDER.vector, null) }, singleLine = true, enabled = !busy)
             OutlinedTextField(fingerprint, { fingerprint = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_host_key_fingerprint)) }, leadingIcon = { Icon(AppIcon.KEY.vector, null) }, singleLine = true, enabled = !busy,
                 supportingText = { Text(stringResource(Res.string.sources_host_key_fingerprint_hint)) })
-            SettingChoice(stringResource(Res.string.ssh_authentication), method, listOf("SSH private key" to stringResource(Res.string.sources_ssh_private_key), "Password" to stringResource(Res.string.sources_password)), card = false) { method = it }
+            SettingChoice(stringResource(Res.string.ssh_authentication), method, listOf("SSH private key" to stringResource(Res.string.sources_ssh_private_key), "Password" to stringResource(Res.string.sources_password)), card = false,
+                choiceIcon = { if (it == "SSH private key") AppIcon.KEY else AppIcon.LOCK }) { method = it }
             if (method == "SSH private key") {
                 OutlinedTextField(privateKey, { privateKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_ssh_private_key)) }, leadingIcon = { Icon(AppIcon.KEY.vector, null) }, enabled = !busy,
                     visualTransformation = PasswordVisualTransformation(), maxLines = 3)
@@ -137,24 +137,23 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
             } else OutlinedTextField(password, { password = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_ssh_password)) }, leadingIcon = { Icon(AppIcon.LOCK.vector, null) }, singleLine = true,
                 enabled = !busy, visualTransformation = PasswordVisualTransformation())
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            PageAction(stringResource(Res.string.sources_connect_sftp), AppIcon.KEY, enabled = valid && !loading && !busy, onClick = {
+                busy = true; error = null
+                scope.launch {
+                    try {
+                        val authentication = if (method == "SSH private key") SftpAuthentication(privateKey = privateKey,
+                            passphrase = passphrase.takeIf { it.isNotEmpty() }) else SftpAuthentication(password = password)
+                        controller.connectServerFiles(SftpProfile(host.trim(), port.toInt(), username.trim(), directory.trim(), fingerprint.trim()),
+                            requireNotNull(libraryId), authentication)
+                        privateKey = ""; passphrase = ""; password = ""
+                        scroll.animateScrollTo(0)
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (failure: Exception) { error = failure.message ?: connectFailed }
+                    finally { busy = false }
+                }
+            })
         }
-    }, confirmButton = {
-        PageAction(stringResource(Res.string.sources_connect_sftp), AppIcon.KEY, enabled = valid && !loading && !busy, onClick = {
-            busy = true; error = null
-            scope.launch {
-                try {
-                    val authentication = if (method == "SSH private key") SftpAuthentication(privateKey = privateKey,
-                        passphrase = passphrase.takeIf { it.isNotEmpty() }) else SftpAuthentication(password = password)
-                    controller.connectServerFiles(SftpProfile(host.trim(), port.toInt(), username.trim(), directory.trim(), fingerprint.trim()),
-                        requireNotNull(libraryId), authentication)
-                    privateKey = ""; passphrase = ""; password = ""
-                    scroll.animateScrollTo(0)
-                } catch (cancelled: CancellationException) { throw cancelled }
-                catch (failure: Exception) { error = failure.message ?: connectFailed }
-                finally { busy = false }
-            }
-        })
-    }, dismissButton = { PageAction(stringResource(Res.string.done), enabled = !busy, secondary = true, onClick = dismiss) })
+    })
     discard?.let { upload ->
         AlertDialog(onDismissRequest = { if (!busy) discard = null }, title = { Text(stringResource(Res.string.sources_discard_unfinished_upload_question)) },
             text = { Text(stringResource(Res.string.sources_discard_unfinished_upload_description)) },

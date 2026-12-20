@@ -3,22 +3,14 @@ package me.d3sox.nevumi.ui
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.MusicController
 import com.materialkolor.ktx.themeColor
@@ -53,7 +45,8 @@ internal val LocalSteadyState = staticCompositionLocalOf<StateFlow<AppState>?> {
 
 private fun AppState.withoutProgress() = copy(queue = queue.copy(positionMs = 0), playback = playback.copy(positionMs = 0))
 
-private enum class AppPage { LIBRARY, SETTINGS, SERVER, DOWNLOADS, SAVED_QUEUES, FILE_RECOVERY, AUDIO_EFFECTS, SFTP, TUNNEL, PAIRED_DEVICES, SEARCH, SOUNDCLOUD }
+/** Pages above the library. Settings shows its own pages; the others here also open from outside Settings, such as from the player. */
+private enum class AppPage { LIBRARY, SETTINGS, DOWNLOADS, SAVED_QUEUES, AUDIO_EFFECTS, PAIRED_DEVICES, SEARCH }
 
 @Composable
 fun MusicPlayerApp(controller: MusicController, onAddMusic: (() -> Unit)? = null, artworkPicker: ArtworkPicker? = null,
@@ -130,7 +123,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
     } }
     val density = LocalDensity.current
     var navigationHeight by remember { mutableStateOf(80.dp) }
-    val settingsCategory = rememberSaveable { mutableStateOf<String?>(null) }
+    val settingsPage = rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var sessionLibraryTab by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var libraryDestination by remember { mutableStateOf<LibraryDestination?>(null) }
@@ -211,17 +204,15 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                 }
             }
         }
-        var returnToSettings by rememberSaveable { mutableStateOf(false) }
-        fun closePage() { page = if (returnToSettings) AppPage.SETTINGS else AppPage.LIBRARY }
-        fun openPage(next: AppPage) { returnToSettings = true; page = next }
+        fun closePage() { page = AppPage.LIBRARY }
         // The docked player stays beside an open saved queues screen, so each request carries a revision it applies once.
         var savedQueue by rememberSaveable { mutableStateOf<String?>(null) }
         var savedQueueRequest by rememberSaveable { mutableIntStateOf(0) }
-        fun openSavedQueues(id: String?) { returnToSettings = false; savedQueue = id; savedQueueRequest++; page = AppPage.SAVED_QUEUES }
+        fun openSavedQueues(id: String?) { savedQueue = id; savedQueueRequest++; page = AppPage.SAVED_QUEUES }
         var searchFocus by remember { mutableIntStateOf(0) }
         LaunchedEffect(shortcuts) {
             shortcuts?.searches?.collect {
-                returnToSettings = false; page = AppPage.SEARCH; searchFocus++
+                page = AppPage.SEARCH; searchFocus++
                 scope.launch { playerSheet.animateTo(PlayerPanel.MINI, spring()) }
             }
         }
@@ -232,8 +223,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
             Row(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                 .fillMaxSize().testTag("app-navigation")) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                AnimatedNavigation(page, if (page == AppPage.SETTINGS || !returnToSettings) AppPage.LIBRARY else AppPage.SETTINGS,
-                    canGoBack = page != AppPage.LIBRARY, onBack = { if (page == AppPage.SETTINGS) page = AppPage.LIBRARY else closePage() },
+                AnimatedNavigation(page, AppPage.LIBRARY, canGoBack = page != AppPage.LIBRARY, onBack = ::closePage,
                     depth = { when (it) { AppPage.LIBRARY -> 0; AppPage.SETTINGS -> 1; else -> 2 } }) { destination ->
                 when (destination) {
                     AppPage.SEARCH -> Box(Modifier.fillMaxSize()) {
@@ -242,23 +232,14 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                                 youTubePage = youTubePage, onYouTubePageShown = { youTubePage = null })
                         }
                     }
-                    AppPage.SERVER -> ServerSettings(state, controller, ::closePage)
                     AppPage.DOWNLOADS -> DownloadsScreen(state, controller, downloadsFocus,
                         showInSongs = { openLibrary(me.d3sox.nevumi.library.LibraryTab.SONGS, null, it) }, dismiss = ::closePage)
                     AppPage.SAVED_QUEUES -> SavedQueuesScreen(state, controller, ::closePage, savedQueue, savedQueueRequest)
-                    AppPage.FILE_RECOVERY -> FileRecovery(state, controller, ::closePage)
                     AppPage.AUDIO_EFFECTS -> AudioEffectsScreen(state, controller, ::closePage)
-                    AppPage.SFTP -> SftpSettings(state, controller, ::closePage)
-                    AppPage.TUNNEL -> TunnelSettings(controller, ::closePage)
-                    AppPage.SOUNDCLOUD -> SoundCloudSettings(state, controller, ::closePage)
                     AppPage.PAIRED_DEVICES -> controller.pairedDevices?.let { PairingSettings(it, state.tracks, ::closePage, state.artwork) }
                     AppPage.SETTINGS -> AppSettings(state, controller,
-                        server = { openPage(AppPage.SERVER) }, downloads = { downloadsFocus = null; openPage(AppPage.DOWNLOADS) },
-                        audioEffects = { openPage(AppPage.AUDIO_EFFECTS) },
-                        serverFiles = { openPage(AppPage.SFTP) }, tunnel = { openPage(AppPage.TUNNEL) }, pairedDevices = { openPage(AppPage.PAIRED_DEVICES) },
-                        soundCloud = { openPage(AppPage.SOUNDCLOUD) },
-                        savedQueues = { savedQueue = null; savedQueueRequest++; openPage(AppPage.SAVED_QUEUES) }, fileRecovery = { openPage(AppPage.FILE_RECOVERY) },
-                        categoryState = settingsCategory, onAddMusic = onAddMusic, folderPicker = folders) { page = AppPage.LIBRARY }
+                        pageState = settingsPage, onAddMusic = onAddMusic, folderPicker = folders,
+                        showInSongs = { openLibrary(me.d3sox.nevumi.library.LibraryTab.SONGS, null, it) }) { page = AppPage.LIBRARY }
                     AppPage.LIBRARY -> {
                         Column(Modifier.fillMaxSize().then(if (miniPlayer && playerSheet.targetValue != PlayerPanel.MINI) Modifier.clearAndSetSemantics {} else Modifier)) {
                             val refresh = state.serverRefresh
@@ -271,7 +252,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                                 onNavigationHeight = { navigationHeight = with(density) { it.toDp() } },
                                 initialTab = sessionLibraryTab?.let { me.d3sox.nevumi.library.LibraryTab.valueOf(it) },
                                 onTabSelected = { sessionLibraryTab = it.name },
-                                onSettings = { page = AppPage.SETTINGS }, onSearch = { returnToSettings = false; page = AppPage.SEARCH })
+                                onSettings = { page = AppPage.SETTINGS }, onSearch = { page = AppPage.SEARCH })
                             else Spacer(Modifier.weight(1f))
                         }
                     }
@@ -282,8 +263,8 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                 Box(Modifier.fillMaxSize().consumeWindowInsets(PaddingValues(bottom = playerNavigationHeight)).imePadding()) {
                 if (!docked && (page == AppPage.LIBRARY || page == AppPage.SEARCH)) {
                     PlayerPanels(state, controller, playerSheet, playerNavigationHeight,
-                        onPairedDevices = { returnToSettings = false; page = AppPage.PAIRED_DEVICES },
-                        onAudioEffects = { returnToSettings = false; page = AppPage.AUDIO_EFFECTS }, savedQueues = ::openSavedQueues)
+                        onPairedDevices = { page = AppPage.PAIRED_DEVICES },
+                        onAudioEffects = { page = AppPage.AUDIO_EFFECTS }, savedQueues = ::openSavedQueues)
                 }
                 val noticeInset by animateDpAsState(when (page) {
                     AppPage.LIBRARY -> navigationHeight + if (miniPlayer) 96.dp else 0.dp
@@ -312,8 +293,8 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                     VerticalDivider()
                     Box(Modifier.width(paneWidth).fillMaxHeight().testTag("now-playing-pane")) {
                         PlayerPanels(state, controller, dockedSheet, 0.dp, docked = true,
-                            onPairedDevices = { returnToSettings = false; page = AppPage.PAIRED_DEVICES },
-                            onAudioEffects = { returnToSettings = false; page = AppPage.AUDIO_EFFECTS }, savedQueues = ::openSavedQueues)
+                            onPairedDevices = { page = AppPage.PAIRED_DEVICES },
+                            onAudioEffects = { page = AppPage.AUDIO_EFFECTS }, savedQueues = ::openSavedQueues)
                     }
                 }
             }

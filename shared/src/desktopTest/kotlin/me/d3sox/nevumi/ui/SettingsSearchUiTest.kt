@@ -1,6 +1,7 @@
 package me.d3sox.nevumi.ui
 
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import me.d3sox.nevumi.app.MusicController
@@ -13,6 +14,8 @@ import androidx.compose.ui.text.TextRange
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class SettingsSearchUiTest {
@@ -42,7 +45,7 @@ class SettingsSearchUiTest {
                 onNodeWithContentDescription("Search settings").performClick()
                 onNodeWithContentDescription("Search settings query").performTextReplacement("clear favorites")
                 onNodeWithText("Clear favorites").assertIsDisplayed().performClick()
-                onNodeWithText("Library & gestures").assertIsDisplayed()
+                onNodeWithText("Backup & restore").assertIsDisplayed()
                 onNodeWithText("Clear favorites").performScrollTo().assertIsNotEnabled()
                 onNodeWithContentDescription("Search settings").performClick()
                 onNodeWithContentDescription("Search settings query").performTextReplacement("clear ratings")
@@ -74,6 +77,61 @@ class SettingsSearchUiTest {
                 query.assertTextEquals("amoled black")
                     .assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(7)))
                 onNodeWithText("AMOLED black").assertIsDisplayed()
+            }
+        } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun everyRowOnASettingsPageIsFoundBySearch() {
+        val directory = Files.createTempDirectory("settings-search-coverage")
+        val store = openMusicStore(directory.resolve("music.db").toString())
+        val player = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
+        try {
+            runComposeUiTest {
+                setContent { MusicPlayerApp(player) }
+                waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+                onNodeWithContentDescription("Settings").performClick()
+                val pages = listOf("Appearance" to SettingsPage.APPEARANCE, "Local music" to SettingsPage.LOCAL_MUSIC,
+                    "Library & gestures" to SettingsPage.LIBRARY, "Playback" to SettingsPage.PLAYBACK, "Downloads & cache" to SettingsPage.DOWNLOADS,
+                    "Listening & scrobbling" to SettingsPage.LISTENING, "Backup & restore" to SettingsPage.BACKUP)
+                for ((title, page) in pages) {
+                    onNodeWithText(title).performScrollTo().performClick()
+                    waitForIdle()
+                    val rows = onAllNodesWithTag(SettingRowTag).fetchSemanticsNodes()
+                    assertTrue(rows.isNotEmpty(), "$title shows settings")
+                    rows.forEach { row ->
+                        val def = row.config.getOrNull(SettingDefKey)
+                        val label = row.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString()
+                        kotlin.test.assertNotNull(def, "$title shows \"$label\" without a SettingDef, so search cannot find it")
+                        assertEquals(page, def.page, "${def.title} belongs to $title")
+                        assertTrue(def.available(player), "${def.title} is shown, so search must offer it")
+                    }
+                    onNodeWithContentDescription("Back").performClick()
+                }
+            }
+        } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun aSearchResultFarDownItsPageScrollsIntoView() {
+        val directory = Files.createTempDirectory("settings-search-scroll")
+        val store = openMusicStore(directory.resolve("music.db").toString())
+        val player = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
+        try {
+            runComposeUiTest {
+                setContent { MusicPlayerApp(player) }
+                waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+                onNodeWithContentDescription("Settings").performClick()
+                onNodeWithContentDescription("Search settings").performClick()
+                onNodeWithContentDescription("Search settings query").performTextInput("confirm interrupting")
+                onNodeWithText("Confirm interrupting Up next").performClick()
+                waitUntil(timeoutMillis = 3_000) {
+                    onAllNodesWithContentDescription("Confirm interrupting Up next").fetchSemanticsNodes().any { node ->
+                        // The row has no size while its page slides in.
+                        node.boundsInRoot.height > 0f && node.boundsInRoot.top >= 0f && node.boundsInRoot.bottom <= onRoot().fetchSemanticsNode().boundsInRoot.bottom
+                    }
+                }
+                onNodeWithContentDescription("Confirm interrupting Up next").assertIsDisplayed()
             }
         } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }

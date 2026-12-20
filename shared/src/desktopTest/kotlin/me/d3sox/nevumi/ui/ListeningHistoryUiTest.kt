@@ -169,7 +169,6 @@ class ListeningHistoryUiTest {
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Listening & scrobbling").performScrollTo().performClick()
                 onNodeWithContentDescription("Record listening history").performScrollTo().performClick()
-                onNode(hasText("Off") and hasAnyAncestor(isPopup())).performClick()
                 onNodeWithContentDescription("Back").performClick()
                 onNodeWithContentDescription("Back").performClick()
                 onNodeWithText("Northern Light").performClick()
@@ -178,13 +177,12 @@ class ListeningHistoryUiTest {
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Listening & scrobbling").performScrollTo().performClick()
                 onNodeWithContentDescription("Record listening history").performScrollTo().performClick()
-                onNodeWithText("On").performClick()
                 onNodeWithContentDescription("Back").performClick()
                 onNodeWithContentDescription("Back").performClick()
                 runBlocking { controller.playTrack(controller.state.value.tracks.single().id).join() }
                 waitUntil(timeoutMillis = 6_000) { controller.state.value.playback.ended && controller.state.value.listens.singleOrNull()?.qualified == true }
                 onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Listening & scrobbling").performScrollTo().performClick()
+                onNodeWithText("Backup & restore").performScrollTo().performClick()
                 onNodeWithText("Clear listening history").performScrollTo().performClick()
                 onNodeWithText("Cancel").performClick()
                 assertEquals(1, runBlocking { history.all() }.size)

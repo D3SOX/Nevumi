@@ -99,7 +99,6 @@
     <string name="crossfade">Crossfade</string>
     <string name="source_priority">Source priority</string>
     <string name="playback_cache">Playback cache</string>
-    <string name="download_network">Download network</string>
     <string name="record_listening_history">Record listening history</string>
     <string name="keep_undo_backups">Keep undo backups</string>
     <string name="undo_backup_storage">Undo backup storage</string>

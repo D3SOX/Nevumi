@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
@@ -12,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.back
+import me.d3sox.nevumi.resources.settings_search_settings
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -21,23 +23,33 @@ internal expect fun PlatformBackHandler(onBack: () -> Unit)
 internal expect fun PlatformPredictiveBackHandler(enabled: Boolean, onStarted: (fromRightEdge: Boolean) -> Unit,
     onProgress: (Float) -> Unit, onCancelled: () -> Unit, onBack: () -> Unit)
 
+/** Opens Settings search. Pages shown inside Settings provide it, so each of them offers search in its top bar. */
+internal val LocalOpenSettingsSearch = compositionLocalOf<(() -> Unit)?> { null }
+
+/** Settings pages keep a readable line length in wide windows instead of stretching rows across them. */
+internal val SettingsPageMaxWidth = 760.dp
+
 @Composable
 internal fun SettingsScreen(onDismissRequest: () -> Unit, title: @Composable () -> Unit,
     text: @Composable () -> Unit, confirmButton: (@Composable () -> Unit)? = null,
     dismissButton: (@Composable () -> Unit)? = null, actions: (@Composable () -> Unit)? = null) {
     if (!LocalPageBackHandled.current) PlatformBackHandler(onDismissRequest)
+    val search = LocalOpenSettingsSearch.current
     Surface(Modifier.fillMaxSize().testTag("settings-page").onPreviewKeyEvent {
         if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) { onDismissRequest(); true } else false
     }) {
-        Column(Modifier.fillMaxSize().imePadding()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = SettingsPageMaxWidth).fillMaxSize().imePadding()) {
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIconButton(AppIcon.BACK, stringResource(Res.string.back), onClick = onDismissRequest)
                 Box(Modifier.weight(1f)) { ProvideTextStyle(MaterialTheme.typography.titleLarge) { title() } }
+                if (search != null) AppIconButton(AppIcon.SEARCH, stringResource(Res.string.settings_search_settings), onClick = search)
                 actions?.invoke()
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) { CompositionLocalProvider(LocalSettingsCards provides true) { text() } }
             if (confirmButton != null || dismissButton != null) Column(Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) { confirmButton?.invoke(); dismissButton?.invoke() }
+        }
         }
     }
 }
