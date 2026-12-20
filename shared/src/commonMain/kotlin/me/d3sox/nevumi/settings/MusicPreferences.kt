@@ -1,6 +1,5 @@
 package me.d3sox.nevumi.settings
 
-import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.storage.MusicStore
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.LibrarySort

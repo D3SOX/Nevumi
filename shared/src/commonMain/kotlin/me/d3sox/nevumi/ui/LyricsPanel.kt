@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.map
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.LyricsState
 import me.d3sox.nevumi.app.MusicController
-import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.lyrics.LyricLine
 import me.d3sox.nevumi.lyrics.Lyrics
 import me.d3sox.nevumi.lyrics.LyricsQuery

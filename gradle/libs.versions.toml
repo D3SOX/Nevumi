@@ -29,6 +29,7 @@ glance = "1.2.0"
 # ./gradlew --write-verification-metadata sha256 :shared:dependencies --configuration desktopRuntimeClasspath
 newpipeExtractor = "v0.27.1"
 reorderable = "3.1.0"
+detekt = "1.23.8"
 
 [libraries]
 coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -81,3 +82,4 @@ compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose" 
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-multiplatform = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
