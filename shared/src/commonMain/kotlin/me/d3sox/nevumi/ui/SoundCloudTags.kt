@@ -253,7 +253,7 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
         PageAction(stringResource(Res.string.sources_write_tags), enabled = !busy, loading = busy) { finish(keepFileTags = false) }
     }, dismissButton = if (fileTags != null || review.fileCover) ({
         PageAction(stringResource(Res.string.sources_keep_file_tags), AppIcon.TAGS, enabled = !busy, secondary = true) { finish(keepFileTags = true) }
-    }) else null)
+    }) else null, busy = busy)
 }
 
 @Composable

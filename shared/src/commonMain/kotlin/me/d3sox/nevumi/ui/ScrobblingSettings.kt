@@ -256,7 +256,7 @@ internal fun ConnectLastFm(controller: MusicController, dismiss: () -> Unit) {
                 }
             })
         }
-    })
+    }, busy = connecting)
 }
 
 @Composable
@@ -285,5 +285,5 @@ internal fun ConnectListenBrainz(controller: MusicController, dismiss: () -> Uni
                 }
             })
         }
-    })
+    }, busy = connecting)
 }

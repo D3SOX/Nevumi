@@ -65,5 +65,5 @@ internal fun FileRecovery(state: AppState, controller: MusicController, dismiss:
             if (restoring) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-    })
+    }, busy = restoring)
 }
