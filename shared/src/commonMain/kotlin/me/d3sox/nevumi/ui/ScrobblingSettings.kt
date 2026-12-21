@@ -207,13 +207,12 @@ private fun ServiceLogo(service: ScrobblingService) {
     else Icon(AppIcon.SERVER.vector, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** A connected scrobbling account: tapping it turns sending listens on or off, and the unlink button disconnects it. */
+/** A connected scrobbling account. Only its labeled switch turns sending listens on or off, so a stray tap cannot resume sharing. */
 @Composable
 private fun ScrobblingAccount(profile: ScrobblingProfile, controller: MusicController, disconnect: () -> Unit) {
     val name = profile.service.displayName()
     val sendListens = stringResource(Res.string.sources_send_listens_to, name)
-    SettingsCard(AppIcon.SCROBBLING, onClick = { controller.setScrobblingEnabled(profile.id, !profile.enabled) },
-        leadingIcon = { ServiceLogo(profile.service) }) {
+    SettingsCard(AppIcon.SCROBBLING, leadingIcon = { ServiceLogo(profile.service) }) {
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(Res.string.sources_connected_as, profile.username), style = MaterialTheme.typography.bodyMedium,

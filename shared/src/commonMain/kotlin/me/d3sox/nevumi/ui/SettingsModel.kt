@@ -128,8 +128,23 @@ internal object SettingDefs {
     val musicServer = SettingDef(Res.string.music_server, SettingsPage.MUSIC_SERVER, AppIcon.SERVER, Res.string.settings_keywords_music_server)
     val syncPlayQueue = SettingDef(Res.string.sources_sync_play_queue, SettingsPage.MUSIC_SERVER, AppIcon.QUEUE, Res.string.settings_keywords_sync_play_queue)
     val tunnel = SettingDef(Res.string.tunnel, SettingsPage.TUNNEL, AppIcon.TAILSCALE, Res.string.settings_keywords_tunnel, available = { it.tunnel != null })
+    val tunnelMusicServer = SettingDef(Res.string.music_server, SettingsPage.TUNNEL, AppIcon.SERVER, Res.string.settings_keywords_tunnel_music_server,
+        available = { it.tunnel != null })
+    val tunnelServerFiles = SettingDef(Res.string.server_files_sftp, SettingsPage.TUNNEL, AppIcon.SERVER_FILES, Res.string.settings_keywords_tunnel_server_files,
+        available = { it.tunnel != null && it.serverFilesAvailable })
+    val tunnelSoundCloud = SettingDef(Res.string.sources_soundcloud_downloads, SettingsPage.TUNNEL, AppIcon.CLOUD, Res.string.settings_keywords_tunnel_soundcloud,
+        available = { it.tunnel != null && it.soundCloudAvailable })
     val soundCloud = SettingDef(Res.string.settings_soundcloud, SettingsPage.SOUNDCLOUD, AppIcon.CLOUD, Res.string.settings_keywords_soundcloud,
         available = { it.soundCloudAvailable })
+    val soundCloudFormat = SettingDef(Res.string.sources_download_format, SettingsPage.SOUNDCLOUD, AppIcon.MUSIC, Res.string.settings_keywords_soundcloud_format,
+        available = { it.soundCloudAvailable })
+    val soundCloudDestination = SettingDef(Res.string.sources_when_you_pick_a_song, SettingsPage.SOUNDCLOUD, AppIcon.DOWNLOAD,
+        Res.string.settings_keywords_soundcloud_destination, available = { it.soundCloudAvailable })
+    // sc-gate-dl reports its browser modes once it is connected, and the choice only shows then.
+    val soundCloudBrowser = SettingDef(Res.string.sources_gate_browser, SettingsPage.SOUNDCLOUD, AppIcon.BROWSER, Res.string.settings_keywords_soundcloud_browser,
+        available = { it.soundCloudAvailable && it.state.value.soundCloud?.browserModes?.isNotEmpty() == true })
+    val soundCloudReviewTags = SettingDef(Res.string.sources_check_tags_before_saving, SettingsPage.SOUNDCLOUD, AppIcon.TAGS,
+        Res.string.settings_keywords_soundcloud_review_tags, available = { it.soundCloudAvailable })
     val youTube = SettingDef(Res.string.settings_youtube_enable, SettingsPage.YOUTUBE, AppIcon.YOUTUBE, Res.string.settings_keywords_youtube,
         available = { it.youTubeAvailable })
     val youTubeReviewTags = SettingDef(Res.string.sources_check_tags_before_saving, SettingsPage.YOUTUBE, AppIcon.TAGS,
@@ -150,6 +165,9 @@ internal object SettingDefs {
         available = { it.fileEditingAvailable })
     val undoBackupStorage = SettingDef(Res.string.undo_backup_storage, SettingsPage.FILES, AppIcon.STORAGE, Res.string.settings_keywords_undo_backup_storage,
         available = { it.fileEditingAvailable })
+    // Only offered while an edit waits for review, as the row is.
+    val reviewInterruptedEdit = SettingDef(Res.string.settings_review_interrupted_edit, SettingsPage.FILES, AppIcon.UNDO,
+        Res.string.settings_keywords_review_interrupted_edit, opens = SettingsPage.FILE_RECOVERY, available = { it.state.value.fileEdits.needsReview() })
     val serverFiles = SettingDef(Res.string.server_files_sftp, SettingsPage.FILES, AppIcon.SERVER_FILES, Res.string.settings_keywords_server_files,
         opens = SettingsPage.SERVER_FILES, available = { it.serverFilesAvailable })
 
@@ -174,8 +192,9 @@ internal object SettingDefs {
         confirmQueueJumps, confirmUpNext, resumeOnHeadphones, pauseAtZeroVolume, keepPlaying, trayIcon,
         prepareAutomatically, prepareAllWaveforms,
         streamQuality, meteredStreamQuality, playbackCache, downloadOnMetered, manageDownloads, sourcePriority,
-        musicServer, syncPlayQueue, tunnel, soundCloud, youTube, youTubeReviewTags,
+        musicServer, syncPlayQueue, tunnel, tunnelMusicServer, tunnelServerFiles, tunnelSoundCloud,
+        soundCloud, soundCloudFormat, soundCloudDestination, soundCloudBrowser, soundCloudReviewTags, youTube, youTubeReviewTags,
         recordListeningHistory, scrobbleAfter, scrobbleOrAfter, listenBrainz, lastFm,
-        keepUndoBackups, undoBackupStorage, serverFiles, pairedDevices, savedQueues,
+        reviewInterruptedEdit, keepUndoBackups, undoBackupStorage, serverFiles, pairedDevices, savedQueues,
         exportBackup, restoreBackup, clearFavorites, clearRatings, clearListeningHistory, about)
 }

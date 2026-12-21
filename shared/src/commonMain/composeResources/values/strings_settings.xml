@@ -337,6 +337,14 @@
     <string name="settings_keywords_undo_backup_storage">space recovery limit</string>
     <string name="settings_keywords_server_files">ssh host port username directory fingerprint key password upload editing</string>
     <string name="settings_keywords_tunnel">tailscale headscale tailnet vpn control server auth key sign in navidrome sftp</string>
+    <string name="settings_keywords_tunnel_music_server">tailscale tailnet route navidrome subsonic</string>
+    <string name="settings_keywords_tunnel_server_files">tailscale tailnet route sftp ssh</string>
+    <string name="settings_keywords_tunnel_soundcloud">tailscale tailnet route sc-gate-dl soundcloud</string>
+    <string name="settings_keywords_soundcloud_format">soundcloud mp3 flac quality file type</string>
+    <string name="settings_keywords_soundcloud_destination">soundcloud save music server device ask</string>
+    <string name="settings_keywords_soundcloud_browser">soundcloud sc-gate-dl headless visible window novnc xvfb</string>
+    <string name="settings_keywords_soundcloud_review_tags">soundcloud tags metadata check edit title artist cover</string>
+    <string name="settings_keywords_review_interrupted_edit">restore finish pending unfinished edit tags recovery</string>
     <string name="settings_keywords_soundcloud">sc-gate-dl search download gate hypeddit server address format mp3 flac browser headless visible novnc tags metadata</string>
     <string name="settings_keywords_paired_devices">sync phone desktop pairing</string>
     <string name="settings_keywords_saved_queues">restore delete playback</string>

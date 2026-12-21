@@ -14,6 +14,13 @@ import androidx.compose.ui.text.TextRange
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.test.Test
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -132,6 +139,33 @@ class SettingsSearchUiTest {
                     }
                 }
                 onNodeWithContentDescription("Confirm interrupting Up next").assertIsDisplayed()
+            }
+        } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun anOpenPageKeepsWhatWasTypedWhenTheWindowCrossesTheTwoPaneWidth() {
+        val directory = Files.createTempDirectory("settings-two-pane-resize")
+        val store = openMusicStore(directory.resolve("music.db").toString())
+        val player = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
+        try {
+            runComposeUiTest {
+                var width by androidx.compose.runtime.mutableStateOf(800.dp)
+                // The test window is narrower than two panes, so the app is measured at a required width.
+                setContent { Box(Modifier.requiredWidth(width).fillMaxHeight()) { MusicPlayerApp(player) } }
+                waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+                onNodeWithContentDescription("Settings").performClick()
+                onNodeWithText("Music server").performScrollTo().performClick()
+                onNodeWithText("Server address").performTextInput("https://music.example.test")
+                width = 1300.dp
+                waitForIdle()
+                // The overview now shows beside the page, and the page keeps the address and its search button.
+                onNodeWithText("Library & playback").assertExists()
+                onNode(hasSetTextAction() and hasText("https://music.example.test")).assertExists()
+                assertEquals(2, onAllNodesWithContentDescription("Search settings").fetchSemanticsNodes().size)
+                width = 800.dp
+                waitForIdle()
+                onNode(hasSetTextAction() and hasText("https://music.example.test")).assertExists()
             }
         } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }

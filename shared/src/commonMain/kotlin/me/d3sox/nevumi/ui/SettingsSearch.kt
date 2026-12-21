@@ -27,7 +27,8 @@ private class SettingResult(val def: SettingDef, val title: String, val page: St
 /** Finds settings by their displayed name, page and keywords, among the settings this device offers. */
 @Composable
 internal fun SettingsSearch(query: String, onQuery: (String) -> Unit, back: () -> Unit, controller: MusicController, open: (SettingDef) -> Unit) {
-    val available = remember(controller) { SettingDefs.all.filter { it.available(controller) } }
+    // Read each time, since some settings only show in some states, such as an edit waiting for review.
+    val available = SettingDefs.all.filter { it.available(controller) }
     // Search the displayed, localized names together with the localized keywords.
     val index = available.map { def ->
         val page = def.page.parent?.let { "${stringResource(it.title)} › ${stringResource(def.page.title)}" } ?: stringResource(def.page.title)

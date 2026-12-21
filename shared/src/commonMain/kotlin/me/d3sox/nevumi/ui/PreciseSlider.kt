@@ -104,7 +104,9 @@ private fun ExactValueDialog(label: String, value: Float, range: ClosedFloatingP
         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, isError = text.isNotBlank() && !valid,
             label = { Text(stringResource(Res.string.settings_exact_value)) },
             supportingText = { Text(stringResource(Res.string.settings_exact_value_range, range.start.inputText(input), range.endInclusive.inputText(input))) },
-            keyboardOptions = KeyboardOptions(keyboardType = if (input == SliderInput.Time) KeyboardType.Text else KeyboardType.Decimal, imeAction = ImeAction.Done),
+            // Android's decimal keyboard has no minus sign, so ranges below zero and m:ss times take the full keyboard.
+            keyboardOptions = KeyboardOptions(keyboardType = if (input == SliderInput.Time || range.start < 0) KeyboardType.Text else KeyboardType.Decimal,
+                imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (valid) confirm(requireNotNull(parsed)) }))
     }, confirmButton = {
         TextButton(enabled = valid, onClick = { confirm(requireNotNull(parsed)) }) { Text(stringResource(Res.string.save)) }

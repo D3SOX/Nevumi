@@ -137,18 +137,17 @@ internal fun SoundCloudSettings(state: AppState, controller: MusicController, di
                 leadingIcon = { Icon(AppIcon.CLOUD.vector, null) }, singleLine = true, enabled = !busy,
                 supportingText = { Text(stringResource(Res.string.sources_sc_gate_address_hint)) })
             SettingsGroup {
-                SettingChoice(stringResource(Res.string.sources_download_format), format, ScGateFormat.entries.map { it to it.label }, icon = AppIcon.MUSIC) { choose(nextFormat = it) }
-                SettingChoice(stringResource(Res.string.sources_when_you_pick_a_song), destination, listOf(SoundCloudDestination.ASK to stringResource(Res.string.sources_ask_every_time),
-                    SoundCloudDestination.SERVER to stringResource(Res.string.sources_save_to_music_server), SoundCloudDestination.DEVICE to stringResource(Res.string.sources_save_to_this_device)),
-                    icon = AppIcon.DOWNLOAD) {
+                SettingChoice(SettingDefs.soundCloudFormat, format, ScGateFormat.entries.map { it to it.label }) { choose(nextFormat = it) }
+                SettingChoice(SettingDefs.soundCloudDestination, destination, listOf(SoundCloudDestination.ASK to stringResource(Res.string.sources_ask_every_time),
+                    SoundCloudDestination.SERVER to stringResource(Res.string.sources_save_to_music_server), SoundCloudDestination.DEVICE to stringResource(Res.string.sources_save_to_this_device))) {
                     choose(nextDestination = it)
                 }
                 // The modes are known once sc-gate-dl is connected.
                 connected?.browserModes?.takeIf { it.isNotEmpty() }?.let { modes ->
-                    SettingChoice(stringResource(Res.string.sources_gate_browser), browser, listOf<Pair<ScGateBrowser?, String>>(null to stringResource(Res.string.sources_gate_browser_default)) +
-                        modes.map { it to it.displayName() }, icon = AppIcon.BROWSER, choiceIcon = { if (it == null) AppIcon.SERVER else null }) { choose(nextBrowser = it) }
+                    SettingChoice(SettingDefs.soundCloudBrowser, browser, listOf<Pair<ScGateBrowser?, String>>(null to stringResource(Res.string.sources_gate_browser_default)) +
+                        modes.map { it to it.displayName() }, choiceIcon = { if (it == null) AppIcon.SERVER else null }) { choose(nextBrowser = it) }
                 }
-                SettingsToggle(stringResource(Res.string.sources_check_tags_before_saving), AppIcon.TAGS, stringResource(Res.string.sources_check_tags_before_saving_description),
+                SettingsToggle(SettingDefs.soundCloudReviewTags, stringResource(Res.string.sources_check_tags_before_saving_description),
                     reviewTags) { choose(nextReviewTags = it) }
             }
             if (format == ScGateFormat.FLAC) SettingsNote(stringResource(Res.string.sources_flac_hint))

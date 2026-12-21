@@ -125,12 +125,12 @@ internal fun TunnelSettings(controller: MusicController, dismiss: () -> Unit) {
                     controller.updateTunnelRoutes(updated); routes = updated
                 }
                 SettingsSection(stringResource(Res.string.sources_connect_through_tailscale)) {
-                    SettingsToggle(stringResource(Res.string.music_server), AppIcon.SERVER, stringResource(Res.string.sources_tunnel_music_server_description), current.musicServer) {
+                    SettingsToggle(SettingDefs.tunnelMusicServer, stringResource(Res.string.sources_tunnel_music_server_description), current.musicServer) {
                         if (!busy) change(current.copy(musicServer = it))
                     }
-                    if (controller.serverFilesAvailable) SettingsToggle(stringResource(Res.string.server_files_sftp), AppIcon.SERVER_FILES, stringResource(Res.string.sources_tunnel_server_files_description),
+                    if (SettingDefs.tunnelServerFiles.available(controller)) SettingsToggle(SettingDefs.tunnelServerFiles, stringResource(Res.string.sources_tunnel_server_files_description),
                         current.serverFiles) { if (!busy) change(current.copy(serverFiles = it)) }
-                    if (controller.soundCloudAvailable) SettingsToggle(stringResource(Res.string.sources_soundcloud_downloads), AppIcon.CLOUD, stringResource(Res.string.sources_tunnel_soundcloud_description),
+                    if (SettingDefs.tunnelSoundCloud.available(controller)) SettingsToggle(SettingDefs.tunnelSoundCloud, stringResource(Res.string.sources_tunnel_soundcloud_description),
                         current.scGate) { if (!busy) change(current.copy(scGate = it)) }
                 }
                 if ((current.musicServer || current.serverFiles || current.scGate) && status?.state == "Stopped")

@@ -77,15 +77,17 @@ internal fun AppSettings(state: AppState, controller: MusicController, pageState
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth < SettingsTwoPaneWidth) CompositionLocalProvider(LocalOpenSettingsSearch provides openSearch) {
-            AnimatedNavigation(destination, parent, canGoBack = destination != null, onBack = back, depth = ::depth) { content(it, false) }
-        } else Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(360.dp).fillMaxHeight()) {
-                CompositionLocalProvider(LocalOpenSettingsSearch provides openSearch) { SettingsOverview(state, controller, page?.root, openPage, dismiss) }
-            }
-            VerticalDivider()
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                AnimatedNavigation(destination, parent, canGoBack = destination != null, onBack = back, depth = ::depth) { content(it, true) }
+        val twoPane = maxWidth >= SettingsTwoPaneWidth
+        CompositionLocalProvider(LocalOpenSettingsSearch provides openSearch) {
+            Row(Modifier.fillMaxSize()) {
+                if (twoPane) {
+                    Box(Modifier.width(360.dp).fillMaxHeight()) { SettingsOverview(state, controller, page?.root, openPage, dismiss) }
+                    VerticalDivider()
+                }
+                // The open page keeps its place in the composition when the window crosses the two-pane width, so it keeps what was typed.
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    AnimatedNavigation(destination, parent, canGoBack = destination != null, onBack = back, depth = ::depth) { content(it, twoPane) }
+                }
             }
         }
     }
@@ -191,7 +193,8 @@ private fun SettingsOverview(state: AppState, controller: MusicController, selec
     })
 }
 
-private fun List<me.d3sox.nevumi.library.LocalFileEdit>.needsReview() = any { it.needsRecovery || (!it.applied && !it.undone && !it.writing) }
+/** Whether an interrupted edit waits to be restored or finished in File recovery. */
+internal fun List<me.d3sox.nevumi.library.LocalFileEdit>.needsReview() = any { it.needsRecovery || (!it.applied && !it.undone && !it.writing) }
 
 @Composable
 private fun ThemeMode.displayName() = stringResource(when (this) {
@@ -467,8 +470,7 @@ private fun FilesSettings(state: AppState, controller: MusicController, open: (S
     SettingsCategory(SettingsPage.FILES, back) {
     val settings = state.preferences
     if (state.fileEdits.needsReview()) SettingsSection(null) {
-        SettingsLink(stringResource(Res.string.settings_review_interrupted_edit), AppIcon.UNDO,
-            stringResource(Res.string.settings_review_interrupted_edit_description)) { open(SettingsPage.FILE_RECOVERY) }
+        SettingsLink(SettingDefs.reviewInterruptedEdit, stringResource(Res.string.settings_review_interrupted_edit_description)) { open(SettingsPage.FILE_RECOVERY) }
     }
     if (controller.fileEditingAvailable) {
         SettingsSection(stringResource(Res.string.settings_section_undo_backups)) {
