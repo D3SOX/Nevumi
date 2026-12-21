@@ -20,7 +20,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun ArtistSplittingSetting(settings: MusicSettings, controller: MusicController) {
     var editing by remember { mutableStateOf(false) }
     val separators = settings.artistSeparators
-    SettingsLink(stringResource(Res.string.settings_split_artists), AppIcon.ALBUM_ARTIST,
+    SettingsLink(SettingDefs.splitArtists,
         if (separators.isEmpty()) stringResource(Res.string.settings_split_artists_off)
         else stringResource(Res.string.settings_split_artists_description)) { editing = true }
     if (editing) ArtistSplittingDialog(settings, controller) { editing = false }

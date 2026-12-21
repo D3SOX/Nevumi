@@ -26,7 +26,6 @@ import me.d3sox.nevumi.settings.QueueRecoveryMode
 import org.jetbrains.compose.resources.stringResource
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.export_queue
 import me.d3sox.nevumi.resources.name
 import me.d3sox.nevumi.resources.player_capture
@@ -276,7 +275,7 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
                     }
                 }
             }
-        }, confirmButton = { PageAction(stringResource(Res.string.done), onClick = dismiss) })
+        })
     }
     if (saving) KeyboardAlertDialog(onDismissRequest = { saving = false }, title = { Text(stringResource(Res.string.player_save_current_queue)) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -318,14 +317,14 @@ private fun QueueRecoverySettings(state: AppState, controller: MusicController, 
             SettingsToggle(stringResource(Res.string.player_capture_automatically), AppIcon.UNDO, stringResource(Res.string.player_capture_automatically_text), settings.queueRecoveryEnabled) { enabled ->
                 controller.updatePreferences { it.copy(queueRecoveryEnabled = enabled) }
             }
-            if (settings.queueRecoveryEnabled) {
-                SettingChoice(stringResource(Res.string.player_capture), settings.queueRecoveryMode, QueueRecoveryMode.entries.map { it to stringResource(it.label) }) { mode ->
-                    controller.updatePreferences { it.copy(queueRecoveryMode = mode) }
-                }
-                if (settings.queueRecoveryMode == QueueRecoveryMode.TIMER) SettingChoice(stringResource(Res.string.player_every), settings.queueRecoveryIntervalMinutes,
-                    listOf(1, 5, 10, 15, 30, 60).map { it to stringResource(Res.string.player_minutes, it) }) { minutes ->
-                    controller.updatePreferences { it.copy(queueRecoveryIntervalMinutes = minutes) }
-                }
+            // Settings that depend on another one stay in view, disabled, so they are easy to find.
+            SettingChoice(stringResource(Res.string.player_capture), settings.queueRecoveryMode, QueueRecoveryMode.entries.map { it to stringResource(it.label) },
+                enabled = settings.queueRecoveryEnabled) { mode -> controller.updatePreferences { it.copy(queueRecoveryMode = mode) } }
+            SettingChoice(stringResource(Res.string.player_every), settings.queueRecoveryIntervalMinutes,
+                // A restored backup can hold any interval from 1 to 60 minutes, not only these presets.
+                (listOf(1, 5, 10, 15, 30, 60) + settings.queueRecoveryIntervalMinutes).distinct().sorted().map { it to stringResource(Res.string.player_minutes, it) },
+                enabled = settings.queueRecoveryEnabled && settings.queueRecoveryMode == QueueRecoveryMode.TIMER) { minutes ->
+                controller.updatePreferences { it.copy(queueRecoveryIntervalMinutes = minutes) }
             }
             Text(stringResource(Res.string.player_recovery_capture_text),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)

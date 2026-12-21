@@ -9,7 +9,6 @@
     <ID>ComplexCondition:AndroidLocalSources.kt$AndroidLocalSources$!force &amp;&amp; source?.available == true &amp;&amp; source.modifiedAt == modifiedAt &amp;&amp; source.indexedSize &gt; 0 &amp;&amp; source.indexedSize == size &amp;&amp; source.indexFormat == LOCAL_INDEX_FORMAT &amp;&amp; (!source.hasArtwork || artwork == null || artwork.path(cached.id) != null)</ID>
     <ID>ComplexCondition:AndroidM3uPlaylistsUiTest.kt$AndroidM3uPlaylistsUiTest$selected &amp;&amp; (text != "Downloads" || requested || !sidebarOpen)</ID>
     <ID>ComplexCondition:AnimatedNavigation.kt$navigationActive &amp;&amp; canGoBack &amp;&amp; it.key == Key.Escape &amp;&amp; it.type == KeyEventType.KeyUp</ID>
-    <ID>ComplexCondition:AppSettings.kt$searching || customizeHome || libraryTabs || about</ID>
     <ID>ComplexCondition:AudioDownloads.kt$AudioDownloads$previous?.sourceId != sourceId || previous?.sizeBytes != song.sizeBytes || previous?.validator == null || song.sizeBytes &gt; 0 &amp;&amp; (fs.metadataOrNull(partial)?.size ?: 0) &gt;= song.sizeBytes</ID>
     <ID>ComplexCondition:BackupDocument.kt$scrobblingProfiles.isNotEmpty() || server != null || sftpProfiles.isNotEmpty() || soundCloud != null</ID>
     <ID>ComplexCondition:BackupSettings.kt$rows.isEmpty() &amp;&amp; summary.playlistsSkipped == 0 &amp;&amp; summary.serverPlaylistsLackingSongs == 0 &amp;&amp; summary.unmatchedTracks == 0</ID>
@@ -66,7 +65,6 @@
     <ID>ComplexCondition:ServerController.kt$ServerController$routes.musicServer &amp;&amp; !previous.musicServer || routes.serverFiles &amp;&amp; !previous.serverFiles || routes.scGate &amp;&amp; !previous.scGate</ID>
     <ID>ComplexCondition:ServerMediaController.kt$ServerMediaController$!changed &amp;&amp; !paused &amp;&amp; !periodic &amp;&amp; !current.ended</ID>
     <ID>ComplexCondition:ServerQueueController.kt$ServerQueueController$local != null &amp;&amp; local.songIds == remote.songIds &amp;&amp; local.currentId == remote.currentId &amp;&amp; abs(local.positionMs - remote.positionMs) &lt; SAME_POSITION_MS</ID>
-    <ID>ComplexCondition:SettingsPages.kt$state.fileEdits.any { it.needsRecovery || (!it.applied &amp;&amp; !it.undone &amp;&amp; !it.writing) }</ID>
     <ID>ComplexCondition:SongActionHost.kt$action != hiddenAction &amp;&amp; available(action) &amp;&amp; !(youTubeOnly &amp;&amp; action == TrackAction.DOWNLOAD)</ID>
     <ID>ComplexCondition:SongActionHost.kt$state.sftp != null &amp;&amp; state.sftp?.serverId == state.server?.serverId &amp;&amp; track.sources.any { it.kind == SourceKind.LOCAL &amp;&amp; it.available }</ID>
     <ID>ComplexCondition:SoundCloudSearch.kt$!loading &amp;&amp; error == null &amp;&amp; results.isEmpty() &amp;&amp; nextOffset == null</ID>
@@ -83,9 +81,9 @@
     <ID>CyclomaticComplexMethod:AndroidSessionPlayer.kt$AndroidSessionPlayer$override fun getState(): State</ID>
     <ID>CyclomaticComplexMethod:AnimatedNavigation.kt$@Composable internal fun &lt;T&gt; AnimatedNavigation(target: T, parent: T, canGoBack: Boolean, onBack: () -&gt; Unit, modifier: Modifier = Modifier, depth: (T) -&gt; Int, opaque: (T) -&gt; Boolean = { true }, content: @Composable (T) -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:AppIcons.kt$internal fun me.d3sox.nevumi.library.LibraryTab.icon()</ID>
-    <ID>CyclomaticComplexMethod:AppSettings.kt$@Composable internal fun AppSettings(state: AppState, controller: MusicController, server: () -&gt; Unit, downloads: () -&gt; Unit, savedQueues: () -&gt; Unit, audioEffects: () -&gt; Unit, serverFiles: () -&gt; Unit, tunnel: () -&gt; Unit, pairedDevices: () -&gt; Unit, fileRecovery: () -&gt; Unit, soundCloud: () -&gt; Unit = {}, categoryState: MutableState&lt;String?&gt;, onAddMusic: (() -&gt; Unit)? = null, folderPicker: FolderPicker, dismiss: () -&gt; Unit)</ID>
-    <ID>CyclomaticComplexMethod:AppSettings.kt$@Composable internal fun settingsPageTitle(page: String): String</ID>
-    <ID>CyclomaticComplexMethod:AppSettings.kt$@Composable private fun &lt;T&gt; SettingChoice(label: String, key: StringResource?, icon: AppIcon, selected: T, choices: List&lt;Pair&lt;T, String&gt;&gt;, card: Boolean, change: (T) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:AppSettings.kt$@Composable internal fun AppSettings(state: AppState, controller: MusicController, pageState: MutableState&lt;SettingsPage?&gt;, onAddMusic: (() -&gt; Unit)? = null, folderPicker: FolderPicker, showInSongs: (String) -&gt; Unit = {}, lock: SettingsNavigationLock = remember { SettingsNavigationLock() }, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:AppSettings.kt$@Composable private fun SettingsOverview(state: AppState, controller: MusicController, selected: SettingsPage?, open: (SettingsPage) -&gt; Unit, back: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:AppSettings.kt$@Composable private fun SettingsPageContent(page: SettingsPage, state: AppState, controller: MusicController, onAddMusic: (() -&gt; Unit)?, folderPicker: FolderPicker, showInSongs: (String) -&gt; Unit, open: (SettingsPage) -&gt; Unit, back: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:AppShortcuts.kt$AppShortcuts$fun onKeyEvent(event: KeyEvent): Boolean</ID>
     <ID>CyclomaticComplexMethod:ArtistCredits.kt$ArtistSplitting$private fun pieces(text: String, pattern: Regex?): List&lt;IntRange&gt;</ID>
     <ID>CyclomaticComplexMethod:ArtistDiscovery.kt$@OptIn(ExperimentalLayoutApi::class) @Composable internal fun ArtistDiscovery(artist: String, tab: LibraryTab, state: AppState, controller: MusicController)</ID>
@@ -185,11 +183,9 @@
     <ID>CyclomaticComplexMethod:ServerMediaPages.kt$@Composable private fun EpisodeRow(episode: PodcastEpisode, state: AppState, media: ServerMedia, controller: MusicController, showChannel: Boolean)</ID>
     <ID>CyclomaticComplexMethod:ServerQueueController.kt$ServerQueueController$private suspend fun check(force: Boolean = false)</ID>
     <ID>CyclomaticComplexMethod:ServerRefreshStatus.kt$@Composable internal fun ServerRefreshStatus(progress: ServerRefreshProgress, cancel: () -&gt; Unit, dismiss: () -&gt; Unit, modifier: Modifier = Modifier)</ID>
-    <ID>CyclomaticComplexMethod:ServerSettings.kt$@Composable internal fun ServerSettings(state: AppState, controller: MusicController, onClose: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:ServerUploadDialog.kt$@Composable internal fun ServerUploadDialog(track: Track, controller: MusicController, dismiss: () -&gt; Unit)</ID>
-    <ID>CyclomaticComplexMethod:SettingsCards.kt$internal fun settingsIcon(label: StringResource): AppIcon</ID>
-    <ID>CyclomaticComplexMethod:SettingsPages.kt$@Composable internal fun PlaybackSettings(settings: MusicSettings, controller: MusicController, audioEffects: () -&gt; Unit, onWaveforms: () -&gt; Unit)</ID>
-    <ID>CyclomaticComplexMethod:SettingsSearch.kt$@Composable internal fun SettingsSearch(query: String, onQuery: (String) -&gt; Unit, back: () -&gt; Unit, controller: MusicController, open: (SettingResult) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:SettingsCards.kt$private fun defaultChoiceIcon(value: Any?): AppIcon?</ID>
+    <ID>CyclomaticComplexMethod:SettingsPages.kt$@Composable internal fun LocalMusicSettings(state: AppState, controller: MusicController, onAddMusic: (() -&gt; Unit)?, folderPicker: FolderPicker, back: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:SftpFiles.kt$SftpFiles$fun replaceTags(relativePath: String, edited: File, originalFingerprint: String)</ID>
     <ID>CyclomaticComplexMethod:SftpFiles.kt$SftpFiles$private fun &lt;T&gt; connected(operation: (SFTPClient) -&gt; T): T</ID>
     <ID>CyclomaticComplexMethod:SftpSettings.kt$@Composable internal fun SftpSettings(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
@@ -293,7 +289,6 @@
     <ID>LongMethod:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$fun accumulate(buffer: ByteBuffer, timestampUs: Long)</ID>
     <ID>LongMethod:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$private suspend fun decode(location: String, durationMs: Long): AudioAnalysis</ID>
     <ID>LongMethod:AndroidLocalSources.kt$AndroidLocalSources$override suspend fun scan(location: String, force: Boolean, onProgress: suspend (LocalScanProgress) -&gt; Unit): List&lt;Track&gt;</ID>
-    <ID>LongMethod:AppSettings.kt$@Composable internal fun AppSettings(state: AppState, controller: MusicController, server: () -&gt; Unit, downloads: () -&gt; Unit, savedQueues: () -&gt; Unit, audioEffects: () -&gt; Unit, serverFiles: () -&gt; Unit, tunnel: () -&gt; Unit, pairedDevices: () -&gt; Unit, fileRecovery: () -&gt; Unit, soundCloud: () -&gt; Unit = {}, categoryState: MutableState&lt;String?&gt;, onAddMusic: (() -&gt; Unit)? = null, folderPicker: FolderPicker, dismiss: () -&gt; Unit)</ID>
     <ID>LongMethod:ArtistImport.kt$@Composable internal fun ArtistImportDialog(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
     <ID>LongMethod:AudioDownloads.kt$AudioDownloads$suspend fun download(trackId: String, song: ServerSong): DownloadRecord</ID>
     <ID>LongMethod:AudioEffectsScreen.kt$@Composable internal fun AudioEffectsScreen(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
@@ -333,8 +328,6 @@
     <ID>LongMethod:SavedQueuesScreen.kt$@Composable internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dismiss: () -&gt; Unit, initialPage: String? = null, request: Int = 0)</ID>
     <ID>LongMethod:ScrobblingSettings.kt$@Composable internal fun ScrobblingSettingsContent(state: AppState, controller: MusicController, connect: (ScrobblingService) -&gt; Unit)</ID>
     <ID>LongMethod:ServerSettings.kt$@Composable internal fun ServerSettings(state: AppState, controller: MusicController, onClose: () -&gt; Unit)</ID>
-    <ID>LongMethod:SettingsPages.kt$@Composable internal fun PlaybackSettings(settings: MusicSettings, controller: MusicController, audioEffects: () -&gt; Unit, onWaveforms: () -&gt; Unit)</ID>
-    <ID>LongMethod:SettingsSearch.kt$@Composable internal fun SettingsSearch(query: String, onQuery: (String) -&gt; Unit, back: () -&gt; Unit, controller: MusicController, open: (SettingResult) -&gt; Unit)</ID>
     <ID>LongMethod:SftpSettings.kt$@Composable internal fun SftpSettings(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
     <ID>LongMethod:SongActionHost.kt$@Composable internal fun SongActionHost(track: Track, state: AppState, controller: MusicController, contextTrackIds: List&lt;String&gt;? = null, contextIndex: Int? = null, playlistId: String? = null, onSelect: (() -&gt; Unit)? = null, queueEntryId: String? = null, contextName: String = "Library", /** Where a song in the player or queue came from, which outside the library the page cannot tell. */ queueOrigin: me.d3sox.nevumi.queue.QueueOrigin? = null, playlistPosition: Int? = null, shuffleContext: Boolean = false, artworkOrigin: () -&gt; androidx.compose.ui.geometry.Rect? = { null }, artworkCornerRadius: androidx.compose.ui.unit.Dp = 16.dp, hiddenAction: TrackAction = TrackAction.NONE, rightClickMenu: Boolean = true, content: @Composable ((TrackAction) -&gt; Boolean, (TrackAction) -&gt; Boolean, () -&gt; Unit, Boolean) -&gt; Unit)</ID>
     <ID>LongMethod:SongSources.kt$@Composable internal fun SongSources(track: Track, controller: MusicController, dismiss: () -&gt; Unit)</ID>
@@ -378,7 +371,6 @@
     <ID>MatchingDeclarationName:PlayerPanels.kt$PlayerPanel</ID>
     <ID>MatchingDeclarationName:ServerHttpClients.kt$ConfiguredClients</ID>
     <ID>MatchingDeclarationName:ServerShares.kt$ShareTarget</ID>
-    <ID>MatchingDeclarationName:SettingsSearch.kt$SettingResult</ID>
     <ID>MatchingDeclarationName:TrackActionDialog.kt$TrackOption</ID>
     <ID>MatchingDeclarationName:TrackCollections.kt$TrackCollection</ID>
     <ID>NestedBlockDepth:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$private suspend fun decode(location: String, durationMs: Long): AudioAnalysis</ID>
@@ -473,6 +465,8 @@
     <ID>TooManyFunctions:ServerMedia.kt$me.d3sox.nevumi.navidrome.ServerMedia.kt</ID>
     <ID>TooManyFunctions:ServerMediaController.kt$ServerMediaController</ID>
     <ID>TooManyFunctions:ServerMediaPages.kt$me.d3sox.nevumi.ui.ServerMediaPages.kt</ID>
+    <ID>TooManyFunctions:SettingsCards.kt$me.d3sox.nevumi.ui.SettingsCards.kt</ID>
+    <ID>TooManyFunctions:SettingsPages.kt$me.d3sox.nevumi.ui.SettingsPages.kt</ID>
     <ID>TooManyFunctions:SftpConnection.kt$SftpConnection : ServerFiles</ID>
     <ID>TooManyFunctions:SftpFiles.kt$SftpFiles</ID>
     <ID>TooManyFunctions:SftpMusicFileEdits.kt$SftpFileEditAccess : FileEditAccessLocalSources</ID>

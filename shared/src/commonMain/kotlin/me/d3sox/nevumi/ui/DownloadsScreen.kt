@@ -33,7 +33,6 @@ import me.d3sox.nevumi.soundcloud.ScGateBrowser
 import me.d3sox.nevumi.soundcloud.SoundCloudJobState
 import me.d3sox.nevumi.youtube.YouTubeJobState
 import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.downloads
 import me.d3sox.nevumi.resources.library_tab_playlists
 import me.d3sox.nevumi.resources.library_tab_songs
@@ -176,7 +175,7 @@ internal fun DownloadsScreen(state: AppState, controller: MusicController, focus
                 }
             }
         }
-    }, confirmButton = { PageAction(stringResource(Res.string.done), onClick = dismiss) })
+    })
     }
 }
 

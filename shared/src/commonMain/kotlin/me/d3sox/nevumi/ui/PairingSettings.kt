@@ -22,7 +22,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.paired_devices
 import me.d3sox.nevumi.resources.remove
 import me.d3sox.nevumi.resources.songs
@@ -132,7 +131,7 @@ internal fun PairingSettings(devices: PairedDevices, tracks: List<Track>, dismis
                 ActionButton(stringResource(Res.string.sources_cancel_invitation), AppIcon.CLOSE, style = ActionStyle.OUTLINED) { run { devices.cancelInvitation() } }
             }
         }
-    }, confirmButton = { PageAction(stringResource(Res.string.done), onClick = dismiss) })
+    })
     }
     if (scanning) PairingScanner(onScanned = { code ->
         scanning = false

@@ -85,7 +85,8 @@ internal fun ListeningStatisticsScreen(state: AppState, controller: MusicControl
             SettingChoice(stringResource(Res.string.sources_statistics_period), period, listOf(ListeningPeriod.ALL_TIME to stringResource(Res.string.sources_period_all_time),
                 ListeningPeriod.LAST_7_DAYS to stringResource(Res.string.sources_period_last_7_days), ListeningPeriod.LAST_30_DAYS to stringResource(Res.string.sources_period_last_30_days),
                 ListeningPeriod.LAST_365_DAYS to stringResource(Res.string.sources_period_last_365_days))) { period = it }
-            SettingChoice(stringResource(Res.string.statistics_grouping), grouping, listOf("Songs" to stringResource(Res.string.songs), "Artists" to stringResource(Res.string.artists), "Albums" to stringResource(Res.string.albums), "Genres" to stringResource(Res.string.genres))) { grouping = it }
+            SettingChoice(stringResource(Res.string.statistics_grouping), grouping, listOf("Songs" to stringResource(Res.string.songs), "Artists" to stringResource(Res.string.artists), "Albums" to stringResource(Res.string.albums), "Genres" to stringResource(Res.string.genres)),
+                icon = AppIcon.STATISTICS, choiceIcon = { when (it) { "Songs" -> AppIcon.MUSIC; "Artists" -> AppIcon.ARTIST; "Albums" -> AppIcon.ALBUM; else -> AppIcon.GENRE } }) { grouping = it }
             Text(countLabel(report.playCount, Res.plurals.plays), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(Res.string.sources_listening_time, formatListeningDuration(report.listenedMs)))
             Text(stringResource(Res.string.most_played), style = MaterialTheme.typography.titleMedium)

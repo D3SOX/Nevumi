@@ -18,6 +18,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.test.Test
+import androidx.compose.ui.semantics.getOrNull
 import kotlin.test.assertFalse
 
 @OptIn(ExperimentalTestApi::class)
@@ -46,6 +47,10 @@ class TunnelUiTest {
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Tunnel").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Sign in to Tailscale").fetchSemanticsNodes().isNotEmpty() }
+                // Each route is a row search can open and highlight.
+                onAllNodesWithTag(SETTING_ROW_TAG).fetchSemanticsNodes().forEach { row ->
+                    kotlin.test.assertEquals(SettingsPage.TUNNEL, row.config.getOrNull(SettingDefKey)?.page, "Every Tunnel row has a SettingDef")
+                }
                 onNodeWithContentDescription("Music server").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 5_000) { runBlocking { tunnel.routes() } == TunnelRoutes(musicServer = true) }
                 onNodeWithText("Sign in to Tailscale to use these connections.").assertExists()

@@ -194,4 +194,24 @@ class SavedQueuesUiTest {
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
+
+    @Test fun aRestoredRecoveryIntervalOutsideThePresetsOpensItsSettings() {
+        val directory = Files.createTempDirectory("saved-queues-recovery-interval")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val preferences = me.d3sox.nevumi.settings.MusicPreferences(store)
+        // Backups accept any interval from 1 to 60 minutes, so the choice must not require a preset.
+        runBlocking { preferences.update { it.copy(queueRecoveryIntervalMinutes = 2) } }
+        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences)
+        try {
+            runComposeUiTest {
+                setContent { MusicPlayerApp(controller) }
+                waitForLibrary(controller)
+                onNodeWithContentDescription("Settings").performClick()
+                onNodeWithText("Saved queues").performScrollTo().performClick()
+                onNodeWithContentDescription("Recovery settings").performClick()
+                onNodeWithContentDescription("Every").assertExists()
+                onNodeWithText("2 minutes").assertExists()
+            }
+        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    }
 }

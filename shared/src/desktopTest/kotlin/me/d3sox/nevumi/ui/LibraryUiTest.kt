@@ -43,7 +43,7 @@ class LibraryUiTest {
                 onNodeWithText("Song 2").assertDoesNotExist()
                 onNodeWithText("Clear favorites").assertDoesNotExist()
                 onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Library & gestures").performClick()
+                onNodeWithText("Backup & restore").performScrollTo().performClick()
                 onNodeWithText("Clear favorites").performScrollTo().performClick()
                 onNodeWithText("Cancel").performClick()
                 assertEquals(2, runBlocking { library.tracks().count { it.favorite } })

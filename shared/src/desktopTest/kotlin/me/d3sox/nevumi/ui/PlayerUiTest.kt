@@ -720,7 +720,7 @@ class PlayerUiTest {
                 onNodeWithContentDescription("Queue name").performTextInput("Evening")
                 onNodeWithText("Save queue").performClick()
                 waitUntil(timeoutMillis = 3_000) { runBlocking { queue.saved().size == 1 } }
-                onNodeWithText("Done").performClick()
+                onNodeWithContentDescription("Back").performClick()
                 runBlocking { controller.enqueue(original.entries.first().trackId,
                     me.d3sox.nevumi.queue.QueueAction.APPEND).join() }
                 assertEquals(4, controller.state.value.queue.entries.size)
