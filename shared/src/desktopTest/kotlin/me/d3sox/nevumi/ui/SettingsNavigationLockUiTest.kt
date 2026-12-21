@@ -3,6 +3,7 @@ package me.d3sox.nevumi.ui
 import androidx.compose.ui.test.*
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.test.v2.runComposeUiTest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -21,6 +22,8 @@ import me.d3sox.nevumi.soundcloud.SoundCloudDownloads
 import me.d3sox.nevumi.storage.openMusicStore
 import java.nio.file.Files
 import kotlin.test.Test
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 @OptIn(ExperimentalTestApi::class)
 class SettingsNavigationLockUiTest {
@@ -66,5 +69,26 @@ class SettingsNavigationLockUiTest {
                 onNodeWithText("Theme").assertExists()
             }
         } finally { answer.complete(Unit); runBlocking { controller.closeAndJoin() }; http.close(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun aScreenComposedForABackPreviewDoesNotReleaseTheBusyPage() = runComposeUiTest {
+        val lock = SettingsNavigationLock()
+        var preview by androidx.compose.runtime.mutableStateOf(false)
+        setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalSettingsNavigationLock provides lock) {
+                SettingsScreen({}, title = { androidx.compose.material3.Text("SoundCloud") }, text = {}, busy = true)
+                // A back gesture composes the parent page, which is not busy, while the busy page is still open.
+                if (preview) SettingsScreen({}, title = { androidx.compose.material3.Text("Settings") }, text = {})
+            }
+        }
+        waitForIdle()
+        kotlin.test.assertTrue(lock.busy)
+        preview = true
+        waitForIdle()
+        kotlin.test.assertTrue(lock.busy, "The preview must not clear the busy page's lock")
+        preview = false
+        waitForIdle()
+        kotlin.test.assertTrue(lock.busy, "Disposing the preview must not clear it either")
     }
 }

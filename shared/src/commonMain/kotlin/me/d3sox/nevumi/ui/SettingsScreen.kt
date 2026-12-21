@@ -7,9 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +34,12 @@ internal val LocalOpenSettingsSearch = compositionLocalOf<(() -> Unit)?> { null 
  * Whether the open Settings page is in the middle of a change, such as connecting to a server. Its work belongs to the page,
  * so while it runs, search and the overview beside it stay put instead of leaving the page, as its own Back button does.
  */
-internal class SettingsNavigationLock { var busy by mutableStateOf(false) }
+internal class SettingsNavigationLock {
+    // Each screen counts on its own, so a screen composed only for a back preview cannot clear the busy page's claim.
+    private val owners = mutableStateListOf<Any>()
+    val busy: Boolean get() = owners.isNotEmpty()
+    fun hold(owner: Any, busy: Boolean) { if (!busy) owners.remove(owner) else if (owner !in owners) owners.add(owner) }
+}
 internal val LocalSettingsNavigationLock = staticCompositionLocalOf<SettingsNavigationLock?> { null }
 
 /** Settings pages keep a readable line length in wide windows instead of stretching rows across them. */
@@ -48,9 +52,10 @@ internal fun SettingsScreen(onDismissRequest: () -> Unit, title: @Composable () 
     if (!LocalPageBackHandled.current) PlatformBackHandler(onDismissRequest)
     val search = LocalOpenSettingsSearch.current
     val lock = LocalSettingsNavigationLock.current
+    val owner = remember { Any() }
     if (lock != null) DisposableEffect(lock, busy) {
-        lock.busy = busy
-        onDispose { lock.busy = false }
+        lock.hold(owner, busy)
+        onDispose { lock.hold(owner, false) }
     }
     Surface(Modifier.fillMaxSize().testTag("settings-page").onPreviewKeyEvent {
         if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) { onDismissRequest(); true } else false
