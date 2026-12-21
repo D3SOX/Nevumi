@@ -15,6 +15,10 @@ import java.io.File
 const val PACKAGE = "me.d3sox.nevumi"
 private const val SONGS = 600
 private const val FOLDER = "Music/NevumiBaselineProfile/"
+/** Marks the folder as this fixture's, so a rebuild only replaces files the fixture created. */
+private const val MARKER = ".nevumi-baseline-profile"
+/** The expanded layout docks the player, which has no mini player or Collapse button for the recorded journey. */
+private const val MAX_WIDTH_DP = 1040
 
 /**
  * Gives the app a library of [SONGS] songs the way a user would: tagged files in the device's music, the audio permission, and
@@ -24,14 +28,26 @@ fun seedDeviceLibrary(device: UiDevice) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val context = instrumentation.context
     val resolver = context.contentResolver
+    val metrics = context.resources.displayMetrics
+    check(metrics.widthPixels / metrics.density < MAX_WIDTH_DP) {
+        "Use a phone-sized emulator: windows $MAX_WIDTH_DP dp and wider dock the player, which the recorded journey doesn't cover"
+    }
     // Songs an earlier installation added belong to no app now, so only the permission shows them.
     instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_AUDIO)
     val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-    val existing = resolver.query(collection, arrayOf(MediaStore.Audio.Media._ID), "${MediaStore.Audio.Media.RELATIVE_PATH} = ?",
+    // Only finished songs count, so an interrupted run that left a pending or trashed song seeds again.
+    val existing = resolver.query(collection, arrayOf(MediaStore.Audio.Media._ID),
+        "${MediaStore.Audio.Media.RELATIVE_PATH} = ? AND ${MediaStore.Audio.Media.IS_PENDING} = 0 AND ${MediaStore.Audio.Media.IS_TRASHED} = 0",
         arrayOf(FOLDER), null)?.use { it.count } ?: 0
     if (existing != SONGS) {
+        // The shell's output holds only what ls lists, not its errors, so look for the names in their parents' listings.
+        val folderExists = FOLDER.trimEnd('/').substringAfterLast('/') in device.executeShellCommand("ls -a /sdcard/Music").lines()
+        val ours = MARKER in device.executeShellCommand("ls -a /sdcard/$FOLDER").lines()
+        check(!folderExists || ours) { "/sdcard/$FOLDER holds files this fixture didn't create. Move them elsewhere, then run it again" }
         // Deleting songs this installation doesn't own would need the user's consent; the shell may.
         device.executeShellCommand("rm -rf /sdcard/$FOLDER")
+        device.executeShellCommand("mkdir -p /sdcard/$FOLDER")
+        device.executeShellCommand("touch /sdcard/$FOLDER$MARKER")
         TagOptionSingleton.getInstance().isAndroid = true
         val file = File(context.cacheDir, "song.flac")
         repeat(SONGS) { index ->
@@ -64,6 +80,9 @@ fun seedDeviceLibrary(device: UiDevice) {
     device.wait(Until.findObject(By.desc("Settings")), 30_000).click()
     device.wait(Until.findObject(By.text("Local music")), 10_000).click()
     device.wait(Until.findObject(By.text("Scan music")), 10_000).click()
-    check(device.wait(Until.hasObject(By.textStartsWith("Scan complete")), 300_000)) { "The music scan did not finish" }
+    val result = checkNotNull(device.wait(Until.findObject(By.textStartsWith("Scan complete")), 300_000)) { "The music scan did not finish" }
+    // The scan reads all of the device's music, so other songs or unreadable fixture files would record a different library.
+    val scanned = Regex("\\d+").findAll(result.text).lastOrNull()?.value?.toIntOrNull()
+    check(scanned == SONGS) { "The scan found ${result.text.substringAfter("·").trim()} instead of $SONGS songs. Use an emulator without other music" }
     device.executeShellCommand("am force-stop $PACKAGE")
 }

@@ -27,19 +27,20 @@ Desktop UI tests need a display, such as `xvfb-run`, and the audio-monitor test 
 
 ### Baseline profile
 
-The APK carries a baseline profile, so Android compiles the code for starting the app and browsing the library ahead of time instead of interpreting it first. The profile is committed in `androidApp/src/main/generated/baselineProfiles`, so every build uses it, F-Droid's included, without a device. Regenerate it after larger changes to startup or the library screens, on an emulator with API 33 or newer and English as its language:
+The APK carries a baseline profile, so Android compiles the code for starting the app and browsing the library ahead of time instead of interpreting it first. The profile is committed in `androidApp/src/main/generated/baselineProfiles`, so every build uses it, F-Droid's included, without a device. Regenerate it after larger changes to startup or the library screens, on a phone-sized emulator with API 33 or newer, English as its language and no other music:
 
 ```sh
 ANDROID_SERIAL=emulator-5554 ./gradlew :androidApp:generateBaselineProfile
 ```
 
-The `:baselineprofile` module installs a non-minified release build. It adds 600 tagged songs to `Music/NevumiBaselineProfile` on the device, grants the audio permission and scans them from the Local music settings. Then it records a cold start, and browsing the library tabs, an album, the player, search and settings. The songs stay on the device, so later runs skip adding them. Use an emulator for this rather than a phone.
+The `:baselineprofile` module installs a non-minified release build. It adds 600 tagged songs to `Music/NevumiBaselineProfile` on the device, grants the audio permission and scans them from the Local music settings. Then it records a cold start, and browsing the library tabs, an album, the player, search and settings. The songs stay on the device, so later runs skip adding them. It stops if that folder holds files it didn't create, or if the scan finds other songs. Use an emulator for this rather than a phone.
 
 To compare cold starts with and without the profile:
 
 ```sh
 ANDROID_SERIAL=emulator-5554 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest \
-    -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+    -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR \
+    -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.skipOnEmulator=false
 ```
 
 It seeds the same songs. Emulator timings vary with the host's load, so compare runs from one session.
