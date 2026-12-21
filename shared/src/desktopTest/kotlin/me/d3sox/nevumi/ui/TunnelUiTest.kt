@@ -48,7 +48,7 @@ class TunnelUiTest {
                 onNodeWithText("Tunnel").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Sign in to Tailscale").fetchSemanticsNodes().isNotEmpty() }
                 // Each route is a row search can open and highlight.
-                onAllNodesWithTag(SettingRowTag).fetchSemanticsNodes().forEach { row ->
+                onAllNodesWithTag(SETTING_ROW_TAG).fetchSemanticsNodes().forEach { row ->
                     kotlin.test.assertEquals(SettingsPage.TUNNEL, row.config.getOrNull(SettingDefKey)?.page, "Every Tunnel row has a SettingDef")
                 }
                 onNodeWithContentDescription("Music server").performScrollTo().performClick()

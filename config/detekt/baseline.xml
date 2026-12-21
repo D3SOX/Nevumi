@@ -1,0 +1,489 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$mime == "audio/mpeg" &amp;&amp; frames &lt; 16 &amp;&amp; extractor.sampleSize &gt; 0 &amp;&amp; extractor.sampleSize &lt;= buffer.capacity() - size</ID>
+    <ID>ComplexCondition:AndroidDownloadJobs.kt$AndroidDownloadJobs$pending != null &amp;&amp; (Build.VERSION.SDK_INT &lt; 34 || !userInitiated || pending.isUserInitiated)</ID>
+    <ID>ComplexCondition:AndroidDownloadJobs.kt$AndroidDownloadJobs$pending?.requiredNetwork == job.requiredNetwork &amp;&amp; !upgrade &amp;&amp; (!newWork || handedToRunningJob(userInitiated))</ID>
+    <ID>ComplexCondition:AndroidExoPlaybackEngine.kt$AndroidExoPlaybackEngine.&lt;no name provided&gt;$bitPerfect &amp;&amp; !closed &amp;&amp; added.any { it.isSink &amp;&amp; (it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET) }</ID>
+    <ID>ComplexCondition:AndroidLocalSources.kt$AndroidLocalSources$!force &amp;&amp; source?.available == true &amp;&amp; source.modifiedAt == modifiedAt &amp;&amp; source.indexedSize &gt; 0 &amp;&amp; source.indexedSize == size &amp;&amp; source.indexFormat == LOCAL_INDEX_FORMAT &amp;&amp; (!source.hasArtwork || artwork == null || artwork.path(cached.id) != null)</ID>
+    <ID>ComplexCondition:AndroidM3uPlaylistsUiTest.kt$AndroidM3uPlaylistsUiTest$selected &amp;&amp; (text != "Downloads" || requested || !sidebarOpen)</ID>
+    <ID>ComplexCondition:AnimatedNavigation.kt$navigationActive &amp;&amp; canGoBack &amp;&amp; it.key == Key.Escape &amp;&amp; it.type == KeyEventType.KeyUp</ID>
+    <ID>ComplexCondition:AudioDownloads.kt$AudioDownloads$previous?.sourceId != sourceId || previous?.sizeBytes != song.sizeBytes || previous?.validator == null || song.sizeBytes &gt; 0 &amp;&amp; (fs.metadataOrNull(partial)?.size ?: 0) &gt;= song.sizeBytes</ID>
+    <ID>ComplexCondition:BackupDocument.kt$scrobblingProfiles.isNotEmpty() || server != null || sftpProfiles.isNotEmpty() || soundCloud != null</ID>
+    <ID>ComplexCondition:BackupSettings.kt$rows.isEmpty() &amp;&amp; summary.playlistsSkipped == 0 &amp;&amp; summary.serverPlaylistsLackingSongs == 0 &amp;&amp; summary.unmatchedTracks == 0</ID>
+    <ID>ComplexCondition:BitPerfectAudioOutput.kt$ConvertingAudioOutput$buffer === passing || from == to &amp;&amp; gain == 1.0 &amp;&amp; start == 1.0</ID>
+    <ID>ComplexCondition:CollectionActionHost.kt$playlist.server == null &amp;&amp; playlist.rule == null &amp;&amp; youTube == null &amp;&amp; server != null &amp;&amp; controller.serverPlaylistPublishingAvailable &amp;&amp; tracks.all { track -&gt; track.sources.any { it.kind == SourceKind.SERVER &amp;&amp; it.id.startsWith("server:${server.serverId}:") } }</ID>
+    <ID>ComplexCondition:CollectionViews.kt$navigationActive &amp;&amp; rearranging &amp;&amp; it.key == Key.Escape &amp;&amp; it.type == KeyEventType.KeyUp</ID>
+    <ID>ComplexCondition:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine$!gapless &amp;&amp; activeCrossfadeMs == 0L &amp;&amp; current.ended &amp;&amp; current.entryId == selectedEntry &amp;&amp; requestedPlaying.value</ID>
+    <ID>ComplexCondition:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine$fade &amp;&amp; playPauseFade &amp;&amp; audible &amp;&amp; transportGain &gt; 0 &amp;&amp; !endsDuringFade</ID>
+    <ID>ComplexCondition:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine$next != null &amp;&amp; current.durationMs &gt; 0 &amp;&amp; (prepared != next || preparedStartMs != nextStartMs)</ID>
+    <ID>ComplexCondition:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine$next != null &amp;&amp; waiting != null &amp;&amp; prepared == next &amp;&amp; requestedPlaying.value &amp;&amp; waiting.status.value.entryId == next.entryId &amp;&amp; waiting.status.value.durationMs &gt; 0 &amp;&amp; waiting.status.value.error == null &amp;&amp; remaining &lt;= fadeLimit &amp;&amp; (current.playing || current.ended)</ID>
+    <ID>ComplexCondition:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine$repeatPlays != null &amp;&amp; current.repeatPlays == null &amp;&amp; current.repeatMode == RepeatMode.OFF &amp;&amp; current.durationMs &gt; 0</ID>
+    <ID>ComplexCondition:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine$requestedPlaying.value &amp;&amp; transportGain &lt; 1.0 &amp;&amp; (active.status.value.playing || outgoing?.status?.value?.playing == true)</ID>
+    <ID>ComplexCondition:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine$requestedPlaying.value || pausePending || outgoing != null || pendingLoad != null || active.status.value.playing || clock.elapsedNow().inWholeMilliseconds - commandedAtMs &lt; COMMAND_CADENCE_MS</ID>
+    <ID>ComplexCondition:HeadphoneResume.kt$HeadphoneResume$state.preferences.resumeOnHeadphones &amp;&amp; state.queue.currentEntryId != null &amp;&amp; !state.playback.playWhenReady &amp;&amp; // A finished queue would start its last song again. !state.playback.ended</ID>
+    <ID>ComplexCondition:HomeScreen.kt$page == RADIO_ORIGIN &amp;&amp; !media.radioAvailable || (page == PODCASTS || page.startsWith(PODCAST_ORIGIN)) &amp;&amp; !media.podcastsAvailable</ID>
+    <ID>ComplexCondition:LibraryScreens.kt$active &amp;&amp; focus != null &amp;&amp; index &gt;= 0 &amp;&amp; appliedFocus != focus.revision</ID>
+    <ID>ComplexCondition:LibrarySync.kt$LibrarySync.Companion$!metadata.recordingId.matches(musicBrainzId) || !metadata.releaseId.matches(musicBrainzId) || metadata.trackNumber &lt;= 0 || metadata.discNumber &lt;= 0 || metadata.durationMs &lt;= 0</ID>
+    <ID>ComplexCondition:ListeningHistory.kt$ListeningHistory$current.ended || session.previous.playing != current.playing || updated.qualified != event.qualified || scrobbling != null &amp;&amp; updated.qualifiesForScrobbling(scrobbling) != event.qualifiesForScrobbling(scrobbling) || now - session.writtenAt &gt;= RUNNING_CHECKPOINT_MS</ID>
+    <ID>ComplexCondition:ListeningHistory.kt$ListeningHistory$id !in sessions &amp;&amp; enabled &amp;&amp; current.playing &amp;&amp; !current.ended &amp;&amp; current.error == null</ID>
+    <ID>ComplexCondition:LocalFiles.kt$LocalFiles$!force &amp;&amp; source?.available == true &amp;&amp; source.modifiedAt == file.lastModified() &amp;&amp; source.indexedSize &gt; 0 &amp;&amp; source.indexedSize == file.length() &amp;&amp; source.indexFormat == LOCAL_INDEX_FORMAT &amp;&amp; source.folderCoverModifiedAt == (folderCoverOf(canonical)?.lastModified() ?: 0) &amp;&amp; (!source.hasArtwork || artwork == null || artwork.path(cached.id) != null)</ID>
+    <ID>ComplexCondition:LongSongResume.kt$LongSongResume$changed || repeated || paused || periodic || current.ended</ID>
+    <ID>ComplexCondition:LyricsController.kt$LyricsController$track == null || library == null || track.isRadio || track.isPodcastEpisode</ID>
+    <ID>ComplexCondition:MilkDropVisualizer.android.kt$MilkDropRenderer$loaded &gt;= 0 &amp;&amp; playing.get() &amp;&amp; automatic.get() &amp;&amp; System.nanoTime() - changedAt &gt;= 20_000_000_000L</ID>
+    <ID>ComplexCondition:MilkDropVisualizer.android.kt$MilkDropSurface$resumed &amp;&amp; attached &amp;&amp; playing &amp;&amp; subscription == null</ID>
+    <ID>ComplexCondition:MilkDropVisualizer.android.kt$MilkDropTextureView$running &amp;&amp; !(resumed &amp;&amp; (playing || redraw))</ID>
+    <ID>ComplexCondition:MpvPlaybackEngine.kt$MpvPlaybackEngine$audioLevelEnabled &amp;&amp; failure == null &amp;&amp; !idle &amp;&amp; !paused &amp;&amp; !atEnd</ID>
+    <ID>ComplexCondition:MpvPlaybackEngine.kt$MpvPlaybackEngine$pendingLoad == null &amp;&amp; !flagProperty("pause") &amp;&amp; !mutableStatus.value.ended &amp;&amp; (flagProperty("eof-reached") || bufferedRepeatId != null)</ID>
+    <ID>ComplexCondition:MusicLibrary.kt$MusicLibrary$keepId == otherId || keepId in mapping || otherId in mapping || otherId in mapping.values || findTrack(keepId) == null || findTrack(otherId) == null</ID>
+    <ID>ComplexCondition:MusicLibrary.kt$offset == 8 || offset == 13 || offset == 18 || offset == 23</ID>
+    <ID>ComplexCondition:NavidromeChanges.kt$NavidromeChanges$!alreadySaved &amp;&amp; (remote.name != link.baselineName || remote.songIds != link.baselineSongIds || remote.description != link.baselineDescription)</ID>
+    <ID>ComplexCondition:NavidromeChanges.kt$NavidromeChanges$(!known || linkTo != null) &amp;&amp; track.favorite &amp;&amp; !song.favorite &amp;&amp; track.sources.any { it.kind == SourceKind.LOCAL }</ID>
+    <ID>ComplexCondition:NavidromeChanges.kt$NavidromeChanges$(!known || linkTo != null) &amp;&amp; track.rating &gt; 0 &amp;&amp; track.rating != song.rating &amp;&amp; track.sources.any { it.kind == SourceKind.LOCAL }</ID>
+    <ID>ComplexCondition:NavidromeChanges.kt$NavidromeChanges$previous != null &amp;&amp; previous.updatedAt != 0L &amp;&amp; previous.name == remote.name &amp;&amp; previous.trackIds == ids &amp;&amp; previous.description == remote.description</ID>
+    <ID>ComplexCondition:NavidromeChanges.kt$NavidromeChanges$remote != null &amp;&amp; (remote.name != link.baselineName || remote.songIds != link.baselineSongIds || remote.description != link.baselineDescription)</ID>
+    <ID>ComplexCondition:NavidromeChanges.kt$NavidromeChanges$request.connectionFailure || status != null &amp;&amp; (status in setOf(401, 403, 429) || status &gt;= 500)</ID>
+    <ID>ComplexCondition:NavidromeClient.kt$NavidromeClient$seen || status == null || status.lastScan() != started?.lastScan() || waitingSince.elapsedNow().inWholeSeconds &gt;= 10</ID>
+    <ID>ComplexCondition:NavidromeConnection.kt$NavidromeConnection$cachedProfile != profile || cachedPassword != password || cachedRequestUrl != requestUrl || cachedClient == null</ID>
+    <ID>ComplexCondition:PlaybackController.kt$PlaybackController$entryId == playback.entryId &amp;&amp; positionMs &gt;= 0 &amp;&amp; (playback.durationMs &lt;= 0 || positionMs &lt;= playback.durationMs)</ID>
+    <ID>ComplexCondition:PlaybackController.kt$PlaybackController$generation == library.songPositionGeneration &amp;&amp; (playback.playbackId == null || playback.playbackId != seekedPlay) &amp;&amp; context.state.value.preferences.resumeLongSongsMinutes &gt; 0 &amp;&amp; entryId == playback.entryId &amp;&amp; positionMs &gt;= 0 &amp;&amp; (playback.durationMs &lt;= 0 || positionMs &lt; playback.durationMs) &amp;&amp; playback.positionMs - startMs &lt; RESUME_WINDOW_MS &amp;&amp; queue.snapshot().positionMs - startMs &lt; RESUME_WINDOW_MS</ID>
+    <ID>ComplexCondition:PlaybackController.kt$PlaybackController$offline != null &amp;&amp; playback.playing &amp;&amp; playback.entryId != cachedEntryId &amp;&amp; snapshot.currentEntryId == playback.entryId</ID>
+    <ID>ComplexCondition:PlaybackController.kt$PlaybackController$playback.error != null &amp;&amp; failedEntry != null &amp;&amp; failedSource != null &amp;&amp; snapshot.currentEntryId == failedEntry &amp;&amp; failedSources.getOrPut(failedEntry) { mutableSetOf() }.add(failedSource)</ID>
+    <ID>ComplexCondition:PlaybackController.kt$PlaybackController$preferences != null &amp;&amp; previous != null &amp;&amp; (previous.speed != playback.speed || previous.pitch != playback.pitch) &amp;&amp; !settings.bitPerfect(engine.supportsBitPerfectOutput)</ID>
+    <ID>ComplexCondition:PlaybackController.kt$PlaybackController$restartPrevious &amp;&amp; direction &lt; 0 &amp;&amp; engine.status.value.positionMs &gt; 3_000 &amp;&amp; !live</ID>
+    <ID>ComplexCondition:PlaybackController.kt$PlaybackController$snapshot.currentEntryId != playback.entryId || !playback.playing &amp;&amp; snapshot.positionMs != playback.positionMs || abs(snapshot.positionMs - playback.positionMs) &gt;= 1_000 &amp;&amp; now - positionCheckpointAt &gt;= POSITION_CHECKPOINT_MS</ID>
+    <ID>ComplexCondition:PlaybackController.kt$PlaybackController$speed in 0.5..2.0 &amp;&amp; pitch in 0.5..2.0 &amp;&amp; (abs(settings.speed - speed) &gt; 0.001 || abs(settings.pitch - pitch) &gt; 0.001)</ID>
+    <ID>ComplexCondition:PlaybackController.kt$PlaybackController.&lt;no name provided&gt;$incoming != null &amp;&amp; incoming.peerId == peerId &amp;&amp; incoming.id == playback.id &amp;&amp; !incoming.activated</ID>
+    <ID>ComplexCondition:PlayerMotion.kt$PlayerMotion$before == null || abs(rect.left - before.left) &gt; .5f || abs(rect.top - before.top) &gt; .5f || rect.size != before.size</ID>
+    <ID>ComplexCondition:PlayerPanels.kt$!docked &amp;&amp; LocalNavigationActive.current &amp;&amp; (backPanel != null || sheet.targetValue != PlayerPanel.MINI)</ID>
+    <ID>ComplexCondition:PlayerPanels.kt$milkDropBackground &amp;&amp; !showingMilkDrop &amp;&amp; expansion &gt; 0f &amp;&amp; queueProgress &lt; 1f</ID>
+    <ID>ComplexCondition:PlayerPanels.kt$sheet.targetValue == PlayerPanel.MINI &amp;&amp; previousMiniAnchor.isFinite() &amp;&amp; rawOffset.isFinite() &amp;&amp; abs(rawOffset - previousMiniAnchor) &lt; .5f</ID>
+    <ID>ComplexCondition:PlaylistDetails.kt$state.artwork["playlist:${playlist.id}"] != null || cover != null || (playlist.server != null &amp;&amp; !removeCover)</ID>
+    <ID>ComplexCondition:QueuePanel.kt$&lt;no name provided&gt;$!queueList.pointerHeld || source != NestedScrollSource.UserInput || available.y &lt;= 0f || sheet.offset &gt;= 0f</ID>
+    <ID>ComplexCondition:QueuePanel.kt$source &gt; manualHeader &amp;&amp; target &gt;= manualHeader &amp;&amp; destination in (manualHeader + 1)..queueList.rows.lastIndex &amp;&amp; queueList.rows[source].entry != null</ID>
+    <ID>ComplexCondition:ServerController.kt$ServerController$routes.musicServer &amp;&amp; !previous.musicServer || routes.serverFiles &amp;&amp; !previous.serverFiles || routes.scGate &amp;&amp; !previous.scGate</ID>
+    <ID>ComplexCondition:ServerMediaController.kt$ServerMediaController$!changed &amp;&amp; !paused &amp;&amp; !periodic &amp;&amp; !current.ended</ID>
+    <ID>ComplexCondition:ServerQueueController.kt$ServerQueueController$local != null &amp;&amp; local.songIds == remote.songIds &amp;&amp; local.currentId == remote.currentId &amp;&amp; abs(local.positionMs - remote.positionMs) &lt; SAME_POSITION_MS</ID>
+    <ID>ComplexCondition:SongActionHost.kt$action != hiddenAction &amp;&amp; available(action) &amp;&amp; !(youTubeOnly &amp;&amp; action == TrackAction.DOWNLOAD)</ID>
+    <ID>ComplexCondition:SongActionHost.kt$state.sftp != null &amp;&amp; state.sftp?.serverId == state.server?.serverId &amp;&amp; track.sources.any { it.kind == SourceKind.LOCAL &amp;&amp; it.available }</ID>
+    <ID>ComplexCondition:SoundCloudSearch.kt$!loading &amp;&amp; error == null &amp;&amp; results.isEmpty() &amp;&amp; nextOffset == null</ID>
+    <ID>ComplexCondition:TrackRow.kt$state.downloads[track.id]?.status == DownloadStatus.COMPLETE &amp;&amp; (selectionMode || state.preferences.quickAction != TrackAction.DOWNLOAD || !availableOffline)</ID>
+    <ID>ComplexCondition:TunnelSettings.kt$(current.musicServer || current.serverFiles || current.scGate) &amp;&amp; status?.state == "Stopped"</ID>
+    <ID>ComplexCondition:WatchingLocalFiles.kt$WatchingLocalFiles$music || isFolderCoverName(name.toString()) || folder || removedFolder</ID>
+    <ID>ComplexCondition:YouTubeDownloads.kt$YouTubeDownloads$!job.tagsChecked &amp;&amp; (job.tags.album.isBlank() &amp;&amp; audio.details.album.isNotBlank() || job.year == 0 &amp;&amp; audio.details.year &gt; 0)</ID>
+    <ID>CyclomaticComplexMethod:ActionSnackbar.kt$@Composable internal fun ActionSnackbar(data: SnackbarData, open: (ActionDestination) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$private suspend fun decode(location: String, durationMs: Long): AudioAnalysis</ID>
+    <ID>CyclomaticComplexMethod:AndroidDownloadJobs.kt$AndroidDownloadJobs$private fun enqueue(userInitiated: Boolean, newWork: Boolean)</ID>
+    <ID>CyclomaticComplexMethod:AndroidExoPlaybackEngine.kt$AndroidExoPlaybackEngine$private fun publish(player: Player)</ID>
+    <ID>CyclomaticComplexMethod:AndroidLocalSources.kt$AndroidLocalSources$override suspend fun scan(location: String, force: Boolean, onProgress: suspend (LocalScanProgress) -&gt; Unit): List&lt;Track&gt;</ID>
+    <ID>CyclomaticComplexMethod:AndroidPlaybackEngine.kt$AndroidPlaybackEngine$private fun requestStatus()</ID>
+    <ID>CyclomaticComplexMethod:AndroidSessionPlayer.kt$AndroidSessionPlayer$override fun getState(): State</ID>
+    <ID>CyclomaticComplexMethod:AnimatedNavigation.kt$@Composable internal fun &lt;T&gt; AnimatedNavigation(target: T, parent: T, canGoBack: Boolean, onBack: () -&gt; Unit, modifier: Modifier = Modifier, depth: (T) -&gt; Int, opaque: (T) -&gt; Boolean = { true }, content: @Composable (T) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:AppIcons.kt$internal fun me.d3sox.nevumi.library.LibraryTab.icon()</ID>
+    <ID>CyclomaticComplexMethod:AppSettings.kt$@Composable internal fun AppSettings(state: AppState, controller: MusicController, pageState: MutableState&lt;SettingsPage?&gt;, onAddMusic: (() -&gt; Unit)? = null, folderPicker: FolderPicker, showInSongs: (String) -&gt; Unit = {}, lock: SettingsNavigationLock = remember { SettingsNavigationLock() }, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:AppSettings.kt$@Composable private fun SettingsOverview(state: AppState, controller: MusicController, selected: SettingsPage?, open: (SettingsPage) -&gt; Unit, back: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:AppSettings.kt$@Composable private fun SettingsPageContent(page: SettingsPage, state: AppState, controller: MusicController, onAddMusic: (() -&gt; Unit)?, folderPicker: FolderPicker, showInSongs: (String) -&gt; Unit, open: (SettingsPage) -&gt; Unit, back: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:AppShortcuts.kt$AppShortcuts$fun onKeyEvent(event: KeyEvent): Boolean</ID>
+    <ID>CyclomaticComplexMethod:ArtistCredits.kt$ArtistSplitting$private fun pieces(text: String, pattern: Regex?): List&lt;IntRange&gt;</ID>
+    <ID>CyclomaticComplexMethod:ArtistDiscovery.kt$@OptIn(ExperimentalLayoutApi::class) @Composable internal fun ArtistDiscovery(artist: String, tab: LibraryTab, state: AppState, controller: MusicController)</ID>
+    <ID>CyclomaticComplexMethod:ArtistImport.kt$@Composable internal fun ArtistImportDialog(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:ArtistReleases.kt$ArtistReleases$suspend fun refresh(artists: List&lt;FollowedArtist&gt;? = null): ReleaseUpdate</ID>
+    <ID>CyclomaticComplexMethod:ArtworkLibrary.kt$ArtworkLibrary$private fun loadIndex(): HashMap&lt;String, String&gt;</ID>
+    <ID>CyclomaticComplexMethod:AudioDownloads.kt$AudioDownloads$suspend fun download(trackId: String, song: ServerSong): DownloadRecord</ID>
+    <ID>CyclomaticComplexMethod:AudioEffectsScreen.kt$@Composable internal fun AudioEffectsScreen(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:AutoEqScreen.kt$@Composable internal fun AutoEqScreen(profiles: AutoEqProfiles, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:BackupDocument.kt$fun BackupDocument.sections(): Set&lt;BackupSection&gt;</ID>
+    <ID>CyclomaticComplexMethod:BitPerfectAudioOutput.kt$UsbBitPerfectMixers$override fun route(config: OutputConfig?): Int?</ID>
+    <ID>CyclomaticComplexMethod:BulkTagEditor.kt$@Composable internal fun BulkTagEditor(tracks: List&lt;Track&gt;, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:CollectionActionHost.kt$@Composable internal fun CollectionActionHost(entry: CollectionItem, tab: LibraryTab, state: AppState, controller: MusicController, open: () -&gt; Unit, content: @Composable (openMenu: () -&gt; Unit) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:CollectionViews.kt$@Composable internal fun CollectionBrowser(entries: List&lt;CollectionItem&gt;, tab: LibraryTab, state: AppState, controller: MusicController, modifier: Modifier = Modifier, total: Int = entries.size, rearranging: Boolean = false, finishRearranging: () -&gt; Unit = {}, open: (String) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine$private suspend fun tick()</ID>
+    <ID>CyclomaticComplexMethod:DerivedResults.kt$@Composable @Suppress("UNCHECKED_CAST") internal fun &lt;T&gt; rememberDerived(id: String?, keys: List&lt;Any?&gt;, refreshKeys: List&lt;Any?&gt; = emptyList(), initial: (() -&gt; T)? = null, compute: () -&gt; T): T</ID>
+    <ID>CyclomaticComplexMethod:DownloadsScreen.kt$@Composable internal fun DownloadsScreen(state: AppState, controller: MusicController, focus: DownloadsFocus? = null, showInSongs: (String) -&gt; Unit = {}, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:FileDelete.kt$@Composable internal fun FileDelete(track: Track, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:FileRename.kt$@Composable internal fun FileRename(track: Track, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:HomeScreen.kt$@Composable internal fun HomeScreen(state: AppState, controller: MusicController, tracks: List&lt;Track&gt;, destination: LibraryDestination?, backEnabled: Boolean, settings: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:JvmPairedDevices.kt$JvmPairedDevices$private suspend fun handle(socket: SSLSocket)</ID>
+    <ID>CyclomaticComplexMethod:JvmPairedDevices.kt$JvmPairedDevices$private suspend fun listen()</ID>
+    <ID>CyclomaticComplexMethod:LibraryController.kt$LibraryController$fun updatePreferences(change: (MusicSettings) -&gt; MusicSettings)</ID>
+    <ID>CyclomaticComplexMethod:LibraryController.kt$LibraryController$suspend fun linkSameFiles()</ID>
+    <ID>CyclomaticComplexMethod:LibraryScreens.kt$@Composable internal fun LibraryScreens(state: AppState, controller: MusicController, modifier: Modifier = Modifier, destination: LibraryDestination? = null, backEnabled: Boolean = true, miniPlayerSpace: androidx.compose.ui.unit.Dp = 0.dp, onNavigationHeight: (Int) -&gt; Unit = {}, initialTab: LibraryTab? = null, onTabSelected: (LibraryTab) -&gt; Unit = {}, onSettings: () -&gt; Unit = {}, onSearch: () -&gt; Unit = {})</ID>
+    <ID>CyclomaticComplexMethod:LibraryScreens.kt$@Composable internal fun SongList(tracks: List&lt;me.d3sox.nevumi.library.Track&gt;, controller: MusicController, modifier: Modifier = Modifier, playlistId: String? = null, statistics: Map&lt;String, ListeningStatistics&gt;? = null, extraInfo: Map&lt;String, String&gt; = emptyMap(), entryInfo: ((Int) -&gt; String)? = null, scrollSort: LibrarySort = LibrarySort.TITLE, scrollIndicator: ((Int) -&gt; String)? = null, header: (@Composable () -&gt; Unit)? = null, contextName: String = "Library", playlistPositions: List&lt;Int&gt;? = null, shuffleContext: Boolean = false, headerTitle: String? = null, headerBack: (() -&gt; Unit)? = null, emptyText: String? = null, scrollRequest: MutableState&lt;LibraryPosition?&gt;? = null)</ID>
+    <ID>CyclomaticComplexMethod:LibrarySearchScreen.kt$@Composable internal fun LibrarySearchScreen(state: AppState, controller: MusicController, bottomSpace: Dp, dismiss: (() -&gt; Unit)?, onSettings: (() -&gt; Unit)? = null, focusRequest: Int = 0, youTubePage: me.d3sox.nevumi.youtube.YouTubeCollection? = null, onYouTubePageShown: () -&gt; Unit = {})</ID>
+    <ID>CyclomaticComplexMethod:LibrarySync.kt$LibrarySync$private suspend fun createSnapshot(): SyncSnapshot</ID>
+    <ID>CyclomaticComplexMethod:LibrarySync.kt$LibrarySync$private suspend fun mergeSnapshot(incoming: SyncSnapshot)</ID>
+    <ID>CyclomaticComplexMethod:LibraryTabs.kt$@Composable internal fun LibraryTabsEditor(initial: List&lt;LibraryTab&gt;, initialBottomNavigationTabs: Set&lt;LibraryTab&gt;?, onSave: (List&lt;LibraryTab&gt;, Set&lt;LibraryTab&gt;?) -&gt; Unit, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:LinuxMediaSession.kt$LinuxMediaSession$override fun &lt;A&gt; Set(interfaceName: String, propertyName: String, value: A)</ID>
+    <ID>CyclomaticComplexMethod:LinuxMediaSession.kt$LinuxMediaSession$override fun GetAll(interfaceName: String): Map&lt;String, Variant&lt;*&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:ListeningHistory.kt$ListeningHistory$suspend fun record(playback: PlaybackStatus, enabled: Boolean = true, scrobbling: MusicSettings? = null)</ID>
+    <ID>CyclomaticComplexMethod:ListeningHistoryScreens.kt$@Composable internal fun ListeningStatisticsScreen(state: AppState, controller: MusicController, tracks: List&lt;Track&gt;, backEnabled: Boolean = true)</ID>
+    <ID>CyclomaticComplexMethod:LocalFileEdits.kt$LocalFileEdits$override suspend fun editTags(trackIds: List&lt;String&gt;, changes: TagChanges): List&lt;LocalFileEdit&gt;</ID>
+    <ID>CyclomaticComplexMethod:LocalFileEdits.kt$LocalFileEdits$override suspend fun restoreOriginal(editId: String)</ID>
+    <ID>CyclomaticComplexMethod:LocalFileEdits.kt$LocalFileEdits$override suspend fun trimHistory(maxAgeMs: Long, maxBytes: Long)</ID>
+    <ID>CyclomaticComplexMethod:LocalFileEdits.kt$LocalFileEdits$private suspend fun recoverRename(edit: LocalFileEdit)</ID>
+    <ID>CyclomaticComplexMethod:LocalFiles.kt$LocalFiles$private suspend fun scan(location: String, force: Boolean, onProgress: suspend (LocalScanProgress) -&gt; Unit, followRules: Boolean): List&lt;Track&gt;</ID>
+    <ID>CyclomaticComplexMethod:LocalNetworkRequests.kt$LocalNetworkRequests$suspend fun request(address: String)</ID>
+    <ID>CyclomaticComplexMethod:LongSongResume.kt$LongSongResume$private suspend fun follow()</ID>
+    <ID>CyclomaticComplexMethod:M3uPlaylists.kt$M3uPlaylists$suspend fun import(name: String, text: String, baseLocation: String = ""): PlaylistImport</ID>
+    <ID>CyclomaticComplexMethod:Main.kt$private fun runApplication(arguments: Array&lt;String&gt;, crashLog: CrashLog)</ID>
+    <ID>CyclomaticComplexMethod:Main.kt$private suspend fun openPlayer(arguments: Array&lt;String&gt;, raise: () -&gt; Unit, quit: () -&gt; Unit): DesktopPlayer</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
+    <ID>CyclomaticComplexMethod:MilkDropPresets.kt$@OptIn(ExperimentalResourceApi::class) suspend fun milkDropLibrary(directory: File): MilkDropLibrary</ID>
+    <ID>CyclomaticComplexMethod:MilkDropVisualizer.android.kt$@Composable internal actual fun MilkDropVisualizer(state: AppState, controller: MusicController, close: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:MilkDropVisualizer.android.kt$MilkDropRenderer$override fun onDrawFrame(gl: GL10?)</ID>
+    <ID>CyclomaticComplexMethod:MilkDropVisualizer.android.kt$MilkDropTextureView$private fun render(texture: SurfaceTexture)</ID>
+    <ID>CyclomaticComplexMethod:MilkDropVisualizer.desktop.kt$@Composable internal actual fun MilkDropVisualizer(state: AppState, controller: MusicController, close: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:MilkDropVisualizer.kt$@Composable @OptIn(ExperimentalResourceApi::class) private fun MilkDropPresetPicker(presets: List&lt;MilkDropPresetInfo&gt;, selected: Int, settings: MilkDropSettings, change: ((MilkDropSettings) -&gt; MilkDropSettings) -&gt; Unit, select: (Int) -&gt; Unit, close: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:MiniPlayerCarousel.kt$@Composable internal fun MiniPlayerCarousel(state: AppState, controller: MusicController, current: Track, buffering: Boolean, motion: PlayerMotion, visible: Boolean, expand: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:Mp4Defragmenter.kt$Mp4Defragmenter$fun defragment(input: File, output: File)</ID>
+    <ID>CyclomaticComplexMethod:Mp4Defragmenter.kt$Mp4Defragmenter$private fun fragmentRuns(file: RandomAccessFile, moof: Box, trexDuration: Int, trexSize: Int): List&lt;Run&gt;</ID>
+    <ID>CyclomaticComplexMethod:MpvPlaybackEngine.kt$MpvPlaybackEngine$private fun drainEvents()</ID>
+    <ID>CyclomaticComplexMethod:MusicBackup.kt$MusicBackup$suspend fun export(appVersion: String = "", sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet()): String</ID>
+    <ID>CyclomaticComplexMethod:MusicBackup.kt$MusicBackup$suspend fun restore(text: String, sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet()): RestoreSummary</ID>
+    <ID>CyclomaticComplexMethod:MusicLibrary.kt$MusicLibrary$internal suspend fun sameFileCopies(): List&lt;Pair&lt;String, String&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:MusicLibrary.kt$MusicLibrary$private suspend fun matchingTrack(metadata: TrackMetadata, source: TrackSource): Track?</ID>
+    <ID>CyclomaticComplexMethod:MusicLibrary.kt$fun filterTracks(tracks: List&lt;Track&gt;, query: LibraryQuery, statistics: Map&lt;String, ListeningStatistics&gt; = emptyMap(), now: Long = Clock.System.now().toEpochMilliseconds(), playlisted: Set&lt;String&gt; = emptySet()): List&lt;Track&gt;</ID>
+    <ID>CyclomaticComplexMethod:MusicPlayerApp.kt$@Composable private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -&gt; Unit)?, artworkPicker: ArtworkPicker?, playlistFiles: PlaylistFiles?, equalizerFiles: EqualizerFiles?, folderPicker: FolderPicker?, audioWaveforms: me.d3sox.nevumi.playback.AudioWaveforms?, backupFiles: BackupFiles?, shortcuts: AppShortcuts?, paneWidth: androidx.compose.ui.unit.Dp)</ID>
+    <ID>CyclomaticComplexMethod:NavidromeChanges.kt$NavidromeChanges$private suspend fun importPlaylistsWaiting(connection: NavidromeClient, changedOnly: Boolean, onProgress: (ServerRefreshProgress) -&gt; Unit = {}, skipped: SkippedItems = SkippedItems()): Boolean</ID>
+    <ID>CyclomaticComplexMethod:NavidromeChanges.kt$NavidromeChanges$suspend fun importSong(connection: NavidromeClient, song: ServerSong, linkTo: String? = null): Track</ID>
+    <ID>CyclomaticComplexMethod:NavidromeChanges.kt$NavidromeChanges$suspend fun synchronize()</ID>
+    <ID>CyclomaticComplexMethod:NavidromeClient.kt$NavidromeClient$private suspend fun downloadSong(http: HttpClient, songId: String, offset: Long, ifRange: String?, onValidator: suspend (String?) -&gt; Unit, onStart: suspend (Long) -&gt; Unit, onChunk: suspend (ByteArray) -&gt; Unit): Long?</ID>
+    <ID>CyclomaticComplexMethod:NavidromeConnection.kt$NavidromeConnection$private suspend fun servesSongsOf(client: NavidromeClient, serverId: String): Boolean</ID>
+    <ID>CyclomaticComplexMethod:OfflineMusic.kt$OfflineMusic$private suspend fun pass(): PassResult</ID>
+    <ID>CyclomaticComplexMethod:OfflineMusic.kt$OfflineMusic$private suspend fun replaceChangedDownloads(downloads: AudioDownloads, connection: NavidromeClient): Boolean</ID>
+    <ID>CyclomaticComplexMethod:PairingSettings.kt$@Composable internal fun PairingSettings(devices: PairedDevices, tracks: List&lt;Track&gt;, dismiss: () -&gt; Unit, artwork: Map&lt;String, String&gt; = emptyMap())</ID>
+    <ID>CyclomaticComplexMethod:PlaybackController.kt$PlaybackController$fun skip(direction: Int, restartPrevious: Boolean = true)</ID>
+    <ID>CyclomaticComplexMethod:PlaybackController.kt$PlaybackController$private suspend fun resolve(track: Track, entry: QueueEntry, snapshot: QueueSnapshot, checkAllSources: Boolean, lookup: SourceLookup): PlayableTrack?</ID>
+    <ID>CyclomaticComplexMethod:PlayerControls.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun PlayerControls(state: AppState, controller: MusicController, current: Track, requested: Boolean, buffering: Boolean, modifier: Modifier, motion: PlayerMotion, visible: Boolean, artworkSwipe: PlayingArtworkSwipe, onRepeatCount: () -&gt; Unit, onQueue: () -&gt; Unit, onTitle: () -&gt; Unit, onArtist: (() -&gt; Unit)?, onOutput: () -&gt; Unit, onVisualizer: () -&gt; Unit, onAudioEffects: () -&gt; Unit, onPlaybackSettings: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:PlayerMotion.kt$@Composable internal fun PlayerMotionElements(motion: PlayerMotion, state: AppState, controller: MusicController, track: Track, buffering: Boolean, expansion: Float, queueProgress: Float, drag: Modifier, artworkSwipe: PlayingArtworkSwipe, artworkModifier: Modifier = Modifier)</ID>
+    <ID>CyclomaticComplexMethod:PlayerPanels.kt$@Composable internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: AnchoredDraggableState&lt;PlayerPanel&gt;, navigationHeight: androidx.compose.ui.unit.Dp = 80.dp, onPairedDevices: () -&gt; Unit = {}, onAudioEffects: () -&gt; Unit = {}, docked: Boolean = false, savedQueues: (String?) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:PlayingTrackDetails.kt$@Composable internal fun PlayingTrackDetails(state: AppState, controller: MusicController, current: Track, motion: PlayerMotion, visible: Boolean, swipe: PlayingArtworkSwipe, onTitle: () -&gt; Unit, /** Opens the artist's page, or a chooser when the song credits several; null when no page exists. */ onArtist: (() -&gt; Unit)? = null)</ID>
+    <ID>CyclomaticComplexMethod:PlaylistController.kt$PlaylistController$private suspend fun editPlaylistNow(playlistId: String, name: String, description: String, cover: ByteArray?, removeCover: Boolean)</ID>
+    <ID>CyclomaticComplexMethod:PlaylistDetails.kt$@Composable internal fun EditPlaylistDialog(playlist: Playlist, state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:PlaylistDetails.kt$@Composable internal fun PlaylistHero(playlist: Playlist, state: AppState, controller: MusicController, orderedIds: List&lt;String&gt;, edit: () -&gt; Unit, delete: () -&gt; Unit, export: () -&gt; Unit, editRules: () -&gt; Unit, publish: (() -&gt; Unit)?, resolve: () -&gt; Unit, busy: Boolean, rearrange: (() -&gt; Unit)? = null, finishRearranging: (() -&gt; Unit)? = null, search: (() -&gt; Unit)? = null)</ID>
+    <ID>CyclomaticComplexMethod:PlaylistDownloads.kt$PlaylistDownloads$suspend fun synchronize(excluded: Set&lt;String&gt; = emptySet()): Boolean</ID>
+    <ID>CyclomaticComplexMethod:PlaylistsScreen.kt$@Composable @OptIn(ExperimentalMaterial3Api::class) internal fun PlaylistPicker(controller: MusicController, trackIds: List&lt;String&gt;, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:PlaylistsScreen.kt$@Composable internal fun PlaylistsScreen(state: AppState, controller: MusicController, backEnabled: Boolean = true, destination: LibraryDestination? = null, rearranging: Boolean = false, finishRearranging: () -&gt; Unit = {})</ID>
+    <ID>CyclomaticComplexMethod:PlaylistsScreen.kt$private fun pickerRows(playlists: List&lt;Playlist&gt;, sort: PlaylistPickerSort, layout: CollectionLayout, recentAt: Map&lt;String, Long&gt;, trackIds: Set&lt;String&gt;, memberLabel: String, othersLabel: String): List&lt;PickerRow&gt;</ID>
+    <ID>CyclomaticComplexMethod:QueueController.kt$QueueController$fun playTrack(trackId: String, contextTrackIds: List&lt;String&gt;? = null, contextIndex: Int? = null, contextName: String = "Library", shuffleContext: Boolean = false, origin: QueueOrigin = QueueOrigin(), preserveManualQueue: Boolean = false, confirmed: Boolean = false, /** A play request counted earlier, such as a YouTube Play while its video was looked up; the queue only changes while it is the latest. */ request: Long? = null): Job</ID>
+    <ID>CyclomaticComplexMethod:QueuePanel.kt$@Composable internal fun QueuePanel(state: AppState, controller: MusicController, queueList: QueueListState, queueScroll: LazyListState, catalog: Map&lt;String, Track&gt;, sheet: AnchoredDraggableState&lt;PlayerPanel&gt;, motion: PlayerMotion, current: Track, requested: Boolean, buffering: Boolean, queueProgress: Float, docked: Boolean, heightPx: Float, panelThreshold: Float, show: (PlayerPanel) -&gt; Unit, savedQueues: (String?) -&gt; Unit, modifier: Modifier)</ID>
+    <ID>CyclomaticComplexMethod:SavedQueuesScreen.kt$@Composable internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dismiss: () -&gt; Unit, initialPage: String? = null, request: Int = 0)</ID>
+    <ID>CyclomaticComplexMethod:ScGateTagText.kt$internal fun taggedFileName(fileName: String?, format: ScGateFormat, artistTitle: Boolean, tags: ScGateTags, losslessSource: Boolean? = null): String</ID>
+    <ID>CyclomaticComplexMethod:Scrobbling.kt$Scrobbling$fun start()</ID>
+    <ID>CyclomaticComplexMethod:Scrobbling.kt$Scrobbling$private suspend fun reportNowPlaying(): String?</ID>
+    <ID>CyclomaticComplexMethod:Scrobbling.kt$Scrobbling$suspend fun enqueueEligible()</ID>
+    <ID>CyclomaticComplexMethod:Scrobbling.kt$Scrobbling$suspend fun runPending()</ID>
+    <ID>CyclomaticComplexMethod:ScrobblingClients.kt$LastFmClient$private suspend fun request(method: String, values: Map&lt;String, String&gt; = emptyMap()): JsonObject</ID>
+    <ID>CyclomaticComplexMethod:ScrobblingSettings.kt$@Composable internal fun ScrobblingSettingsContent(state: AppState, controller: MusicController, connect: (ScrobblingService) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:ServerCatalogue.kt$internal suspend fun NavidromeClient.catalogueFallback(releases: MutableMap&lt;String, String&gt;, onProgress: (ServerRefreshProgress) -&gt; Unit): List&lt;ServerSong&gt;</ID>
+    <ID>CyclomaticComplexMethod:ServerController.kt$ServerController$private suspend fun importServer(client: NavidromeClient): ServerRefreshProgress</ID>
+    <ID>CyclomaticComplexMethod:ServerDiscovery.kt$ServerDiscovery$suspend fun artist(name: String, songIds: List&lt;String&gt; = emptyList()): ServerArtistDetails?</ID>
+    <ID>CyclomaticComplexMethod:ServerMediaController.kt$ServerMediaController$private suspend fun followEpisodePositions()</ID>
+    <ID>CyclomaticComplexMethod:ServerMediaPages.kt$@Composable private fun EpisodeRow(episode: PodcastEpisode, state: AppState, media: ServerMedia, controller: MusicController, showChannel: Boolean)</ID>
+    <ID>CyclomaticComplexMethod:ServerQueueController.kt$ServerQueueController$private suspend fun check(force: Boolean = false)</ID>
+    <ID>CyclomaticComplexMethod:ServerRefreshStatus.kt$@Composable internal fun ServerRefreshStatus(progress: ServerRefreshProgress, cancel: () -&gt; Unit, dismiss: () -&gt; Unit, modifier: Modifier = Modifier)</ID>
+    <ID>CyclomaticComplexMethod:ServerUploadDialog.kt$@Composable internal fun ServerUploadDialog(track: Track, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:SettingsCards.kt$private fun defaultChoiceIcon(value: Any?): AppIcon?</ID>
+    <ID>CyclomaticComplexMethod:SettingsPages.kt$@Composable internal fun LocalMusicSettings(state: AppState, controller: MusicController, onAddMusic: (() -&gt; Unit)?, folderPicker: FolderPicker, back: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:SftpFiles.kt$SftpFiles$fun replaceTags(relativePath: String, edited: File, originalFingerprint: String)</ID>
+    <ID>CyclomaticComplexMethod:SftpFiles.kt$SftpFiles$private fun &lt;T&gt; connected(operation: (SFTPClient) -&gt; T): T</ID>
+    <ID>CyclomaticComplexMethod:SftpSettings.kt$@Composable internal fun SftpSettings(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:SongActionHost.kt$@Composable internal fun SongActionHost(track: Track, state: AppState, controller: MusicController, contextTrackIds: List&lt;String&gt;? = null, contextIndex: Int? = null, playlistId: String? = null, onSelect: (() -&gt; Unit)? = null, queueEntryId: String? = null, contextName: String = "Library", /** Where a song in the player or queue came from, which outside the library the page cannot tell. */ queueOrigin: me.d3sox.nevumi.queue.QueueOrigin? = null, playlistPosition: Int? = null, shuffleContext: Boolean = false, artworkOrigin: () -&gt; androidx.compose.ui.geometry.Rect? = { null }, artworkCornerRadius: androidx.compose.ui.unit.Dp = 16.dp, hiddenAction: TrackAction = TrackAction.NONE, rightClickMenu: Boolean = true, content: @Composable ((TrackAction) -&gt; Boolean, (TrackAction) -&gt; Boolean, () -&gt; Unit, Boolean) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:SongRating.kt$@Composable internal fun SongRating(track: Track, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:SongSources.kt$@Composable internal fun SongSources(track: Track, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:SongsToMatch.kt$@Composable internal fun SongsToMatch(devices: PairedDevices, songs: List&lt;SyncUnmatched&gt;, tracks: List&lt;Track&gt;, artwork: Map&lt;String, String&gt;, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:SoundCloudDownloads.kt$SoundCloudDownloads$private suspend fun advance(job: SoundCloudJob)</ID>
+    <ID>CyclomaticComplexMethod:SoundCloudDownloads.kt$SoundCloudDownloads$private suspend fun import(found: SoundCloudJob)</ID>
+    <ID>CyclomaticComplexMethod:SoundCloudDownloads.kt$SoundCloudDownloads$private suspend fun poll(job: SoundCloudJob)</ID>
+    <ID>CyclomaticComplexMethod:SoundCloudJobs.kt$@Composable internal fun SoundCloudJobItem(job: SoundCloudJob, controller: MusicController, viewer: Boolean, librarySong: String? = null, showInSongs: (String) -&gt; Unit = {}, retryModes: List&lt;ScGateBrowser&gt; = emptyList(), checkTags: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:SoundCloudSearch.kt$@Composable internal fun SoundCloudSearchResults(query: String, state: AppState, controller: MusicController, searches: RecentSearches&lt;String, SoundCloudSearch&gt; = remember { RecentSearches(::SoundCloudSearch) })</ID>
+    <ID>CyclomaticComplexMethod:SoundCloudSettings.kt$@Composable internal fun SoundCloudSettings(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:SoundCloudTags.kt$@Composable internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:TagEditor.kt$@Composable internal fun TagEditor(track: Track, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:TagLayout.kt$TagLayout.Companion$fun of(name: String, size: Long, read: (Long, Int) -&gt; ByteArray): TagLayout</ID>
+    <ID>CyclomaticComplexMethod:TrackActionDialog.kt$@Composable internal fun TrackActionDialog(title: String, artist: String, artwork: @Composable (maxDimension: Int) -&gt; Unit, options: List&lt;TrackOption&gt;, dismiss: () -&gt; Unit, artworkOrigin: Rect? = null, artworkCornerRadius: Dp = 16.dp, onArtworkPlaced: () -&gt; Unit = {}, fileOptions: List&lt;TrackOption&gt;? = null, onFileActions: () -&gt; Unit = {})</ID>
+    <ID>CyclomaticComplexMethod:TrackActions.kt$internal fun TrackAction.icon(favorite: Boolean = false, rating: Int = 0, inPlaylist: Boolean = false, availableOffline: Boolean = false)</ID>
+    <ID>CyclomaticComplexMethod:TrackActions.kt$internal fun TrackAction.labelResource(favorite: Boolean = false, availableOffline: Boolean = false): StringResource</ID>
+    <ID>CyclomaticComplexMethod:TrackRow.kt$@Composable internal fun TrackRow(track: Track, controller: MusicController, contextTrackIds: List&lt;String&gt;? = null, contextIndex: Int? = null, playlistId: String? = null, selectionMode: Boolean = false, selected: Boolean = false, onSelect: (() -&gt; Unit)? = null, statistics: ListeningStatistics? = null, extraInfo: String? = null, contextName: String = "Library", playlistPosition: Int? = null, shuffleContext: Boolean = false)</ID>
+    <ID>CyclomaticComplexMethod:TunnelSettings.kt$@Composable internal fun TunnelSettings(controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:YouTubeController.kt$YouTubeController$private suspend fun saveArtwork(tracks: List&lt;YouTubeTrack&gt;, ids: List&lt;String&gt;, first: String? = null, publish: suspend () -&gt; Unit = {})</ID>
+    <ID>CyclomaticComplexMethod:YouTubeDownloads.kt$YouTubeDownloads$private suspend fun fetchRanges(found: YouTubeJob)</ID>
+    <ID>CyclomaticComplexMethod:YouTubeJobs.kt$@Composable internal fun YouTubeJobItem(job: YouTubeJob, controller: MusicController, librarySong: String? = null, showInSongs: (String) -&gt; Unit = {}, checkTags: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:YouTubeMusicPages.kt$@Composable private fun YouTubeBrowseScreen(opened: OpenedYouTubePage, state: AppState, controller: MusicController, bottomSpace: Dp, back: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:YouTubeMusicPages.kt$@Composable private fun YouTubeCardContent(item: YouTubeItem, controller: MusicController, modifier: Modifier?, openMenu: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:YouTubeMusicPages.kt$@Composable private fun YouTubePageHeader(collection: YouTubeCollection, page: YouTubeBrowsePage, width: Dp, state: AppState, controller: MusicController, actions: ShelfActions?)</ID>
+    <ID>CyclomaticComplexMethod:YouTubeMusicPages.kt$YouTubeMusicPages$fun page(response: JsonObject): YouTubeBrowsePage</ID>
+    <ID>CyclomaticComplexMethod:YouTubeSearch.kt$@Composable internal fun YouTubeSearchResults(query: String, state: AppState, controller: MusicController, searches: YouTubeSearches = rememberSaveable(saver = YouTubeSearches.Saver) { YouTubeSearches() })</ID>
+    <ID>CyclomaticComplexMethod:YouTubeStreamProxy.kt$YouTubeStreamProxy$private fun serve(client: Socket)</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:LibraryScreens.kt$val (tracks, unfilteredTracks, favoriteTracks, listenedTracks) = rememberDerived(null, trackChoices, listOf(state.tracks, playlisted, rankedStatistics, filterTime)) { val folders = state.preferences.localFolderRules() fun localAllowed(track: Track) = folders.allows(track) val unfiltered = state.tracks.filter { track -&gt; track.inLibrary &amp;&amp; (localAllowed(track) || track.sources.any { it.kind != SourceKind.LOCAL &amp;&amp; it.kind != SourceKind.YOUTUBE }) } val visible = if (sources == SourceKind.LOCAL) unfiltered.filter(::localAllowed) else unfiltered val streamed = state.tracks.filterNot { it.inLibrary } val query = state.preferences.libraryFilter.copy(sort = order, descending = reversed, sourceKind = sources) val shown = filterTracks(visible, query, statistics, now, playlisted) // One pass over both, so a song limit counts streamed songs and library songs together. val listened = if (streamed.isEmpty()) shown else filterTracks(visible + streamed, query, statistics, now, playlisted) listOf(shown, unfiltered + streamed.filter { it.favorite }, listened.filter { it.favorite }, listened) }</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:LinuxTrayIcon.kt$LinuxTrayIcon.Menu$val (playing, hasTrack, canGoPrevious, canGoNext) = menuState(controller.state.value)</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:PlaylistsUiTest.kt$PlaylistsUiTest$val (morning, night, slash, dawn) = runBlocking { listOf("Road ▸ Morning", "Road▸Night", "AC/DC", "Road ▸ Coast ▸ Dawn").map { playlists.create(it, emptyList()).id } }</ID>
+    <ID>EmptyElseBlock:AndroidSessionPlayer.kt$AndroidSessionPlayer$if (preview !== decoded) preview.recycle()</ID>
+    <ID>EmptyElseBlock:ArtistReleases.kt$ArtistReleases$if (failure == null) failure = error</ID>
+    <ID>EmptyElseBlock:ArtworkPreview.kt$if (preview !== decoded) preview.recycle()</ID>
+    <ID>EmptyElseBlock:FileLyrics.kt$FileLyrics$if (count &lt; 0) break</ID>
+    <ID>EmptyElseBlock:JvmPairedDevices.kt$JvmPairedDevices$if (saved == 0) throw error</ID>
+    <ID>EmptyElseBlock:LibraryFilters.kt$if (active.isNotEmpty()) change(LibraryQuery())</ID>
+    <ID>EmptyElseBlock:LibrarySearchScreen.kt$if (value.text != query) openedId = null</ID>
+    <ID>EmptyElseBlock:MilkDropVisualizer.android.kt$MilkDropRenderer$if (handle != 0L) ProjectMNative.destroy(handle)</ID>
+    <ID>EmptyElseBlock:NavidromeChanges.kt$NavidromeChanges$if (rejected.code in setOf(40, 41, 50)) throw rejected</ID>
+    <ID>EmptyElseBlock:OfflineMusic.kt$OfflineMusic$if (gone.code != 70) replaced = false</ID>
+    <ID>EmptyElseBlock:QueuePanel.kt$if (allowed) controller.moveQueueEntry(entry.id, index - 1)</ID>
+    <ID>EmptyElseBlock:SftpConnection.kt$SftpConnection$if (size &lt; 0) break</ID>
+    <ID>EmptyElseBlock:SftpFiles.kt$SftpFiles$if (size &lt; 0) break</ID>
+    <ID>EmptyElseBlock:Tailscale.kt$Tailscale$if (created) directory.deleteRecursively()</ID>
+    <ID>EmptyFunctionBlock:AndroidBitPerfectOutputTest.kt$FakeDac.RecordingOutput${}</ID>
+    <ID>EmptyFunctionBlock:AndroidPlaybackSettingsTest.kt$AndroidPlaybackSettingsTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:AndroidReplayGainOutputTest.kt$AndroidReplayGainOutputTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:BitPerfectOutputTest.kt$RecordingEngine${}</ID>
+    <ID>EmptyFunctionBlock:CrossfadeBitPerfectTest.kt$FakeDecoder${}</ID>
+    <ID>EmptyFunctionBlock:CrossfadeQueueTest.kt$CrossfadeQueueTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:CrossfadeQueueTest.kt$CrossfadeQueueTest.PostedEngine${}</ID>
+    <ID>EmptyFunctionBlock:LibraryPosition.desktop.kt${ }</ID>
+    <ID>EmptyFunctionBlock:PlayPauseFadeTest.kt$PlayPauseFadeTest.RecordingEngine${}</ID>
+    <ID>EmptyFunctionBlock:ServerAddressChangeTest.kt$ServerAddressChangeTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:ServerQueueSyncTest.kt$SilentEngine${}</ID>
+    <ID>EmptyFunctionBlock:ServerRefreshTest.kt$ServerRefreshTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:SftpFiles.kt$SftpCrypto${}</ID>
+    <ID>EmptyFunctionBlock:SftpMusicFileEdits.kt$SftpFileEditAccess${}</ID>
+    <ID>EmptyFunctionBlock:TunnelUiTest.kt$TunnelUiTest.&lt;no name provided&gt;${}</ID>
+    <ID>ForEachOnRange:CollectionViews.kt$2..6</ID>
+    <ID>ForEachOnRange:GlobalSearchUiTest.kt$GlobalSearchUiTest$1..25</ID>
+    <ID>ForEachOnRange:LibraryLayoutUiTest.kt$LibraryLayoutUiTest$'A'..'F'</ID>
+    <ID>ForEachOnRange:LibraryLayoutUiTest.kt$LibraryLayoutUiTest$'A'..'H'</ID>
+    <ID>FunctionNaming:ActionSnackbar.kt$internal suspend fun ActionSnackbarVisuals(notice: ActionNotice)</ID>
+    <ID>FunctionNaming:LinuxMediaSession.kt$MprisApplication$fun Quit()</ID>
+    <ID>FunctionNaming:LinuxMediaSession.kt$MprisApplication$fun Raise()</ID>
+    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun Next()</ID>
+    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun Pause()</ID>
+    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun Play()</ID>
+    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun PlayPause()</ID>
+    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun Previous()</ID>
+    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun Seek(offset: Long)</ID>
+    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun SetPosition(trackId: DBusPath, position: Long)</ID>
+    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun Stop()</ID>
+    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_command(context: Pointer, arguments: Pointer): Int</ID>
+    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_command_string(context: Pointer, arguments: String): Int</ID>
+    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_create(): Pointer?</ID>
+    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_error_string(error: Int): String</ID>
+    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_free(value: Pointer)</ID>
+    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_get_property(context: Pointer, name: String, format: Int, value: Pointer): Int</ID>
+    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_get_property_string(context: Pointer, name: String): Pointer?</ID>
+    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_initialize(context: Pointer): Int</ID>
+    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_set_option_string(context: Pointer, name: String, value: String): Int</ID>
+    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_set_property_string(context: Pointer, name: String, value: String): Int</ID>
+    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_terminate_destroy(context: Pointer)</ID>
+    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_wait_event(context: Pointer, timeout: Double): Pointer</ID>
+    <ID>FunctionNaming:PortalFileChooser.kt$PortalChooser$fun OpenFile(parent: String, title: String, options: Map&lt;String, Variant&lt;*&gt;&gt;): DBusPath</ID>
+    <ID>FunctionNaming:PortalFileChooser.kt$PortalChooser$fun SaveFile(parent: String, title: String, options: Map&lt;String, Variant&lt;*&gt;&gt;): DBusPath</ID>
+    <ID>FunctionNaming:PortalFileChooser.kt$PortalRequest$fun Close()</ID>
+    <ID>FunctionOnlyReturningConstant:MusicStore.kt$fun stamp()</ID>
+    <ID>InstanceOfCheckForException:AudioDownloads.kt$AudioDownloads$error is InsufficientDownloadSpace</ID>
+    <ID>InstanceOfCheckForException:NavidromeChanges.kt$NavidromeChanges$error is NavidromeRequestException</ID>
+    <ID>InstanceOfCheckForException:Scrobbling.kt$Scrobbling$error is NavidromeRequestException</ID>
+    <ID>InstanceOfCheckForException:SftpFiles.kt$SftpFiles$failure is SSHException</ID>
+    <ID>InstanceOfCheckForException:SftpFiles.kt$SftpFiles$failure is SftpFailure</ID>
+    <ID>InstanceOfCheckForException:SftpFiles.kt$SftpFiles$failure is TailscaleSignInRequired</ID>
+    <ID>InstanceOfCheckForException:YouTubeController.kt$YouTubeController$error is YouTubeException</ID>
+    <ID>LongMethod:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$fun accumulate(buffer: ByteBuffer, timestampUs: Long)</ID>
+    <ID>LongMethod:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$private suspend fun decode(location: String, durationMs: Long): AudioAnalysis</ID>
+    <ID>LongMethod:AndroidLocalSources.kt$AndroidLocalSources$override suspend fun scan(location: String, force: Boolean, onProgress: suspend (LocalScanProgress) -&gt; Unit): List&lt;Track&gt;</ID>
+    <ID>LongMethod:ArtistImport.kt$@Composable internal fun ArtistImportDialog(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:AudioDownloads.kt$AudioDownloads$suspend fun download(trackId: String, song: ServerSong): DownloadRecord</ID>
+    <ID>LongMethod:AudioEffectsScreen.kt$@Composable internal fun AudioEffectsScreen(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:AutoEqScreen.kt$@Composable internal fun AutoEqScreen(profiles: AutoEqProfiles, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:CollectionActionHost.kt$@Composable internal fun CollectionActionHost(entry: CollectionItem, tab: LibraryTab, state: AppState, controller: MusicController, open: () -&gt; Unit, content: @Composable (openMenu: () -&gt; Unit) -&gt; Unit)</ID>
+    <ID>LongMethod:CollectionViews.kt$@Composable internal fun CollectionBrowser(entries: List&lt;CollectionItem&gt;, tab: LibraryTab, state: AppState, controller: MusicController, modifier: Modifier = Modifier, total: Int = entries.size, rearranging: Boolean = false, finishRearranging: () -&gt; Unit = {}, open: (String) -&gt; Unit)</ID>
+    <ID>LongMethod:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine$private suspend fun tick()</ID>
+    <ID>LongMethod:DownloadsScreen.kt$@Composable internal fun DownloadsScreen(state: AppState, controller: MusicController, focus: DownloadsFocus? = null, showInSongs: (String) -&gt; Unit = {}, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:HomeScreen.kt$@Composable internal fun HomeScreen(state: AppState, controller: MusicController, tracks: List&lt;Track&gt;, destination: LibraryDestination?, backEnabled: Boolean, settings: () -&gt; Unit)</ID>
+    <ID>LongMethod:JvmPairedDevices.kt$JvmPairedDevices$private suspend fun handle(socket: SSLSocket)</ID>
+    <ID>LongMethod:LibraryFilters.kt$@Composable internal fun LibraryQueryFields(initial: LibraryQuery, includeSearchAndOrder: Boolean = true, change: (LibraryQuery?) -&gt; Unit)</ID>
+    <ID>LongMethod:LibraryScreens.kt$@Composable internal fun LibraryScreens(state: AppState, controller: MusicController, modifier: Modifier = Modifier, destination: LibraryDestination? = null, backEnabled: Boolean = true, miniPlayerSpace: androidx.compose.ui.unit.Dp = 0.dp, onNavigationHeight: (Int) -&gt; Unit = {}, initialTab: LibraryTab? = null, onTabSelected: (LibraryTab) -&gt; Unit = {}, onSettings: () -&gt; Unit = {}, onSearch: () -&gt; Unit = {})</ID>
+    <ID>LongMethod:LibrarySearchScreen.kt$@Composable internal fun LibrarySearchScreen(state: AppState, controller: MusicController, bottomSpace: Dp, dismiss: (() -&gt; Unit)?, onSettings: (() -&gt; Unit)? = null, focusRequest: Int = 0, youTubePage: me.d3sox.nevumi.youtube.YouTubeCollection? = null, onYouTubePageShown: () -&gt; Unit = {})</ID>
+    <ID>LongMethod:LibrarySync.kt$LibrarySync$private suspend fun createSnapshot(): SyncSnapshot</ID>
+    <ID>LongMethod:LibrarySync.kt$LibrarySync$private suspend fun mergeSnapshot(incoming: SyncSnapshot)</ID>
+    <ID>LongMethod:LibraryTabs.kt$@Composable internal fun LibraryTabsEditor(initial: List&lt;LibraryTab&gt;, initialBottomNavigationTabs: Set&lt;LibraryTab&gt;?, onSave: (List&lt;LibraryTab&gt;, Set&lt;LibraryTab&gt;?) -&gt; Unit, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:Main.kt$private fun runApplication(arguments: Array&lt;String&gt;, crashLog: CrashLog)</ID>
+    <ID>LongMethod:Main.kt$private suspend fun openPlayer(arguments: Array&lt;String&gt;, raise: () -&gt; Unit, quit: () -&gt; Unit): DesktopPlayer</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
+    <ID>LongMethod:MilkDropVisualizer.android.kt$@Composable internal actual fun MilkDropVisualizer(state: AppState, controller: MusicController, close: () -&gt; Unit)</ID>
+    <ID>LongMethod:MilkDropVisualizer.desktop.kt$@Composable internal actual fun MilkDropVisualizer(state: AppState, controller: MusicController, close: () -&gt; Unit)</ID>
+    <ID>LongMethod:MilkDropVisualizer.kt$@Composable @OptIn(ExperimentalResourceApi::class) private fun MilkDropPresetPicker(presets: List&lt;MilkDropPresetInfo&gt;, selected: Int, settings: MilkDropSettings, change: ((MilkDropSettings) -&gt; MilkDropSettings) -&gt; Unit, select: (Int) -&gt; Unit, close: () -&gt; Unit)</ID>
+    <ID>LongMethod:MusicApplication.kt$MusicApplication$@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class) override fun onCreate()</ID>
+    <ID>LongMethod:MusicBackup.kt$MusicBackup$suspend fun restore(text: String, sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet()): RestoreSummary</ID>
+    <ID>LongMethod:MusicPlayerApp.kt$@Composable private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -&gt; Unit)?, artworkPicker: ArtworkPicker?, playlistFiles: PlaylistFiles?, equalizerFiles: EqualizerFiles?, folderPicker: FolderPicker?, audioWaveforms: me.d3sox.nevumi.playback.AudioWaveforms?, backupFiles: BackupFiles?, shortcuts: AppShortcuts?, paneWidth: androidx.compose.ui.unit.Dp)</ID>
+    <ID>LongMethod:NavidromeChanges.kt$NavidromeChanges$private suspend fun importPlaylistsWaiting(connection: NavidromeClient, changedOnly: Boolean, onProgress: (ServerRefreshProgress) -&gt; Unit = {}, skipped: SkippedItems = SkippedItems()): Boolean</ID>
+    <ID>LongMethod:NavidromeChanges.kt$NavidromeChanges$suspend fun synchronize()</ID>
+    <ID>LongMethod:PairingCamera.android.kt$@Composable internal actual fun PairingCameraPreview(modifier: Modifier, onScanned: (String) -&gt; Unit, onError: (String) -&gt; Unit)</ID>
+    <ID>LongMethod:PairingSettings.kt$@Composable internal fun PairingSettings(devices: PairedDevices, tracks: List&lt;Track&gt;, dismiss: () -&gt; Unit, artwork: Map&lt;String, String&gt; = emptyMap())</ID>
+    <ID>LongMethod:PlayerControls.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun PlayerControls(state: AppState, controller: MusicController, current: Track, requested: Boolean, buffering: Boolean, modifier: Modifier, motion: PlayerMotion, visible: Boolean, artworkSwipe: PlayingArtworkSwipe, onRepeatCount: () -&gt; Unit, onQueue: () -&gt; Unit, onTitle: () -&gt; Unit, onArtist: (() -&gt; Unit)?, onOutput: () -&gt; Unit, onVisualizer: () -&gt; Unit, onAudioEffects: () -&gt; Unit, onPlaybackSettings: () -&gt; Unit)</ID>
+    <ID>LongMethod:PlayerPanels.kt$@Composable internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: AnchoredDraggableState&lt;PlayerPanel&gt;, navigationHeight: androidx.compose.ui.unit.Dp = 80.dp, onPairedDevices: () -&gt; Unit = {}, onAudioEffects: () -&gt; Unit = {}, docked: Boolean = false, savedQueues: (String?) -&gt; Unit)</ID>
+    <ID>LongMethod:PlaylistDetails.kt$@Composable internal fun PlaylistHero(playlist: Playlist, state: AppState, controller: MusicController, orderedIds: List&lt;String&gt;, edit: () -&gt; Unit, delete: () -&gt; Unit, export: () -&gt; Unit, editRules: () -&gt; Unit, publish: (() -&gt; Unit)?, resolve: () -&gt; Unit, busy: Boolean, rearrange: (() -&gt; Unit)? = null, finishRearranging: (() -&gt; Unit)? = null, search: (() -&gt; Unit)? = null)</ID>
+    <ID>LongMethod:PlaylistsScreen.kt$@Composable @OptIn(ExperimentalMaterial3Api::class) internal fun PlaylistPicker(controller: MusicController, trackIds: List&lt;String&gt;, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:PlaylistsScreen.kt$@Composable internal fun PlaylistsScreen(state: AppState, controller: MusicController, backEnabled: Boolean = true, destination: LibraryDestination? = null, rearranging: Boolean = false, finishRearranging: () -&gt; Unit = {})</ID>
+    <ID>LongMethod:QueuePanel.kt$@Composable internal fun QueuePanel(state: AppState, controller: MusicController, queueList: QueueListState, queueScroll: LazyListState, catalog: Map&lt;String, Track&gt;, sheet: AnchoredDraggableState&lt;PlayerPanel&gt;, motion: PlayerMotion, current: Track, requested: Boolean, buffering: Boolean, queueProgress: Float, docked: Boolean, heightPx: Float, panelThreshold: Float, show: (PlayerPanel) -&gt; Unit, savedQueues: (String?) -&gt; Unit, modifier: Modifier)</ID>
+    <ID>LongMethod:ReleaseFeed.kt$@Composable internal fun ReleaseFeedPage(state: AppState, feed: ReleaseFeed, albums: Map&lt;String, String&gt;, controller: MusicController, back: () -&gt; Unit, open: (ArtistRelease) -&gt; Unit)</ID>
+    <ID>LongMethod:SavedQueuesScreen.kt$@Composable internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dismiss: () -&gt; Unit, initialPage: String? = null, request: Int = 0)</ID>
+    <ID>LongMethod:ScrobblingSettings.kt$@Composable internal fun ScrobblingSettingsContent(state: AppState, controller: MusicController, connect: (ScrobblingService) -&gt; Unit)</ID>
+    <ID>LongMethod:ServerSettings.kt$@Composable internal fun ServerSettings(state: AppState, controller: MusicController, onClose: () -&gt; Unit)</ID>
+    <ID>LongMethod:SftpSettings.kt$@Composable internal fun SftpSettings(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:SongActionHost.kt$@Composable internal fun SongActionHost(track: Track, state: AppState, controller: MusicController, contextTrackIds: List&lt;String&gt;? = null, contextIndex: Int? = null, playlistId: String? = null, onSelect: (() -&gt; Unit)? = null, queueEntryId: String? = null, contextName: String = "Library", /** Where a song in the player or queue came from, which outside the library the page cannot tell. */ queueOrigin: me.d3sox.nevumi.queue.QueueOrigin? = null, playlistPosition: Int? = null, shuffleContext: Boolean = false, artworkOrigin: () -&gt; androidx.compose.ui.geometry.Rect? = { null }, artworkCornerRadius: androidx.compose.ui.unit.Dp = 16.dp, hiddenAction: TrackAction = TrackAction.NONE, rightClickMenu: Boolean = true, content: @Composable ((TrackAction) -&gt; Boolean, (TrackAction) -&gt; Boolean, () -&gt; Unit, Boolean) -&gt; Unit)</ID>
+    <ID>LongMethod:SongSources.kt$@Composable internal fun SongSources(track: Track, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:SongsToMatch.kt$@Composable internal fun SongsToMatch(devices: PairedDevices, songs: List&lt;SyncUnmatched&gt;, tracks: List&lt;Track&gt;, artwork: Map&lt;String, String&gt;, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:SoundCloudJobs.kt$@Composable internal fun SoundCloudJobItem(job: SoundCloudJob, controller: MusicController, viewer: Boolean, librarySong: String? = null, showInSongs: (String) -&gt; Unit = {}, retryModes: List&lt;ScGateBrowser&gt; = emptyList(), checkTags: () -&gt; Unit)</ID>
+    <ID>LongMethod:SoundCloudSettings.kt$@Composable internal fun SoundCloudSettings(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:SoundCloudTags.kt$@Composable internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:TagEditor.kt$@Composable internal fun TagEditor(track: Track, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:TrackActionDialog.kt$@Composable internal fun TrackActionDialog(title: String, artist: String, artwork: @Composable (maxDimension: Int) -&gt; Unit, options: List&lt;TrackOption&gt;, dismiss: () -&gt; Unit, artworkOrigin: Rect? = null, artworkCornerRadius: Dp = 16.dp, onArtworkPlaced: () -&gt; Unit = {}, fileOptions: List&lt;TrackOption&gt;? = null, onFileActions: () -&gt; Unit = {})</ID>
+    <ID>LongMethod:TrackRow.kt$@Composable internal fun TrackRow(track: Track, controller: MusicController, contextTrackIds: List&lt;String&gt;? = null, contextIndex: Int? = null, playlistId: String? = null, selectionMode: Boolean = false, selected: Boolean = false, onSelect: (() -&gt; Unit)? = null, statistics: ListeningStatistics? = null, extraInfo: String? = null, contextName: String = "Library", playlistPosition: Int? = null, shuffleContext: Boolean = false)</ID>
+    <ID>LongMethod:TunnelSettings.kt$@Composable internal fun TunnelSettings(controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:YouTubeDownloads.kt$YouTubeDownloads$private suspend fun fetchRanges(found: YouTubeJob)</ID>
+    <ID>LongMethod:YouTubeMusicPages.kt$@Composable private fun YouTubeBrowseScreen(opened: OpenedYouTubePage, state: AppState, controller: MusicController, bottomSpace: Dp, back: () -&gt; Unit)</ID>
+    <ID>LongParameterList:AppStateLoader.kt$AppStateLoader$(private val context: ControllerContext, private val library: MusicLibrary, private val queue: PlaybackQueue, private val preferences: MusicPreferences?, private val navidrome: NavidromeConnection?, private val playlists: Playlists?, private val fileEdits: MusicFileEdits?, private val serverFiles: ServerFiles?, private val listeningHistory: ListeningHistory?, private val artwork: ArtworkLibrary?)</ID>
+    <ID>LongParameterList:BackupController.kt$BackupController$(private val context: ControllerContext, private val loader: AppStateLoader, private val playback: PlaybackController, private val fileEditing: FileEditController, private val queue: PlaybackQueue, private val engine: PlaybackEngine, private val backup: MusicBackup?)</ID>
+    <ID>LongParameterList:DownloadController.kt$DownloadController$(private val context: ControllerContext, private val loader: AppStateLoader, private val playback: PlaybackController, private val library: MusicLibrary, private val queue: PlaybackQueue, private val engine: PlaybackEngine, private val offline: OfflineMusic?)</ID>
+    <ID>LongParameterList:HomeFeed.kt$(tracks: List&lt;Track&gt;, listens: List&lt;Listen&gt;, now: Long, randomSeed: Int, unknownAlbum: String, unknownArtist: String, splitting: ArtistSplitting = ArtistSplitting())</ID>
+    <ID>LongParameterList:LibraryController.kt$LibraryController$(private val context: ControllerContext, private val loader: AppStateLoader, private val playback: PlaybackController, private val fileEditing: FileEditController, private val library: MusicLibrary, private val queue: PlaybackQueue, private val engine: PlaybackEngine, private val localSources: LocalSources?, private val offline: OfflineMusic?, private val preferences: MusicPreferences?, private val artwork: ArtworkLibrary?, private val serverChanges: NavidromeChanges?, private val fileEdits: MusicFileEdits?, private val listeningHistory: ListeningHistory?)</ID>
+    <ID>LongParameterList:LinuxReleaseNotifier.kt$DesktopNotifications$(appName: String, replacesId: UInt32, appIcon: String, summary: String, body: String, actions: List&lt;String&gt;, hints: Map&lt;String, Variant&lt;*&gt;&gt;, expireTimeout: Int)</ID>
+    <ID>LongParameterList:MilkDropVisualizer.android.kt$MilkDropSurface$(context: Context, library: MilkDropLibrary, initialSelected: Int, initialAutomatic: Boolean, eligible: List&lt;Int&gt;, selected: (Int) -&gt; Unit, error: (String?) -&gt; Unit)</ID>
+    <ID>LongParameterList:MusicLibrary.kt$MusicLibrary$(trackId: String, sourceId: String, serverId: String, libraryId: Long, from: String, to: String)</ID>
+    <ID>LongParameterList:NavidromeClient.kt$NavidromeClient$(http: HttpClient, songId: String, offset: Long, ifRange: String?, onValidator: suspend (String?) -&gt; Unit, onStart: suspend (Long) -&gt; Unit, onChunk: suspend (ByteArray) -&gt; Unit)</ID>
+    <ID>LongParameterList:PlaybackController.kt$PlaybackController$(private val context: ControllerContext, private val library: MusicLibrary, private val queue: PlaybackQueue, private val engine: PlaybackEngine, private val navidrome: NavidromeConnection?, private val sourceAccessible: (String) -&gt; Boolean, private val preferences: MusicPreferences?, private val offline: OfflineMusic?, private val listeningHistory: ListeningHistory?, private val scrobbling: Scrobbling?, private val pairedDevices: PairedDevices?, private val youTube: me.d3sox.nevumi.youtube.YouTubeSource? = null)</ID>
+    <ID>LongParameterList:PlaylistController.kt$PlaylistController$(private val context: ControllerContext, private val server: ServerController, private val library: MusicLibrary, private val playlists: Playlists?, private val artwork: ArtworkLibrary?, private val navidrome: NavidromeConnection?, private val serverChanges: NavidromeChanges?, private val offline: OfflineMusic?)</ID>
+    <ID>LongParameterList:PlaylistsScreen.kt$(playlists: List&lt;Playlist&gt;, sort: PlaylistPickerSort, layout: CollectionLayout, recentAt: Map&lt;String, Long&gt;, trackIds: Set&lt;String&gt;, memberLabel: String, othersLabel: String)</ID>
+    <ID>LongParameterList:QueueController.kt$QueueController$(private val context: ControllerContext, private val playback: PlaybackController, private val library: MusicLibrary, private val queue: PlaybackQueue, private val engine: PlaybackEngine, private val playlists: Playlists?, private val pairedDevices: PairedDevices?)</ID>
+    <ID>LongParameterList:ServerController.kt$ServerController$(private val context: ControllerContext, private val loader: AppStateLoader, private val playback: PlaybackController, private val libraryController: LibraryController, private val library: MusicLibrary, private val queue: PlaybackQueue, private val engine: PlaybackEngine, private val navidrome: NavidromeConnection?, private val serverFiles: ServerFiles?, private val serverChanges: NavidromeChanges?, private val artwork: ArtworkLibrary?, private val offline: OfflineMusic?, private val tunnel: Tunnel?, private val networkAccess: suspend (String) -&gt; Unit)</ID>
+    <ID>LongParameterList:SftpFiles.kt$SftpFiles$(client: SFTPClient, from: HandleFile, audio: LongRange, to: HandleFile, offset: Long, chunk: Int)</ID>
+    <ID>LongParameterList:SftpMusicFileEdits.kt$SftpFileEditAccess$(val remote: SftpFiles, profile: SftpProfile, private val staging: File, private val client: NavidromeClient, private val libraryId: Long, private val library: MusicLibrary, private val serverChanges: NavidromeChanges, private val artwork: ArtworkLibrary?)</ID>
+    <ID>LongParameterList:SftpMusicFileEdits.kt$SftpMusicFileEdits$(store: MusicStore, library: MusicLibrary, client: NavidromeClient, files: SftpFiles, profile: SftpProfile, backupDirectory: String, libraryId: Long, changes: NavidromeChanges, artwork: ArtworkLibrary?)</ID>
+    <ID>LongParameterList:YouTubeController.kt$YouTubeController$(private val context: ControllerContext, private val library: MusicLibrary, private val libraryController: LibraryController, private val queueController: QueueController, private val artwork: ArtworkLibrary?, private val source: YouTubeSource?, private val downloads: YouTubeDownloads?, private val playlists: Playlists?)</ID>
+    <ID>LongParameterList:YouTubeSearch.kt$YouTubeTrackActions$(val track: YouTubeTrack, val controller: MusicController, val state: AppState, val libraryArtist: String?, val navigate: (LibraryTab, String?) -&gt; Unit, val select: (() -&gt; Unit)?, val page: YouTubeCollection?)</ID>
+    <ID>MatchingDeclarationName:AdaptiveLayout.kt$WindowLayout</ID>
+    <ID>MatchingDeclarationName:AppBottomSheet.kt$SheetBackdrop</ID>
+    <ID>MatchingDeclarationName:AppIcons.kt$AppIcon</ID>
+    <ID>MatchingDeclarationName:LibraryNavigation.kt$LibraryNavigationSizing</ID>
+    <ID>MatchingDeclarationName:ListeningRecommendations.kt$ListeningRecommendation</ID>
+    <ID>MatchingDeclarationName:LyricsPanel.kt$PlayerLyrics</ID>
+    <ID>MatchingDeclarationName:PairingQr.kt$QrMatrix</ID>
+    <ID>MatchingDeclarationName:PcmConversion.kt$PcmSampleFormat</ID>
+    <ID>MatchingDeclarationName:PlayerPanels.kt$PlayerPanel</ID>
+    <ID>MatchingDeclarationName:ServerHttpClients.kt$ConfiguredClients</ID>
+    <ID>MatchingDeclarationName:ServerShares.kt$ShareTarget</ID>
+    <ID>MatchingDeclarationName:TrackActionDialog.kt$TrackOption</ID>
+    <ID>MatchingDeclarationName:TrackCollections.kt$TrackCollection</ID>
+    <ID>NestedBlockDepth:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$private suspend fun decode(location: String, durationMs: Long): AudioAnalysis</ID>
+    <ID>NestedBlockDepth:AndroidFileEdits.kt$AndroidFileEditAccess$override suspend fun replace(location: String, staged: File, originalHash: String?)</ID>
+    <ID>NestedBlockDepth:ArtworkPreview.kt$internal actual fun artworkPreview(bytes: ByteArray): ByteArray</ID>
+    <ID>NestedBlockDepth:FfmpegAudioWaveforms.kt$FfmpegAudioWaveforms$private suspend fun decode(location: String, durationMs: Long): AudioAnalysis</ID>
+    <ID>NestedBlockDepth:LocalFileEdits.kt$LocalFileEdits$override suspend fun editTags(trackIds: List&lt;String&gt;, changes: TagChanges): List&lt;LocalFileEdit&gt;</ID>
+    <ID>NestedBlockDepth:Mp4Defragmenter.kt$Mp4Defragmenter$fun defragment(input: File, output: File)</ID>
+    <ID>NestedBlockDepth:MpvPlaybackEngine.kt$MpvPlaybackEngine$private fun drainEvents()</ID>
+    <ID>NestedBlockDepth:MusicBackup.kt$MusicBackup$suspend fun restore(text: String, sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet()): RestoreSummary</ID>
+    <ID>NestedBlockDepth:NavidromeChanges.kt$NavidromeChanges$private suspend fun importPlaylistsWaiting(connection: NavidromeClient, changedOnly: Boolean, onProgress: (ServerRefreshProgress) -&gt; Unit = {}, skipped: SkippedItems = SkippedItems()): Boolean</ID>
+    <ID>NestedBlockDepth:OfflineMusic.kt$OfflineMusic$private suspend fun pass(): PassResult</ID>
+    <ID>NestedBlockDepth:PlaylistDownloads.kt$PlaylistDownloads$suspend fun synchronize(excluded: Set&lt;String&gt; = emptySet()): Boolean</ID>
+    <ID>NestedBlockDepth:SftpFiles.kt$SftpFiles$private fun &lt;T&gt; connected(operation: (SFTPClient) -&gt; T): T</ID>
+    <ID>NestedBlockDepth:SftpFiles.kt$SftpFiles$private fun publish(client: SFTPClient, target: String, source: File, originalFingerprint: String?, transferId: String = UUID.randomUUID().toString())</ID>
+    <ID>NestedBlockDepth:SoundCloudDownloads.kt$SoundCloudDownloads$private suspend fun import(found: SoundCloudJob)</ID>
+    <ID>NestedBlockDepth:TagLayout.kt$TagLayout.Companion$fun of(name: String, size: Long, read: (Long, Int) -&gt; ByteArray): TagLayout</ID>
+    <ID>NestedBlockDepth:YouTubeDownloads.kt$YouTubeDownloads$private suspend fun fetchRanges(found: YouTubeJob)</ID>
+    <ID>NestedBlockDepth:YouTubeStreamProxy.kt$YouTubeStreamProxy$private fun serve(client: Socket)</ID>
+    <ID>SpreadOperator:ActionSnackbar.kt$(it.message, *it.arguments.toTypedArray())</ID>
+    <ID>SpreadOperator:LibrarySearchResults.kt$(title, artist, album, albumArtist, *artists.toTypedArray(), *genres.toTypedArray())</ID>
+    <ID>SpreadOperator:Mp4Defragmenter.kt$Mp4Defragmenter$("mdia", *mdiaChildren.map { when (it.type) { "minf" -&gt; minfBox; "mdhd" -&gt; withDuration(mdhd, 24, 32, mediaDuration); else -&gt; read(file, it) } }.toTypedArray())</ID>
+    <ID>SpreadOperator:Mp4Defragmenter.kt$Mp4Defragmenter$("minf", *minfChildren.map { if (it.type == "stbl") table(offsets) else read(file, it) }.toTypedArray())</ID>
+    <ID>SpreadOperator:Mp4Defragmenter.kt$Mp4Defragmenter$("moov", *moovChildren.filter { it.type != "mvex" }.map { when (it.type) { "trak" -&gt; trakBox; "mvhd" -&gt; withDuration(mvhd, 24, 32, movieDuration); else -&gt; read(file, it) } }.toTypedArray())</ID>
+    <ID>SpreadOperator:Mp4Defragmenter.kt$Mp4Defragmenter$("stbl", *kept.toTypedArray(), box("stts", stts.toByteArray()), box("stsc", stsc.toByteArray()), box("stsz", stsz.toByteArray()), box("stco", stco.toByteArray()))</ID>
+    <ID>SpreadOperator:Mp4Defragmenter.kt$Mp4Defragmenter$("trak", *trackChildren.filter { it.type != "edts" || closedEdits(file, it) }.map { when (it.type) { "mdia" -&gt; mdiaBox; "tkhd" -&gt; withDuration(read(file, it), 28, 36, movieDuration); else -&gt; read(file, it) } }.toTypedArray())</ID>
+    <ID>SpreadOperator:NevumiAudioRenderersFactory.kt$NevumiAudioRenderersFactory$(*listOfNotNull(effectsProcessor, energyMonitor).toTypedArray())</ID>
+    <ID>SpreadOperator:PlaybackTransferTest.kt$PlaybackTransferTest$(moved.message, *moved.arguments.toTypedArray())</ID>
+    <ID>SwallowedException:BackupController.kt$BackupController$error: BackupFormatException</ID>
+    <ID>SwallowedException:MilkDropVisualizer.android.kt$MilkDropRenderer$failure: IllegalStateException</ID>
+    <ID>SwallowedException:MilkDropVisualizer.desktop.kt$failure: IllegalStateException</ID>
+    <ID>SwallowedException:OfflineMusic.kt$OfflineMusic$cancelled: CancellationException</ID>
+    <ID>SwallowedException:Scrobbling.kt$Scrobbling$failure: NavidromeException</ID>
+    <ID>SwallowedException:ServerErrors.kt$error: Exception</ID>
+    <ID>SwallowedException:SoundCloudDownloads.kt$SoundCloudDownloads$cancelled: CancellationException</ID>
+    <ID>SwallowedException:Tailscale.kt$Tailscale$failure: IOException</ID>
+    <ID>SwallowedException:YouTubeDownloads.kt$YouTubeDownloads$cancelled: CancellationException</ID>
+    <ID>ThrowingExceptionFromFinally:AndroidBackgroundDownloadsTest.kt$AndroidBackgroundDownloadsTest$throw error</ID>
+    <ID>ThrowsCount:Main.kt$private suspend fun openPlayer(arguments: Array&lt;String&gt;, raise: () -&gt; Unit, quit: () -&gt; Unit): DesktopPlayer</ID>
+    <ID>ThrowsCount:MusicBackup.kt$MusicBackup$private fun decode(text: String): BackupDocument</ID>
+    <ID>ThrowsCount:NavidromeChanges.kt$NavidromeChanges$suspend fun attempt(block: suspend () -&gt; Unit)</ID>
+    <ID>ThrowsCount:Scrobbling.kt$Scrobbling$private suspend fun sendNavidrome(client: NavidromeClient, songId: String, startedAt: Long, submission: Boolean = true)</ID>
+    <ID>ThrowsCount:ServerController.kt$ServerController$private suspend fun importServer(client: NavidromeClient): ServerRefreshProgress</ID>
+    <ID>ThrowsCount:ServerDiscovery.kt$ServerDiscovery$suspend fun artist(name: String, songIds: List&lt;String&gt; = emptyList()): ServerArtistDetails?</ID>
+    <ID>ThrowsCount:SftpFiles.kt$SftpFiles$private fun &lt;T&gt; connected(operation: (SFTPClient) -&gt; T): T</ID>
+    <ID>ThrowsCount:SftpSettings.kt$@Composable internal fun SftpSettings(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
+    <ID>ThrowsCount:TagLayout.kt$TagLayout.Companion$fun of(name: String, size: Long, read: (Long, Int) -&gt; ByteArray): TagLayout</ID>
+    <ID>ThrowsCount:YouTubeDownloads.kt$YouTubeDownloads$private suspend fun fetchRanges(found: YouTubeJob)</ID>
+    <ID>TooManyFunctions:AndroidExoPlaybackEngine.kt$AndroidExoPlaybackEngine : PlaybackEngine</ID>
+    <ID>TooManyFunctions:AndroidFileEdits.kt$AndroidFileEditAccess : FileEditAccess</ID>
+    <ID>TooManyFunctions:AndroidPlaybackEngine.kt$AndroidPlaybackEngine : PlaybackEngine</ID>
+    <ID>TooManyFunctions:AndroidSessionPlayer.kt$AndroidSessionPlayer : SimpleBasePlayer</ID>
+    <ID>TooManyFunctions:ArtistReleases.kt$ArtistReleases</ID>
+    <ID>TooManyFunctions:ArtistReleases.kt$MusicBrainzClient</ID>
+    <ID>TooManyFunctions:ArtworkLibrary.kt$ArtworkLibrary</ID>
+    <ID>TooManyFunctions:AudioDownloads.kt$AudioDownloads</ID>
+    <ID>TooManyFunctions:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine : PlaybackEngine</ID>
+    <ID>TooManyFunctions:FileEditAccess.kt$FileEditAccess</ID>
+    <ID>TooManyFunctions:FileEditAccess.kt$FileSystemEditAccess : FileEditAccess</ID>
+    <ID>TooManyFunctions:FileEditController.kt$FileEditController</ID>
+    <ID>TooManyFunctions:JvmPairedDevices.kt$JvmPairedDevices : PairedDevices</ID>
+    <ID>TooManyFunctions:LibraryController.kt$LibraryController</ID>
+    <ID>TooManyFunctions:LibrarySync.kt$LibrarySync</ID>
+    <ID>TooManyFunctions:LinuxMediaSession.kt$LinuxMediaSession : MprisPlayerMprisApplicationPropertiesAutoCloseable</ID>
+    <ID>TooManyFunctions:LinuxTrayIcon.kt$LinuxTrayIcon : StatusNotifierItemPropertiesAutoCloseable</ID>
+    <ID>TooManyFunctions:LinuxTrayIcon.kt$LinuxTrayIcon$Menu : DBusMenuProperties</ID>
+    <ID>TooManyFunctions:ListeningHistory.kt$ListeningHistory</ID>
+    <ID>TooManyFunctions:LocalFileEdits.kt$LocalFileEdits : MusicFileEdits</ID>
+    <ID>TooManyFunctions:Mp4Defragmenter.kt$Mp4Defragmenter</ID>
+    <ID>TooManyFunctions:MpvPlaybackEngine.kt$LibMpv : Library</ID>
+    <ID>TooManyFunctions:MpvPlaybackEngine.kt$MpvPlaybackEngine : PlaybackEngine</ID>
+    <ID>TooManyFunctions:MusicController.kt$MusicController : AutoCloseable</ID>
+    <ID>TooManyFunctions:MusicFileEdits.kt$MusicFileEdits</ID>
+    <ID>TooManyFunctions:MusicLibrary.kt$MusicLibrary</ID>
+    <ID>TooManyFunctions:MusicStore.kt$RecordDao</ID>
+    <ID>TooManyFunctions:NavidromeChanges.kt$NavidromeChanges : AutoCloseable</ID>
+    <ID>TooManyFunctions:NavidromeClient.kt$NavidromeClient</ID>
+    <ID>TooManyFunctions:NewPipeYouTube.kt$NewPipeYouTube : YouTubeSourceAutoCloseable</ID>
+    <ID>TooManyFunctions:OfflineMusic.kt$OfflineMusic : AutoCloseable</ID>
+    <ID>TooManyFunctions:PairedDevices.kt$PairedDevices : AutoCloseable</ID>
+    <ID>TooManyFunctions:PlaybackController.kt$PlaybackController</ID>
+    <ID>TooManyFunctions:PlaybackEngine.kt$PlaybackEngine : AutoCloseable</ID>
+    <ID>TooManyFunctions:PlaybackQueue.kt$PlaybackQueue</ID>
+    <ID>TooManyFunctions:PlaylistController.kt$PlaylistController</ID>
+    <ID>TooManyFunctions:Playlists.kt$Playlists</ID>
+    <ID>TooManyFunctions:QueueController.kt$QueueController</ID>
+    <ID>TooManyFunctions:ReleaseFeed.kt$me.d3sox.nevumi.ui.ReleaseFeed.kt</ID>
+    <ID>TooManyFunctions:ReleasesController.kt$ReleasesController</ID>
+    <ID>TooManyFunctions:ScGateClient.kt$ScGateClient</ID>
+    <ID>TooManyFunctions:Scrobbling.kt$Scrobbling : AutoCloseable</ID>
+    <ID>TooManyFunctions:ServerController.kt$ServerController</ID>
+    <ID>TooManyFunctions:ServerMedia.kt$me.d3sox.nevumi.navidrome.ServerMedia.kt</ID>
+    <ID>TooManyFunctions:ServerMediaController.kt$ServerMediaController</ID>
+    <ID>TooManyFunctions:ServerMediaPages.kt$me.d3sox.nevumi.ui.ServerMediaPages.kt</ID>
+    <ID>TooManyFunctions:SettingsCards.kt$me.d3sox.nevumi.ui.SettingsCards.kt</ID>
+    <ID>TooManyFunctions:SettingsPages.kt$me.d3sox.nevumi.ui.SettingsPages.kt</ID>
+    <ID>TooManyFunctions:SftpConnection.kt$SftpConnection : ServerFiles</ID>
+    <ID>TooManyFunctions:SftpFiles.kt$SftpFiles</ID>
+    <ID>TooManyFunctions:SftpMusicFileEdits.kt$SftpFileEditAccess : FileEditAccessLocalSources</ID>
+    <ID>TooManyFunctions:SoundCloudController.kt$SoundCloudController</ID>
+    <ID>TooManyFunctions:SoundCloudDownloads.kt$SoundCloudDownloads : AutoCloseable</ID>
+    <ID>TooManyFunctions:YouTubeController.kt$YouTubeController</ID>
+    <ID>TooManyFunctions:YouTubeDownloads.kt$YouTubeDownloads : AutoCloseable</ID>
+    <ID>TooManyFunctions:YouTubeMusicPages.kt$YouTubeMusicPages</ID>
+    <ID>TooManyFunctions:YouTubeMusicPages.kt$me.d3sox.nevumi.ui.YouTubeMusicPages.kt</ID>
+    <ID>TooManyFunctions:YouTubeSearch.kt$me.d3sox.nevumi.ui.YouTubeSearch.kt</ID>
+    <ID>TopLevelPropertyNaming:ReplayGain.kt$private const val numberPattern = """[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)"""</ID>
+    <ID>UnusedParameter:MusicArtwork.kt$title: String</ID>
+    <ID>UnusedParameter:ServerMediaPages.kt$state: AppState</ID>
+    <ID>UnusedPrivateProperty:PairingCamera.desktop.kt$DesktopCameraCapture$private val errors = Thread { runCatching { process.errorStream.use { it.copyTo(java.io.OutputStream.nullOutputStream()) } } }.apply { isDaemon = true; name = "nevumi-camera-errors"; start() }</ID>
+    <ID>UnusedPrivateProperty:PlayerMotion.kt$PlayerMotion$private val sheet: AnchoredDraggableState&lt;PlayerPanel&gt;</ID>
+    <ID>UseCheckOrError:AutoEqProfiles.kt$AutoEqProfiles$throw IllegalStateException("Could not download AutoEQ data. Check your connection and try again.")</ID>
+    <ID>UseCheckOrError:PairingCameraUiTest.kt$PairingCameraUiTest$throw IllegalStateException("Camera unavailable")</ID>
+    <ID>UseCheckOrError:SoundCloudDownloads.kt$SoundCloudDownloads$throw IllegalStateException("The music server has not indexed the song yet. Retry in a moment.")</ID>
+  </CurrentIssues>
+</SmellBaseline>

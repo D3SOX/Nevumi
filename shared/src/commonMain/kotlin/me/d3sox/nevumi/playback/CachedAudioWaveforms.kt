@@ -1,6 +1,5 @@
 package me.d3sox.nevumi.playback
 
-import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.TrackSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

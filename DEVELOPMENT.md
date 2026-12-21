@@ -25,6 +25,8 @@ Pull requests run the app suites when app, build, fixture or app-packaging input
 
 Desktop UI tests need a display, such as `xvfb-run`, and the audio-monitor test needs a PulseAudio-compatible service. `scripts/ci-tests.sh` starts and stops the complete fixture set on an isolated CI runner.
 
+`./gradlew detekt` checks the Kotlin sources of every module with the rules in `config/detekt/detekt.yml`. Pull requests that touch app code run it too. Findings in existing code are listed in `config/detekt/baseline.xml`, so only new ones fail the check. After fixing a listed finding, or when a refactor moves listed code, regenerate the baseline with `./gradlew detektBaseline`.
+
 ## Release setup
 
 `development.yml` builds a development prerelease from `master` every night when app or build inputs changed since the current development prerelease, or on a manual workflow run. Each development run uses its own `development-<run ID>` tag and removes older development prereleases. Assets upload to a draft before publication, so development releases work with GitHub release immutability. Dependency submission runs when Gradle manifests or configuration change. `release.yml` publishes tagged releases, including alphas, as regular GitHub releases after acceptance tests pass. It attaches the signed Arch and F-Droid repositories as `nevumi-repositories.tar.gz` and then runs `website.yml`. `website.yml` also runs on pushes to `master` that change the landing page. It deploys the page together with the repositories from the newest release, so a website change doesn't need a new release. A release tag such as `v0.1.0` must match both platform versions, and Android's `versionCode` must be higher than in the previous release tag.

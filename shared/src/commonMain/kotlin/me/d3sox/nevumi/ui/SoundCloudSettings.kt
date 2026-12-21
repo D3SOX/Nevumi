@@ -22,14 +22,11 @@ import me.d3sox.nevumi.resources.sources_browser_view_hint
 import me.d3sox.nevumi.resources.sources_browser_view_setup_hint
 import me.d3sox.nevumi.resources.sources_sc_gate_outdated
 import me.d3sox.nevumi.resources.sources_change_server
-import me.d3sox.nevumi.resources.sources_check_tags_before_saving
 import me.d3sox.nevumi.resources.sources_check_tags_before_saving_description
 import me.d3sox.nevumi.resources.sources_connect
 import me.d3sox.nevumi.resources.sources_connected
 import me.d3sox.nevumi.resources.sources_disconnect
-import me.d3sox.nevumi.resources.sources_download_format
 import me.d3sox.nevumi.resources.sources_flac_hint
-import me.d3sox.nevumi.resources.sources_gate_browser
 import me.d3sox.nevumi.resources.sources_gate_browser_default
 import me.d3sox.nevumi.resources.sources_gate_browser_headed
 import me.d3sox.nevumi.resources.sources_gate_browser_headless
@@ -46,7 +43,6 @@ import me.d3sox.nevumi.resources.sources_soundcloud_device_destination
 import me.d3sox.nevumi.resources.sources_soundcloud_intro
 import me.d3sox.nevumi.resources.sources_soundcloud_library_destination
 import me.d3sox.nevumi.resources.sources_test_connection
-import me.d3sox.nevumi.resources.sources_when_you_pick_a_song
 import org.jetbrains.compose.resources.stringResource
 
 @Composable

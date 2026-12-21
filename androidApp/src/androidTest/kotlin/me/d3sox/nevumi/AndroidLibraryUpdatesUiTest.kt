@@ -7,7 +7,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import me.d3sox.nevumi.artwork.ArtworkLibrary
 import me.d3sox.nevumi.library.*
-import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.settings.ThemeMode
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*

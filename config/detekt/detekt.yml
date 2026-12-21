@@ -1,0 +1,47 @@
+# Builds on detekt's default rules. It turns off style rules that contradict this codebase's conventions,
+# and keeps those that catch complexity, unused code and likely bugs.
+# Findings in existing code are listed in baseline.xml; regenerate it with ./gradlew detektBaseline.
+
+build:
+  maxIssues: 0
+
+complexity:
+  CyclomaticComplexMethod:
+    excludes: &tests ['**/*Test/**']
+  LargeClass:
+    excludes: *tests
+  LongMethod:
+    excludes: *tests
+  LongParameterList:
+    # Composables take their state and callbacks as parameters.
+    ignoreAnnotated: ['Composable']
+    ignoreDefaultParameters: true
+    excludes: *tests
+  NestedBlockDepth:
+    excludes: *tests
+  TooManyFunctions:
+    excludes: *tests
+
+exceptions:
+  # Callers turn any failure into a message for the listener and rethrow cancellation first.
+  TooGenericExceptionCaught:
+    active: false
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+    excludes: *tests
+
+style:
+  LoopWithTooManyJumpStatements:
+    active: false
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    active: false
+  ReturnCount:
+    active: false
+  UnusedImports:
+    active: true
+  WildcardImport:
+    active: false

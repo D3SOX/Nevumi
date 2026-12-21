@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import me.d3sox.nevumi.storage.MusicStore
 import kotlin.time.Clock
@@ -85,4 +86,36 @@ class ServerDiscovery(private val store: MusicStore, private val client: suspend
     private suspend fun <T> attempt(block: suspend (NavidromeClient) -> T?): T? = try { client()?.let { block(it) } }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { null }
+}
+
+// Discovery: these endpoints are optional, so each returns null when the server does not offer it.
+
+/** Finds the server's ID for the artist named [name], falling back to the artist of one of their songs, [songId]. */
+suspend fun NavidromeClient.artistId(name: String, songId: String? = null): String? = serverRequest {
+    optionalCatalogueRequest("search3", listOf("query" to name, "artistCount" to "20", "albumCount" to "0", "songCount" to "0"))
+        ?.get("searchResult3")?.jsonObject?.get("artist")?.jsonArray.orEmpty().map { it.jsonObject }
+        .firstOrNull { it.text("name").equals(name.trim(), ignoreCase = true) }?.text("id")?.ifBlank { null }
+        ?: songId?.let { optionalCatalogueRequest("getSong", listOf("id" to it))?.get("song")?.jsonObject?.text("artistId")?.ifBlank { null } }
+}
+
+suspend fun NavidromeClient.artistInfo(artistId: String): ServerArtistInfo? = serverRequest {
+    optionalCatalogueRequest("getArtistInfo2", listOf("id" to artistId))?.get("artistInfo2")?.jsonObject?.let(::parseArtistInfo)
+}
+
+suspend fun NavidromeClient.similarSongs(songId: String, count: Int = 50): List<ServerSong>? =
+    discoveredSongs("getSimilarSongs", "similarSongs", listOf("id" to songId, "count" to count.toString()))
+
+suspend fun NavidromeClient.similarSongsByArtist(artistId: String, count: Int = 50): List<ServerSong>? =
+    discoveredSongs("getSimilarSongs2", "similarSongs2", listOf("id" to artistId, "count" to count.toString()))
+
+suspend fun NavidromeClient.topSongs(artistName: String, count: Int = 10): List<ServerSong>? =
+    discoveredSongs("getTopSongs", "topSongs", listOf("artist" to artistName, "count" to count.toString()))
+
+private suspend fun NavidromeClient.discoveredSongs(endpoint: String, container: String, parameters: List<Pair<String, String>>): List<ServerSong>? = serverRequest {
+    optionalCatalogueRequest(endpoint, parameters)?.let { envelope ->
+        val entries = envelope[container]?.jsonObject?.get("song")?.jsonArray.orEmpty().map { it.jsonObject }
+        // Discovery needs only each song's identity and tags, so it skips the album requests that look up release IDs.
+        val releases = entries.associate { it.text("albumId") to "" }.toMutableMap()
+        entries.map { parseSong(it, releases) }
+    }
 }

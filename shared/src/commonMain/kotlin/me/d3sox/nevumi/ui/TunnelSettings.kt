@@ -17,8 +17,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.app_name
-import me.d3sox.nevumi.resources.music_server
-import me.d3sox.nevumi.resources.server_files_sftp
 import me.d3sox.nevumi.resources.sources_auth_key_hint
 import me.d3sox.nevumi.resources.sources_auth_key_optional
 import me.d3sox.nevumi.resources.sources_cancel_sign_in
@@ -29,7 +27,6 @@ import me.d3sox.nevumi.resources.sources_open_sign_in_page
 import me.d3sox.nevumi.resources.sources_reset_tailscale
 import me.d3sox.nevumi.resources.sources_sign_in_to_tailscale
 import me.d3sox.nevumi.resources.sources_sign_out_of_tailscale
-import me.d3sox.nevumi.resources.sources_soundcloud_downloads
 import me.d3sox.nevumi.resources.sources_tailscale_reset_failed
 import me.d3sox.nevumi.resources.sources_tailscale_sign_out_failed
 import me.d3sox.nevumi.resources.sources_tailscale_start_failed

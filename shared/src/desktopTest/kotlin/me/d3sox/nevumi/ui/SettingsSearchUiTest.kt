@@ -104,7 +104,7 @@ class SettingsSearchUiTest {
                 for ((title, page) in pages) {
                     onNodeWithText(title).performScrollTo().performClick()
                     waitForIdle()
-                    val rows = onAllNodesWithTag(SettingRowTag).fetchSemanticsNodes()
+                    val rows = onAllNodesWithTag(SETTING_ROW_TAG).fetchSemanticsNodes()
                     assertTrue(rows.isNotEmpty(), "$title shows settings")
                     rows.forEach { row ->
                         val def = row.config.getOrNull(SettingDefKey)

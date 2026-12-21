@@ -198,3 +198,6 @@ internal object SettingDefs {
         reviewInterruptedEdit, keepUndoBackups, undoBackupStorage, serverFiles, pairedDevices, savedQueues,
         exportBackup, restoreBackup, clearFavorites, clearRatings, clearListeningHistory, about)
 }
+
+/** How a [PreciseSlider]'s value is typed in: a plain number in the slider's unit, a percentage of 0 to 1, or seconds as m:ss. */
+internal enum class SliderInput { Plain, Percent, Time }

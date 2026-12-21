@@ -60,7 +60,7 @@ internal val LocalSettingHighlight = compositionLocalOf<SettingHighlight?> { nul
 /** Tags each row built from a [SettingDef], so tests can check that every row on a Settings page is searchable. */
 internal val SettingDefKey = SemanticsPropertyKey<SettingDef>("SettingDef")
 internal var SemanticsPropertyReceiver.settingDef by SettingDefKey
-internal const val SettingRowTag = "setting-row"
+internal const val SETTING_ROW_TAG = "setting-row"
 
 /** A titled group of rows. [tint] colors the row icons, which only the Settings overview does. */
 @Composable
@@ -106,7 +106,7 @@ internal fun SettingsCard(icon: AppIcon, onClick: (() -> Unit)? = null, modifier
     }
     val base = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer
     val color = if (flash.value == 0f) base else MaterialTheme.colorScheme.primary.copy(alpha = .24f * flash.value).compositeOver(base)
-    val tagged = modifier.bringIntoViewRequester(requester).then(if (settingRow || def != null) Modifier.testTag(SettingRowTag) else Modifier)
+    val tagged = modifier.bringIntoViewRequester(requester).then(if (settingRow || def != null) Modifier.testTag(SETTING_ROW_TAG) else Modifier)
         .then(if (def != null) Modifier.semantics { settingDef = def } else Modifier)
     val row: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 48.dp).then(if (enabled) Modifier else Modifier.alpha(.38f)),

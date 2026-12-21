@@ -30,9 +30,6 @@ import me.d3sox.nevumi.resources.settings_set_exact_value
 import me.d3sox.nevumi.resources.save
 import org.jetbrains.compose.resources.stringResource
 
-/** How a [PreciseSlider]'s value is typed in: a plain number in the slider's unit, a percentage of 0 to 1, or seconds as m:ss. */
-internal enum class SliderInput { Plain, Percent, Time }
-
 /**
  * A labeled slider whose step buttons sit in the header so the track keeps the full width. Tapping the value opens a dialog
  * to type an exact one. Sliders with many steps leave out the tick marks, which would merge into a dotted line.
