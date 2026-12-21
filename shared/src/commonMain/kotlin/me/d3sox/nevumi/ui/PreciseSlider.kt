@@ -84,8 +84,9 @@ private fun String.inputValue(input: SliderInput): Float? {
     val text = trim().replace(',', '.').removeSuffix("%").removeSuffix("×").trim()
     if (input == SliderInput.Time && ':' in text) {
         val (minutes, seconds) = text.split(':', limit = 2)
-        val m = minutes.toIntOrNull() ?: return null
-        val s = seconds.toIntOrNull()?.takeIf { it in 0..59 } ?: return null
+        // Long, so a huge minute count cannot wrap around into the slider's range.
+        val m = minutes.toLongOrNull()?.takeIf { it >= 0 } ?: return null
+        val s = seconds.toLongOrNull()?.takeIf { it in 0..59 } ?: return null
         return (m * 60 + s).toFloat()
     }
     val number = text.toFloatOrNull() ?: return null

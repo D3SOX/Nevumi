@@ -13,6 +13,8 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.sftp.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.cancel
 import me.d3sox.nevumi.resources.music_library
@@ -90,7 +92,8 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
                 ActionButton(stringResource(Res.string.sources_disconnect_sftp), AppIcon.UNLINK, enabled = !busy, style = ActionStyle.DESTRUCTIVE) {
                     busy = true; error = null
                     scope.launch {
-                        try { controller.disconnectServerFiles() }
+                        // Leaving the page through search or the wide overview must not stop the disconnect halfway.
+                        try { withContext(NonCancellable) { controller.disconnectServerFiles() } }
                         catch (cancelled: CancellationException) { throw cancelled }
                         catch (failure: Exception) { error = failure.message ?: disconnectFailed }
                         finally { busy = false }
@@ -143,8 +146,10 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
                     try {
                         val authentication = if (method == "SSH private key") SftpAuthentication(privateKey = privateKey,
                             passphrase = passphrase.takeIf { it.isNotEmpty() }) else SftpAuthentication(password = password)
-                        controller.connectServerFiles(SftpProfile(host.trim(), port.toInt(), username.trim(), directory.trim(), fingerprint.trim()),
-                            requireNotNull(libraryId), authentication)
+                        withContext(NonCancellable) {
+                            controller.connectServerFiles(SftpProfile(host.trim(), port.toInt(), username.trim(), directory.trim(), fingerprint.trim()),
+                                requireNotNull(libraryId), authentication)
+                        }
                         privateKey = ""; passphrase = ""; password = ""
                         scroll.animateScrollTo(0)
                     } catch (cancelled: CancellationException) { throw cancelled }

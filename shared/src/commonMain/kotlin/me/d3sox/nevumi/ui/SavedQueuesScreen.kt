@@ -321,7 +321,8 @@ private fun QueueRecoverySettings(state: AppState, controller: MusicController, 
             SettingChoice(stringResource(Res.string.player_capture), settings.queueRecoveryMode, QueueRecoveryMode.entries.map { it to stringResource(it.label) },
                 enabled = settings.queueRecoveryEnabled) { mode -> controller.updatePreferences { it.copy(queueRecoveryMode = mode) } }
             SettingChoice(stringResource(Res.string.player_every), settings.queueRecoveryIntervalMinutes,
-                listOf(1, 5, 10, 15, 30, 60).map { it to stringResource(Res.string.player_minutes, it) },
+                // A restored backup can hold any interval from 1 to 60 minutes, not only these presets.
+                (listOf(1, 5, 10, 15, 30, 60) + settings.queueRecoveryIntervalMinutes).distinct().sorted().map { it to stringResource(Res.string.player_minutes, it) },
                 enabled = settings.queueRecoveryEnabled && settings.queueRecoveryMode == QueueRecoveryMode.TIMER) { minutes ->
                 controller.updatePreferences { it.copy(queueRecoveryIntervalMinutes = minutes) }
             }

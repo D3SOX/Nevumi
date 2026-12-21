@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.soundcloud.ScGateBrowser
@@ -76,7 +78,8 @@ internal fun SoundCloudSettings(state: AppState, controller: MusicController, di
     fun run(fallback: String, operation: suspend () -> Unit) {
         busy = true; error = null; checked = null
         scope.launch {
-            try { operation() }
+            // Search and the wide overview can leave the page while this runs, which must not stop a change halfway.
+            try { withContext(NonCancellable) { operation() } }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = failure.message ?: fallback }
             finally { busy = false }
@@ -126,7 +129,7 @@ internal fun SoundCloudSettings(state: AppState, controller: MusicController, di
                                 checks++
                             }
                         }
-                        ActionButton(stringResource(Res.string.sources_change_server), AppIcon.EDIT, enabled = !busy, style = ActionStyle.OUTLINED) { editing = true }
+                        ActionButton(stringResource(Res.string.sources_change_server), AppIcon.EDIT, enabled = !busy, style = ActionStyle.OUTLINED) { error = null; checked = null; editing = true }
                         ActionButton(stringResource(Res.string.sources_disconnect), AppIcon.UNLINK, enabled = !busy, style = ActionStyle.DESTRUCTIVE) {
                             // A connection made before the deletion finished would be removed by it.
                             run(disconnectFailed) { controller.disconnectSoundCloud(); editing = true }
@@ -168,7 +171,7 @@ internal fun SoundCloudSettings(state: AppState, controller: MusicController, di
                 // Choices made while changing servers are only saved by connecting; a first setup is left with Back.
                 if (profile != null) PageAction(stringResource(Res.string.cancel), AppIcon.CLOSE, enabled = !busy, secondary = true, onClick = {
                     address = profile.baseUrl; format = profile.format; destination = profile.destination; browser = profile.browser
-                    reviewTags = profile.reviewTags; editing = false
+                    reviewTags = profile.reviewTags; error = null; editing = false
                 })
             }
         }

@@ -15,6 +15,8 @@ import me.d3sox.nevumi.tunnel.TunnelRoutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.app_name
 import me.d3sox.nevumi.resources.music_server
@@ -77,7 +79,8 @@ internal fun TunnelSettings(controller: MusicController, dismiss: () -> Unit) {
     fun run(fallback: String, operation: suspend () -> Unit) {
         busy = true; error = null
         scope.launch {
-            try { operation() }
+            // Search and the wide overview can leave the page while this runs, which must not stop a change halfway.
+            try { withContext(NonCancellable) { operation() } }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = failure.message ?: fallback }
             finally { busy = false }
