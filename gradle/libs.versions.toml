@@ -33,7 +33,7 @@ uiautomator = "2.4.1"
 wire = "6.4.7"
 # JitPack builds this from a movable tag, so gradle/verification-metadata.xml pins its checksums. After a bump, regenerate them with
 # ./gradlew --write-verification-metadata sha256 :shared:dependencies --configuration desktopRuntimeClasspath
-newpipeExtractor = "v0.27.1"
+newpipeExtractor = "v0.27.2"
 reorderable = "3.1.0"
 detekt = "1.23.8"
 
