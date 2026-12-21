@@ -51,12 +51,12 @@ private val SettingsTwoPaneWidth = 1080.dp
  */
 @Composable
 internal fun AppSettings(state: AppState, controller: MusicController, pageState: MutableState<SettingsPage?>, onAddMusic: (() -> Unit)? = null,
-    folderPicker: FolderPicker, showInSongs: (String) -> Unit = {}, dismiss: () -> Unit) {
+    folderPicker: FolderPicker, showInSongs: (String) -> Unit = {}, lock: SettingsNavigationLock = remember { SettingsNavigationLock() },
+    dismiss: () -> Unit) {
     var page by pageState
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var highlight by remember { mutableStateOf<SettingDef?>(null) }
-    val lock = remember { SettingsNavigationLock() }
     // A page closes itself through pageBack, such as after connecting, and guards its own Back button while busy.
     val pageBack: () -> Unit = { when { searching -> searching = false; page != null -> page = page?.parent; else -> dismiss() } }
     // Back gestures, Escape and the overview's Back button come from outside the page, so they wait while it is busy.
@@ -76,7 +76,10 @@ internal fun AppSettings(state: AppState, controller: MusicController, pageState
                 highlight = def.takeIf { it.opens == null }
             }
             is SettingsPage -> CompositionLocalProvider(LocalSettingHighlight provides highlightState?.takeIf { it.target.page == shown }) {
-                SettingsPageContent(shown, state, controller, onAddMusic, folderPicker, showInSongs, openPage, pageBack)
+                // A page that finishes its work after the user moved on, such as a server import, closes only itself.
+                SettingsPageContent(shown, state, controller, onAddMusic, folderPicker, showInSongs, openPage) {
+                    if (page == shown && !searching) pageBack()
+                }
             }
             else -> if (twoPane) SettingsPlaceholder() else SettingsOverview(state, controller, null, openPage, pageBack)
         }

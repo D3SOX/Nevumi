@@ -127,7 +127,9 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
     var sessionLibraryTab by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var libraryDestination by remember { mutableStateOf<LibraryDestination?>(null) }
-    var page by rememberSaveable { mutableStateOf(AppPage.LIBRARY) }
+    // Navigation that leaves Settings, such as the search shortcut or a notice, waits while a Settings page is busy.
+    val settingsLock = remember { SettingsNavigationLock() }
+    var page by guardedPage(rememberSaveable { mutableStateOf(AppPage.LIBRARY) }, settingsLock)
     var downloadsFocus by remember { mutableStateOf<DownloadsFocus?>(null) }
     // Saved so a request after the activity is recreated does not reuse a revision the restored page already applied.
     var downloadsRevision by rememberSaveable { mutableIntStateOf(0) }
@@ -239,7 +241,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                     AppPage.PAIRED_DEVICES -> controller.pairedDevices?.let { PairingSettings(it, state.tracks, ::closePage, state.artwork) }
                     AppPage.SETTINGS -> AppSettings(state, controller,
                         pageState = settingsPage, onAddMusic = onAddMusic, folderPicker = folders,
-                        showInSongs = { openLibrary(me.d3sox.nevumi.library.LibraryTab.SONGS, null, it) }) { page = AppPage.LIBRARY }
+                        showInSongs = { openLibrary(me.d3sox.nevumi.library.LibraryTab.SONGS, null, it) }, lock = settingsLock) { page = AppPage.LIBRARY }
                     AppPage.LIBRARY -> {
                         Column(Modifier.fillMaxSize().then(if (miniPlayer && playerSheet.targetValue != PlayerPanel.MINI) Modifier.clearAndSetSemantics {} else Modifier)) {
                             val refresh = state.serverRefresh
@@ -311,5 +313,14 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                 confirmButton = { TextButton(onClick = controller::acceptPlaybackConfirmation) { Text(stringResource(Res.string.player_play_instead)) } },
                 dismissButton = { TextButton(onClick = controller::cancelPlaybackConfirmation) { Text(stringResource(Res.string.player_keep_queue)) } })
         }
+    }
+}
+
+/** The current page, which stays on Settings while a Settings page is in the middle of a change. */
+private fun guardedPage(state: MutableState<AppPage>, lock: SettingsNavigationLock) = object : kotlin.properties.ReadWriteProperty<Any?, AppPage> {
+    override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = state.value
+    override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: AppPage) {
+        if (state.value == AppPage.SETTINGS && value != AppPage.SETTINGS && lock.busy) return
+        state.value = value
     }
 }
