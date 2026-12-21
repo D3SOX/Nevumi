@@ -55,6 +55,8 @@ class SettingsNavigationLockUiTest {
                 // Connecting belongs to this page, so neither search nor another overview entry may close it.
                 onAllNodesWithContentDescription("Search settings").assertCountEquals(2).assertAll(isNotEnabled())
                 onNodeWithText("Appearance").performClick()
+                // The overview's Back button, which would close Settings, waits as well.
+                onAllNodesWithContentDescription("Back")[0].performClick()
                 // The field is disabled while connecting, so it has no text action to match on.
                 onNode(hasText("http://slow.test")).assertExists()
                 onNodeWithContentDescription("Download format").assertIsNotEnabled()

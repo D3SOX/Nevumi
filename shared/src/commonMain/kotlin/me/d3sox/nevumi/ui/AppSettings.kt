@@ -56,8 +56,10 @@ internal fun AppSettings(state: AppState, controller: MusicController, pageState
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var highlight by remember { mutableStateOf<SettingDef?>(null) }
-    val back: () -> Unit = { when { searching -> searching = false; page != null -> page = page?.parent; else -> dismiss() } }
     val lock = remember { SettingsNavigationLock() }
+    // Back gestures, Escape and the overview's Back button wait too while the open page is busy.
+    val back: () -> Unit = { if (!lock.busy) when { searching -> searching = false; page != null -> page = page?.parent; else -> dismiss() } }
+    val close: () -> Unit = { if (!lock.busy) dismiss() }
     val openSearch: () -> Unit = { if (!lock.busy) { query = ""; searching = true } }
     val openPage: (SettingsPage) -> Unit = { if (!lock.busy) { searching = false; page = it } }
     val destination: Any? = if (searching) SearchDestination else page
@@ -82,7 +84,7 @@ internal fun AppSettings(state: AppState, controller: MusicController, pageState
         CompositionLocalProvider(LocalOpenSettingsSearch provides openSearch, LocalSettingsNavigationLock provides lock) {
             Row(Modifier.fillMaxSize()) {
                 if (twoPane) {
-                    Box(Modifier.width(360.dp).fillMaxHeight()) { SettingsOverview(state, controller, page?.root, openPage, dismiss) }
+                    Box(Modifier.width(360.dp).fillMaxHeight()) { SettingsOverview(state, controller, page?.root, openPage, close) }
                     VerticalDivider()
                 }
                 // The open page keeps its place in the composition when the window crosses the two-pane width, so it keeps what was typed.
