@@ -76,6 +76,8 @@ fun seedDeviceLibrary(device: UiDevice) {
     }
     device.executeShellCommand("pm grant $PACKAGE android.permission.READ_MEDIA_AUDIO")
     device.executeShellCommand("pm grant $PACKAGE android.permission.POST_NOTIFICATIONS")
+    // A failed earlier run leaves the app running with its scan result, which the wait below would read as this scan's.
+    device.executeShellCommand("am force-stop $PACKAGE")
     device.executeShellCommand("am start -W -n $PACKAGE/.MainActivity")
     device.wait(Until.findObject(By.desc("Settings")), 30_000).click()
     device.wait(Until.findObject(By.text("Local music")), 10_000).click()
