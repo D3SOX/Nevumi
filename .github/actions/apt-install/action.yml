@@ -27,6 +27,8 @@ runs:
         archives="$HOME/.cache/apt-archives"
         mkdir -p "$archives/partial"
         apt=(sudo apt-get -o "Dir::Cache::Archives=$archives" -o APT::Sandbox::User=root)
+        # The packages come from Ubuntu. The image's Microsoft repo sometimes answers 403, which fails the update.
+        { grep -lrZ packages.microsoft.com /etc/apt/sources.list.d || true; } | xargs -0r sudo rm -f
         "${apt[@]}" update
         # shellcheck disable=SC2086 # Split the package list into arguments.
         "${apt[@]}" install -y $PACKAGES
