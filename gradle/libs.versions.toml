@@ -29,6 +29,8 @@ glance = "1.2.0"
 benchmark = "1.5.0"
 profileinstaller = "1.4.1"
 uiautomator = "2.4.1"
+# Macrobenchmark depends on 6.4.0, which has GHSA-9rm7-3qhh-h2mc.
+wire = "6.4.7"
 # JitPack builds this from a movable tag, so gradle/verification-metadata.xml pins its checksums. After a bump, regenerate them with
 # ./gradlew --write-verification-metadata sha256 :shared:dependencies --configuration desktopRuntimeClasspath
 newpipeExtractor = "v0.27.1"
@@ -78,6 +80,7 @@ work-runtime = { module = "androidx.work:work-runtime", version = "2.12.0" }
 profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
 uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
+wire-runtime = { module = "com.squareup.wire:wire-runtime", version.ref = "wire" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 
 [plugins]

@@ -28,4 +28,7 @@ dependencies {
     implementation(libs.uiautomator)
     implementation(libs.benchmark.macro.junit4)
     implementation(libs.jaudiotagger)
+    constraints {
+        implementation(libs.wire.runtime)
+    }
 }
