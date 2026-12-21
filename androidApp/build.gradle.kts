@@ -34,7 +34,7 @@ android {
         keyAlias = "androiddebugkey"
         keyPassword = "android"
     }
-    externalNativeBuild { cmake { path = rootProject.file("native/CMakeLists.txt"); version = "4.1.2" } }
+    externalNativeBuild { cmake { path = rootProject.file("native/CMakeLists.txt"); version = "4.4.5" } }
     buildTypes {
         getByName("release") {
             isMinifyEnabled = true
