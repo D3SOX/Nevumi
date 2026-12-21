@@ -57,8 +57,10 @@ internal fun AppSettings(state: AppState, controller: MusicController, pageState
     var query by rememberSaveable { mutableStateOf("") }
     var highlight by remember { mutableStateOf<SettingDef?>(null) }
     val lock = remember { SettingsNavigationLock() }
-    // Back gestures, Escape and the overview's Back button wait too while the open page is busy.
-    val back: () -> Unit = { if (!lock.busy) when { searching -> searching = false; page != null -> page = page?.parent; else -> dismiss() } }
+    // A page closes itself through pageBack, such as after connecting, and guards its own Back button while busy.
+    val pageBack: () -> Unit = { when { searching -> searching = false; page != null -> page = page?.parent; else -> dismiss() } }
+    // Back gestures, Escape and the overview's Back button come from outside the page, so they wait while it is busy.
+    val back: () -> Unit = { if (!lock.busy) pageBack() }
     val close: () -> Unit = { if (!lock.busy) dismiss() }
     val openSearch: () -> Unit = { if (!lock.busy) { query = ""; searching = true } }
     val openPage: (SettingsPage) -> Unit = { if (!lock.busy) { searching = false; page = it } }
@@ -68,15 +70,15 @@ internal fun AppSettings(state: AppState, controller: MusicController, pageState
     val highlightState = remember(highlight) { highlight?.let { target -> SettingHighlight(target) { highlight = null } } }
     val content: @Composable (Any?, Boolean) -> Unit = { shown, twoPane ->
         when (shown) {
-            SearchDestination -> SettingsSearch(query, { query = it }, back, controller) { def ->
+            SearchDestination -> SettingsSearch(query, { query = it }, pageBack, controller) { def ->
                 searching = false
                 page = def.opens ?: def.page
                 highlight = def.takeIf { it.opens == null }
             }
             is SettingsPage -> CompositionLocalProvider(LocalSettingHighlight provides highlightState?.takeIf { it.target.page == shown }) {
-                SettingsPageContent(shown, state, controller, onAddMusic, folderPicker, showInSongs, openPage, back)
+                SettingsPageContent(shown, state, controller, onAddMusic, folderPicker, showInSongs, openPage, pageBack)
             }
-            else -> if (twoPane) SettingsPlaceholder() else SettingsOverview(state, controller, null, openPage, back)
+            else -> if (twoPane) SettingsPlaceholder() else SettingsOverview(state, controller, null, openPage, pageBack)
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
