@@ -4,6 +4,7 @@ import org.gradle.process.ExecOperations
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.baselineprofile)
 }
 
 android {
@@ -61,6 +62,13 @@ android {
     }
 }
 
+// Every build, including F-Droid's, uses the committed profiles in src/main/generated; only generateBaselineProfile replaces them.
+// R8 also places the classes the startup profile lists first in the dex files, so starting the app loads fewer pages.
+baselineProfile {
+    mergeIntoMain = true
+    dexLayoutOptimization = true
+}
+
 abstract class TailscaleLibraries : DefaultTask() {
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val source: DirectoryProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE) abstract val script: RegularFileProperty
@@ -104,6 +112,8 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.coroutines)
+    implementation(libs.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
     androidTestImplementation(libs.android.test.runner)
     androidTestImplementation(libs.android.test.core)
     androidTestImplementation(libs.android.test.junit)

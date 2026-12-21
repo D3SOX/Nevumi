@@ -36,4 +36,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Nevumi"
-include(":shared", ":androidApp", ":desktopApp")
+include(":shared", ":androidApp", ":desktopApp", ":baselineprofile")

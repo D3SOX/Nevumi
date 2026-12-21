@@ -27,6 +27,26 @@ Desktop UI tests need a display, such as `xvfb-run`, and the audio-monitor test 
 
 `./gradlew detekt` checks the Kotlin sources of every module with the rules in `config/detekt/detekt.yml`. Pull requests that touch app code run it too. Findings in existing code are listed in `config/detekt/baseline.xml`, so only new ones fail the check. After fixing a listed finding, or when a refactor moves listed code, regenerate the baseline with `./gradlew detektBaseline`.
 
+### Baseline profile
+
+The APK carries a baseline profile, so Android compiles the code for starting the app and browsing the library ahead of time instead of interpreting it first. The profile is committed in `androidApp/src/main/generated/baselineProfiles`, so every build uses it, F-Droid's included, without a device. Regenerate it after larger changes to startup or the library screens, on a phone-sized emulator with API 33 or newer, English as its language and no other music:
+
+```sh
+ANDROID_SERIAL=emulator-5554 ./gradlew :androidApp:generateBaselineProfile
+```
+
+The `:baselineprofile` module installs a non-minified release build. It adds 600 tagged songs to `Music/NevumiBaselineProfile` on the device, grants the audio permission and scans them from the Local music settings. Then it records a cold start, and browsing the library tabs, an album, the player, search and settings. The songs stay on the device, so later runs skip adding them. It stops if that folder holds files it didn't create, or if the scan finds other songs. Use an emulator for this rather than a phone.
+
+To compare cold starts with and without the profile:
+
+```sh
+ANDROID_SERIAL=emulator-5554 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest \
+    -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR \
+    -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.skipOnEmulator=false
+```
+
+It seeds the same songs. Emulator timings vary with the host's load, so compare runs from one session.
+
 ## Release setup
 
 `development.yml` builds a development prerelease from `master` every night when app or build inputs changed since the current development prerelease, or on a manual workflow run. Each development run uses its own `development-<run ID>` tag and removes older development prereleases. Assets upload to a draft before publication, so development releases work with GitHub release immutability. Dependency submission runs when Gradle manifests or configuration change. `release.yml` publishes tagged releases, including alphas, as regular GitHub releases after acceptance tests pass. It attaches the signed Arch and F-Droid repositories as `nevumi-repositories.tar.gz` and then runs `website.yml`. `website.yml` also runs on pushes to `master` that change the landing page. It deploys the page together with the repositories from the newest release, so a website change doesn't need a new release. A release tag such as `v0.1.0` must match both platform versions, and Android's `versionCode` must be higher than in the previous release tag.
