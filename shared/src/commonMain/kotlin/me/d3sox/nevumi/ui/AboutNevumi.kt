@@ -17,7 +17,6 @@ import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.about_nevumi
 import me.d3sox.nevumi.resources.app_name
 import me.d3sox.nevumi.resources.crash_reports
-import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.nevumi_logo
 import me.d3sox.nevumi.resources.settings_about_tagline
 import me.d3sox.nevumi.resources.settings_license
@@ -70,6 +69,6 @@ internal fun AboutNevumi(dismiss: () -> Unit) {
                 Icon(AppIcon.BUG_REPORT.vector, null); Spacer(Modifier.width(8.dp)); Text("${stringResource(Res.string.crash_reports)} ($crashCount)")
             }
         }
-    }, confirmButton = { PageAction(stringResource(Res.string.done), onClick = dismiss) })
+    })
     }
 }

@@ -5,12 +5,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.history.ScrobblingService
@@ -21,12 +22,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import me.d3sox.nevumi.resources.Res
+import me.d3sox.nevumi.resources.settings_section_accounts
+import me.d3sox.nevumi.resources.settings_section_scrobbling
+import me.d3sox.nevumi.resources.sources_not_connected
+import me.d3sox.nevumi.resources.sources_connect_another_account
+import me.d3sox.nevumi.resources.sources_scrobble_after_description
+import me.d3sox.nevumi.resources.sources_scrobble_or_after_description
 import me.d3sox.nevumi.resources.cancel
 import me.d3sox.nevumi.resources.connect_last_fm
 import me.d3sox.nevumi.resources.connect_listenbrainz
 import me.d3sox.nevumi.resources.music_server
 import me.d3sox.nevumi.resources.off
-import me.d3sox.nevumi.resources.on
 import me.d3sox.nevumi.resources.retry
 import me.d3sox.nevumi.resources.sources_application_api_key
 import me.d3sox.nevumi.resources.sources_application_shared_secret
@@ -46,15 +52,12 @@ import me.d3sox.nevumi.resources.sources_lastfm_authorize_hint
 import me.d3sox.nevumi.resources.sources_lastfm_callback_hint
 import me.d3sox.nevumi.resources.sources_lastfm_credentials_intro
 import me.d3sox.nevumi.resources.sources_listenbrainz_token_intro
-import me.d3sox.nevumi.resources.sources_no_pending_listens
 import me.d3sox.nevumi.resources.sources_open_authorization_failed
 import me.d3sox.nevumi.resources.sources_open_lastfm_authorization
 import me.d3sox.nevumi.resources.sources_pending_listens
 import me.d3sox.nevumi.resources.sources_retry_listen
 import me.d3sox.nevumi.resources.sources_retry_unconfirmed_listen_description
 import me.d3sox.nevumi.resources.sources_retry_unconfirmed_listen_question
-import me.d3sox.nevumi.resources.sources_scrobble_after
-import me.d3sox.nevumi.resources.sources_scrobble_or_after
 import me.d3sox.nevumi.resources.sources_scrobble_server_forward_hint
 import me.d3sox.nevumi.resources.sources_scrobble_state_authorization
 import me.d3sox.nevumi.resources.sources_scrobble_state_in_flight
@@ -101,42 +104,37 @@ internal fun ScrobblingSettingsContent(state: AppState, controller: MusicControl
     val completeSignInFailed = stringResource(Res.string.sources_complete_lastfm_sign_in_failed)
     val pending = state.scrobbling.submissions.filter { it.listen != null }
         .sortedByDescending { it.listen?.startedAt }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(Res.string.sources_scrobbling_intro))
-            SettingsSlider(stringResource(Res.string.sources_scrobble_after), AppIcon.SCROBBLING, state.preferences.scrobblePercent.toFloat(),
-                1f..100f, 98, format = { "${it.roundToInt()}%" }) { percent ->
-                controller.updatePreferences { it.copy(scrobblePercent = percent.roundToInt()) }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsSection(stringResource(Res.string.settings_section_scrobbling)) {
+                SettingsSlider(SettingDefs.scrobbleAfter, state.preferences.scrobblePercent.toFloat(), 1f..100f, 98,
+                    description = stringResource(Res.string.sources_scrobble_after_description), format = { "${it.roundToInt()}%" }) { percent ->
+                    controller.updatePreferences { it.copy(scrobblePercent = percent.roundToInt()) }
+                }
+                SettingsSlider(SettingDefs.scrobbleOrAfter, state.preferences.scrobbleMaxSeconds.toFloat(), 0f..600f, 19,
+                    description = stringResource(Res.string.sources_scrobble_or_after_description), input = SliderInput.Time,
+                    format = { if (it == 0f) off else playbackTime(it.roundToInt() * 1_000L) }) { seconds ->
+                    controller.updatePreferences { it.copy(scrobbleMaxSeconds = seconds.roundToInt()) }
+                }
             }
-            SettingsSlider(stringResource(Res.string.sources_scrobble_or_after), AppIcon.HISTORY, state.preferences.scrobbleMaxSeconds.toFloat(),
-                0f..600f, 19, format = { if (it == 0f) off else playbackTime(it.roundToInt() * 1_000L) }) { seconds ->
-                controller.updatePreferences { it.copy(scrobbleMaxSeconds = seconds.roundToInt()) }
-            }
-            Text(stringResource(Res.string.sources_scrobble_threshold_hint),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SettingsNote(stringResource(Res.string.sources_scrobble_threshold_hint))
             if (state.scrobbling.profiles.any { it.service == ScrobblingService.NAVIDROME && it.enabled })
-                Text(stringResource(Res.string.sources_scrobble_server_forward_hint),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            state.scrobbling.profiles.forEach { profile ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val logo = profile.service.logo()
-                    if (logo != null) Icon(logo, null, Modifier.size(24.dp), tint = Color.Unspecified)
-                    else Icon(AppIcon.SERVER.vector, null, Modifier.size(24.dp))
-                    Text(profile.service.displayName(), style = MaterialTheme.typography.titleMedium)
-                }
-                Text(stringResource(Res.string.sources_connected_as, profile.username))
-                SettingChoice(stringResource(Res.string.sources_send_listens_to, profile.service.displayName()), profile.enabled, listOf(true to stringResource(Res.string.on), false to off)) {
-                    controller.setScrobblingEnabled(profile.id, it)
-                }
-                if (profile.service != ScrobblingService.NAVIDROME)
-                    ActionButton(stringResource(Res.string.sources_disconnect_service, profile.service.displayName()), AppIcon.UNLINK, style = ActionStyle.DESTRUCTIVE) { disconnect = profile }
-            }
-            for (service in listOf(ScrobblingService.LISTENBRAINZ, ScrobblingService.LASTFM)) {
-                FilledTonalButton(onClick = { connect(service) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Icon(requireNotNull(service.logo()), null, Modifier.size(24.dp), tint = Color.Unspecified)
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(if (service == ScrobblingService.LASTFM) Res.string.connect_last_fm else Res.string.connect_listenbrainz))
+                SettingsNote(stringResource(Res.string.sources_scrobble_server_forward_hint))
+            SettingsSection(stringResource(Res.string.settings_section_accounts)) {
+                state.scrobbling.profiles.forEach { profile -> ScrobblingAccount(profile, controller) { disconnect = profile } }
+                for (service in listOf(ScrobblingService.LISTENBRAINZ, ScrobblingService.LASTFM)) {
+                    val connected = state.scrobbling.profiles.any { it.service == service }
+                    SettingsCard(AppIcon.SCROBBLING, onClick = { connect(service) }, def = service.def(), leadingIcon = { ServiceLogo(service) }) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(if (service == ScrobblingService.LASTFM) Res.string.connect_last_fm else Res.string.connect_listenbrainz),
+                                style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(if (connected) Res.string.sources_connect_another_account else Res.string.sources_not_connected),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(AppIcon.FORWARD.vector, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
+            SettingsNote(stringResource(Res.string.sources_scrobbling_intro))
             state.lastFmAuthorization?.let { authorization ->
                 Text(stringResource(Res.string.sources_lastfm_authorize_hint))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -158,9 +156,9 @@ internal fun ScrobblingSettingsContent(state: AppState, controller: MusicControl
                 }
             }
             signInError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (pending.isEmpty()) Text(stringResource(Res.string.sources_no_pending_listens))
-            else {
-                Text(stringResource(Res.string.sources_pending_listens), style = MaterialTheme.typography.titleMedium)
+            if (pending.isNotEmpty()) {
+                Text(stringResource(Res.string.sources_pending_listens), Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary)
                 pending.forEach { entry ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(requireNotNull(entry.listen).metadata.title, style = MaterialTheme.typography.titleSmall)
@@ -195,6 +193,36 @@ internal fun ScrobblingSettingsContent(state: AppState, controller: MusicControl
         dismissButton = { TextButton(onClick = { retry = null }) { Text(stringResource(Res.string.cancel)) } }) }
 }
 
+private fun ScrobblingService.def() = when (this) {
+    ScrobblingService.LISTENBRAINZ -> SettingDefs.listenBrainz
+    ScrobblingService.LASTFM -> SettingDefs.lastFm
+    ScrobblingService.NAVIDROME -> null
+}
+
+@Composable
+private fun ServiceLogo(service: ScrobblingService) {
+    val logo = service.logo()
+    if (logo != null) Icon(logo, null, Modifier.size(24.dp), tint = Color.Unspecified)
+    else Icon(AppIcon.SERVER.vector, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** A connected scrobbling account. Only its labeled switch turns sending listens on or off, so a stray tap cannot resume sharing. */
+@Composable
+private fun ScrobblingAccount(profile: ScrobblingProfile, controller: MusicController, disconnect: () -> Unit) {
+    val name = profile.service.displayName()
+    val sendListens = stringResource(Res.string.sources_send_listens_to, name)
+    SettingsCard(AppIcon.SCROBBLING, leadingIcon = { ServiceLogo(profile.service) }) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(Res.string.sources_connected_as, profile.username), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (profile.service != ScrobblingService.NAVIDROME)
+            AppIconButton(AppIcon.UNLINK, stringResource(Res.string.sources_disconnect_service, name), onClick = disconnect)
+        Switch(profile.enabled, { controller.setScrobblingEnabled(profile.id, it) }, Modifier.semantics { contentDescription = sendListens })
+    }
+}
+
 @Composable
 internal fun ConnectLastFm(controller: MusicController, dismiss: () -> Unit) {
     var apiKey by remember { mutableStateOf("") }
@@ -207,27 +235,27 @@ internal fun ConnectLastFm(controller: MusicController, dismiss: () -> Unit) {
     SettingsScreen(onDismissRequest = { if (!connecting) dismiss() }, title = { Text(stringResource(Res.string.connect_last_fm)) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(Res.string.sources_lastfm_credentials_intro))
-            Text(stringResource(Res.string.sources_lastfm_callback_hint),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SettingsNote(stringResource(Res.string.sources_lastfm_callback_hint))
             ActionButton(stringResource(Res.string.sources_get_api_credentials), AppIcon.OPEN_EXTERNAL, style = ActionStyle.OUTLINED) { browser.openUri("https://www.last.fm/api/account/create") }
             OutlinedTextField(apiKey, { apiKey = it }, modifier = Modifier.fillMaxWidth(), enabled = !connecting, label = { Text(stringResource(Res.string.sources_application_api_key)) }, leadingIcon = { Icon(AppIcon.KEY.vector, null) }, singleLine = true)
             OutlinedTextField(sharedSecret, { sharedSecret = it }, modifier = Modifier.fillMaxWidth(), enabled = !connecting, label = { Text(stringResource(Res.string.sources_application_shared_secret)) }, leadingIcon = { Icon(AppIcon.LOCK.vector, null) },
                 visualTransformation = PasswordVisualTransformation(), singleLine = true)
             if (connecting) LinearProgressIndicator(Modifier.fillMaxWidth())
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            PageAction(stringResource(Res.string.sources_start_sign_in), AppIcon.KEY, enabled = apiKey.isNotBlank() && sharedSecret.isNotBlank() && !connecting, onClick = {
+                connecting = true; error = null
+                scope.launch {
+                    try {
+                        val authorization = controller.startLastFmSignIn(apiKey, sharedSecret)
+                        try { browser.openUri(authorization.url) } catch (_: Exception) { /* The pending authorization can be opened from Settings. */ }
+                        dismiss()
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (failure: Exception) { error = failure.message ?: startSignInFailed }
+                    finally { connecting = false }
+                }
+            })
         }
-    }, confirmButton = { PageAction(stringResource(Res.string.sources_start_sign_in), AppIcon.KEY, enabled = apiKey.isNotBlank() && sharedSecret.isNotBlank() && !connecting, onClick = {
-        connecting = true; error = null
-        scope.launch {
-            try {
-                val authorization = controller.startLastFmSignIn(apiKey, sharedSecret)
-                try { browser.openUri(authorization.url) } catch (_: Exception) { /* The pending authorization can be opened from Settings. */ }
-                dismiss()
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { error = failure.message ?: startSignInFailed }
-            finally { connecting = false }
-        }
-    }) }, dismissButton = { PageAction(stringResource(Res.string.cancel), AppIcon.CLOSE, enabled = !connecting, secondary = true, onClick = dismiss) })
+    }, busy = connecting)
 }
 
 @Composable
@@ -246,14 +274,15 @@ internal fun ConnectListenBrainz(controller: MusicController, dismiss: () -> Uni
             OutlinedTextField(address, { address = it }, modifier = Modifier.fillMaxWidth(), enabled = !connecting, label = { Text(stringResource(Res.string.sources_service_address)) }, leadingIcon = { Icon(AppIcon.CLOUD.vector, null) }, singleLine = true)
             if (connecting) LinearProgressIndicator(Modifier.fillMaxWidth())
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            PageAction(stringResource(Res.string.sources_connect), AppIcon.LINK, enabled = token.isNotBlank() && !connecting, onClick = {
+                connecting = true; error = null
+                scope.launch {
+                    try { controller.connectListenBrainz(token, address); dismiss() }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (failure: Exception) { error = failure.message ?: connectFailed }
+                    finally { connecting = false }
+                }
+            })
         }
-    }, confirmButton = { PageAction(stringResource(Res.string.sources_connect), AppIcon.LINK, enabled = token.isNotBlank() && !connecting, onClick = {
-        connecting = true; error = null
-        scope.launch {
-            try { controller.connectListenBrainz(token, address); dismiss() }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { error = failure.message ?: connectFailed }
-            finally { connecting = false }
-        }
-    }) }, dismissButton = { PageAction(stringResource(Res.string.cancel), AppIcon.CLOSE, enabled = !connecting, secondary = true, onClick = dismiss) })
+    }, busy = connecting)
 }

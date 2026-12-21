@@ -17,20 +17,16 @@ import me.d3sox.nevumi.soundcloud.ScGateUpdate
 import me.d3sox.nevumi.soundcloud.SoundCloudDestination
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.sources_ask_every_time
 import me.d3sox.nevumi.resources.sources_browser_view_hint
 import me.d3sox.nevumi.resources.sources_browser_view_setup_hint
 import me.d3sox.nevumi.resources.sources_sc_gate_outdated
 import me.d3sox.nevumi.resources.sources_change_server
-import me.d3sox.nevumi.resources.sources_check_tags_before_saving
 import me.d3sox.nevumi.resources.sources_check_tags_before_saving_description
 import me.d3sox.nevumi.resources.sources_connect
 import me.d3sox.nevumi.resources.sources_connected
 import me.d3sox.nevumi.resources.sources_disconnect
-import me.d3sox.nevumi.resources.sources_download_format
 import me.d3sox.nevumi.resources.sources_flac_hint
-import me.d3sox.nevumi.resources.sources_gate_browser
 import me.d3sox.nevumi.resources.sources_gate_browser_default
 import me.d3sox.nevumi.resources.sources_gate_browser_headed
 import me.d3sox.nevumi.resources.sources_gate_browser_headless
@@ -47,7 +43,6 @@ import me.d3sox.nevumi.resources.sources_soundcloud_device_destination
 import me.d3sox.nevumi.resources.sources_soundcloud_intro
 import me.d3sox.nevumi.resources.sources_soundcloud_library_destination
 import me.d3sox.nevumi.resources.sources_test_connection
-import me.d3sox.nevumi.resources.sources_when_you_pick_a_song
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -127,6 +122,7 @@ internal fun SoundCloudSettings(state: AppState, controller: MusicController, di
                                 checks++
                             }
                         }
+                        ActionButton(stringResource(Res.string.sources_change_server), AppIcon.EDIT, enabled = !busy, style = ActionStyle.OUTLINED) { error = null; checked = null; editing = true }
                         ActionButton(stringResource(Res.string.sources_disconnect), AppIcon.UNLINK, enabled = !busy, style = ActionStyle.DESTRUCTIVE) {
                             // A connection made before the deletion finished would be removed by it.
                             run(disconnectFailed) { controller.disconnectSoundCloud(); editing = true }
@@ -137,47 +133,41 @@ internal fun SoundCloudSettings(state: AppState, controller: MusicController, di
                 leadingIcon = { Icon(AppIcon.CLOUD.vector, null) }, singleLine = true, enabled = !busy,
                 supportingText = { Text(stringResource(Res.string.sources_sc_gate_address_hint)) })
             SettingsGroup {
-                SettingChoice(stringResource(Res.string.sources_download_format), format, ScGateFormat.entries.map { it to it.label }) { choose(nextFormat = it) }
-                SettingChoice(stringResource(Res.string.sources_when_you_pick_a_song), destination, listOf(SoundCloudDestination.ASK to stringResource(Res.string.sources_ask_every_time),
-                    SoundCloudDestination.SERVER to stringResource(Res.string.sources_save_to_music_server), SoundCloudDestination.DEVICE to stringResource(Res.string.sources_save_to_this_device))) {
+                // Connect saves the choices it started with, so they wait until it finishes.
+                SettingChoice(SettingDefs.soundCloudFormat, format, ScGateFormat.entries.map { it to it.label }, enabled = !busy) { choose(nextFormat = it) }
+                SettingChoice(SettingDefs.soundCloudDestination, destination, listOf(SoundCloudDestination.ASK to stringResource(Res.string.sources_ask_every_time),
+                    SoundCloudDestination.SERVER to stringResource(Res.string.sources_save_to_music_server), SoundCloudDestination.DEVICE to stringResource(Res.string.sources_save_to_this_device)), enabled = !busy) {
                     choose(nextDestination = it)
                 }
                 // The modes are known once sc-gate-dl is connected.
                 connected?.browserModes?.takeIf { it.isNotEmpty() }?.let { modes ->
-                    SettingChoice(stringResource(Res.string.sources_gate_browser), browser, listOf<Pair<ScGateBrowser?, String>>(null to stringResource(Res.string.sources_gate_browser_default)) +
-                        modes.map { it to it.displayName() }) { choose(nextBrowser = it) }
+                    SettingChoice(SettingDefs.soundCloudBrowser, browser, listOf<Pair<ScGateBrowser?, String>>(null to stringResource(Res.string.sources_gate_browser_default)) +
+                        modes.map { it to it.displayName() }, enabled = !busy, choiceIcon = { if (it == null) AppIcon.SERVER else null }) { choose(nextBrowser = it) }
                 }
-                SettingsToggle(stringResource(Res.string.sources_check_tags_before_saving), AppIcon.TAGS, stringResource(Res.string.sources_check_tags_before_saving_description),
-                    reviewTags) { choose(nextReviewTags = it) }
+                SettingsToggle(SettingDefs.soundCloudReviewTags, stringResource(Res.string.sources_check_tags_before_saving_description),
+                    reviewTags, enabled = !busy) { choose(nextReviewTags = it) }
             }
-            if (format == ScGateFormat.FLAC) Text(stringResource(Res.string.sources_flac_hint),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (connected != null && browser == ScGateBrowser.HEADED) Text(if (connected.browserViewer)
+            if (format == ScGateFormat.FLAC) SettingsNote(stringResource(Res.string.sources_flac_hint))
+            if (connected != null && browser == ScGateBrowser.HEADED) SettingsNote(if (connected.browserViewer)
                 stringResource(Res.string.sources_browser_view_hint)
-                else stringResource(Res.string.sources_browser_view_setup_hint),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else stringResource(Res.string.sources_browser_view_setup_hint))
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             checked?.let { Text(it) }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (connected == null) {
+                PageAction(stringResource(Res.string.sources_connect), AppIcon.CLOUD, enabled = !busy && address.isNotBlank(), onClick = {
+                    run(unavailable) {
+                        // The new server may not offer the chosen browser mode.
+                        browser = controller.connectSoundCloud(address, format, destination, browser, reviewTags).browser
+                        editing = false
+                    }
+                })
+                // Choices made while changing servers are only saved by connecting; a first setup is left with Back.
+                if (profile != null) PageAction(stringResource(Res.string.cancel), AppIcon.CLOSE, enabled = !busy, secondary = true, onClick = {
+                    address = profile.baseUrl; format = profile.format; destination = profile.destination; browser = profile.browser
+                    reviewTags = profile.reviewTags; error = null; editing = false
+                })
+            }
         }
-    }, confirmButton = {
-        if (connected != null) PageAction(stringResource(Res.string.done), enabled = !busy, onClick = dismiss)
-        else PageAction(stringResource(Res.string.sources_connect), AppIcon.CLOUD, enabled = !busy && address.isNotBlank(), onClick = {
-            run(unavailable) {
-                // The new server may not offer the chosen browser mode.
-                browser = controller.connectSoundCloud(address, format, destination, browser, reviewTags).browser
-                editing = false
-            }
-        })
-    }, dismissButton = {
-        if (connected != null) PageAction(stringResource(Res.string.sources_change_server), AppIcon.EDIT, enabled = !busy, secondary = true, onClick = { editing = true })
-        else PageAction(stringResource(Res.string.cancel), AppIcon.CLOSE, enabled = !busy, secondary = true, onClick = {
-            // Choices made while changing servers are only saved by connecting.
-            if (profile != null) {
-                address = profile.baseUrl; format = profile.format; destination = profile.destination; browser = profile.browser
-                reviewTags = profile.reviewTags; editing = false
-            }
-            else dismiss()
-        })
-    })
+    }, busy = busy)
 }

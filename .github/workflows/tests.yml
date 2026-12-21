@@ -36,7 +36,7 @@ jobs:
 
           include = ['.github/workflows/tests.yml', '.github/actions/*', 'androidApp/*', 'baselineprofile/*', 'desktopApp/*',
                      'shared/*', 'native/*', 'gradle/*', '*.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat',
-                     'scripts/*', 'packaging/*', '.fdroid.yml']
+                     'scripts/*', 'packaging/*', '.fdroid.yml', 'config/*']
           exclude = ['scripts/package-website.py', 'packaging/screenshots/*', 'packaging/fdroid-qr*.png']
           # Like `on: paths`, `*` matches `/`, but patterns without a `/` only match files at the root.
           def matches(path, patterns):
@@ -238,9 +238,30 @@ jobs:
       # Development and release builds run these through this workflow before they build. Compiling the baseline profile
       # generator catches dependency updates that break it, which nothing else builds.
       - run: ./gradlew :androidApp:lintDevelopment :androidApp:lintRelease :baselineprofile:compileNonMinifiedReleaseKotlin --console=plain
+  detekt:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      # Findings in existing code are listed in config/detekt/baseline.xml, so only new ones fail.
+      - run: ./gradlew detekt --console=plain
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: detekt-report
+          path: build/reports/detekt
   tests:
     name: Tests
-    needs: [changes, android-shards, desktop, android, android-lint]
+    needs: [changes, android-shards, desktop, android, android-lint, detekt]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

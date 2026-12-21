@@ -57,7 +57,7 @@ class AndroidScrobblingUiTest {
                 val song = controller.state.value.tracks.single { it.sources.any { source -> source.location == audio.toString() } }
                 compose.onNodeWithContentDescription("Settings").performClick()
                 compose.onNodeWithText("Listening & scrobbling").performScrollTo().performClick()
-                compose.onNodeWithText("Connect ListenBrainz").performClick()
+                compose.onNodeWithText("Connect ListenBrainz").performScrollTo().performClick()
                 compose.onNodeWithText("User token").performScrollTo().performTextInput("fixture-token")
                 compose.onNodeWithText("Service address").performScrollTo().performTextReplacement("http://127.0.0.1:14535")
                 compose.onNodeWithText("Connect").performClick()
@@ -75,7 +75,6 @@ class AndroidScrobblingUiTest {
                 compose.onNodeWithContentDescription("Settings").performClick()
                 compose.onNodeWithText("Listening & scrobbling").performScrollTo().performClick()
                 compose.onNodeWithContentDescription("Send listens to ListenBrainz").performScrollTo().performClick()
-                compose.onNode(hasText("Off") and hasAnyAncestor(isPopup())).performClick()
                 compose.waitUntil(3_000) { !controller.state.value.scrobbling.profiles.single().enabled }
                 compose.onNodeWithContentDescription("Back").performClick()
                 compose.onNodeWithContentDescription("Back").performClick()

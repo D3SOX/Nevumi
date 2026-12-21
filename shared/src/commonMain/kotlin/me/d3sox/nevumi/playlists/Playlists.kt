@@ -18,7 +18,6 @@ import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.LibraryQuery
 import me.d3sox.nevumi.library.filterTracks
 import me.d3sox.nevumi.navidrome.ServerProfile
-import me.d3sox.nevumi.history.Listen
 import me.d3sox.nevumi.history.listeningStatistics
 import me.d3sox.nevumi.youtube.YouTubeLink
 

@@ -25,6 +25,8 @@ Pull requests run the app suites when app, build, fixture or app-packaging input
 
 Desktop UI tests need a display, such as `xvfb-run`, and the audio-monitor test needs a PulseAudio-compatible service. `scripts/ci-tests.sh` starts and stops the complete fixture set on an isolated CI runner.
 
+`./gradlew detekt` checks the Kotlin sources of every module with the rules in `config/detekt/detekt.yml`. Pull requests that touch app code run it too. Findings in existing code are listed in `config/detekt/baseline.xml`, so only new ones fail the check. After fixing a listed finding, or when a refactor moves listed code, regenerate the baseline with `./gradlew detektBaseline`.
+
 ### Baseline profile
 
 The APK carries a baseline profile, so Android compiles the code for starting the app and browsing the library ahead of time instead of interpreting it first. The profile is committed in `androidApp/src/main/generated/baselineProfiles`, so every build uses it, F-Droid's included, without a device. Regenerate it after larger changes to startup or the library screens, on a phone-sized emulator with API 33 or newer, English as its language and no other music:

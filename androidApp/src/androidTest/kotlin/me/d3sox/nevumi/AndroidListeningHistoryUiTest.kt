@@ -65,15 +65,16 @@ class AndroidListeningHistoryUiTest {
                     compose.onNodeWithContentDescription("Back").performClick()
                 }
                 compose.onNodeWithContentDescription("Settings").performClick()
-                compose.onNodeWithText("Listening & scrobbling").performScrollTo().performClick()
+                compose.onNodeWithText("Backup & restore").performScrollTo().performClick()
                 compose.onNodeWithText("Clear listening history").performScrollTo().performClick()
                 compose.onNodeWithText("Cancel").performClick()
                 assertEquals(1, controller.state.value.listens.size)
                 compose.onNodeWithText("Clear listening history").performScrollTo().performClick()
                 compose.onNodeWithText("Clear history").performClick()
                 compose.waitUntil(3_000) { controller.state.value.listens.isEmpty() }
+                compose.onNodeWithContentDescription("Back").performClick()
+                compose.onNodeWithText("Listening & scrobbling").performScrollTo().performClick()
                 compose.onNodeWithContentDescription("Record listening history").performScrollTo().performClick()
-                compose.onNode(hasText("Off") and hasAnyAncestor(isPopup())).performClick()
                 compose.waitUntil(3_000) { !controller.state.value.preferences.recordListeningHistory }
                 compose.onNodeWithContentDescription("Back").performClick()
                 compose.onNodeWithContentDescription("Back").performClick()
