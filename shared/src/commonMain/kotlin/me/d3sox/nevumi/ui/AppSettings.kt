@@ -57,8 +57,9 @@ internal fun AppSettings(state: AppState, controller: MusicController, pageState
     var query by rememberSaveable { mutableStateOf("") }
     var highlight by remember { mutableStateOf<SettingDef?>(null) }
     val back: () -> Unit = { when { searching -> searching = false; page != null -> page = page?.parent; else -> dismiss() } }
-    val openSearch: () -> Unit = { query = ""; searching = true }
-    val openPage: (SettingsPage) -> Unit = { searching = false; page = it }
+    val lock = remember { SettingsNavigationLock() }
+    val openSearch: () -> Unit = { if (!lock.busy) { query = ""; searching = true } }
+    val openPage: (SettingsPage) -> Unit = { if (!lock.busy) { searching = false; page = it } }
     val destination: Any? = if (searching) SearchDestination else page
     val parent: Any? = if (searching) page else page?.parent
     fun depth(shown: Any?) = when (shown) { SearchDestination -> (page?.depth ?: 0) + 1; is SettingsPage -> shown.depth; else -> 0 }
@@ -78,7 +79,7 @@ internal fun AppSettings(state: AppState, controller: MusicController, pageState
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val twoPane = maxWidth >= SettingsTwoPaneWidth
-        CompositionLocalProvider(LocalOpenSettingsSearch provides openSearch) {
+        CompositionLocalProvider(LocalOpenSettingsSearch provides openSearch, LocalSettingsNavigationLock provides lock) {
             Row(Modifier.fillMaxSize()) {
                 if (twoPane) {
                     Box(Modifier.width(360.dp).fillMaxHeight()) { SettingsOverview(state, controller, page?.root, openPage, dismiss) }

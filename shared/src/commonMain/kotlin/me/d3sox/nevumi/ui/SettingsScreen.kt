@@ -6,6 +6,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
@@ -26,15 +31,27 @@ internal expect fun PlatformPredictiveBackHandler(enabled: Boolean, onStarted: (
 /** Opens Settings search. Pages shown inside Settings provide it, so each of them offers search in its top bar. */
 internal val LocalOpenSettingsSearch = compositionLocalOf<(() -> Unit)?> { null }
 
+/**
+ * Whether the open Settings page is in the middle of a change, such as connecting to a server. Its work belongs to the page,
+ * so while it runs, search and the overview beside it stay put instead of leaving the page, as its own Back button does.
+ */
+internal class SettingsNavigationLock { var busy by mutableStateOf(false) }
+internal val LocalSettingsNavigationLock = staticCompositionLocalOf<SettingsNavigationLock?> { null }
+
 /** Settings pages keep a readable line length in wide windows instead of stretching rows across them. */
 internal val SettingsPageMaxWidth = 760.dp
 
 @Composable
 internal fun SettingsScreen(onDismissRequest: () -> Unit, title: @Composable () -> Unit,
     text: @Composable () -> Unit, confirmButton: (@Composable () -> Unit)? = null,
-    dismissButton: (@Composable () -> Unit)? = null, actions: (@Composable () -> Unit)? = null) {
+    dismissButton: (@Composable () -> Unit)? = null, actions: (@Composable () -> Unit)? = null, busy: Boolean = false) {
     if (!LocalPageBackHandled.current) PlatformBackHandler(onDismissRequest)
     val search = LocalOpenSettingsSearch.current
+    val lock = LocalSettingsNavigationLock.current
+    if (lock != null) DisposableEffect(lock, busy) {
+        lock.busy = busy
+        onDispose { lock.busy = false }
+    }
     Surface(Modifier.fillMaxSize().testTag("settings-page").onPreviewKeyEvent {
         if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) { onDismissRequest(); true } else false
     }) {
@@ -43,7 +60,7 @@ internal fun SettingsScreen(onDismissRequest: () -> Unit, title: @Composable () 
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIconButton(AppIcon.BACK, stringResource(Res.string.back), onClick = onDismissRequest)
                 Box(Modifier.weight(1f)) { ProvideTextStyle(MaterialTheme.typography.titleLarge) { title() } }
-                if (search != null) AppIconButton(AppIcon.SEARCH, stringResource(Res.string.settings_search_settings), onClick = search)
+                if (search != null) AppIconButton(AppIcon.SEARCH, stringResource(Res.string.settings_search_settings), enabled = !busy && lock?.busy != true, onClick = search)
                 actions?.invoke()
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) { CompositionLocalProvider(LocalSettingsCards provides true) { text() } }

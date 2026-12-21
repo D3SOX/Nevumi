@@ -9,8 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.soundcloud.ScGateBrowser
@@ -78,8 +76,7 @@ internal fun SoundCloudSettings(state: AppState, controller: MusicController, di
     fun run(fallback: String, operation: suspend () -> Unit) {
         busy = true; error = null; checked = null
         scope.launch {
-            // Search and the wide overview can leave the page while this runs, which must not stop a change halfway.
-            try { withContext(NonCancellable) { operation() } }
+            try { operation() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = failure.message ?: fallback }
             finally { busy = false }
@@ -140,18 +137,19 @@ internal fun SoundCloudSettings(state: AppState, controller: MusicController, di
                 leadingIcon = { Icon(AppIcon.CLOUD.vector, null) }, singleLine = true, enabled = !busy,
                 supportingText = { Text(stringResource(Res.string.sources_sc_gate_address_hint)) })
             SettingsGroup {
-                SettingChoice(SettingDefs.soundCloudFormat, format, ScGateFormat.entries.map { it to it.label }) { choose(nextFormat = it) }
+                // Connect saves the choices it started with, so they wait until it finishes.
+                SettingChoice(SettingDefs.soundCloudFormat, format, ScGateFormat.entries.map { it to it.label }, enabled = !busy) { choose(nextFormat = it) }
                 SettingChoice(SettingDefs.soundCloudDestination, destination, listOf(SoundCloudDestination.ASK to stringResource(Res.string.sources_ask_every_time),
-                    SoundCloudDestination.SERVER to stringResource(Res.string.sources_save_to_music_server), SoundCloudDestination.DEVICE to stringResource(Res.string.sources_save_to_this_device))) {
+                    SoundCloudDestination.SERVER to stringResource(Res.string.sources_save_to_music_server), SoundCloudDestination.DEVICE to stringResource(Res.string.sources_save_to_this_device)), enabled = !busy) {
                     choose(nextDestination = it)
                 }
                 // The modes are known once sc-gate-dl is connected.
                 connected?.browserModes?.takeIf { it.isNotEmpty() }?.let { modes ->
                     SettingChoice(SettingDefs.soundCloudBrowser, browser, listOf<Pair<ScGateBrowser?, String>>(null to stringResource(Res.string.sources_gate_browser_default)) +
-                        modes.map { it to it.displayName() }, choiceIcon = { if (it == null) AppIcon.SERVER else null }) { choose(nextBrowser = it) }
+                        modes.map { it to it.displayName() }, enabled = !busy, choiceIcon = { if (it == null) AppIcon.SERVER else null }) { choose(nextBrowser = it) }
                 }
                 SettingsToggle(SettingDefs.soundCloudReviewTags, stringResource(Res.string.sources_check_tags_before_saving_description),
-                    reviewTags) { choose(nextReviewTags = it) }
+                    reviewTags, enabled = !busy) { choose(nextReviewTags = it) }
             }
             if (format == ScGateFormat.FLAC) SettingsNote(stringResource(Res.string.sources_flac_hint))
             if (connected != null && browser == ScGateBrowser.HEADED) SettingsNote(if (connected.browserViewer)
@@ -175,5 +173,5 @@ internal fun SoundCloudSettings(state: AppState, controller: MusicController, di
                 })
             }
         }
-    })
+    }, busy = busy)
 }
