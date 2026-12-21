@@ -69,7 +69,7 @@ internal fun PlaybackQuickSettings(state: AppState, controller: MusicController,
             }
             if (!state.preferences.bitPerfect(controller.engine.supportsBitPerfectOutput)) {
                 SettingsSlider(stringResource(Res.string.crossfade), AppIcon.CROSSFADE, state.preferences.crossfadeDurationMs / 1_000f, 0f..12f, 11,
-                    { if (it == 0f) off else crossfadeSeconds[it.roundToInt()] }) { seconds ->
+                    format = { if (it == 0f) off else crossfadeSeconds[it.roundToInt()] }) { seconds ->
                     controller.updatePreferences { it.copy(crossfadeDurationMs = seconds.roundToInt() * 1_000L) }
                 }
             }
@@ -85,9 +85,9 @@ internal fun PlaybackQuickSettings(state: AppState, controller: MusicController,
                     milkDrop.background) { enabled -> visualizer { it.copy(background = enabled) } }
                 if (milkDrop.background) {
                     SettingsSlider(stringResource(Res.string.player_dim_background), AppIcon.DARK_THEME, milkDrop.backgroundDim, 0f..1f, 19,
-                        { "${(it * 100).roundToInt()}%" }) { dim -> visualizer { it.copy(backgroundDim = dim) } }
+                        input = SliderInput.Percent, format = { "${(it * 100).roundToInt()}%" }) { dim -> visualizer { it.copy(backgroundDim = dim) } }
                     SettingsSlider(stringResource(Res.string.player_blur_background), AppIcon.THEME, milkDrop.backgroundBlur, 0f..1f, 19,
-                        { "${(it * 100).roundToInt()}%" }) { blur -> visualizer { it.copy(backgroundBlur = blur) } }
+                        input = SliderInput.Percent, format = { "${(it * 100).roundToInt()}%" }) { blur -> visualizer { it.copy(backgroundBlur = blur) } }
                 }
             }
             SleepTimerControls(state, controller, deadline, remaining)

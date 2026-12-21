@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class SettingChoiceIconsUiTest {
     @Test
-    fun selectedSettingsHaveVisibleIconsIncludingLastOpenedPage() {
+    fun settingValuesShowUnderTheirLabelAndTheChoicesKeepTheirIcons() {
         val directory = Files.createTempDirectory("selected-setting-icons")
         val store = openMusicStore(directory.resolve("music.db").toString())
         val preferences = MusicPreferences(store)
@@ -30,22 +30,27 @@ class SettingChoiceIconsUiTest {
                 waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Library & gestures").performClick()
-                fun assertLeadingIcon(label: String, value: String) {
-                    val control = onNodeWithContentDescription(label)
-                    val bounds = control.fetchSemanticsNode().boundsInRoot
-                    val text = onNode(hasText(value) and hasAnyAncestor(hasContentDescription(label)), useUnmergedTree = true)
-                        .fetchSemanticsNode().boundsInRoot
+                // The value sits under the label, so neither shares its width with the other.
+                val label = onNode(hasText("On launch") and hasAnyAncestor(hasContentDescription("On launch")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                val value = onNode(hasText("Last opened page") and hasAnyAncestor(hasContentDescription("On launch")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                assertTrue(value.top >= label.bottom - 1, "The value shows under its label")
+                assertTrue(kotlin.math.abs(value.left - label.left) < 1, "The value lines up with its label")
+                fun assertMenuIcon(choice: String) {
+                    val item = onNode(hasText(choice) and hasClickAction() and hasAnyAncestor(isPopup()))
+                    val bounds = item.fetchSemanticsNode().boundsInRoot
+                    val text = onNode(hasText(choice) and hasAnyAncestor(isPopup()), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
                     val width = (text.left - bounds.left - 2).toInt()
-                    assertTrue(width >= 28, "The selected $label value needs room for its icon")
-                    val image = control.captureToImage().toPixelMap()
-                    val painted = (0 until width).sumOf { x -> (0 until image.height).count { y -> image[x, y] != Color.Black } }
-                    assertTrue(painted > 12, "The selected $label icon must be painted")
+                    assertTrue(width >= 28, "The $choice choice needs room for its icon")
+                    val image = item.captureToImage().toPixelMap()
+                    val background = image[1, image.height / 2]
+                    val painted = (0 until width).sumOf { x -> (0 until image.height).count { y -> image[x, y] != background } }
+                    assertTrue(painted > 12, "The $choice icon must be painted")
                 }
-                assertLeadingIcon("On launch", "Last opened page")
-                assertLeadingIcon("Swipe right", "Play next")
                 onNodeWithContentDescription("On launch").performClick()
-                onNodeWithText("Albums").performClick()
-                assertLeadingIcon("On launch", "Albums")
+                assertMenuIcon("Last opened page")
+                assertMenuIcon("Albums")
+                onNode(hasText("Albums") and hasClickAction() and hasAnyAncestor(isPopup())).performClick()
+                onNode(hasText("Albums") and hasAnyAncestor(hasContentDescription("On launch")), useUnmergedTree = true).assertExists()
             }
         } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }

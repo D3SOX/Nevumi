@@ -27,7 +27,6 @@ import me.d3sox.nevumi.resources.crash_reports
 import me.d3sox.nevumi.resources.crash_reports_delete_all
 import me.d3sox.nevumi.resources.crash_reports_description
 import me.d3sox.nevumi.resources.crash_reports_empty
-import me.d3sox.nevumi.resources.done
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -74,7 +73,7 @@ internal fun CrashReportsPage(reports: CrashReports, dismiss: () -> Unit) {
                     }
                 }, delete = { reports.delete(report.id) }) } }
             }
-        }, confirmButton = { PageAction(stringResource(Res.string.done), onClick = dismiss) })
+        })
 }
 
 @Composable

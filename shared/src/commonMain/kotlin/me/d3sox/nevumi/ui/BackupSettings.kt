@@ -15,9 +15,9 @@ import me.d3sox.nevumi.backup.BackupService
 import me.d3sox.nevumi.backup.BackupSection
 import me.d3sox.nevumi.backup.RestoreSummary
 import me.d3sox.nevumi.resources.Res
+import me.d3sox.nevumi.resources.settings_section_backup
+import me.d3sox.nevumi.resources.settings_status_last_backup
 import me.d3sox.nevumi.resources.backup_export
-import me.d3sox.nevumi.resources.backup_export_description
-import me.d3sox.nevumi.resources.backup_last_export
 import me.d3sox.nevumi.resources.backup_never_exported
 import me.d3sox.nevumi.resources.backup_choose_export
 import me.d3sox.nevumi.resources.backup_export_empty
@@ -80,22 +80,13 @@ internal fun BackupSettings(controller: MusicController) {
     val lastExportedAt by backups.lastExportedAt.collectAsState(initial = null)
     var choosingExport by remember { mutableStateOf(false) }
     val working = stringResource(Res.string.backup_in_progress)
-    SettingsGroup {
-        SettingsCard(AppIcon.HISTORY) {
-            Column {
-                Text(stringResource(Res.string.backup_last_export), style = MaterialTheme.typography.bodyLarge)
-                Text(lastExportedAt?.let(::formatListenTime) ?: stringResource(Res.string.backup_never_exported),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-    SettingsGroup {
-        SettingsLink(stringResource(Res.string.backup_export), AppIcon.SAVE,
-            if (status.working) working else stringResource(Res.string.backup_export_description)) {
-            if (!status.working) choosingExport = true
-        }
-        SettingsLink(stringResource(Res.string.backup_restore), AppIcon.BACKUP_FILES,
-            if (status.working) working else stringResource(Res.string.backup_restore_description)) {
+    SettingsSection(stringResource(Res.string.settings_section_backup)) {
+        SettingsLink(SettingDefs.exportBackup, when {
+            status.working -> working
+            lastExportedAt != null -> stringResource(Res.string.settings_status_last_backup, formatListenTime(requireNotNull(lastExportedAt)))
+            else -> stringResource(Res.string.backup_never_exported)
+        }) { if (!status.working) choosingExport = true }
+        SettingsLink(SettingDefs.restoreBackup, if (status.working) working else stringResource(Res.string.backup_restore_description)) {
             if (!status.working) backups.open(files)
         }
     }

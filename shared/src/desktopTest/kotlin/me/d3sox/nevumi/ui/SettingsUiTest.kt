@@ -131,13 +131,12 @@ class SettingsUiTest {
                 onNodeWithText("Downloads & cache").performScrollTo().performClick()
                 onNodeWithText("Manage downloads").performScrollTo().performClick()
                 onNodeWithText("Waiting for an unmetered network").assertIsDisplayed()
-                onNodeWithText("Done").performClick()
+                onNodeWithContentDescription("Back").performClick()
                 onNodeWithContentDescription("Back").performClick()
                 onNodeWithContentDescription("Back").performClick()
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Downloads & cache").performScrollTo().performClick()
-                onNodeWithContentDescription("Download network").performScrollTo().performClick()
-                onNodeWithText("Any network").performClick()
+                onNodeWithContentDescription("Download on metered networks").performScrollTo().assertIsOff().performClick()
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.downloads[track.id]?.status == DownloadStatus.COMPLETE }
                 assertEquals(true, runBlocking { preferences.load() }.downloadOnMetered)
             }
@@ -244,7 +243,6 @@ class SettingsUiTest {
                 waitForStartup(controller)
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Appearance").performScrollTo().performClick()
-                onNodeWithText("Theme", useUnmergedTree = true).performMouseInput { click() }
                 onNodeWithText("Dark").performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.themeMode == me.d3sox.nevumi.settings.ThemeMode.DARK }
                 onNodeWithContentDescription("AMOLED black").performClick()

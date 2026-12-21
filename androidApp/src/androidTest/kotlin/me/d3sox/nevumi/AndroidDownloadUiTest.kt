@@ -48,8 +48,7 @@ class AndroidDownloadUiTest {
         val http = HttpClient(OkHttp)
         try {
             compose.onNodeWithText("Downloads & cache").performScrollTo().performClick()
-            compose.onNodeWithContentDescription("Download network").performScrollTo().performClick()
-            compose.onNodeWithText("Any network").performClick()
+            compose.onNodeWithContentDescription("Download on metered networks").performScrollTo().performClick()
             compose.onNodeWithContentDescription("Back").performClick()
             compose.onNodeWithContentDescription("Back").performClick()
             compose.onNodeWithContentDescription("Search").performClick()

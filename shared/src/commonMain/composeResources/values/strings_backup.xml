@@ -2,9 +2,13 @@
 <!-- Backing up and restoring settings, playlists, history and profiles. -->
 <resources>
     <string name="settings_backup_restore">Backup &amp; restore</string>
-    <string name="settings_backup_restore_description">Export your data or restore a backup file</string>
-    <string name="backup_last_export">Last backup</string>
+    <string name="settings_backup_restore_description">Export, restore or clear your data</string>
     <string name="backup_never_exported">No backup exported on this device yet</string>
+    <string name="settings_section_backup">Backup</string>
+    <string name="settings_section_clear_data">Clear data</string>
+    <string name="settings_no_favorites">No favorite songs</string>
+    <string name="settings_no_ratings">No rated songs</string>
+    <string name="settings_clear_listening_history_description">Remove this device’s listening history and statistics</string>
     <string name="backup_choose_export">Choose what to export</string>
     <string name="backup_export_empty">Choose at least one item to export</string>
     <string name="backup_section_settings">Settings</string>

@@ -27,7 +27,6 @@ import me.d3sox.nevumi.resources.sources_refresh_library
 import me.d3sox.nevumi.resources.sources_server_address
 import me.d3sox.nevumi.resources.sources_server_intro
 import me.d3sox.nevumi.resources.sources_server_unencrypted_hint
-import me.d3sox.nevumi.resources.sources_sync_play_queue
 import me.d3sox.nevumi.resources.sources_sync_play_queue_description
 import me.d3sox.nevumi.resources.sources_user_on_server
 import me.d3sox.nevumi.resources.sources_username
@@ -58,10 +57,14 @@ internal fun ServerSettings(state: AppState, controller: MusicController, onClos
                         Text(stringResource(Res.string.sources_connected), style = MaterialTheme.typography.titleMedium)
                         Text(stringResource(Res.string.sources_user_on_server, server.username, server.baseUrl.substringAfter("://")), style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        ActionButton(stringResource(Res.string.sources_disconnect), AppIcon.UNLINK, enabled = !state.loading, style = ActionStyle.DESTRUCTIVE) { disconnecting = true }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ActionButton(stringResource(Res.string.sources_refresh_library), AppIcon.LIBRARY, enabled = !state.loading) { controller.refreshServer() }
+                            ActionButton(stringResource(Res.string.sources_change_server), AppIcon.EDIT, enabled = !state.loading, style = ActionStyle.OUTLINED) { editing = true }
+                            ActionButton(stringResource(Res.string.sources_disconnect), AppIcon.UNLINK, enabled = !state.loading, style = ActionStyle.DESTRUCTIVE) { disconnecting = true }
+                        }
                     }
                 }
-                SettingsToggle(stringResource(Res.string.sources_sync_play_queue), AppIcon.QUEUE,
+                SettingsToggle(SettingDefs.syncPlayQueue,
                     stringResource(Res.string.sources_sync_play_queue_description), state.preferences.syncPlayQueue) { enabled ->
                     controller.updatePreferences { it.copy(syncPlayQueue = enabled) }
                 }
@@ -74,22 +77,18 @@ internal fun ServerSettings(state: AppState, controller: MusicController, onClos
                 OutlinedTextField(username, { username = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_username)) }, leadingIcon = { Icon(AppIcon.ARTIST.vector, null) }, singleLine = true)
                 OutlinedTextField(password, { password = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_password)) }, leadingIcon = { Icon(AppIcon.LOCK.vector, null) }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation())
+                PageAction(stringResource(Res.string.sources_connect), AppIcon.CLOUD, enabled = !state.loading, onClick = {
+                    submitted = true
+                    controller.connectServer(address, username, password)
+                })
+                // Changing servers can be called off without leaving the page; a first setup is left with Back.
+                if (state.server != null) PageAction(stringResource(Res.string.cancel), AppIcon.CLOSE, secondary = true, onClick = { editing = false })
             }
             val refresh = state.serverRefresh
             if (refresh != null) ServerRefreshStatus(refresh, controller::cancelServerRefresh, controller::dismissServerRefresh)
             else if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-    }, confirmButton = {
-        if (server != null) PageAction(stringResource(Res.string.sources_refresh_library), AppIcon.LIBRARY, enabled = !state.loading, onClick = {
-            controller.refreshServer()
-        }) else PageAction(stringResource(Res.string.sources_connect), AppIcon.CLOUD, enabled = !state.loading, onClick = {
-            submitted = true
-            controller.connectServer(address, username, password)
-        })
-    }, dismissButton = {
-        if (server != null) PageAction(stringResource(Res.string.sources_change_server), AppIcon.EDIT, enabled = !state.loading, secondary = true, onClick = { editing = true })
-        else PageAction(stringResource(Res.string.cancel), AppIcon.CLOSE, secondary = true, onClick = { if (state.server != null) editing = false else onClose() })
     })
     if (disconnecting) AlertDialog(onDismissRequest = { disconnecting = false },
         title = { Text(stringResource(Res.string.sources_disconnect_music_server_question)) },

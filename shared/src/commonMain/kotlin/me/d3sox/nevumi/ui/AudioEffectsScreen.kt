@@ -22,7 +22,6 @@ import kotlin.math.roundToInt
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.audio_effects
 import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.settings_could_not_save_profile
 import me.d3sox.nevumi.resources.settings_custom_settings
 import me.d3sox.nevumi.resources.settings_effective_preamp
@@ -76,7 +75,7 @@ internal fun AudioEffectsScreen(state: AppState, controller: MusicController, di
             if (catalog != null) {
                 val selected = saved.firstOrNull { it.effects.copy(mono = effects.mono) == effects }?.id
                 SettingChoice(Res.string.settings_equalizer_profile, selected,
-                    listOf(null to stringResource(Res.string.settings_custom_settings)) + saved.map { it.id as String? to it.name }) { id ->
+                    listOf(null to stringResource(Res.string.settings_custom_settings)) + saved.map { it.id as String? to it.name }, icon = AppIcon.HEADPHONES) { id ->
                     if (id == null) update { it.copy(profileName = null) }
                     saved.firstOrNull { it.id == id }?.let { profile -> update {
                         if (profile.id.startsWith("equalizer-custom:")) profile.effects else profile.effects.copy(mono = it.mono)
@@ -100,7 +99,7 @@ internal fun AudioEffectsScreen(state: AppState, controller: MusicController, di
             }
             ActionButton(stringResource(Res.string.settings_reset_equalizer), AppIcon.RESET, style = ActionStyle.OUTLINED) { update { AudioEffects(enabled = it.enabled, mono = it.mono) } }
         }
-    }, confirmButton = { PageAction(stringResource(Res.string.done), onClick = dismiss) })
+    })
     }
     }
     if (saving && catalog != null) KeyboardAlertDialog(onDismissRequest = { if (!working) saving = false },

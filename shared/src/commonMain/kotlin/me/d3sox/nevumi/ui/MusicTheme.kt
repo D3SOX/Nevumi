@@ -61,8 +61,11 @@ internal fun ColorScheme.withAmoledBlack(enabled: Boolean): ColorScheme {
 }
 
 @Composable
-internal fun appSliderColors() = androidx.compose.material3.SliderDefaults.colors(
+internal fun appSliderColors(ticks: Boolean = true) = androidx.compose.material3.SliderDefaults.colors(
     inactiveTrackColor = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer,
-    inactiveTickColor = androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer,
+    inactiveTickColor = if (ticks) androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer else Color.Transparent,
+    activeTickColor = if (ticks) androidx.compose.material3.MaterialTheme.colorScheme.onPrimary else Color.Transparent,
+    disabledActiveTickColor = if (ticks) androidx.compose.material3.MaterialTheme.colorScheme.onSurface.copy(alpha = .38f) else Color.Transparent,
+    disabledInactiveTickColor = if (ticks) androidx.compose.material3.MaterialTheme.colorScheme.onSurface.copy(alpha = .38f) else Color.Transparent,
     disabledInactiveTrackColor = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer.copy(alpha = .38f),
 )
