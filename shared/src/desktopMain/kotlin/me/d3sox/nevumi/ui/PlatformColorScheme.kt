@@ -11,6 +11,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import me.d3sox.nevumi.system.DesktopSystem
+import me.d3sox.nevumi.system.SystemNative
 import java.util.concurrent.TimeUnit
 
 @Composable
@@ -20,7 +22,7 @@ internal actual fun platformSystemBars(dark: Boolean) = Unit
 internal actual fun platformColorScheme(dark: Boolean): ColorScheme? {
     val accent by produceState<Color?>(null) {
         while (currentCoroutineContext().isActive) {
-            value = withContext(Dispatchers.IO) { desktopAccent() }
+            value = withContext(Dispatchers.IO) { if (DesktopSystem.current == DesktopSystem.LINUX) portalAccent() else nativeAccent() }
             delay(5_000)
         }
     }
@@ -30,7 +32,10 @@ internal actual fun platformColorScheme(dark: Boolean): ColorScheme? {
     }
 }
 
-private fun desktopAccent(): Color? {
+private fun nativeAccent(): Color? = try { SystemNative.accentColor().takeIf { it >= 0 }?.let { Color(0xFF000000 or it.toLong()) } }
+    catch (_: LinkageError) { null }
+
+private fun portalAccent(): Color? {
     return try {
         val process = ProcessBuilder("gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Desktop",
             "--object-path", "/org/freedesktop/portal/desktop", "--method", "org.freedesktop.portal.Settings.ReadOne",

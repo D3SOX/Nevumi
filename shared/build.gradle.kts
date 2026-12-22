@@ -119,16 +119,26 @@ val visualizerNative = tasks.register<Exec>("buildVisualizerNative") {
     inputs.dir(rootProject.file("native"))
     inputs.file(rootProject.file("scripts/build-visualizer.py"))
     inputs.file(rootProject.file("scripts/build-tailscale.py"))
-    outputs.dir(layout.buildDirectory.dir("native/runtime"))
+    inputs.file(rootProject.file("scripts/build_mpv.py"))
+    outputs.dir(layout.buildDirectory.dir("runtime/native"))
     environment("JAVA_HOME", javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }.get().metadata.installationPath.asFile.absolutePath)
-    commandLine("python3", rootProject.file("scripts/build-visualizer.py"), "--output", layout.buildDirectory.dir("native/runtime").get().asFile)
+    commandLine("python3", rootProject.file("scripts/build-visualizer.py"), "--output", layout.buildDirectory.dir("runtime/native").get().asFile)
 }
 
 tasks.withType<Test>().configureEach {
     systemProperty("nevumi.testRoot", rootDir.absolutePath)
     if (name == "desktopTest") {
         dependsOn(visualizerNative)
-        systemProperty("java.library.path", layout.buildDirectory.dir("native/runtime").get().asFile.absolutePath)
+        val runtime = layout.buildDirectory.dir("runtime").get().asFile
+        // Windows and macOS builds bundle mpv and FFmpeg, which the app only looks for in its resources.
+        if (org.gradle.internal.os.OperatingSystem.current().isLinux) systemProperty("java.library.path", runtime.resolve("native").absolutePath)
+        else systemProperty("compose.application.resources.dir", runtime.absolutePath)
+        if (providers.gradleProperty("portableTests").isPresent) {
+            // Windows and macOS runners have neither the servers of scripts/ci-tests.sh nor Linux's desktop services.
+            val needs = Regex("""\.test-environment|MUSICPLAYER_TEST_|127\.0\.0\.1:145|freedesktop|"(pactl|/bin/sh|bash|mkfifo)"|#!/bin/sh""")
+            fileTree("src/desktopTest/kotlin").filter { needs.containsMatchIn(it.readText()) }
+                .forEach { filter.excludeTestsMatching("*.${it.nameWithoutExtension}") }
+        }
         System.getenv("LD_LIBRARY_PATH")?.let { systemProperty("jna.library.path", it) }
     }
 }

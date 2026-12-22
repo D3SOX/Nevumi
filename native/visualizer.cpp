@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -10,11 +11,42 @@
 #ifdef __ANDROID__
 #include <GLES3/gl3.h>
 #else
+#ifdef _WIN32
+#include <GL/glew.h>
+#endif
+#define SDL_MAIN_HANDLED
 #include <SDL.h>
+#ifdef __APPLE__
+#include <OpenGL/gl3.h>
+#include <dispatch/dispatch.h>
+#include <pthread.h>
+#else
 #include <SDL_opengl.h>
+#endif
 #endif
 
 namespace {
+#ifndef __ANDROID__
+/** macOS only allows windows and their events on the main thread, where AWT runs the app. Drawing stays on the caller's thread. */
+template <typename Work>
+void onWindowThread(Work work) {
+#ifdef __APPLE__
+    if (!pthread_main_np()) {
+        struct Call { Work& work; std::exception_ptr failure; } call{work, nullptr};
+        dispatch_sync_f(dispatch_get_main_queue(), &call, [](void* context) {
+            auto& pending = *static_cast<Call*>(context);
+            try { pending.work(); } catch (...) { pending.failure = std::current_exception(); }
+        });
+        if (call.failure) std::rethrow_exception(call.failure);
+        return;
+    }
+#endif
+    work();
+}
+
+void requireSdl(bool succeeded) { if (!succeeded) throw std::runtime_error(SDL_GetError()); }
+#endif
+
 struct Visualizer {
     projectm_handle engine = nullptr;
     std::string error;
@@ -26,12 +58,66 @@ struct Visualizer {
     ~Visualizer() {
         if (engine) projectm_destroy(engine);
 #ifndef __ANDROID__
-        if (context) SDL_GL_DeleteContext(context);
-        if (window) SDL_DestroyWindow(window);
-        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        if (context) SDL_GL_MakeCurrent(window, nullptr);
+        onWindowThread([this] {
+            if (context) SDL_GL_DeleteContext(context);
+            if (window) SDL_DestroyWindow(window);
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        });
 #endif
     }
 };
+
+#ifndef __ANDROID__
+void openWindow(Visualizer& visualizer, int width, int height) {
+    onWindowThread([&] {
+        SDL_SetMainReady();
+        requireSdl(SDL_InitSubSystem(SDL_INIT_VIDEO) == 0);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+        SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+        visualizer.window = SDL_CreateWindow("Nevumi MilkDrop | N/P presets | F fullscreen | Esc close",
+            SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height,
+            SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+        requireSdl(visualizer.window);
+        visualizer.context = SDL_GL_CreateContext(visualizer.window);
+        requireSdl(visualizer.context);
+        // A context belongs to one thread at a time, and the caller draws.
+        SDL_GL_MakeCurrent(visualizer.window, nullptr);
+    });
+    requireSdl(SDL_GL_MakeCurrent(visualizer.window, visualizer.context) == 0);
+    SDL_GL_SetSwapInterval(1);
+#ifdef _WIN32
+    glewExperimental = GL_TRUE;
+    if (glewInit() != GLEW_OK) throw std::runtime_error("MilkDrop requires OpenGL 3.3 or OpenGL ES 3.0");
+#endif
+}
+
+/** Handles the window's input and returns the commands for the player, along with the size to draw at. */
+int pollWindow(SDL_Window* window, int& width, int& height) {
+    int commands = 0;
+    onWindowThread([&] {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_QUIT || (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE)) commands |= 4;
+            if (event.type == SDL_KEYDOWN && !event.key.repeat) {
+                switch (event.key.keysym.sym) {
+                    case SDLK_ESCAPE: commands |= 4; break;
+                    case SDLK_n: case SDLK_RIGHT: case SDLK_SPACE: commands |= 1; break;
+                    case SDLK_p: case SDLK_LEFT: commands |= 2; break;
+                    case SDLK_f: case SDLK_F11:
+                        SDL_SetWindowFullscreen(window, SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+                        break;
+                }
+            }
+        }
+        SDL_GL_GetDrawableSize(window, &width, &height);
+    });
+    return commands;
+}
+#endif
+
 Visualizer& instance(jlong handle) {
     if (!handle) throw std::runtime_error("MilkDrop is closed");
     return *reinterpret_cast<Visualizer*>(handle);
@@ -50,18 +136,7 @@ Java_me_d3sox_nevumi_visualizer_ProjectMNative_create(JNIEnv* env, jobject, jint
         auto visualizer = std::make_unique<Visualizer>();
 #ifndef __ANDROID__
         if (!desktop) throw std::runtime_error("A desktop visualizer needs its own window");
-        if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) throw std::runtime_error(SDL_GetError());
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-        SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-        visualizer->window = SDL_CreateWindow("Nevumi MilkDrop | N/P presets | F fullscreen | Esc close",
-            SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height,
-            SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
-        if (!visualizer->window) throw std::runtime_error(SDL_GetError());
-        visualizer->context = SDL_GL_CreateContext(visualizer->window);
-        if (!visualizer->context) throw std::runtime_error(SDL_GetError());
-        SDL_GL_SetSwapInterval(1);
+        openWindow(*visualizer, width, height);
 #else
         if (desktop) throw std::runtime_error("Android supplies the visualizer's OpenGL context");
 #endif
@@ -117,22 +192,7 @@ Java_me_d3sox_nevumi_visualizer_ProjectMNative_render(JNIEnv* env, jobject, jlon
         auto& visualizer = instance(handle);
         int commands = 0;
 #ifndef __ANDROID__
-        SDL_Event event;
-        while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_QUIT || (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE)) commands |= 4;
-            if (event.type == SDL_KEYDOWN && !event.key.repeat) {
-                switch (event.key.keysym.sym) {
-                    case SDLK_ESCAPE: commands |= 4; break;
-                    case SDLK_n: case SDLK_RIGHT: case SDLK_SPACE: commands |= 1; break;
-                    case SDLK_p: case SDLK_LEFT: commands |= 2; break;
-                    case SDLK_f: case SDLK_F11:
-                        SDL_SetWindowFullscreen(visualizer.window,
-                            SDL_GetWindowFlags(visualizer.window) & SDL_WINDOW_FULLSCREEN_DESKTOP ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
-                        break;
-                }
-            }
-        }
-        SDL_GL_GetDrawableSize(visualizer.window, &width, &height);
+        commands = pollWindow(visualizer.window, width, height);
 #endif
         if (width <= 0 || height <= 0 || commands & 4 || !animate) return commands;
         if (width != visualizer.width || height != visualizer.height) {

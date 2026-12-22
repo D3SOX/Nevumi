@@ -1,3 +1,4 @@
+import org.gradle.internal.os.OperatingSystem
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractCheckNativeDistributionRuntime
 import org.jetbrains.compose.desktop.application.tasks.AbstractJvmToolOperationTask
@@ -19,7 +20,7 @@ dependencies {
 }
 val visualizerResources = tasks.register<Sync>("visualizerResources") {
     dependsOn(":shared:buildVisualizerNative")
-    from(project(":shared").layout.buildDirectory.dir("native/runtime"))
+    from(project(":shared").layout.buildDirectory.dir("runtime/native"))
     into(layout.buildDirectory.dir("visualizer-resources/common/native"))
 }
 // The JDK 21 native launcher aborts during library shutdown on current Arch, so desktop runs and distributions use
@@ -43,10 +44,36 @@ compose.desktop {
         jvmArgs("--enable-native-access=ALL-UNNAMED")
         nativeDistributions {
             appResourcesRootDir.set(layout.buildDirectory.dir("visualizer-resources"))
-            targetFormats(TargetFormat.Deb)
-            packageName = "nevumi"
+            targetFormats(TargetFormat.Deb, TargetFormat.Msi)
+            packageName = if (OperatingSystem.current().isLinux) "nevumi" else "Nevumi"
             packageVersion = providers.gradleProperty("appVersion").get()
+            description = "Local music and Subsonic servers in one library"
+            vendor = "D3SOX"
             linux { iconFile.set(rootProject.file("packaging/nevumi.png")) }
+            windows {
+                iconFile.set(rootProject.file("packaging/nevumi.ico"))
+                // Installs for one user without administrator rights. The ID lets a newer installer replace this one.
+                perUserInstall = true
+                upgradeUuid = "a1af0e24-b719-4028-98c4-77a469278dbc"
+                menu = true
+                dirChooser = true
+            }
+            macOS {
+                iconFile.set(rootProject.file("packaging/nevumi.icns"))
+                bundleID = "me.d3sox.nevumi"
+                minimumSystemVersion = "13.0"
+                appCategory = "public.app-category.music"
+                // jpackage rejects versions that start with 0, so scripts/package-desktop.py writes the real one.
+                packageVersion = "1.0.0"
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>NSCameraUsageDescription</key>
+                        <string>Nevumi scans the QR code of a device you want to pair.</string>
+                        <key>NSAudioCaptureUsageDescription</key>
+                        <string>The MilkDrop visualizer follows the music Nevumi plays. Nevumi does not listen to other apps.</string>
+                    """.trimIndent()
+                }
+            }
             modules("java.sql", "java.net.http", "jdk.unsupported", "jdk.security.auth")
         }
     }

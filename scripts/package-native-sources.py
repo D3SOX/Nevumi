@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Ship the exact, verified source archives used by the projectM build, with Nevumi's patch to projectM."""
+"""Ship the exact, verified source archives used by the native builds, with Nevumi's patch to projectM."""
 import argparse
 import hashlib
 from pathlib import Path
 import re
 import shutil
 import urllib.request
-from build_mpv import source_archive
+from build_mpv import library_archives, source_archive
 
 ROOT = Path(__file__).resolve().parent.parent
 
 def package(output):
     declarations = re.findall(r"FetchContent_Declare\((\w+)\s+URL (\S+)\s+URL_HASH SHA256=([a-f0-9]{64})", (ROOT / "native/CMakeLists.txt").read_text())
-    if len(declarations) != 2: raise RuntimeError("Expected both pinned native source declarations")
+    if len(declarations) != 3: raise RuntimeError("Expected every pinned native source declaration")
     output.mkdir(parents=True, exist_ok=True)
     for name, url, checksum in declarations:
         destination = output / f"{name}-{url.rsplit('/', 1)[1][:12]}-source.tar.gz"
@@ -27,9 +27,9 @@ def package(output):
                 raise RuntimeError(f"Native source checksum mismatch for {name}")
         print("Verified " + destination.name)
     shutil.copyfile(ROOT / "native/projectm-crossfade.cmake", output / "projectm-crossfade.cmake")
-    mpv = source_archive()
-    shutil.copyfile(mpv, output / mpv.name)
-    print("Verified " + mpv.name)
+    for archive in [source_archive(), *library_archives().values()]:
+        shutil.copyfile(archive, output / archive.name)
+        print("Verified " + archive.name)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

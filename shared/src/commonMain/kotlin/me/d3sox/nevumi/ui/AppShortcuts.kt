@@ -26,8 +26,8 @@ class AppShortcuts(private val controller: MusicController, private val quit: ((
     private var spaceHandled = false
 
     fun onKeyEvent(event: KeyEvent): Boolean {
-        if (event.isAltPressed || event.isMetaPressed) return false
-        val ctrl = event.isCtrlPressed
+        if (event.isAltPressed || (if (commandKeyShortcuts) event.isCtrlPressed else event.isMetaPressed)) return false
+        val ctrl = if (commandKeyShortcuts) event.isMetaPressed else event.isCtrlPressed
         val shift = event.isShiftPressed
         if (event.key == Key.Spacebar && event.type != KeyEventType.Unknown) {
             spacePressed = event.type == KeyEventType.KeyDown && !ctrl && !shift

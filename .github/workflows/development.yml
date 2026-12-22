@@ -143,6 +143,14 @@ jobs:
           pattern: development-*
           merge-multiple: true
           path: development
+      # The acceptance tests built these.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: development
+      # Windows would refuse an installer with the version of an installed release, so only the portable archive is published.
+      - run: rm development/*.msi
       - name: Publish the development prerelease
         env:
           GH_TOKEN: ${{ github.token }}
@@ -151,9 +159,9 @@ jobs:
         run: |
           set -euo pipefail
           cd development
-          printf 'Development build from commit %s. Android installs as Nevumi dev. Linux packages replace Nevumi.\n' "$GITHUB_SHA" > notes.txt
+          printf 'Development build from commit %s. Android installs as Nevumi dev. Desktop packages replace Nevumi.\n' "$GITHUB_SHA" > notes.txt
           git push origin "$GITHUB_SHA:refs/tags/$TAG"
-          assets=(./*.apk ./*.pkg.tar.zst ./*.AppImage)
+          assets=(./*.apk ./*.pkg.tar.zst ./*.AppImage ./*.zip ./*.dmg)
           if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
             if [[ "$draft" == false ]]; then
               # A completed rerun must still match the published artifacts.

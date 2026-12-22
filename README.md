@@ -15,7 +15,7 @@
     <img src="https://nevumi.app/badges/archlinux-light.svg" alt="Add Nevumi&#x27;s Arch Linux repository" width="158" height="52"></picture></a>
 </p>
 
-Nevumi is a music player for Android and Linux, built with Kotlin and Compose. It plays local files and connects to Navidrome and Subsonic-compatible servers.
+Nevumi is a music player for Android, Linux, Windows and macOS, built with Kotlin and Compose. It plays local files and connects to Navidrome and Subsonic-compatible servers.
 
 Nevumi is in alpha. Features and file formats may change, and bugs are expected. Keep backups of your music files.
 
@@ -32,7 +32,7 @@ I started it because I couldn't find a music player with all the features I want
 - **Visualizer.** Nevumi plays MilkDrop visualizations through projectM and ships with over 10,000 presets.
 - **Offline.** Download music from your server. Local and server copies of the same song show up as one song. Set a lower streaming bitrate for Wi-Fi or mobile data, and downloads keep the original files.
 - **Discovery.** Artist pages show the biography, similar artists and top songs. Play similar songs from any server song or artist.
-- **Radio, podcasts and share links.** Play your server's internet radio stations and see the title each station announces. Accounts that may manage stations can add, edit and delete them. On servers with podcasts, such as gonic and Airsonic, subscribe to feeds and have the server download episodes. Each episode resumes where you paused it, on any device. Share songs, albums and playlists as links. Android opens the share sheet, and Linux copies the link. Nevumi only shows what your server supports.
+- **Radio, podcasts and share links.** Play your server's internet radio stations and see the title each station announces. Accounts that may manage stations can add, edit and delete them. On servers with podcasts, such as gonic and Airsonic, subscribe to feeds and have the server download episodes. Each episode resumes where you paused it, on any device. Share songs, albums and playlists as links. Android opens the share sheet, and desktops copy the link. Nevumi only shows what your server supports.
 - **New releases.** Follow artists, or import them from Last.fm or a MusicBrainz collection. Home lists their recent and upcoming releases, and Nevumi can notify you about new ones. It contacts MusicBrainz only after you follow or import an artist.
 - **SoundCloud.** Search and download songs through your own [sc-gate-dl](https://github.com/D3SOX/sc-gate-dl) server. Nevumi never contacts SoundCloud.
 - **YouTube.** Search YouTube Music for songs, artists, albums and videos, or paste a link. An artist page lists the same shelves as on YouTube Music, such as top songs, albums, singles, videos and similar artists. Albums and playlists open as their own pages. Save a playlist to your library to follow it. It appears in Playlists, and each time you open it, Nevumi loads its current songs from YouTube Music. Stream a result or save it as an M4A file after checking its tags. Nevumi contacts YouTube from your device through [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) and YouTube Music's web API, only after you turn it on in Settings.
@@ -42,7 +42,7 @@ I started it because I couldn't find a music player with all the features I want
 - **Device sync.** Pair devices with a QR code to sync playlists, favorites, ratings, history and saved queues.
 - **Backup.** Export settings, playlists, favorites, history, downloads and connection profiles to one file and restore all or part of it on another device, which downloads the same playlists and songs again. Backups never include passwords or keys.
 - **Themes.** Pick light, dark or system mode, and system, artwork-based or custom colors.
-- **Linux.** Nevumi has MPRIS media controls and an optional tray icon that keeps music playing after you close the window.
+- **Desktop.** Nevumi works with the media controls of Linux (MPRIS), Windows and macOS. An optional tray icon keeps music playing after you close the window.
 - **Android.** Nevumi has a home screen widget, a quick settings tile and launcher shortcuts to shuffle, search or resume. It can resume the paused song when you connect headphones.
 
 ## Screenshots
@@ -55,15 +55,17 @@ These Android emulator screenshots use a fictional library.
 
 ## Platforms and servers
 
-Android requires Android 12 or newer. APKs include arm64 and x86_64 native libraries. Linux packages target x86_64. MilkDrop needs OpenGL 3.3 on Linux or OpenGL ES 3.0 on Android.
+Android requires Android 12 or newer. APKs include arm64 and x86_64 native libraries. Linux and Windows packages target x86_64. Windows requires Windows 10 or newer. macOS requires macOS 13 or newer, with separate packages for Apple silicon and Intel. MilkDrop needs OpenGL 3.3 on desktops or OpenGL ES 3.0 on Android.
 
 The client uses the Subsonic REST API with token authentication, starting at API 1.13.0. Library discovery supports empty-search enumeration, album pagination and directory browsing. Streaming, downloads, playlists, favorites, ratings and scrobbling work through that API. Navidrome's native API is only used for remote file editing over SFTP and for uploading playlist covers. It signs in with the account password instead of a token. Other servers keep playlist covers in the app. Internet radio, podcasts, share links and the bookmarks that keep episode positions use the same API on servers that offer them.
 
 Linux MilkDrop monitors Nevumi's audio stream through PulseAudio or PipeWire's PulseAudio service. It does not record the microphone or the mixed audio from other applications. Android feeds it directly from the playback pipeline.
 
+On Windows, MilkDrop follows the music from Windows 10 version 2004. On macOS, it needs macOS 14.2 and asks for the system audio recording permission. Both only capture what Nevumi itself plays.
+
 ## Install
 
-The [release workflows](https://github.com/D3SOX/Nevumi/actions) publish APKs, Arch packages and AppImages on [GitHub Releases](https://github.com/D3SOX/Nevumi/releases).
+The [release workflows](https://github.com/D3SOX/Nevumi/actions) publish APKs, Arch packages, AppImages, Windows installers and macOS disk images on [GitHub Releases](https://github.com/D3SOX/Nevumi/releases).
 
 Nevumi's signed Android and Arch repositories run on GitHub Pages at [nevumi.app](https://nevumi.app).
 
@@ -143,9 +145,23 @@ chmod +x ./nevumi-0.31.0-x86_64.AppImage
 
 If FUSE is unavailable, run it with `APPIMAGE_EXTRACT_AND_RUN=1`. AppImages bundle the JVM, mpv, FFmpeg and the visualizer. The host supplies its C and C++ runtimes and graphics drivers. CI builds them on Ubuntu 24.04.
 
-On Linux, a Secret Service provider, such as KDE's wallet service, stores server credentials.
+### Windows
 
-Development APKs install separately as **Nevumi dev** and use the public development key in `packaging/development.keystore`. Linux development packages replace Nevumi and use the same local data directory.
+Run the `.msi` installer from [GitHub Releases](https://github.com/D3SOX/Nevumi/releases), which needs no administrator rights. The `.zip` archive runs without installation: unpack it and start `Nevumi.exe`.
+
+The files are not signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+### macOS
+
+Download the `.dmg` for your Mac from [GitHub Releases](https://github.com/D3SOX/Nevumi/releases): `arm64` for Apple silicon, `x86_64` for Intel. Open it and drag Nevumi to Applications.
+
+Nevumi is not notarized by Apple yet, so macOS blocks the first launch. Open **System Settings**, go to **Privacy & Security** and choose **Open Anyway**.
+
+### Credentials and development builds
+
+On Linux, a Secret Service provider, such as KDE's wallet service, stores server credentials. Windows encrypts them for your Windows account, and macOS keeps them in the login keychain.
+
+Development APKs install separately as **Nevumi dev** and use the public development key in `packaging/development.keystore`. Desktop development packages replace Nevumi and use the same local data directory.
 
 ## Online lyrics
 
@@ -163,9 +179,9 @@ Build, test and release instructions are in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 Nevumi uses [AGPL-3.0-or-later](LICENSE). Namida inspired the feature requirements. Nevumi does not include its implementation or assets.
 
-The built-in Tailscale client uses [tsnet](https://tailscale.com/kb/1244/tsnet), under BSD-3-Clause, built without log uploads. Its Go dependencies' license notices ship with the Linux libraries and inside the APK.
+The built-in Tailscale client uses [tsnet](https://tailscale.com/kb/1244/tsnet), under BSD-3-Clause, built without log uploads. Its Go dependencies' license notices ship with the desktop libraries and inside the APK.
 
-MilkDrop rendering uses [projectM](https://github.com/projectM-visualizer/projectm/tree/4967dc003e5206d7df3ff447287f7609c47d2343), under LGPL-2.1-or-later. The desktop window follows the approach used by [Spotifast](https://github.com/crmne/spotifast). Third-party license notices ship with the native libraries. Run `python scripts/package-native-sources.py --output .test-environment/release-sources` to download the exact projectM, evaluator and mpv sources and copy Nevumi's projectM patch. The source URLs and checksums are pinned in [native/CMakeLists.txt](native/CMakeLists.txt) and [scripts/build_mpv.py](scripts/build_mpv.py).
+MilkDrop rendering uses [projectM](https://github.com/projectM-visualizer/projectm/tree/4967dc003e5206d7df3ff447287f7609c47d2343), under LGPL-2.1-or-later. The desktop window follows the approach used by [Spotifast](https://github.com/crmne/spotifast). Third-party license notices ship with the native libraries. Run `python scripts/package-native-sources.py --output .test-environment/release-sources` to download the exact projectM, evaluator, SDL and mpv sources, the FFmpeg and other libraries built into the Windows and macOS packages, and copy Nevumi's projectM patch. The source URLs and checksums are pinned in [native/CMakeLists.txt](native/CMakeLists.txt) and [scripts/build_mpv.py](scripts/build_mpv.py).
 
 The bundled presets and textures retain their upstream authorship and notices, including the [preset pack's distribution notice](https://github.com/projectM-visualizer/presets-cream-of-the-crop/blob/0180df21f5e0bd39b9060cc5de420ed2f1f9e509/LICENSE.md). `python scripts/package-milkdrop-presets.py` reproduces the library from checksum-verified source archives. Each app unpacks the library on first use and reuses it afterward.
 

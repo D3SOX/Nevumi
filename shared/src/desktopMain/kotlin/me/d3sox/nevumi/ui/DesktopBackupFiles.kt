@@ -14,14 +14,14 @@ import org.jetbrains.compose.resources.getString
 internal actual fun rememberBackupFiles(): BackupFiles = remember { DesktopBackupFiles() }
 
 class DesktopBackupFiles(address: String? = null) : BackupFiles {
-    private val portal = PortalFileChooser(address)
-    private suspend fun filter() = portalFilter(getString(Res.string.backup_file_type), "*.[jJ][sS][oO][nN]")
+    private val chooser = desktopFileChooser(address)
+    private suspend fun types() = FileTypes(getString(Res.string.backup_file_type), "json")
 
     override suspend fun open(): String? {
-        val file = portal.choose(getString(Res.string.backup_restore), filter = filter()) ?: return null
+        val file = chooser.choose(getString(Res.string.backup_restore), types = types()) ?: return null
         return withContext(Dispatchers.IO) { file.readText(Charsets.UTF_8) }
     }
 
     override suspend fun save(name: String, text: String): Boolean =
-        portal.save(getString(Res.string.backup_export), filter(), name, text)
+        chooser.save(getString(Res.string.backup_export), types(), name, text)
 }

@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.visualizer.*
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
+import me.d3sox.nevumi.system.defaultDataDirectory
 import kotlinx.coroutines.*
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -51,7 +52,7 @@ internal actual fun MilkDropVisualizer(state: AppState, controller: MusicControl
     }
     SideEffect { playing.set(state.playback.playing) }
     DisposableEffect(state.playback.playing, library, eligible.isNotEmpty()) {
-        val monitor = if (state.playback.playing && eligible.isNotEmpty()) DesktopVisualizerAudio() else null
+        val monitor = if (state.playback.playing && eligible.isNotEmpty()) desktopVisualizerAudio() else null
         val subscription = monitor?.let { VisualizerPcm.subscribe() }
         audio = monitor
         onDispose { monitor?.close(); subscription?.close() }
@@ -61,8 +62,7 @@ internal actual fun MilkDropVisualizer(state: AppState, controller: MusicControl
         try {
             library = withContext(Dispatchers.IO) {
                 ProjectMNative.initialize()
-                val base = System.getenv("XDG_DATA_HOME") ?: "${System.getProperty("user.home")}/.local/share"
-                milkDropLibrary(File(base, "me.d3sox.nevumi/milkdrop"))
+                milkDropLibrary(File(defaultDataDirectory(), "milkdrop"))
             }
         } catch (_: LinkageError) { error = getString(Res.string.sources_milkdrop_load_failed) }
         catch (failure: Exception) { error = failure.message ?: getString(Res.string.sources_milkdrop_open_failed) }

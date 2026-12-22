@@ -6,6 +6,8 @@ import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.StringArray
 import com.sun.jna.Structure
+import me.d3sox.nevumi.system.DesktopSystem
+import me.d3sox.nevumi.system.mpvLibrary
 import java.io.File
 import java.net.URI
 import kotlinx.coroutines.CancellationException
@@ -30,7 +32,10 @@ internal interface LibCLocale : Library {
 }
 
 private val numericLocaleLock = Any()
-private val nativeLocale by lazy { Native.load("c", LibCLocale::class.java) }
+private val nativeLocale by lazy {
+    Native.load(if (DesktopSystem.current == DesktopSystem.WINDOWS) "ucrtbase" else "c", LibCLocale::class.java)
+}
+private val numericLocale = if (DesktopSystem.current == DesktopSystem.LINUX) 1 else 4
 
 internal interface LibMpv : Library {
     fun mpv_create(): Pointer?
@@ -73,10 +78,10 @@ internal class MpvEndFile(pointer: Pointer) : Structure(pointer) {
 }
 
 class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = null, audioDevice: String? = null) : PlaybackEngine {
-    private val native = Native.load("mpv", LibMpv::class.java)
+    private val native = Native.load(mpvLibrary, LibMpv::class.java)
     private val handle = synchronized(numericLocaleLock) {
-        // Linux LC_NUMERIC is 1. libmpv requires C numeric parsing, independently of the UI locale.
-        requireNotNull(nativeLocale.setlocale(1, "C")) { "Could not configure the audio player's numeric locale" }
+        // libmpv requires C numeric parsing, independently of the UI locale.
+        requireNotNull(nativeLocale.setlocale(numericLocale, "C")) { "Could not configure the audio player's numeric locale" }
         requireNotNull(native.mpv_create()) { "Could not create audio player" }
     }
     private val lock = Any()
@@ -109,7 +114,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
 
     init {
         try {
-            // An unset ao lets mpv choose PipeWire/PulseAudio/ALSA. "auto" is not a driver name.
+            // An unset ao lets mpv choose the system's driver, such as PipeWire, WASAPI or Core Audio. "auto" is not a driver name.
             if (audioOutput != "auto") checked(native.mpv_set_option_string(handle, "ao", audioOutput))
             mapOf("vid" to "no", "terminal" to "no", "config" to "no",
                 "idle" to "yes", "keep-open" to "yes", "hr-seek" to "yes").forEach { (name, value) ->

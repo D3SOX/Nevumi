@@ -13,9 +13,9 @@ import org.jetbrains.compose.resources.getString
 internal actual fun rememberEqualizerFiles(): EqualizerFiles = remember { DesktopEqualizerFiles() }
 
 class DesktopEqualizerFiles(address: String? = null) : EqualizerFiles {
-    private val portal = PortalFileChooser(address)
+    private val chooser = desktopFileChooser(address)
     override suspend fun open(): EqualizerDocument? {
-        val file = portal.choose(getString(Res.string.sources_import_equalizer_profile), filter = portalFilter(getString(Res.string.sources_equalizer_apo_text), "*.[tT][xX][tT]")) ?: return null
+        val file = chooser.choose(getString(Res.string.sources_import_equalizer_profile), types = FileTypes(getString(Res.string.sources_equalizer_apo_text), "txt")) ?: return null
         return withContext(Dispatchers.IO) {
             EqualizerDocument(file.nameWithoutExtension.removeSuffix(" ParametricEQ").removeSuffix(" FixedBandEQ"),
                 file.inputStream().use(::readEqualizer))

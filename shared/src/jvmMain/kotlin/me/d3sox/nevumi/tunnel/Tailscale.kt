@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.tunnel
 
+import me.d3sox.nevumi.system.loadNativeLibrary
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -10,9 +11,7 @@ import java.util.Objects
 /** JNI bridge to the bundled userspace Tailscale node (native/tailscale). */
 internal object TailscaleNative {
     private val loadFailure = try {
-        val resources = System.getProperty("compose.application.resources.dir")
-        if (resources != null) System.load(File(resources, "native/libnevumi_tailscale.so").absolutePath)
-        else System.loadLibrary("nevumi_tailscale")
+        loadNativeLibrary("nevumi_tailscale")
         null
     } catch (failure: LinkageError) { failure }
 

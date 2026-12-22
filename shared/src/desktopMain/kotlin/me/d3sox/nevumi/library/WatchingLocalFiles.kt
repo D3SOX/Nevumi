@@ -3,10 +3,12 @@ package me.d3sox.nevumi.library
 import me.d3sox.nevumi.artwork.ArtworkLibrary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import me.d3sox.nevumi.system.DesktopSystem
 import java.io.IOException
 import java.nio.file.FileSystems
 import java.nio.file.FileVisitOption
@@ -33,7 +35,9 @@ class WatchingLocalFiles(private val library: MusicLibrary, artwork: ArtworkLibr
      * 300 ms (or after a second of steady writes). A cover, a sidecar or a partial download changes nothing in the library, so it
      * is ignored, and an unrelated change no longer rescans every library folder.
      */
-    override val changes: Flow<List<String>> = flow {
+    override val changes: Flow<List<String>> = (if (DesktopSystem.current == DesktopSystem.LINUX) folderWatches else treeWatches).flowOn(Dispatchers.IO)
+
+    private val folderWatches: Flow<List<String>> get() = flow {
         FileSystems.getDefault().newWatchService().use { watcher ->
             val directories = mutableMapOf<Path, WatchKey>()
             // Folders that cannot be watched, such as an unreadable lost+found or any past the inotify watch limit, are skipped
@@ -74,19 +78,9 @@ class WatchingLocalFiles(private val library: MusicLibrary, artwork: ArtworkLibr
             val pending = LinkedHashSet<Path>()
             var pendingSince = 0L
             suspend fun flush() {
-                // A folder deleted since its change is scanned through its nearest remaining parent inside the library, which notices
-                // its songs left; a vanished library folder itself is scanned as it was, which marks its songs unavailable.
-                fun remaining(path: Path): Path {
-                    val root = watched.filter { path.startsWith(it) }.minByOrNull { it.nameCount } ?: return path
-                    return generateSequence(path) { it.parent }.takeWhile { it.startsWith(root) }.firstOrNull { Files.isDirectory(it) } ?: path
-                }
-                // A folder inside another pending one is covered by that folder's scan.
-                val folders = pending.map(::remaining)
-                    .distinct().sortedBy { it.nameCount }.fold(mutableListOf<Path>()) { kept, path ->
-                    kept.apply { if (none { path.startsWith(it) }) add(path) }
-                }
+                val folders = foldersToScan(pending, watched)
                 pending.clear()
-                if (folders.isNotEmpty()) emit(folders.map { it.toString() })
+                if (folders.isNotEmpty()) emit(folders)
             }
             while (currentCoroutineContext().isActive) {
                 val roots = roots().map { Path.of(it) }
@@ -130,9 +124,7 @@ class WatchingLocalFiles(private val library: MusicLibrary, artwork: ArtworkLibr
                         aliases.forEach { registerTree(it) }
                     }
                     if (event.kind() == ENTRY_CREATE && folder) registerTree(path)
-                    val music = name.toString().substringAfterLast('.', "").lowercase() in localMusicExtensions
-                    // A new or changed cover image changes the artwork of the folder's songs without embedded artwork.
-                    if (music || isFolderCoverName(name.toString()) || folder || removedFolder) pending.add(directory)
+                    if (affectsLibrary(name.toString()) || folder || removedFolder) pending.add(directory)
                 }
                 // A deleted folder takes its subfolders' watches with it.
                 if (!key.reset()) directories.entries.removeAll { (path, watch) ->
@@ -140,5 +132,67 @@ class WatchingLocalFiles(private val library: MusicLibrary, artwork: ArtworkLibr
                 }
             }
         }
-    }.flowOn(Dispatchers.IO)
+    }
+
+    private val treeWatches: Flow<List<String>> get() = flow {
+        var watched = emptyList<Path>()
+        var watcher: FolderTreeWatcher? = null
+        var started = false
+        val pending = LinkedHashSet<Path>()
+        var pendingSince = 0L
+        try {
+            while (currentCoroutineContext().isActive) {
+                // A library folder on a disconnected drive is watched once it returns.
+                val roots = roots().map { Path.of(it) }.filter { Files.isDirectory(it) }
+                if (roots != watched) {
+                    watcher?.close()
+                    watcher = if (roots.isEmpty()) null else folderTreeWatcher(roots)
+                    // At startup the controller scans what changed while the app was closed. A folder added later may have changed before its
+                    // watch existed, and one that was watched before while the watch was replaced.
+                    if (started) pending.addAll(scanner.pendingRefreshLocations().map { Path.of(it) }.filter { it in roots })
+                    // A vanished library folder is scanned as it was, which marks its songs unavailable.
+                    if (started) pending.addAll(watched - roots.toSet())
+                    watched = roots
+                }
+                started = true
+                if (watcher == null) { delay(1_000); continue }
+                val now = System.currentTimeMillis()
+                if (pending.isNotEmpty() && pendingSince == 0L) pendingSince = now
+                val changed = watcher.poll(if (pending.isEmpty()) 1_000 else 300)
+                if (changed.isEmpty() || pending.isNotEmpty() && now - pendingSince >= 1_000) {
+                    val folders = foldersToScan(pending, watched)
+                    pending.clear()
+                    pendingSince = 0L
+                    if (folders.isNotEmpty()) emit(folders)
+                }
+                for (path in changed) when {
+                    path in watched -> pending.add(path)
+                    // Tag edits stage their files here, so a scan would follow every edit.
+                    path.any { it.toString() == ".nevumi-edits" } -> Unit
+                    affectsLibrary(path.fileName.toString()) || Files.isDirectory(path) || heldSongs(path) -> pending.add(path.parent)
+                }
+            }
+        } finally { watcher?.close() }
+    }
+
+    /** Whether [path] vanished and was a folder with songs. The systems do not tell whether a deleted path was a folder. */
+    private suspend fun heldSongs(path: Path): Boolean = !Files.exists(path) && library.tracks().any { track ->
+        track.sources.any { it.kind == SourceKind.LOCAL && it.available && it.location.startsWith(path.toString() + path.fileSystem.separator) }
+    }
+
+    /** A new or changed cover image changes the artwork of the folder's songs without embedded artwork. */
+    private fun affectsLibrary(name: String) = name.substringAfterLast('.', "").lowercase() in localMusicExtensions || isFolderCoverName(name)
+
+    private fun foldersToScan(pending: Set<Path>, watched: List<Path>): List<String> {
+        // A folder deleted since its change is scanned through its nearest remaining parent inside the library, which notices
+        // its songs left; a vanished library folder itself is scanned as it was, which marks its songs unavailable.
+        fun remaining(path: Path): Path {
+            val root = watched.filter { path.startsWith(it) }.minByOrNull { it.nameCount } ?: return path
+            return generateSequence(path) { it.parent }.takeWhile { it.startsWith(root) }.firstOrNull { Files.isDirectory(it) } ?: path
+        }
+        // A folder inside another pending one is covered by that folder's scan.
+        return pending.map(::remaining).distinct().sortedBy { it.nameCount }.fold(mutableListOf<Path>()) { kept, path ->
+            kept.apply { if (none { path.startsWith(it) }) add(path) }
+        }.map { it.toString() }
+    }
 }
