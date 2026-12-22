@@ -685,6 +685,36 @@ class NavidromeChangesTest {
     }
 
     @Test
+    fun aRecapPlaylistSavedAgainAfterItsDeletionIsKeptWhenTheServersVersionChanged() = runBlocking {
+        val directory = Files.createTempDirectory("recap-deletion-conflict")
+        val store = openMusicStore(directory.resolve("music.db").toString())
+        val http = HttpClient(OkHttp)
+        val client = NavidromeClient(http, System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533", ServerCredentials("fixture", "fixture-password"))
+        val name = "Recap ${Uuid.random()}"
+        try {
+            val changes = NavidromeChanges(store, MusicLibrary(store)) { client }
+            client.songs().forEach { changes.importSong(client, it) }
+            val songs = MusicLibrary(store).tracks().map { it.id }
+            val playlists = Playlists(store)
+            val id = playlists.saveRecap(2026, name, "", songs.take(1)).id
+            changes.publishPlaylist(id)
+            changes.synchronize()
+            val remote = client.playlists().single { it.name == name }
+            playlists.delete(id)
+            client.savePlaylist("$name, edited elsewhere", listOf(client.songs().last().id), remote.id)
+            playlists.saveRecap(2026, "$name again", "", songs)
+            changes.synchronize()
+            val kept = assertNotNull(playlists.get(id))
+            assertEquals(listOf("$name again", songs, null), listOf(kept.name, kept.trackIds, kept.conflict))
+            changes.importPlaylists(client)
+            assertEquals(setOf("$name again", "$name, edited elsewhere"), playlists.all().map { it.name }.filter { it.startsWith(name) }.toSet())
+        } finally {
+            client.playlists().filter { it.name.startsWith(name) }.forEach { client.deletePlaylist(it.id) }
+            store.close(); http.close(); directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun anOfflineDeletionDoesNotEraseAPlaylistThatChangedOnTheServer() = runBlocking {
         val directory = Files.createTempDirectory("playlist-deletion-conflict")
         val store = openMusicStore(directory.resolve("music.db").toString())

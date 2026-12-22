@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -43,23 +42,23 @@ import me.d3sox.nevumi.resources.recap_previous
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.hypot
 
-/** True when the system asks for no animations; pages then show their final state and wait for the user. */
+/** True when the system asks for no animations or a screen reader is on; pages then show their final state and wait for the user. */
 @Composable
-internal fun rememberStillMotion(): Boolean = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+private fun rememberStillPages(): Boolean = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f || rememberScreenReader()
 
 /** Moves [playback] on while [running], and opens the next page once one is over. */
 @Composable
 private fun RecapClock(playback: RecapPlayback, pages: List<RecapPage>, running: Boolean, still: Boolean) {
-    // Someone who needs longer to read, or who uses a screen reader, turns the pages themselves.
+    // Someone who needs longer to read turns the pages themselves.
     val accessibility = LocalAccessibilityManager.current
-    val screenReader by rememberUpdatedState(rememberScreenReader())
-    fun advances() = !screenReader && (accessibility == null || accessibility.calculateRecommendedTimeoutMillis(TIMEOUT, containsText = true, containsControls = true) <= TIMEOUT)
+    fun advances() = accessibility == null || accessibility.calculateRecommendedTimeoutMillis(TIMEOUT, containsText = true, containsControls = true) <= TIMEOUT
     LaunchedEffect(playback.index, running, still) {
         if (still) { playback.time = RECAP_SETTLED; return@LaunchedEffect }
         if (!running) return@LaunchedEffect
         val page = pages[playback.index]
         var last = withFrameNanos { it }
-        while (playback.time < RECAP_SETTLED) {
+        // Past its last movement a page only waits to be turned.
+        while (playback.time < RECAP_SETTLED || playback.index < playback.last && advances()) {
             withFrameNanos { now ->
                 // A page that takes long to appear starts late rather than halfway through.
                 playback.time += ((now - last) / 1e9f).coerceIn(0f, .05f)
@@ -75,7 +74,7 @@ private fun RecapClock(playback: RecapPlayback, pages: List<RecapPage>, running:
 internal fun RecapPlayer(playback: RecapPlayback, pages: List<RecapPage>, painter: RecapPainter, active: Boolean, top: Int, bottom: Int,
     controls: @Composable BoxScope.() -> Unit) {
     var held by remember { mutableStateOf(false) }
-    val still = rememberStillMotion()
+    val still = rememberStillPages()
     RecapClock(playback, pages, active && !held && !playback.paused, still)
     val page = pages[playback.index]
     val position = stringResource(Res.string.recap_page, playback.index + 1, pages.size)

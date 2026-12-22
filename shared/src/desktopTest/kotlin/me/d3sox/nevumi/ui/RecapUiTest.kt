@@ -87,7 +87,8 @@ class RecapUiTest {
                     "Your top songs. 1, 夜に駆ける", "Your artist of the year: ずっと真夜中", "Your top artists. 1, ずっと真夜中", "Your top albums", "$year. 105 minutes")
                 for (page in order) {
                     onNodeWithTag("recap-page").performTouchInput { click(centerRight - androidx.compose.ui.geometry.Offset(20f, 0f)) }
-                    play(4_000)
+                    // Every frame is painted here, so pages play to their end only for the captures.
+                    play(if (System.getenv("NEVUMI_UI_SNAPSHOTS") == null) 400 else 4_000)
                     shows(page)
                     captureUiSnapshot("recap-${order.indexOf(page) + 1}")
                 }

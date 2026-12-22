@@ -204,6 +204,14 @@ class LibrarySyncTest {
             }
             assertEquals(listOf("Your 2026 in review"), phone.second.all().map { it.name })
             assertEquals(listOf("Your 2026 in review"), desktop.second.all().map { it.name })
+            // A name the user chose is not lost, though.
+            phone.second.rename("recap-2026", "Phone name")
+            desktop.second.rename("recap-2026", "Desktop name")
+            repeat(3) {
+                desktop.first.merge(phone.first.snapshot())
+                phone.first.merge(desktop.first.snapshot())
+            }
+            assertEquals(setOf("Phone name", "Desktop name"), phone.second.all().map { it.name.removeSuffix(" (conflict copy)") }.toSet())
         } finally { stores.forEach { it.close() }; directory.toFile().deleteRecursively() }
     }
 

@@ -96,10 +96,10 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
     /** Listens whose song had no source on a Navidrome profile's server yet; a later library refresh can link them. */
     private var unlinked = emptyList<Listen>()
     /** Takes over the plays that connected Last.fm accounts have from other apps and devices. */
-    val lastFmHistory = LastFmHistory(store, now) { profileId, from, until ->
+    val lastFmHistory = LastFmHistory(store, now) { profileId, from, until, page ->
         val profile = store.read<ScrobblingProfile>("scrobbling-profile:$profileId")
             ?: throw ScrobbleException(ScrobbleFailure.AUTHORIZATION, "Reconnect your Last.fm account.")
-        lastFmClient(profile).recentPlays(profile.username, from, until)
+        lastFmClient(profile).recentPlays(profile.username, from, until, page)
     }
     fun onPlayback(status: PlaybackStatus) { playback.value = status }
 

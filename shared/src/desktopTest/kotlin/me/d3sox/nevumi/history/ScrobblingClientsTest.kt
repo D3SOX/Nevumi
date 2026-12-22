@@ -96,8 +96,8 @@ class ScrobblingClientsTest {
                 "@attr":{"user":"fixture","totalPages":"3","page":"1","perPage":"200","total":"412"}}}"""
             assertEquals(LastFmPage(listOf(LastFmPlay(1_700_000_300, "Nova", "Dawn", "First Light"), LastFmPlay(1_700_000_000, "Echo", "Dusk")), 3, 412),
                 client.recentPlays("fixture", 5, 1_700_000_400))
-            assertEquals(mapOf("method" to "user.getRecentTracks", "user" to "fixture", "from" to "5", "to" to "1700000400", "limit" to "200", "sk" to "fixture-session"),
-                listOf("method", "user", "from", "to", "limit", "sk").associateWith { form!![it] })
+            assertEquals(mapOf("method" to "user.getRecentTracks", "user" to "fixture", "from" to "5", "to" to "1700000400", "limit" to "200", "page" to "1", "sk" to "fixture-session"),
+                listOf("method", "user", "from", "to", "limit", "page", "sk").associateWith { form!![it] })
             payload = """{"recenttracks":{"track":{"artist":{"name":"Solo"},"name":"Only","album":{"#text":""},"date":{"uts":"7"}},"@attr":{"totalPages":"1","total":"1"}}}"""
             assertEquals(listOf(LastFmPlay(7, "Solo", "Only")), client.recentPlays("fixture", 0, 9).plays)
             payload = """{"recenttracks":{"track":[],"@attr":{"totalPages":"0","total":"0"}}}"""

@@ -333,7 +333,8 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
                 store.transaction {
                     val key = "playlist-removal:${removal.playlist.id}"
                     if (store.read<PlaylistRemoval>(key) == removal) {
-                        store.put("playlist:${removal.playlist.id}", "playlists", removal.playlist.copy(pendingSync = true,
+                        // A recap playlist keeps its ID, so it can have been saved again; the server's version then becomes a playlist of its own.
+                        if (store.read<Playlist>("playlist:${removal.playlist.id}") == null) store.put("playlist:${removal.playlist.id}", "playlists", removal.playlist.copy(pendingSync = true,
                             server = link.copy(id = remote.id, readOnly = remote.readOnly || remote.owner != connection.username),
                             conflict = PlaylistConflict(remote.name, remote.songIds, remoteTracks, deletionRequested = true, description = remote.description)))
                         store.database.records().delete(key)

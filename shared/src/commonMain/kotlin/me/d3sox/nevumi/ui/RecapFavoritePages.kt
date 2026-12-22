@@ -152,8 +152,8 @@ private fun albumWall(count: Int, bounds: Rect, wide: Boolean): List<Rect> {
 internal fun artistPage(content: RecapContent): RecapPage {
     val artist = content.artists.first()
     val intro = stringResource(Res.string.recap_artist_intro)
-    val detail = stringResource(Res.string.recap_artist_detail, playsLabel(artist), groupedCount(artist.trackIds.size.toLong(), Res.plurals.songs),
-        formatListeningDuration(artist.listenedMs))
+    val detail = content.measured(stringResource(Res.string.recap_artist_detail, playsLabel(artist), groupedCount(artist.trackIds.size.toLong(), Res.plurals.songs),
+        formatListeningDuration(artist.listenedMs)))
     val cover = content.cover(artist)
     return RecapPage("artist", 7.5f, "$intro: ${artist.name}. $detail", RecapColors.forest, RecapColors.mint) {
         // The name fills the page in lines that swell and shrink like a wave.

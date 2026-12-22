@@ -136,11 +136,11 @@ class LastFmClient(private val http: HttpClient, private val apiKey: String, pri
     }
 
     /**
-     * A page of [username]'s plays that started from [from] until before [until], in epoch seconds, newest first. It is signed
+     * [page], counted from 1, of [username]'s plays that started from [from] until before [until], in epoch seconds, newest first. It is signed
      * with the user's session, because Last.fm keeps the plays of accounts that hide them for their owner.
      */
-    suspend fun recentPlays(username: String, from: Long, until: Long): LastFmPage = scrobbleRequest {
-        val recent = request("user.getRecentTracks", mapOf("user" to username, "from" to from.toString(), "to" to until.toString(), "limit" to "200",
+    suspend fun recentPlays(username: String, from: Long, until: Long, page: Int = 1): LastFmPage = scrobbleRequest {
+        val recent = request("user.getRecentTracks", mapOf("user" to username, "from" to from.toString(), "to" to until.toString(), "limit" to "200", "page" to page.toString(),
             "sk" to requireNotNull(sessionKey) { "Sign in to Last.fm" })).getValue("recenttracks").jsonObject
         fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
         fun JsonObject.name(key: String) = when (val value = this[key]) { is JsonObject -> value.text("#text").ifEmpty { value.text("name") }; else -> text(key) }

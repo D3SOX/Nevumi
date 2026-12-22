@@ -22,7 +22,9 @@ import androidx.compose.ui.unit.LayoutDirection
 /** The pages [content] has something to show on, in the order they play. */
 @Composable
 internal fun recapPages(content: RecapContent): List<RecapPage> = listOfNotNull(
-    coverPage(content), timePage(content), monthsPage(content),
+    coverPage(content), timePage(content),
+    // A year can consist of a listen that has only just started.
+    if (content.recap.report.listenedMs > 0) monthsPage(content) else null,
     if (content.genres.isNotEmpty()) genresPage(content) else null,
     if (content.songs.isNotEmpty()) songPage(content) else null,
     if (content.songs.size > 1) songsPage(content) else null,

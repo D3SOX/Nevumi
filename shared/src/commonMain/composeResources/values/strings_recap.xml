@@ -26,6 +26,9 @@
     <!-- Plays from Last.fm, e.g. "Includes 3,204 plays from Last.fm with an estimated length." -->
     <string name="recap_time_lastfm">Includes %1$s from Last.fm with an estimated length.</string>
 
+    <!-- Follows a listening time or a sentence ending in one, e.g. "3,195 minutes, partly estimated" -->
+    <string name="recap_partly_estimated">%1$s, partly estimated</string>
+
     <!-- Months -->
     <string name="recap_months_intro">Your biggest month was</string>
     <!-- Minutes, then the longest day and its listening time -->

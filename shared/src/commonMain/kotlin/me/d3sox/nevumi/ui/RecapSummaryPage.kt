@@ -19,7 +19,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun summaryPage(content: RecapContent): RecapPage {
     val minutes = groupedNumber(content.minutes)
     val words = SummaryWords(content.recap.year.toString(), minutes,
-        pluralStringResource(Res.plurals.recap_minutes, content.minutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), "").trim(),
+        content.measured(pluralStringResource(Res.plurals.recap_minutes, content.minutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), "").trim()),
         listOf(stringResource(Res.string.recap_top_artists) to content.artists, stringResource(Res.string.recap_top_songs) to content.songs).filter { it.second.isNotEmpty() },
         content.genres.firstOrNull()?.let { stringResource(Res.string.recap_top_genre) to it.name }, recordedPeriod(content))
     val first = content.songs.firstOrNull()

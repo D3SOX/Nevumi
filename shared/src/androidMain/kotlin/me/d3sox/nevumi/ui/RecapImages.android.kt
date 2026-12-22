@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.UUID
 
 internal actual fun encodePng(image: ImageBitmap): ByteArray =
     ByteArrayOutputStream().also { image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
@@ -33,8 +34,11 @@ private class AndroidRecapImageSharer(private val context: Context) : RecapImage
 
     override suspend fun share(images: List<RecapImage>) {
         val uris = withContext(Dispatchers.IO) {
-            // Only this folder is open to other apps, and only for images the user shares.
-            val folder = File(context.cacheDir, "recap").apply { deleteRecursively(); mkdirs() }
+            // Only this folder is open to other apps, and only for images the user shares. An app may read them long after the share
+            // sheet closed, so images stay for a day and every share has a folder of its own.
+            val shared = File(context.cacheDir, "recap")
+            shared.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000 }?.forEach { it.deleteRecursively() }
+            val folder = File(shared, UUID.randomUUID().toString()).apply { mkdirs() }
             images.map { image ->
                 val file = File(folder, image.name).apply { writeBytes(image.png) }
                 FileProvider.getUriForFile(context, "${context.packageName}.recap-images", file)

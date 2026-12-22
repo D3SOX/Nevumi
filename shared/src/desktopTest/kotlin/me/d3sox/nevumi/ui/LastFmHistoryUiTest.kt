@@ -33,7 +33,8 @@ class LastFmHistoryUiTest {
         val directory = Files.createTempDirectory("lastfm-history-ui")
         val store = openMusicStore(directory.resolve("library.db").toString())
         val library = MusicLibrary(store)
-        val second = System.currentTimeMillis() / 1_000
+        // In the middle of a year, whenever the test runs.
+        val second = java.time.LocalDate.now().withDayOfYear(150).minusYears(1).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toEpochSecond()
         val requests = mutableListOf<String?>()
         val secondPage = CompletableDeferred<Unit>()
         // Two plays of a song from the library and one of a song it does not have, a page each for the first and the rest.

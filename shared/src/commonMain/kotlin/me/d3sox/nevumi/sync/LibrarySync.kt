@@ -443,8 +443,9 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
                 if (concurrent) {
                     val loser = if (playlist.revision > previous!!.revision) previous else playlist
                     val localKeys = if (loser === previous) previous.trackKeys else mappedTracks.filterNotNull()
-                    // Every device builds the recap playlists from the shared history, so a second copy would only be a duplicate.
-                    if (!loser.deleted && !isRecapPlaylist(playlist.id)) applyPlaylist(loser.copy(
+                    // Every device builds the recap playlists from its history, so a copy of one would only be a duplicate unless it was renamed.
+                    val duplicate = isRecapPlaylist(playlist.id) && previous.name == playlist.name && previous.description == playlist.description
+                    if (!loser.deleted && !duplicate) applyPlaylist(loser.copy(
                         id = "${playlist.id}-conflict-${loser.revision.deviceId}-${loser.revision.counter}",
                         name = "${loser.name} (conflict copy)"), localKeys)
                 }

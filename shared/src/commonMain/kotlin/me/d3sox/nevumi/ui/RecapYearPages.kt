@@ -123,7 +123,7 @@ internal fun monthsPage(content: RecapContent): RecapPage {
     val longest = recap.days.indices.maxBy { recap.days[it] }
     val intro = stringResource(Res.string.recap_months_intro)
     val name = monthName(biggest)
-    val detail = stringResource(Res.string.recap_months_detail, minutesLabel(totals[biggest]), formatRecapDay(recap.year, longest),
+    val detail = stringResource(Res.string.recap_months_detail, content.measured(minutesLabel(totals[biggest])), formatRecapDay(recap.year, longest),
         formatListeningDuration(recap.days[longest]))
     val months = totals.indices.map { monthName(it) }
     val spoken = months.zip(totals.map { formatListeningDuration(it) }).joinToString { (month, time) -> "$month $time" }

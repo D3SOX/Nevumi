@@ -28,10 +28,10 @@ class LastFmHistoryTest {
     private class Account(var plays: List<LastFmPlay>, private val size: Int = 2) {
         var requests = 0
         var failAt: Int? = null
-        fun read(from: Long, until: Long): LastFmPage {
+        fun read(from: Long, until: Long, page: Int): LastFmPage {
             if (++requests == failAt) throw ScrobbleException(ScrobbleFailure.RETRYABLE, "Last.fm request failed: code 29")
             val matching = plays.filter { it.at in from..<until }.sortedByDescending { it.at }
-            return LastFmPage(matching.take(size), (matching.size + size - 1) / size, matching.size)
+            return LastFmPage(matching.drop((page - 1) * size).take(size), (matching.size + size - 1) / size, matching.size)
         }
     }
 
@@ -74,8 +74,10 @@ class LastFmHistoryTest {
         fun kept(plays: List<LastFmPlay>) = newListens(lastFmListens(plays, listOf(song, other)), own).map { it.startedAt / 1_000 - start }
         fun kept(vararg plays: LastFmPlay) = kept(plays.toList())
         assertEquals(emptyList(), kept(LastFmPlay(start, "Mira Vale", "Glass Harbour")))
-        // Last.fm corrected the name, but only one song can start in a second.
-        assertEquals(emptyList(), kept(LastFmPlay(start, "Vale, Mira", "Glass Harbor")))
+        // Last.fm corrected the artist or the title, while another device can have started another song in the same second.
+        assertEquals(emptyList(), kept(LastFmPlay(start, "Vale, Mira", "Glass Harbour")))
+        assertEquals(emptyList(), kept(LastFmPlay(start, "Mira Vale", "Glass Harbor")))
+        assertEquals(listOf(0L), kept(LastFmPlay(start, "Juno Okafor", "Marigold")))
         assertEquals(emptyList(), kept(LastFmPlay(start + 90, "Mira Vale", "Glass Harbour")))
         assertEquals(listOf(-240L, 240), kept(LastFmPlay(start - 240, "Mira Vale", "Glass Harbour"), LastFmPlay(start + 240, "Mira Vale", "Glass Harbour")))
         assertEquals(listOf(90L), kept(LastFmPlay(start + 90, "Mira Vale", "Afterimage")))
@@ -85,10 +87,19 @@ class LastFmHistoryTest {
     }
 
     @Test
+    fun aSongStoppedEarlyDoesNotHideAPlaySoonAfterIt() {
+        val song = song("Glass Harbour")
+        val stopped = recorded(song, start).copy(listenedMs = 1_000, playedMs = 1_000)
+        val later = lastFmListens(listOf(LastFmPlay(start + 60, "Mira Vale", "Glass Harbour")), listOf(song))
+        assertEquals(later, newListens(later, listOf(stopped)))
+        assertEquals(emptyList(), newListens(later, listOf(stopped.copy(ended = false))))
+    }
+
+    @Test
     fun anInterruptedImportGoesOnWhereItStoppedAndLaterChecksAddLatePlays() = withStore { store ->
         val account = Account((0L..6).map { LastFmPlay(start + it * 300, "Mira Vale", "Song $it") } + LastFmPlay(start + 900, "Echo", "Same second") + LastFmPlay(12, "Nova", "Unset clock"))
         var now = (start + 10_000) * 1_000
-        val history = LastFmHistory(store, { now }) { _, from, until -> account.read(from, until) }
+        val history = LastFmHistory(store, { now }) { _, from, until, page -> account.read(from, until, page) }
         suspend fun stored() = store.list<LastFmPlays>(LASTFM_PLAYS).flatMap { it.plays }.map { it.title }.sorted()
         history.refresh()
         assertEquals(0, account.requests)
@@ -125,30 +136,31 @@ class LastFmHistoryTest {
         val account = Account((0..4).map { LastFmPlay(start, "Mira Vale", "Bulk $it") } + LastFmPlay(start - 500, "Mira Vale", "Before"))
         for (inclusive in 0L..1) {
             var requests = 0
-            val history = LastFmHistory(store, { (start + 10_000) * 1_000 }) { _, from, until ->
+            val history = LastFmHistory(store, { (start + 10_000) * 1_000 }) { _, from, until, page ->
                 check(++requests < 20) { "The import does not come to an end" }
-                account.read(from, until + inclusive)
+                account.read(from, until + inclusive, page)
             }
             history.include("fixture")
             assertTrue(history.refresh())
-            assertTrue(store.list<LastFmPlays>(LASTFM_PLAYS).flatMap { it.plays }.any { it.title == "Before" })
+            assertEquals(account.plays.toSet(), store.list<LastFmPlays>(LASTFM_PLAYS).flatMap { it.plays }.toSet())
             history.remove()
         }
         var broken = true
-        val history = LastFmHistory(store, { (start + 10_000) * 1_000 }) { _, from, until -> if (broken) LastFmPage(emptyList(), 3, 6) else account.read(from, until) }
+        val history = LastFmHistory(store, { (start + 10_000) * 1_000 }) { _, from, until, page -> if (broken) LastFmPage(emptyList(), 3, 6) else account.read(from, until, page) }
         history.include("fixture")
         assertFalse(history.refresh())
         assertTrue(history.observe().first().single().importing)
         broken = false
         assertTrue(history.refresh())
         assertNull(history.observe().first().single().error)
+        assertEquals(account.plays.toSet(), store.list<LastFmPlays>(LASTFM_PLAYS).flatMap { it.plays }.toSet())
     }
 
     @Test
     fun oneAccountThatCannotBeReadDoesNotHoldBackTheOthers() = withStore { store ->
         val account = Account(listOf(LastFmPlay(start, "Mira Vale", "Song")))
-        val history = LastFmHistory(store, { (start + 10_000) * 1_000 }) { profile, from, until ->
-            if (profile == "a-hidden") throw ScrobbleException(ScrobbleFailure.REJECTED, "Hidden") else account.read(from, until)
+        val history = LastFmHistory(store, { (start + 10_000) * 1_000 }) { profile, from, until, page ->
+            if (profile == "a-hidden") throw ScrobbleException(ScrobbleFailure.REJECTED, "Hidden") else account.read(from, until, page)
         }
         history.include("a-hidden")
         history.include("b-open")
@@ -165,9 +177,9 @@ class LastFmHistoryTest {
         val account = Account((0L..6).map { LastFmPlay(start + it * 300, "Mira Vale", "Song $it") })
         lateinit var history: LastFmHistory
         var interfere = true
-        history = LastFmHistory(store, { (start + 10_000) * 1_000 }) { profile, from, until ->
+        history = LastFmHistory(store, { (start + 10_000) * 1_000 }) { profile, from, until, page ->
             if (interfere && account.requests == 2) { interfere = false; history.remove(profile); history.include(profile) }
-            account.read(from, until)
+            account.read(from, until, page)
         }
         history.include("fixture")
         history.refresh()
@@ -183,7 +195,7 @@ class LastFmHistoryTest {
         val own = library.importTrack(TrackMetadata("Glass Harbour", "Mira Vale", durationMs = 240_000), TrackSource("own", SourceKind.LOCAL, "/own.flac"))
         history.import(listOf(recorded(own, start)))
         val account = Account(listOf(LastFmPlay(start, "Mira Vale", "Glass Harbour"), LastFmPlay(start + 600, "Mira Vale", "Glass Harbour"), LastFmPlay(start + 1_200, "Juno Okafor", "Marigold")))
-        val service = LastFmHistory(store, { (start + 10_000) * 1_000 }) { _, from, until -> account.read(from, until) }
+        val service = LastFmHistory(store, { (start + 10_000) * 1_000 }) { _, from, until, page -> account.read(from, until, page) }
         service.include("fixture")
         service.refresh()
         assertEquals(listOf(start + 1_200, start + 600, start), history.all().map { it.startedAt / 1_000 })

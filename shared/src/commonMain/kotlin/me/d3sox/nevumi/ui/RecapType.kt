@@ -41,6 +41,9 @@ internal fun rememberElasticType(measurer: TextMeasurer): ElasticType {
 }
 
 internal class ElasticType(private val families: List<FontFamily>, private val measurer: TextMeasurer) {
+    /** The ways to break a text into lines, which a page asks for in every frame. */
+    private val breaks = HashMap<Pair<String, Int>, List<List<String>>>()
+
     private fun cut(text: String, index: Int): ElasticText {
         val layout = measurer.measure(text, TextStyle(fontFamily = families[index], fontWeight = FontWeight.Black, fontSize = SIZE.sp,
             // The narrow cuts are drawn so tight that their letters touch once they are stretched.
@@ -79,10 +82,13 @@ internal class ElasticType(private val families: List<FontFamily>, private val m
 
     /** Breaks [text] into up to [maxLines] lines that together cover as much of [width] by [height] as they can. */
     fun poster(text: String, width: Float, height: Float, maxLines: Int = 4, gap: Float = height * .035f): ElasticBlock {
-        val words = text.split(' ').filter { it.isNotEmpty() }.ifEmpty { listOf(text) }
-        return (1..minOf(maxLines, words.size)).map { count ->
-            val row = (height - gap * (count - 1)) / count
-            ElasticBlock(balanced(words, count).map { fit(it, width, row) }, gap)
+        val breaks = breaks.getOrPut(text to maxLines) {
+            val words = text.split(' ').filter { it.isNotEmpty() }.ifEmpty { listOf(text) }
+            (1..minOf(maxLines, words.size)).map { balanced(words, it) }
+        }
+        return breaks.map { lines ->
+            val row = (height - gap * (lines.size - 1)) / lines.size
+            ElasticBlock(lines.map { fit(it, width, row) }, gap)
         }.maxBy { block -> block.lines.sumOf { (it.width * it.height).toDouble() } }
     }
 

@@ -57,9 +57,11 @@ internal fun RecapShareScreen(content: RecapContent, painter: RecapPainter, page
     fun send(done: suspend (List<RecapImage>) -> String?) = scope.launch {
         busy = true
         message = null
+        // The grid stays usable meanwhile, so later choices count for the next time.
+        val sent = pages.filter { it.id in chosen }
         try {
             val complete = painter.withImages(content.loadCovers())
-            val images = pages.filter { it.id in chosen }.map { page ->
+            val images = sent.map { page ->
                 // Painting stays on this thread, so one page a frame; writing the file takes longest and does not have to.
                 withFrameNanos { }
                 val image = renderRecapImage(page, complete, year)
@@ -85,7 +87,7 @@ internal fun RecapShareScreen(content: RecapContent, painter: RecapPainter, page
                 }
             }
             RecapShareActions(sharer.copies, chosen.size, busy, message, Modifier.align(Alignment.CenterHorizontally),
-                save = { send { if (sharer.save(it)) getPluralString(Res.plurals.recap_share_saved, it.size) else null } },
+                save = { send { if (sharer.save(it)) getPluralString(Res.plurals.recap_share_saved, it.size, it.size) else null } },
                 share = { send { sharer.share(it); if (sharer.copies) getString(Res.string.recap_share_copied) else null } })
         }
     }

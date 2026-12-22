@@ -9,8 +9,10 @@ import me.d3sox.nevumi.history.ListeningRecap
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.plays
 import me.d3sox.nevumi.resources.recap_minutes
+import me.d3sox.nevumi.resources.recap_partly_estimated
 import org.jetbrains.compose.resources.PluralStringResource
 import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 
 /** A recap with the covers its pages show. */
 internal class RecapContent(val recap: ListeningRecap, private val artwork: Map<String, String>) {
@@ -39,6 +41,10 @@ internal class RecapContent(val recap: ListeningRecap, private val artwork: Map<
 internal class RecapEntry(val place: Int, val name: String, val detail: String, val plays: String, val cover: String?) {
     val spoken get() = listOf("${place + 1}", name, detail, plays).filter { it.isNotBlank() }.joinToString()
 }
+
+/** Marks [time] as an estimate where plays from Last.fm are part of it, on every page, since each can be shared alone. */
+@Composable
+internal fun RecapContent.measured(time: String): String = if (recap.lastFmPlays == 0) time else stringResource(Res.string.recap_partly_estimated, time)
 
 @Composable
 internal fun RecapContent.entries(ranks: List<ListeningRank>): List<RecapEntry> =

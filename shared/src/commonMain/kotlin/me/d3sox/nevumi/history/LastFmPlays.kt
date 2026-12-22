@@ -28,7 +28,10 @@ private const val TYPICAL_SONG_MS = 210_000L
 /** What a scrobbler hears at least before it reports a song: half of it, or four minutes. */
 private fun leastHeard(durationMs: Long) = minOf(durationMs / 2, 240_000)
 
-/** Plays of this listen's song that start closer together are one play, reported twice; of an unknown length, only reports of the same moment are. */
+/**
+ * Plays of this listen's song that start closer together are one play, reported twice. Last.fm takes no songs of up to 30 seconds, so
+ * even one of unknown length does not play again sooner.
+ */
 private val Listen.apart: Long get() = if (metadata.durationMs > 0) leastHeard(metadata.durationMs) else 30_000
 
 // Streaming services add these to titles that files are tagged without.
@@ -95,14 +98,17 @@ internal fun lastFmListens(plays: List<LastFmPlay>, tracks: List<Track>): List<L
  */
 internal fun newListens(lastFm: List<Listen>, recorded: List<Listen>): List<Listen> {
     val keys = SongKeys()
-    val seconds = recorded.mapTo(HashSet()) { it.startedAt / 1_000 }
+    val seconds = recorded.groupBy({ it.startedAt / 1_000 }, { it.metadata })
     val starts = HashMap<String, MutableList<Long>>()
     fun names(listen: Listen) = listOf(listen.trackId, keys.of(listen.metadata.artist, listen.metadata.title))
-    for (listen in recorded) for (name in names(listen)) starts.getOrPut(name) { mutableListOf() } += listen.startedAt
+    // A song that Nevumi stopped early was not scrobbled, so a play soon after it is another one.
+    for (listen in recorded) if (listen.qualified || !listen.ended) for (name in names(listen)) starts.getOrPut(name) { mutableListOf() } += listen.startedAt
     for (times in starts.values) times.sort()
+    // Last.fm corrects some names, so in the very same second either the artist or the title is enough.
+    fun corrected(a: TrackMetadata, b: TrackMetadata) = keys.of(a.artist, "") == keys.of(b.artist, "") || keys.of("", a.title) == keys.of("", b.title)
     return lastFm.filterNot { listen ->
-        val second = listen.startedAt / 1_000
-        (second - 1..second + 1).any { it in seconds } || names(listen).any { starts[it]?.hasWithin(listen.startedAt, listen.apart) == true }
+        seconds[listen.startedAt / 1_000]?.any { corrected(it, listen.metadata) } == true ||
+            names(listen).any { starts[it]?.hasWithin(listen.startedAt, listen.apart) == true }
     }
 }
 

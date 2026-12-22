@@ -68,14 +68,18 @@ class PlaylistController internal constructor(private val context: ControllerCon
         val before = collections.get(recapPlaylistId(year))
         val saved = collections.saveRecap(year, name, description, trackIds)
         val key = "playlist:${saved.id}"
-        if (before == null && cover != null) artwork?.save(key, cover)
+        // Without its own cover the playlist shows one of its songs, which is no reason to report that it could not be saved.
+        suspend fun saveCover() {
+            try { if (cover != null) artwork?.save(key, cover) } catch (error: Exception) { rethrowCancellation(error) }
+        }
+        if (before == null) saveCover()
         refreshPlaylists()
         if (before != null) context.confirm(Res.string.notice_playlist_updated, ActionDestination.PLAYLISTS,
             undo = { collections.replaceTracks(saved.id, before.trackIds); refreshPlaylists() },
             redo = { collections.replaceTracks(saved.id, trackIds); refreshPlaylists() })
         else context.confirm(Res.string.notice_playlist_created, ActionDestination.PLAYLISTS,
             undo = { collections.delete(saved.id); artwork?.remove(key); refreshPlaylists() },
-            redo = { collections.restore(saved); cover?.let { artwork?.save(key, it) }; refreshPlaylists() })
+            redo = { collections.restore(saved); saveCover(); refreshPlaylists() })
     }
     private suspend fun refreshPlaylists() {
         val updated = playlists?.all().orEmpty()

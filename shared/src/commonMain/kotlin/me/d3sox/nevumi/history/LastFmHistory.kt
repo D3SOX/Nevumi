@@ -23,9 +23,9 @@ data class LastFmPage(val plays: List<LastFmPlay>, val pages: Int, val total: In
 /** An account whose plays belong to the history; [plays] of about [expected] are here, and [checkedAt] is 0 until all are. */
 data class LastFmHistoryStatus(val profileId: String, val plays: Int, val expected: Int, val importing: Boolean, val checkedAt: Long, val error: String? = null)
 
-/** Reading plays from [from] back from [cursor], in epoch seconds. Once it reaches [from], every play up to [started] is here. */
+/** Reading [page] of the plays from [from] until before [cursor], in epoch seconds. Once it reaches [from], every play up to [started] is here. */
 @Serializable
-private data class LastFmPass(val from: Long, val started: Long, val cursor: Long)
+private data class LastFmPass(val from: Long, val started: Long, val cursor: Long, val page: Int = 1)
 
 /** Exists for each account whose plays are included. Everything up to [complete] is here, apart from plays reported late. */
 @Serializable
@@ -43,8 +43,8 @@ private fun key(profileId: String, span: Long) = "lastfm-plays:$profileId:$span"
  * removed again. An interrupted import goes on where it stopped.
  */
 class LastFmHistory(private val store: MusicStore, private val now: () -> Long,
-    /** Reads the page of plays of an account that started from the first time until before the second, in epoch seconds. */
-    private val read: suspend (profileId: String, from: Long, until: Long) -> LastFmPage) {
+    /** Reads a page, counted from 1, of the plays of an account that started from the first time until before the second, in epoch seconds. */
+    private val read: suspend (profileId: String, from: Long, until: Long, page: Int) -> LastFmPage) {
     private val reading = Mutex()
     private val wake = Channel<Unit>(Channel.CONFLATED)
     /** What went wrong at the last attempt, by account. */
@@ -111,13 +111,16 @@ class LastFmHistory(private val store: MusicStore, private val now: () -> Long,
             while (true) {
                 val pass = current.pass ?: return
                 if (included(account.profileId)?.id != account.id) return
-                val page = read(account.profileId, pass.from, pass.cursor)
+                val page = read(account.profileId, pass.from, pass.cursor, pass.page)
                 gathered += page.plays.filter { it.at in FIRST_SECOND..pass.started }
                 if (current.checkedAt == 0L && current.expected == 0) current = current.copy(expected = page.total)
-                current = if (page.pages <= 1) current.copy(pass = null, complete = pass.started, checkedAt = pass.started * 1_000)
-                    else current.copy(pass = pass.copy(cursor = page.next(pass.cursor)))
+                current = if (page.pages <= pass.page) current.copy(pass = null, complete = pass.started, checkedAt = pass.started * 1_000)
+                    else current.copy(pass = pass.after(page))
                 // Every save makes the app work out its statistics again, so a long import saves only now and then.
-                if (current.pass == null || gathered.size >= SAVE_EVERY) current = save(current, gathered) ?: return
+                if (current.pass == null || gathered.size >= SAVE_EVERY) {
+                    current = save(current, gathered) ?: return
+                    gathered.clear()
+                }
                 delay(PAUSE_MS)
             }
         } catch (error: Exception) {
@@ -127,15 +130,15 @@ class LastFmHistory(private val store: MusicStore, private val now: () -> Long,
         }
     }
 
-    /** Where the page after this one starts, which always lies before [cursor], so that reading comes to an end. */
-    private fun LastFmPage.next(cursor: Long): Long {
-        val oldest = plays.minOfOrNull { it.at } ?: throw ScrobbleException(ScrobbleFailure.UNCERTAIN, "Last.fm sent plays without their time")
-        // The rest of the oldest second may be on the next page, unless that second fills this one.
-        return minOf(oldest + 1, cursor - 1)
+    /** What to read after [read]. New plays shift later pages, so the time moves on instead, unless one second fills the whole page. */
+    private fun LastFmPass.after(read: LastFmPage): LastFmPass {
+        val oldest = read.plays.minOfOrNull { it.at } ?: throw ScrobbleException(ScrobbleFailure.UNCERTAIN, "Last.fm sent plays without their time")
+        // The rest of the oldest second may be on the next page.
+        return if (oldest + 1 < cursor) copy(cursor = oldest + 1, page = 1) else copy(page = page + 1)
     }
 
-    /** Adds [gathered] to the plays here and empties it; null when the user removed the account meanwhile, even if it is back. */
-    private suspend fun save(account: LastFmIncluded, gathered: MutableList<LastFmPlay>): LastFmIncluded? = store.transaction {
+    /** Adds [gathered] to the plays here; null when the user removed the account meanwhile, even if it is back. */
+    private suspend fun save(account: LastFmIncluded, gathered: List<LastFmPlay>): LastFmIncluded? = store.transaction {
         if (included(account.profileId)?.id != account.id) return@transaction null
         var added = 0
         for ((span, plays) in gathered.groupBy { it.at / SPAN_SECONDS }) {
@@ -145,7 +148,6 @@ class LastFmHistory(private val store: MusicStore, private val now: () -> Long,
             added += after.size - before.size
             if (after.size > before.size) store.put(key, LASTFM_PLAYS, LastFmPlays(account.profileId, span, after))
         }
-        gathered.clear()
         account.copy(plays = account.plays + added).also { save(it) }
     }
 

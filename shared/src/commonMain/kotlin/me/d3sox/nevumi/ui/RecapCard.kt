@@ -35,9 +35,8 @@ private class RecapOffer(val year: Int, val disc: RecapDisc, val season: Boolean
 
 @Composable
 private fun rememberRecapOffer(listens: List<Listen>): RecapOffer? {
-    // A running listen is saved every minute, which does not change the card noticeably.
-    val latest = listens.firstOrNull()?.id
-    return rememberDerived("recap-offer", emptyList(), listOf(listens.size, latest), initial = { null }) {
+    val today = deviceCalendar().dateOf(rememberLibraryTime())
+    return rememberDerived("recap-offer", emptyList(), listOf(listens, today), initial = { null }) {
         val calendar = deviceCalendar()
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         val years = recapYears(listens, calendar)
