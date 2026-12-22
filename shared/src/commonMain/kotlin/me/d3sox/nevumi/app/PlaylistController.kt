@@ -17,6 +17,7 @@ import me.d3sox.nevumi.playlists.Playlist
 import me.d3sox.nevumi.playlists.PlaylistServer
 import me.d3sox.nevumi.playlists.PlaylistSort
 import me.d3sox.nevumi.playlists.Playlists
+import me.d3sox.nevumi.playlists.recapPlaylistId
 import me.d3sox.nevumi.queue.QueueExportScope
 import me.d3sox.nevumi.queue.QueueSnapshot
 import me.d3sox.nevumi.resources.Res
@@ -60,6 +61,21 @@ class PlaylistController internal constructor(private val context: ControllerCon
         context.confirm(Res.string.notice_playlist_created, ActionDestination.PLAYLISTS, undo = { collections.delete(created.id); refreshPlaylists() },
             redo = { collections.restore(created); refreshPlaylists() })
         return created
+    }
+    /** Saves the recap playlist of [year] with [cover], or updates the songs of the one already saved. */
+    fun saveRecapPlaylist(year: Int, name: String, description: String, trackIds: List<String>, cover: ByteArray?) = context.action {
+        val collections = requireNotNull(playlists) { "Playlists are unavailable" }
+        val before = collections.get(recapPlaylistId(year))
+        val saved = collections.saveRecap(year, name, description, trackIds)
+        val key = "playlist:${saved.id}"
+        if (before == null && cover != null) artwork?.save(key, cover)
+        refreshPlaylists()
+        if (before != null) context.confirm(Res.string.notice_playlist_updated, ActionDestination.PLAYLISTS,
+            undo = { collections.replaceTracks(saved.id, before.trackIds); refreshPlaylists() },
+            redo = { collections.replaceTracks(saved.id, trackIds); refreshPlaylists() })
+        else context.confirm(Res.string.notice_playlist_created, ActionDestination.PLAYLISTS,
+            undo = { collections.delete(saved.id); artwork?.remove(key); refreshPlaylists() },
+            redo = { collections.restore(saved); cover?.let { artwork?.save(key, it) }; refreshPlaylists() })
     }
     private suspend fun refreshPlaylists() {
         val updated = playlists?.all().orEmpty()

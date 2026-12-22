@@ -110,6 +110,28 @@ class DesktopPortalTest {
         }
     }
 
+    @Test fun oneRecapImageAsksForAFileAndSeveralAskForAFolderWithoutReplacingAnything() = runBlocking {
+        PortalFixture().use { portal ->
+            val images = listOf("nevumi-2026-cover.png", "nevumi-2026-songs.png").map { RecapImage(it, it.toByteArray()) }
+            val sharer = DesktopRecapImageSharer(portal.address)
+            portal.selected = portal.directory.resolve("My year.png")
+            assertTrue(withTimeout(2_000) { sharer.save(images.take(1)) })
+            val single = portal.requests.receive()
+            assertTrue(single.save)
+            assertEquals("nevumi-2026-cover.png", single.options.getValue("current_name").value)
+            assertEquals("nevumi-2026-cover.png", Files.readString(portal.directory.resolve("My year.png")))
+            val folder = Files.createDirectory(portal.directory.resolve("Pictures"))
+            Files.writeString(folder.resolve("nevumi-2026-cover.png"), "Saved earlier")
+            portal.selected = folder
+            assertTrue(withTimeout(2_000) { sharer.save(images) })
+            assertEquals(true, portal.requests.receive().options.getValue("directory").value)
+            assertEquals(mapOf("nevumi-2026-cover.png" to "Saved earlier", "nevumi-2026-cover (2).png" to "nevumi-2026-cover.png",
+                "nevumi-2026-songs.png" to "nevumi-2026-songs.png"), Files.list(folder).use { files -> files.toList().associate { it.fileName.toString() to Files.readString(it) } })
+            portal.selected = null
+            assertFalse(withTimeout(2_000) { sharer.save(images) })
+        }
+    }
+
     @Test fun cancellingEitherSideLeavesFilesUntouchedAndClosesAnOutstandingPortalRequest() = runBlocking {
         PortalFixture().use { portal ->
             assertNull(withTimeout(2_000) { DesktopFolderPicker(portal.address).pick() })

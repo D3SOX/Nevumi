@@ -10,6 +10,9 @@ private val whitespace = Regex("""\s+""")
 private fun words(text: String) = if (text.all { it < '\u0080' }) asciiWords(text)
     else withoutMarks(text).uppercase().lowercase().replace("ß", "ss").split(whitespace).map { punctuation.replace(it, "") }.filter { it.isNotEmpty() }
 
+/** [text] in the form that searches compare: without accents, punctuation and case. */
+internal fun foldedText(text: String): String = words(text).joinToString(" ")
+
 /** [words] of plain ASCII text without normalizing or regular expressions, since most tags are ASCII and phones index thousands. */
 private fun asciiWords(text: String): List<String> {
     val words = mutableListOf<String>()

@@ -9,6 +9,7 @@ import me.d3sox.nevumi.library.FileAudioAccess
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.musicBrainzId
 import me.d3sox.nevumi.playlists.Playlist
+import me.d3sox.nevumi.playlists.isRecapPlaylist
 import me.d3sox.nevumi.queue.SavedQueue
 import me.d3sox.nevumi.queue.QueueEntry
 import me.d3sox.nevumi.queue.QueueSnapshot
@@ -442,7 +443,8 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
                 if (concurrent) {
                     val loser = if (playlist.revision > previous!!.revision) previous else playlist
                     val localKeys = if (loser === previous) previous.trackKeys else mappedTracks.filterNotNull()
-                    if (!loser.deleted) applyPlaylist(loser.copy(
+                    // Every device builds the recap playlists from the shared history, so a second copy would only be a duplicate.
+                    if (!loser.deleted && !isRecapPlaylist(playlist.id)) applyPlaylist(loser.copy(
                         id = "${playlist.id}-conflict-${loser.revision.deviceId}-${loser.revision.counter}",
                         name = "${loser.name} (conflict copy)"), localKeys)
                 }

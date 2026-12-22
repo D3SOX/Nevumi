@@ -161,6 +161,9 @@ internal object SettingDefs {
     val lastFm = SettingDef(Res.string.connect_last_fm, SettingsPage.LISTENING, AppIcon.SCROBBLING, Res.string.settings_keywords_connect_last_fm,
         opens = SettingsPage.CONNECT_LAST_FM, available = { it.scrobblingAvailable })
 
+    val lastFmHistory = SettingDef(Res.string.sources_lastfm_history, SettingsPage.LISTENING, AppIcon.HISTORY, Res.string.settings_keywords_lastfm_history,
+        available = { controller -> controller.state.value.scrobbling.profiles.any { it.service == me.d3sox.nevumi.history.ScrobblingService.LASTFM } })
+
     val keepUndoBackups = SettingDef(Res.string.keep_undo_backups, SettingsPage.FILES, AppIcon.UNDO, Res.string.settings_keywords_keep_undo_backups,
         available = { it.fileEditingAvailable })
     val undoBackupStorage = SettingDef(Res.string.undo_backup_storage, SettingsPage.FILES, AppIcon.STORAGE, Res.string.settings_keywords_undo_backup_storage,
@@ -194,7 +197,7 @@ internal object SettingDefs {
         streamQuality, meteredStreamQuality, playbackCache, downloadOnMetered, manageDownloads, sourcePriority,
         musicServer, syncPlayQueue, tunnel, tunnelMusicServer, tunnelServerFiles, tunnelSoundCloud,
         soundCloud, soundCloudFormat, soundCloudDestination, soundCloudBrowser, soundCloudReviewTags, youTube, youTubeReviewTags,
-        recordListeningHistory, scrobbleAfter, scrobbleOrAfter, listenBrainz, lastFm,
+        recordListeningHistory, scrobbleAfter, scrobbleOrAfter, listenBrainz, lastFm, lastFmHistory,
         reviewInterruptedEdit, keepUndoBackups, undoBackupStorage, serverFiles, pairedDevices, savedQueues,
         exportBackup, restoreBackup, clearFavorites, clearRatings, clearListeningHistory, about)
 }

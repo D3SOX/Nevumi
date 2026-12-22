@@ -2,12 +2,14 @@ package me.d3sox.nevumi.history
 
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.isPodcastEpisode
+import me.d3sox.nevumi.library.inLibrary
 import me.d3sox.nevumi.library.isRadio
 import me.d3sox.nevumi.library.TrackMetadata
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.playback.PlaybackStatus
 import me.d3sox.nevumi.settings.MusicSettings
 import me.d3sox.nevumi.storage.MusicStore
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -56,6 +58,12 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
     private var loadedRevision: Long? = null
     private var loaded = false
     private var sorted = emptyList<Listen>()
+    // Plays from Last.fm are linked to songs again only when they or the library change, which takes a moment for years of them.
+    private val lastFmPlays = me.d3sox.nevumi.storage.decodedRecords<LastFmPlays>(store.json)
+    private class LinkedPlays(val revision: Long, val tracks: List<Track>, val listens: List<Listen>)
+    private class Merged(val linked: LinkedPlays, val recorded: List<Listen>, val new: List<Listen>, val all: List<Listen>)
+    private var linked: LinkedPlays? = null
+    private var merged: Merged? = null
     private fun List<Listen>.newestFirst() = sortedWith(compareByDescending<Listen> { it.startedAt }.thenBy { it.id })
     private suspend fun load(): List<Listen> = decoding.withLock {
         val revision = store.revision("listens")
@@ -65,6 +73,30 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
         // A transaction may roll back after this read, so its result is checked against the store again outside it.
         loaded = !store.inTransaction()
         sorted
+    }
+    /** The recorded listens together with those from Last.fm that Nevumi did not record itself. */
+    private suspend fun loadAll(): List<Listen> {
+        val recorded = load()
+        return decoding.withLock {
+            val revision = store.revision(LASTFM_PLAYS)
+            val plays = lastFmPlays.read(store, LASTFM_PLAYS).all
+            if (plays.isEmpty()) { linked = null; merged = null; return@withLock recorded }
+            val tracks = library.tracks()
+            val linked = linked?.takeIf { it.revision == revision && sameSongs(it.tracks, tracks) }
+                ?: LinkedPlays(revision, tracks, lastFmListens(plays.flatMap { it.plays }.distinct(), tracks))
+            val before = merged?.takeIf { it.linked === linked }
+            if (before != null && before.recorded === recorded) return@withLock before.all
+            // The running listen changes all the time, but never its song or start, so the same plays stay new.
+            val new = before?.takeIf { it.recorded.size == recorded.size && it.recorded.firstOrNull()?.id == recorded.firstOrNull()?.id }?.new
+                ?: newListens(linked.listens, recorded)
+            val all = (recorded + new).newestFirst()
+            if (!store.inTransaction()) { this.linked = linked; merged = Merged(linked, recorded, new, all) }
+            all
+        }
+    }
+    /** Whether plays link to the same songs in both; a favorite or rating changes a track, but not that. */
+    private fun sameSongs(a: List<Track>, b: List<Track>) = a === b || a.size == b.size && a.indices.all {
+        a[it] === b[it] || a[it].id == b[it].id && a[it].metadata == b[it].metadata && a[it].inLibrary == b[it].inLibrary
     }
     private data class Recording(var listen: Listen, var previous: PlaybackStatus,
         var observedAt: Long, var writtenAt: Long)
@@ -125,18 +157,22 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
             }
         }
     }
-    suspend fun all(): List<Listen> = load()
+    /** The whole history, including what Last.fm knows from elsewhere. */
+    suspend fun all(): List<Listen> = loadAll()
+    /** Only what Nevumi recorded, here or on another device. */
+    suspend fun recorded(): List<Listen> = load()
     suspend fun clear() = recording.withLock {
         store.transaction {
             val received = store.list<me.d3sox.nevumi.sync.SyncSnapshot>("sync-received")
-            val ids = (all().map { it.id } + received.flatMap { it.listens }.map { it.id }).toSet()
+            val ids = (recorded().map { it.id } + received.flatMap { it.listens }.map { it.id }).toSet()
             for (id in ids) store.put("listen-suppressed:$id", "listen-suppressed", id)
             for (snapshot in received) store.put("sync:received:${snapshot.deviceId}", "sync-received", snapshot.copy(listens = emptyList()))
             store.database.records().deleteKind("listens")
         }
         sessions.clear()
     }
-    fun observe(): kotlinx.coroutines.flow.Flow<List<Listen>> = store.database.records().observeRevision("listens").distinctUntilChanged().map { load() }
+    fun observe(): kotlinx.coroutines.flow.Flow<List<Listen>> = combine(store.database.records().observeRevision("listens").distinctUntilChanged(),
+        store.database.records().observeRevision(LASTFM_PLAYS).distinctUntilChanged()) { _, _ -> }.map { loadAll() }
     suspend fun statistics(): Map<String, ListeningStatistics> = listeningStatistics(all())
     suspend fun report(tracks: List<Track>, period: ListeningPeriod = ListeningPeriod.ALL_TIME): ListeningReport =
         listeningReport(all(), tracks, period, wallClock())

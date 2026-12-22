@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The year in review: its pages, sharing and the recap playlist. -->
+<resources>
+    <!-- The entry on Home and Statistics; the argument is the year, e.g. "Your 2026 in review" -->
+    <string name="recap_open">Your %1$s in review</string>
+    <string name="recap_open_description">Your top songs, artists, albums and genres, played as a story</string>
+    <string name="recap_hide">Hide this year's review</string>
+    <string name="recap_choose_year">Choose a year</string>
+
+    <!-- Cover -->
+    <string name="recap_cover_complete">Your year in music</string>
+    <string name="recap_cover_so_far">Your year so far</string>
+    <!-- The first and last day with recorded listening, e.g. "Recorded from 14 March to 22 December" -->
+    <string name="recap_recorded">Recorded from %1$s to %2$s</string>
+    <string name="recap_recorded_one_day">Recorded on %1$s</string>
+    <string name="recap_empty">Nothing was recorded in %1$s</string>
+    <string name="recap_empty_hint">Play some music, or choose another year.</string>
+
+    <!-- Listening time -->
+    <string name="recap_time_intro">You listened for</string>
+    <!-- Days and hours, e.g. "That is 33 days and 21 hours without a break." -->
+    <string name="recap_time_days">That is %1$s and %2$s without a break.</string>
+    <!-- Whole days or hours, e.g. "That is 5 hours without a break." -->
+    <string name="recap_time_whole">That is %1$s without a break.</string>
+
+    <!-- Plays from Last.fm, e.g. "Includes 3,204 plays from Last.fm with an estimated length." -->
+    <string name="recap_time_lastfm">Includes %1$s from Last.fm with an estimated length.</string>
+
+    <!-- Months -->
+    <string name="recap_months_intro">Your biggest month was</string>
+    <!-- Minutes, then the longest day and its listening time -->
+    <string name="recap_months_detail">%1$s. Your longest day was %2$s, with %3$s.</string>
+
+    <!-- Genres, songs, artists and albums -->
+    <string name="recap_genres">The genres you played most</string>
+    <string name="recap_song_intro">Your song of the year</string>
+    <!-- Plays, then the day of the first one, e.g. "143 plays, the first on 3 February" -->
+    <string name="recap_song_detail">%1$s, the first on %2$s</string>
+    <!-- For a song played a single time -->
+    <string name="recap_song_once">Played once, on %1$s</string>
+    <string name="recap_songs">Your top songs</string>
+    <string name="recap_artist_intro">Your artist of the year</string>
+    <!-- Plays, songs and time, e.g. "612 plays of 23 songs, 38h 12m together" -->
+    <string name="recap_artist_detail">%1$s of %2$s, %3$s together</string>
+    <string name="recap_artists">Your top artists by month</string>
+    <!-- When only one month was recorded -->
+    <string name="recap_artists_month">Your top artists</string>
+    <string name="recap_albums">Your top albums</string>
+
+    <!-- Summary, playlist and sharing -->
+    <string name="recap_top_songs">Top songs</string>
+    <string name="recap_top_artists">Top artists</string>
+    <string name="recap_top_genre">Top genre</string>
+    <string name="recap_share">Share</string>
+    <string name="recap_replay">Watch again</string>
+    <string name="recap_playlist_name">Your %1$s in review</string>
+    <string name="recap_playlist_description">The songs you played most in %1$s</string>
+    <string name="recap_playlist_save">Save playlist</string>
+    <string name="recap_playlist_update">Update playlist</string>
+    <string name="recap_playlist_open">Open playlist</string>
+    <string name="recap_share_title">Choose what to share</string>
+    <string name="recap_share_none">Choose at least one page.</string>
+    <string name="recap_share_copy_one">Only one page can be copied at a time.</string>
+    <string name="recap_share_copied">Image copied</string>
+    <string name="recap_share_save">Save images</string>
+    <string name="recap_share_copy">Copy image</string>
+    <string name="recap_share_failed">The images could not be created</string>
+
+    <!-- Player controls -->
+    <string name="recap_close">Close review</string>
+    <string name="recap_pause">Pause review</string>
+    <string name="recap_resume">Resume review</string>
+    <string name="recap_play_songs">Play your top songs</string>
+    <string name="recap_pause_songs">Pause music</string>
+    <string name="recap_next">Next page</string>
+    <string name="recap_previous">Previous page</string>
+    <!-- Announced by screen readers, e.g. "Page 3 of 11" -->
+    <string name="recap_page">Page %1$d of %2$d</string>
+</resources>

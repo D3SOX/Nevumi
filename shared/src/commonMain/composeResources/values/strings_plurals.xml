@@ -56,4 +56,24 @@
         <item quantity="one">%1$d new release</item>
         <item quantity="other">%1$d new releases</item>
     </plurals>
+    <plurals name="recap_minutes">
+        <item quantity="one">%1$s minute</item>
+        <item quantity="other">%1$s minutes</item>
+    </plurals>
+    <plurals name="recap_days">
+        <item quantity="one">%1$s day</item>
+        <item quantity="other">%1$s days</item>
+    </plurals>
+    <plurals name="recap_hours">
+        <item quantity="one">%1$s hour</item>
+        <item quantity="other">%1$s hours</item>
+    </plurals>
+    <plurals name="recap_share_chosen">
+        <item quantity="one">%1$d page chosen. It stays on this device until you share it.</item>
+        <item quantity="other">%1$d pages chosen. They stay on this device until you share them.</item>
+    </plurals>
+    <plurals name="recap_share_saved">
+        <item quantity="one">Image saved</item>
+        <item quantity="other">%1$d images saved</item>
+    </plurals>
 </resources>

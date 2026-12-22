@@ -135,6 +135,26 @@ class LastFmClient(private val http: HttpClient, private val apiKey: String, pri
         }
     }
 
+    /**
+     * A page of [username]'s plays that started from [from] until before [until], in epoch seconds, newest first. It is signed
+     * with the user's session, because Last.fm keeps the plays of accounts that hide them for their owner.
+     */
+    suspend fun recentPlays(username: String, from: Long, until: Long): LastFmPage = scrobbleRequest {
+        val recent = request("user.getRecentTracks", mapOf("user" to username, "from" to from.toString(), "to" to until.toString(), "limit" to "200",
+            "sk" to requireNotNull(sessionKey) { "Sign in to Last.fm" })).getValue("recenttracks").jsonObject
+        fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+        fun JsonObject.name(key: String) = when (val value = this[key]) { is JsonObject -> value.text("#text").ifEmpty { value.text("name") }; else -> text(key) }
+        // Last.fm's JSON turns a list of one into a bare object.
+        val tracks = when (val track = recent["track"]) { is JsonArray -> track.mapNotNull { it as? JsonObject }; is JsonObject -> listOf(track); else -> emptyList() }
+        // Without its counts a page could pass for the last one, so such a reply is a failure.
+        val counts = recent.getValue("@attr").jsonObject
+        LastFmPage(tracks.mapNotNull { track ->
+            // The song playing now is listed too, without a date, and becomes a play later.
+            val at = (track["date"] as? JsonObject)?.text("uts")?.toLongOrNull() ?: return@mapNotNull null
+            LastFmPlay(at, track.name("artist"), track.text("name"), track.name("album")).takeIf { it.artist.isNotEmpty() && it.title.isNotEmpty() }
+        }, counts.text("totalPages").toInt(), counts.text("total").toInt())
+    }
+
     suspend fun submit(listen: Listen) {
         require(listen.durationMs > 30_000) { "Last.fm only scrobbles songs longer than 30 seconds" }
         send(listen, nowPlaying = false)
@@ -187,6 +207,7 @@ class LastFmClient(private val http: HttpClient, private val apiKey: String, pri
                 15 -> "Last.fm authorization expired. Start signing in again."
                 9 -> "Reconnect your Last.fm account."
                 10, 26 -> "Last.fm rejected the application API key."
+                17 -> "Last.fm hides your recent listening. Show it in your Last.fm privacy settings."
                 else -> "Last.fm request failed: code $code"
             })
         }

@@ -44,6 +44,7 @@ import me.d3sox.nevumi.resources.sources_connect_listenbrainz_failed
 import me.d3sox.nevumi.resources.sources_connected_as
 import me.d3sox.nevumi.resources.sources_discard_listen
 import me.d3sox.nevumi.resources.sources_disconnect
+import me.d3sox.nevumi.resources.sources_disconnect_lastfm_history
 import me.d3sox.nevumi.resources.sources_disconnect_scrobbling_description
 import me.d3sox.nevumi.resources.sources_disconnect_service
 import me.d3sox.nevumi.resources.sources_disconnect_service_question
@@ -120,7 +121,10 @@ internal fun ScrobblingSettingsContent(state: AppState, controller: MusicControl
             if (state.scrobbling.profiles.any { it.service == ScrobblingService.NAVIDROME && it.enabled })
                 SettingsNote(stringResource(Res.string.sources_scrobble_server_forward_hint))
             SettingsSection(stringResource(Res.string.settings_section_accounts)) {
-                state.scrobbling.profiles.forEach { profile -> ScrobblingAccount(profile, controller) { disconnect = profile } }
+                state.scrobbling.profiles.forEach { profile ->
+                    ScrobblingAccount(profile, controller) { disconnect = profile }
+                    if (profile.service == ScrobblingService.LASTFM) LastFmHistorySetting(profile, state, controller)
+                }
                 for (service in listOf(ScrobblingService.LISTENBRAINZ, ScrobblingService.LASTFM)) {
                     val connected = state.scrobbling.profiles.any { it.service == service }
                     SettingsCard(AppIcon.SCROBBLING, onClick = { connect(service) }, def = service.def(), leadingIcon = { ServiceLogo(service) }) {
@@ -184,7 +188,8 @@ internal fun ScrobblingSettingsContent(state: AppState, controller: MusicControl
         }
     disconnect?.let { profile -> AlertDialog(onDismissRequest = { disconnect = null },
         title = { Text(stringResource(Res.string.sources_disconnect_service_question, profile.service.displayName())) },
-        text = { Text(stringResource(Res.string.sources_disconnect_scrobbling_description, profile.username)) },
+        text = { Text(listOfNotNull(stringResource(Res.string.sources_disconnect_scrobbling_description, profile.username),
+            if (state.scrobbling.lastFmHistory.any { it.profileId == profile.id }) stringResource(Res.string.sources_disconnect_lastfm_history) else null).joinToString(" ")) },
         confirmButton = { TextButton(onClick = { controller.disconnectScrobbling(profile.id); disconnect = null }) { Text(stringResource(Res.string.sources_disconnect)) } },
         dismissButton = { TextButton(onClick = { disconnect = null }) { Text(stringResource(Res.string.cancel)) } }) }
     retry?.let { entry -> AlertDialog(onDismissRequest = { retry = null }, title = { Text(stringResource(Res.string.sources_retry_unconfirmed_listen_question)) },

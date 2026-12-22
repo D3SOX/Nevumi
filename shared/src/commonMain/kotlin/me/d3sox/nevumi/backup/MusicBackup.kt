@@ -50,9 +50,9 @@ class MusicBackup(private val store: MusicStore, private val library: MusicLibra
     private val offline: OfflineMusic? = null,
     private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() }) {
     private val preferences = MusicPreferences(store)
-    private val playlists = Playlists(store)
-    private val queue = PlaybackQueue(store)
     private val history = ListeningHistory(store, library)
+    private val playlists = Playlists(store, library = library, history = history)
+    private val queue = PlaybackQueue(store)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     val lastExportedAt = store.database.records().observeRevision("backup-metadata").map { store.read<Long>("backup:last-exported-at") }
@@ -65,7 +65,7 @@ class MusicBackup(private val store: MusicStore, private val library: MusicLibra
         require(sections.isNotEmpty()) { "Choose at least one backup section" }
         // One transaction, so a server import or device sync cannot add a playlist whose songs are missing from the song list read before it.
         val read = store.transaction { ExportRead(library.tracks(), playlists.all(), preferences.load(),
-            if (BackupSection.LISTENING_HISTORY in sections) history.all() else emptyList(),
+            if (BackupSection.LISTENING_HISTORY in sections) history.recorded() else emptyList(),
             if (BackupSection.SAVED_QUEUES in sections) queue.saved() else emptyList(),
             if (BackupSection.DOWNLOADS in sections) store.list<TrackPins>("pins").filter { MANUAL_DOWNLOAD in it.owners }.map { it.trackId }.toSet()
             else emptySet()) }

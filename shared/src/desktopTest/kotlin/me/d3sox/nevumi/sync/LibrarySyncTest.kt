@@ -186,6 +186,28 @@ class LibrarySyncTest {
     }
 
     @Test
+    fun recapPlaylistsSavedOnTwoDevicesBecomeOneAfterSyncing() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-library-sync-recap-playlists")
+        val stores = listOf("phone", "desktop").map { openMusicStore(directory.resolve("$it.db").toString()) }
+        try {
+            val devices = stores.map { store ->
+                val library = MusicLibrary(store)
+                val songs = listOf("night", "day").map { library.importTrack(TrackMetadata(it, durationMs = 120_000), TrackSource("server:fixture:$it", SourceKind.SERVER, it)) }
+                Triple(LibrarySync(store, library), me.d3sox.nevumi.playlists.Playlists(store), songs.map { it.id })
+            }
+            val (phone, desktop) = devices
+            phone.second.saveRecap(2026, "Your 2026 in review", "", phone.third)
+            desktop.second.saveRecap(2026, "Your 2026 in review", "", desktop.third.reversed())
+            repeat(3) {
+                desktop.first.merge(phone.first.snapshot())
+                phone.first.merge(desktop.first.snapshot())
+            }
+            assertEquals(listOf("Your 2026 in review"), phone.second.all().map { it.name })
+            assertEquals(listOf("Your 2026 in review"), desktop.second.all().map { it.name })
+        } finally { stores.forEach { it.close() }; directory.toFile().deleteRecursively() }
+    }
+
+    @Test
     fun deletingSharedCollectionsRemovesTheirCopiesAndOlderSnapshotsCannotResurrectThem() = runBlocking {
         val directory = Files.createTempDirectory("nevumi-library-sync-collection-deletion")
         val firstStore = openMusicStore(directory.resolve("phone.db").toString())
