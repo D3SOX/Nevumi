@@ -211,6 +211,16 @@ class ServiceHistoryTest {
         now += 86_400_000
         assertTrue(history.refresh())
         assertTrue(requests < 6, "Only the latest plays are read again")
+        // One that was deleted there stays here, and does not make up for another old one.
+        val here = plays
+        plays = plays - old.last()
+        now += 86_400_000
+        assertTrue(history.refresh())
+        val late = ServicePlay(start - 100 * 86_400, "Echo", "Old late")
+        plays = plays + late
+        now += 86_400_000
+        assertTrue(history.refresh())
+        assertEquals((here + late).toSet(), stored())
         http.close()
     }
 

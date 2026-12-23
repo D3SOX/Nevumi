@@ -33,7 +33,7 @@ private data class ServicePass(val from: Long, val started: Long, val cursor: Lo
 @Serializable
 private data class IncludedAccount(val profileId: String, val plays: Int = 0, val expected: Int = 0, val complete: Long = 0,
     val pass: ServicePass? = null, val checkedAt: Long = 0,
-    /** How many plays the service counts that reading all of them did not bring, such as repeated ones. */
+    /** How many more plays the service counts than are here once all are read, such as repeated ones; negative after some were deleted there. */
     val missing: Int = 0,
     /** Tells an import from the one before, when the account was removed and included again. */
     val id: String = Uuid.random().toString()) {
@@ -44,11 +44,8 @@ private data class IncludedAccount(val profileId: String, val plays: Int = 0, va
     fun finished(pass: ServicePass): IncludedAccount {
         val finished = copy(pass = null, complete = pass.started, checkedAt = pass.started * 1_000)
         val unexplained = (pass.counted ?: return finished) - plays
-        return when {
-            unexplained <= missing -> finished.copy(missing = unexplained.coerceAtLeast(0))
-            pass.from == FIRST_SECOND -> finished.copy(missing = unexplained)
-            else -> finished.copy(pass = ServicePass(FIRST_SECOND, pass.started, pass.started + 1, counted = pass.counted))
-        }
+        return if (unexplained <= missing || pass.from == FIRST_SECOND) finished.copy(missing = unexplained)
+            else finished.copy(pass = ServicePass(FIRST_SECOND, pass.started, pass.started + 1, counted = pass.counted))
     }
 }
 
@@ -114,10 +111,13 @@ class ServiceHistory(private val store: MusicStore, private val now: () -> Long,
         var complete = true
         for (account in store.list<IncludedAccount>(INCLUDED)) {
             if (account.pass == null && now() - account.checkedAt in 0..<CHECK_EVERY_MS) continue
-            val started = now() / 1_000
             try {
-                // Scrobblers that were offline report plays up to two weeks late.
-                val pass = account.pass ?: ServicePass(maxOf(account.complete - LATE_SECONDS, FIRST_SECOND), started, started + 1, counted = count(account.profileId))
+                val pass = account.pass ?: count(account.profileId).let { counted ->
+                    // Only plays up to this time are read, so it comes after counting them.
+                    val started = now() / 1_000
+                    // Scrobblers that were offline report plays up to two weeks late.
+                    ServicePass(maxOf(account.complete - LATE_SECONDS, FIRST_SECOND), started, started + 1, counted = counted)
+                }
                 read(account.copy(pass = pass, expected = pass.counted ?: account.expected))
                 errors.update { it - account.profileId }
             } catch (error: Exception) {
