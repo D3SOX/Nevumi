@@ -132,6 +132,7 @@ internal fun SoundCloudSettings(state: AppState, controller: MusicController, di
             } else OutlinedTextField(address, { address = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_sc_gate_address)) },
                 leadingIcon = { Icon(AppIcon.CLOUD.vector, null) }, singleLine = true, enabled = !busy,
                 supportingText = { Text(stringResource(Res.string.sources_sc_gate_address_hint)) })
+            if (connected?.feed != null) SoundCloudFeedAccount(controller, enabled = !busy)
             SettingsGroup {
                 // Connect saves the choices it started with, so they wait until it finishes.
                 SettingChoice(SettingDefs.soundCloudFormat, format, ScGateFormat.entries.map { it to it.label }, enabled = !busy) { choose(nextFormat = it) }

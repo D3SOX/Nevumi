@@ -62,7 +62,7 @@ class YouTubeControllerTest {
             controller.refreshYouTubePlaylist(saved.id).join()
             assertEquals(1, source.browsed)
             // The songs stay with the playlist through the weekly cleanup of unused YouTube songs.
-            assertEquals(emptySet(), library.removeUnusedYouTubeTracks(System.currentTimeMillis() + 8 * 24 * 3_600_000L))
+            assertEquals(emptySet(), library.removeUnusedStreamedTracks(System.currentTimeMillis() + 8 * 24 * 3_600_000L))
 
             // The playlist changed on YouTube Music since this device last saw it.
             source.name = "Road Mix 2"
@@ -193,8 +193,8 @@ class YouTubeControllerTest {
             assertEquals(true, artwork.path(playlisted.id) != null)
             // Later songs wait for the next weekly cleanup.
             val later = video("eeeeeeeeeee")
-            assertEquals(emptySet(), library.removeUnusedYouTubeTracks())
-            assertEquals(setOf(later.id), library.removeUnusedYouTubeTracks(System.currentTimeMillis() + 8 * 24 * 3_600_000L))
+            assertEquals(emptySet(), library.removeUnusedStreamedTracks())
+            assertEquals(setOf(later.id), library.removeUnusedStreamedTracks(System.currentTimeMillis() + 8 * 24 * 3_600_000L))
         } finally { controller.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
     }
 
@@ -206,13 +206,13 @@ class YouTubeControllerTest {
             // A play or a saved playlist imports its songs first and refers to them a moment later, which the cleanup may run between.
             val fresh = library.importTrack(TrackMetadata("Video"), TrackSource("youtube:aaaaaaaaaaa", SourceKind.YOUTUBE, "aaaaaaaaaaa"))
             val now = System.currentTimeMillis()
-            assertEquals(emptySet(), library.removeUnusedYouTubeTracks(now))
+            assertEquals(emptySet(), library.removeUnusedStreamedTracks(now))
             assertEquals(fresh.id, library.trackForSource("youtube:aaaaaaaaaaa")?.id)
             // A cleanup that read the time just before the import still keeps it.
             store.put("youtube-cleanup", "maintenance", 0L)
-            assertEquals(emptySet(), library.removeUnusedYouTubeTracks(fresh.addedAt - 1))
+            assertEquals(emptySet(), library.removeUnusedStreamedTracks(fresh.addedAt - 1))
             // Still unused a week later, it goes.
-            assertEquals(setOf(fresh.id), library.removeUnusedYouTubeTracks(now + 8 * 24 * 3_600_000L))
+            assertEquals(setOf(fresh.id), library.removeUnusedStreamedTracks(now + 8 * 24 * 3_600_000L))
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
 

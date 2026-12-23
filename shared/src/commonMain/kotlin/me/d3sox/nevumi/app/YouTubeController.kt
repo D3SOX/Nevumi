@@ -2,6 +2,7 @@ package me.d3sox.nevumi.app
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -14,7 +15,6 @@ import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.TrackMetadata
 import me.d3sox.nevumi.library.TrackSource
 import me.d3sox.nevumi.library.youTubeVideoId
-import me.d3sox.nevumi.library.inLibrary
 import me.d3sox.nevumi.playlists.Playlist
 import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.queue.QueueAction
@@ -38,6 +38,7 @@ class YouTubeController internal constructor(private val context: ControllerCont
     val youTubeAvailable: Boolean get() = source != null
     val youTubeDeviceDownloads: Boolean get() = downloads?.deviceDownloads == true
     val youTubeServerUploads: Boolean get() = downloads?.serverUploads == true
+    private val streamed = StreamedSongs(context, library, artwork) { source().artwork(largeArtwork(it)) }
 
     init {
         downloads?.let { service -> context.scope.launch {
@@ -62,10 +63,7 @@ class YouTubeController internal constructor(private val context: ControllerCont
         downloads?.let { service -> context.scope.launch {
             service.completed.collect { job ->
                 val trackId = job.trackId
-                // A video played before its download streams as a separate song, which the queue and Now Playing still hold.
-                // Linking it to the download moves those references to the saved song and its server copy.
-                if (trackId != null) library.trackForSource("youtube:${job.track.videoId}")?.takeIf { it.id != trackId && !it.inLibrary }
-                    ?.let { libraryController.linkTracks(trackId, it.id).join() }
+                if (trackId != null) streamed.linkTo(trackId, "youtube:${job.track.videoId}") { libraryController.linkTracks(trackId, it).join() }
                 context.mutableNotices.tryEmit(if (trackId != null) ActionNotice(Res.string.notice_soundcloud_added, arguments = listOf(job.tags.title),
                     play = { queueController.playTrack(trackId, listOf(trackId), 0, "YouTube") })
                     else ActionNotice(Res.string.notice_soundcloud_saved_outside, ActionDestination.YOUTUBE_DOWNLOADS, arguments = listOf(job.tags.title),
@@ -75,8 +73,8 @@ class YouTubeController internal constructor(private val context: ControllerCont
     }
 
 
-    /** Deletes the YouTube songs that nothing refers to any more, such as videos of a list that was queued once, with their covers. */
-    internal suspend fun removeUnusedTracks() = library.removeUnusedYouTubeTracks().forEach { artwork?.remove(it) }
+    /** Deletes the streamed songs that nothing refers to any more, such as videos of a list that was queued once, with their covers. */
+    internal suspend fun removeUnusedTracks() = library.removeUnusedStreamedTracks().forEach { artwork?.remove(it) }
 
     private fun source() = requireNotNull(source) { "YouTube is unavailable" }
     private fun downloads() = requireNotNull(downloads) { "YouTube downloads are unavailable" }
@@ -128,11 +126,12 @@ class YouTubeController internal constructor(private val context: ControllerCont
         return context.action(serialized = false) {
             requireEnabled()
             source().audio(track.videoId)
-            val trackId = libraryTracks(listOf(track)).single()
-            saveArtwork(listOf(track), listOf(trackId))
-            // Looking a video up takes a moment. The queue checks the request when it plays, so anything chosen before then wins.
-            if (action == null) queueController.playTrack(trackId, listOf(trackId), 0, "YouTube", origin = origin(page), request = request).join()
-            else queueController.enqueue(listOf(trackId), action, origin(page)).join()
+            val imported = libraryTracks(listOf(track))
+            saveArtwork(listOf(track), imported, first = imported.single()) { ids ->
+                // Looking a video up takes a moment. The queue checks the request when it plays, so anything chosen before then wins.
+                if (action == null) queueController.playTrack(ids.single(), ids, 0, "YouTube", origin = origin(page), request = request).join()
+                else queueController.enqueue(ids, action, origin(page)).join()
+            }
         }
     }
 
@@ -154,8 +153,8 @@ class YouTubeController internal constructor(private val context: ControllerCont
             val start = if (shuffle) queueController.shuffleStart(ids) else index.coerceIn(tracks.indices)
             source().audio(tracks[start].videoId)
             // The other covers follow while the first song plays.
-            saveArtwork(tracks, ids, first = ids[start]) {
-                queueController.playTrack(ids[start], ids, start, name, shuffleContext = shuffle, origin = origin(page), request = request).join()
+            saveArtwork(tracks, ids, first = ids[start]) { current ->
+                queueController.playTrack(current[start], current, start, name, shuffleContext = shuffle, origin = origin(page), request = request).join()
             }
         }
     }
@@ -164,8 +163,7 @@ class YouTubeController internal constructor(private val context: ControllerCont
     fun enqueueYouTube(tracks: List<YouTubeTrack>, action: QueueAction, page: YouTubeCollection? = null) = context.action(serialized = false) {
         requireEnabled()
         require(tracks.isNotEmpty()) { "There is nothing to add" }
-        val ids = libraryTracks(tracks)
-        saveArtwork(tracks, ids) { queueController.enqueue(ids, action, origin(page)).join() }
+        saveArtwork(tracks, libraryTracks(tracks)) { ids -> queueController.enqueue(ids, action, origin(page)).join() }
     }
 
     /** The songs of a page that its play button plays, with the page's name, and the [page] itself. */
@@ -273,13 +271,15 @@ class YouTubeController internal constructor(private val context: ControllerCont
     private suspend fun saveFollowed(link: YouTubeLink, title: String, playlistId: String? = null): Playlist {
         requireEnabled()
         val (name, tracks, page) = collectionTracks(YouTubeCollection(link, YouTubeCollectionKind.PLAYLIST, title))
-        val ids = libraryTracks(tracks)
         lateinit var saved: Playlist
-        saveArtwork(tracks, ids) {
-            saved = if (playlistId != null) playlists().updateFollowed(playlistId, name, page.description, ids)
-                else playlists().follow(link, name, page.description, ids)
-            publishPlaylists()
-            page.artworkUrl?.let { url -> saveCover(saved.id, url) }
+        coroutineScope {
+            saveArtwork(tracks, libraryTracks(tracks)) { ids ->
+                saved = if (playlistId != null) playlists().updateFollowed(playlistId, name, page.description, ids)
+                    else playlists().follow(link, name, page.description, ids)
+                publishPlaylists()
+                // Loads beside the songs' covers, as other songs wait to play until the playlist is published.
+                page.artworkUrl?.let { url -> launch { saveCover(saved.id, url) } }
+            }
         }
         return saved
     }
@@ -301,65 +301,15 @@ class YouTubeController internal constructor(private val context: ControllerCont
         context.update { it.copy(playlists = all) }
     }
 
-    /** The library songs that stream [tracks], kept out of the library views; the same video always maps to the same song. */
-    private suspend fun libraryTracks(tracks: List<YouTubeTrack>): List<String> {
-        val ids = tracks.map { track ->
-            val (title, artist) = track.suggestedTags()
-            val sourceId = "youtube:${track.videoId}"
-            // A video played before keeps its song, whose tags may be richer, such as after linking it to a local copy.
-            (library.trackForSource(sourceId) ?: library.importTrack(TrackMetadata(title, artist, durationMs = track.durationMs),
-                TrackSource(sourceId, SourceKind.YOUTUBE, track.videoId))).id
-        }
-        // The queue looks songs up in the app state, which the library's own update reaches only a moment later.
-        context.operations.withLock {
-            val all = library.tracks()
-            context.update { it.copy(tracks = all) }
-        }
-        return ids
+    private fun YouTubeTrack.streamed(): StreamedSong {
+        val (title, artist) = suggestedTags()
+        return StreamedSong(TrackMetadata(title, artist, durationMs = durationMs), TrackSource("youtube:$videoId", SourceKind.YOUTUBE, videoId), artworkUrl)
     }
 
-    /**
-     * Saves the covers of songs that have none yet; songs of one album share a cover, which is fetched once. The songs show their
-     * covers as loading from before [publish] puts them on screen, such as in the queue, until each download ends. [first]'s
-     * cover is saved before [publish] runs.
-     */
-    private suspend fun saveArtwork(tracks: List<YouTubeTrack>, ids: List<String>, first: String? = null,
-        publish: suspend () -> Unit = {}) {
-        if (artwork == null) return publish()
-        // Covers another action already downloads stay with it, so neither clears the other's loading state.
-        val owned = linkedMapOf<String, String>()
-        context.update { state ->
-            owned.clear()
-            tracks.zip(ids).forEach { (track, id) ->
-                val url = track.artworkUrl
-                if (url != null && state.artwork[id] == null && id !in state.downloadingArtwork) owned[id] = url
-            }
-            state.copy(downloadingArtwork = state.downloadingArtwork + owned.keys)
-        }
-        val fetched = mutableMapOf<String, ByteArray?>()
-        suspend fun save(id: String) {
-            val url = owned[id] ?: return
-            val path = try {
-                fetched.getOrPut(url) {
-                    try { source().artwork(largeArtwork(url)) }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { null }
-                }?.let { bytes -> artwork.save(id, bytes); artwork.path(id) }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null /* The song plays without a cover. */ }
-            owned.remove(id)
-            // The cover and the end of its download land together, so the song never shows as missing one in between.
-            context.update { state -> state.copy(downloadingArtwork = state.downloadingArtwork - id,
-                artwork = path?.let { state.artwork + (id to it) } ?: state.artwork) }
-        }
-        try {
-            first?.let { save(it) }
-            publish()
-            owned.keys.toList().forEach { save(it) }
-        } finally {
-            context.update { it.copy(downloadingArtwork = it.downloadingArtwork - owned.keys) }
-        }
-    }
+    private suspend fun libraryTracks(tracks: List<YouTubeTrack>): List<String> = streamed.import(tracks.map { it.streamed() })
+
+    private suspend fun saveArtwork(tracks: List<YouTubeTrack>, ids: List<String>, first: String? = null, publish: suspend (ids: List<String>) -> Unit) =
+        streamed.saveArtwork(tracks.map { it.streamed() }, ids, first, publish)
 
     fun downloadFromYouTube(track: YouTubeTrack, destination: YouTubeDestination, reviewTags: Boolean) =
         downloadFromYouTube(listOf(track), null, destination, reviewTags)

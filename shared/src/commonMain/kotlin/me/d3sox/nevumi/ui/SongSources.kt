@@ -18,6 +18,7 @@ import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.music_server
 import me.d3sox.nevumi.resources.podcasts_title
 import me.d3sox.nevumi.resources.radio_title
+import me.d3sox.nevumi.resources.settings_soundcloud
 import me.d3sox.nevumi.resources.youtube
 import me.d3sox.nevumi.resources.player_downloaded_audio
 import me.d3sox.nevumi.resources.player_link_another_copy
@@ -56,7 +57,7 @@ internal fun SongSources(track: Track, controller: MusicController, dismiss: () 
             TextButton(enabled = !saving, onClick = {
                 saving = true
                 scope.launch {
-                    // A song that only streams from YouTube has sparse tags, so the library song is the one kept.
+                    // A song that only streams, such as from YouTube, has sparse tags, so the library song is the one kept.
                     if (track.inLibrary) controller.linkTracks(track.id, selected.id).join() else controller.linkTracks(selected.id, track.id).join()
                     saving = false
                     if (controller.state.value.error == null) dismiss()
@@ -88,7 +89,7 @@ internal fun SongSources(track: Track, controller: MusicController, dismiss: () 
             } else {
                 track.sources.forEach { source ->
                     Text(stringResource(when (source.kind) { SourceKind.LOCAL -> Res.string.player_local_file; SourceKind.DOWNLOAD -> Res.string.player_downloaded_audio; SourceKind.SERVER -> Res.string.music_server; SourceKind.YOUTUBE -> Res.string.youtube
-                        SourceKind.RADIO -> Res.string.radio_title; SourceKind.PODCAST -> Res.string.podcasts_title }),
+                        SourceKind.SOUNDCLOUD -> Res.string.settings_soundcloud; SourceKind.RADIO -> Res.string.radio_title; SourceKind.PODCAST -> Res.string.podcasts_title }),
                         style = MaterialTheme.typography.titleSmall)
                     Text(source.location, style = MaterialTheme.typography.bodySmall)
                     if (!source.available) Text(stringResource(Res.string.player_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant)

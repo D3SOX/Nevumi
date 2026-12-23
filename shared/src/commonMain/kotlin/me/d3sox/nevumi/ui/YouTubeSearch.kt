@@ -78,7 +78,7 @@ import me.d3sox.nevumi.youtube.YouTubeTrack
 import me.d3sox.nevumi.youtube.smallArtwork
 import org.jetbrains.compose.resources.stringResource
 
-private fun songKey(artist: String, title: String) = "${artist.trim().lowercase()}\u0000${title.trim().lowercase()}"
+internal fun songKey(artist: String, title: String) = "${artist.trim().lowercase()}\u0000${title.trim().lowercase()}"
 
 /** The results of one YouTube search, for one kind or, without a kind, for every kind at once. */
 internal class YouTubeSearch(val query: String, val kind: YouTubeSearchKind?) : CachedSearch() {
@@ -199,7 +199,7 @@ internal fun YouTubeSearchResults(query: String, state: AppState, controller: Mu
     } }
 }
 
-/** The artist and title of every song in the library, which marks YouTube results the user already has. */
+/** The artist and title of every song in the library, which marks YouTube and SoundCloud results the user already has. */
 @Composable
 internal fun rememberOwnedSongs(state: AppState): Set<String> =
     remember(state.tracks) { state.tracks.filter { it.inLibrary }.map { songKey(it.metadata.artist, it.metadata.title) }.toSet() }

@@ -19,6 +19,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.TextContent
+import io.ktor.http.encodeURLParameter
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
@@ -39,6 +40,7 @@ import kotlinx.serialization.json.put
 import me.d3sox.nevumi.artwork.readArtwork
 import me.d3sox.nevumi.navidrome.normalizeServerAddress
 import kotlin.math.roundToInt
+import kotlin.time.Instant
 
 /**
  * Output formats Nevumi asks sc-gate-dl for; its original format may be AIFF or OGG, which the local scanner cannot index.
@@ -61,9 +63,20 @@ enum class ScGateBrowser(val apiName: String, val label: String) {
 @Serializable
 enum class SoundCloudSource { DOWNLOAD, GATE, NONE }
 
-/** [signInWarning] is sc-gate-dl's notice that it cannot sign in to SoundCloud, such as without Firefox. */
+/** How much of a track SoundCloud streams: all of it, a 30-second preview, or nothing. */
+@Serializable
+enum class SoundCloudPlayback { FULL, PREVIEW, NONE }
+
+/**
+ * [signInWarning] is sc-gate-dl's notice that it cannot sign in to SoundCloud, such as without Firefox. [streaming] tells that it
+ * can stream tracks, and [feed] whether the listener's own account is signed in there; null means it is too old to show a feed.
+ */
 data class ScGateCapabilities(val search: Boolean, val libraryDestination: Boolean,
-    val browserModes: List<ScGateBrowser> = emptyList(), val browserViewUrl: String? = null, val signInWarning: String? = null)
+    val browserModes: List<ScGateBrowser> = emptyList(), val browserViewUrl: String? = null, val signInWarning: String? = null,
+    val streaming: Boolean = false, val feed: Boolean? = null)
+
+/** The listener's own SoundCloud account on sc-gate-dl; [account] is its name, and [error] says why its last sign-in failed. */
+data class ScGateFeedLogin(val signedIn: Boolean, val account: String? = null, val signingIn: Boolean = false, val error: String? = null)
 
 /** sc-gate-dl runs [commit], which is behind the [latestCommit] of its repository. */
 data class ScGateUpdate(val commit: String, val latestCommit: String)
@@ -76,9 +89,15 @@ data class ScGateTags(val title: String = "", val artist: String = "", val album
 
 @Serializable
 data class SoundCloudTrack(val id: Long, val url: String, val title: String, val artist: String, val uploader: String = "",
-    val artworkUrl: String? = null, val durationMs: Long = 0, val genre: String? = null, val source: SoundCloudSource = SoundCloudSource.NONE)
+    val artworkUrl: String? = null, val durationMs: Long = 0, val genre: String? = null, val source: SoundCloudSource = SoundCloudSource.NONE,
+    val playback: SoundCloudPlayback = SoundCloudPlayback.NONE)
 
 data class SoundCloudPage(val results: List<SoundCloudTrack>, val nextOffset: Int?)
+
+/** A track of the listener's feed, posted at [postedAt] by its uploader or by [repostedBy]. */
+data class SoundCloudFeedItem(val track: SoundCloudTrack, val postedAt: Long? = null, val repostedBy: String? = null)
+
+data class SoundCloudFeedPage(val items: List<SoundCloudFeedItem>, val nextCursor: String?)
 
 data class ScGateJobStart(val jobId: String, val started: Boolean, val needsGateLink: Boolean, val warning: String?)
 
@@ -118,7 +137,7 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
             ScGateBrowser.entries.firstOrNull { it.apiName == (mode as? JsonPrimitive)?.contentOrNull }
         }
         return ScGateCapabilities(body.boolean("search"), body.boolean("libraryDestination"), modes, body.text("browserViewUrl")?.takeIf { it.isNotBlank() },
-            body.text("signInWarning")?.takeIf { it.isNotBlank() })
+            body.text("signInWarning")?.takeIf { it.isNotBlank() }, body.boolean("stream"), (body["feed"] as? JsonPrimitive)?.booleanOrNull)
     }
 
     /** The update sc-gate-dl is missing, or null when it runs the latest commit or cannot tell, like servers without this check. */
@@ -134,14 +153,32 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
         val body = json(HttpMethod.Get, "/api/search", timeoutMillis = 60_000) {
             parameter("q", query.trim()); parameter("offset", offset); parameter("limit", limit)
         }
-        return scGateRequest { SoundCloudPage((body["results"] as? JsonArray).orEmpty().map { item ->
-            val result = item.jsonObject
-            SoundCloudTrack(requireNotNull(result.long("id")), result.text("url").orEmpty(), result.text("title").orEmpty(),
-                result.text("artist").orEmpty(), result.text("uploader").orEmpty(), result.text("artworkUrl"),
-                result.long("durationMs") ?: 0, result.text("genre")?.takeIf { it.isNotBlank() },
-                when (result.text("source")) { "download" -> SoundCloudSource.DOWNLOAD; "gate" -> SoundCloudSource.GATE; else -> SoundCloudSource.NONE })
-        }, body["nextOffset"]?.jsonPrimitive?.intOrNull) }
+        return scGateRequest { SoundCloudPage((body["results"] as? JsonArray).orEmpty().map { track(it.jsonObject) },
+            body["nextOffset"]?.jsonPrimitive?.intOrNull) }
     }
+
+    /** The feed of the account [feedLogin] names, newest first; [cursor] is an earlier page's [SoundCloudFeedPage.nextCursor]. */
+    suspend fun feed(cursor: String? = null, limit: Int = 30): SoundCloudFeedPage {
+        val body = json(HttpMethod.Get, "/api/feed", timeoutMillis = 60_000) {
+            parameter("limit", limit); cursor?.let { parameter("cursor", it) }
+        }
+        return scGateRequest { SoundCloudFeedPage((body["results"] as? JsonArray).orEmpty().map { it.jsonObject }.map { item ->
+            SoundCloudFeedItem(track(item), item.text("postedAt")?.let(Instant::parseOrNull)?.toEpochMilliseconds(),
+                item.text("repostedBy")?.takeIf { it.isNotBlank() })
+        }, body.text("nextCursor")) }
+    }
+
+    /** Where a player loads the audio of the track at [trackUrl]; sc-gate-dl fetches it, so this device never contacts SoundCloud. */
+    fun streamUrl(trackUrl: String): String = "$requestUrl/api/stream?url=${trackUrl.encodeURLParameter()}"
+
+    suspend fun feedLogin(): ScGateFeedLogin {
+        val body = json(HttpMethod.Get, "/api/logins", timeoutMillis = 60_000)
+        val last = (body["last"] as? JsonObject)?.takeIf { it.text("provider") == FEED_LOGIN && !it.boolean("ok") }
+        return ScGateFeedLogin(body.text("feed") == "valid", body.text("feedAccount"), body.text("signingIn") == FEED_LOGIN, last?.text("message"))
+    }
+
+    /** Opens SoundCloud's sign-in in a browser on sc-gate-dl's machine; [feedLogin] tells how it goes. */
+    suspend fun signInToFeed() { json(HttpMethod.Post, "/api/logins/$FEED_LOGIN") }
 
     /** A search result's cover, which sc-gate-dl fetches so this device never contacts SoundCloud. */
     suspend fun artwork(url: String): ByteArray = scGateRequest {
@@ -272,6 +309,14 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
         }
     }
 }
+
+private const val FEED_LOGIN = "feed"
+
+private fun track(result: JsonObject) = SoundCloudTrack(requireNotNull(result.long("id")), result.text("url").orEmpty(), result.text("title").orEmpty(),
+    result.text("artist").orEmpty(), result.text("uploader").orEmpty(), result.text("artworkUrl"),
+    result.long("durationMs") ?: 0, result.text("genre")?.takeIf { it.isNotBlank() },
+    when (result.text("source")) { "download" -> SoundCloudSource.DOWNLOAD; "gate" -> SoundCloudSource.GATE; else -> SoundCloudSource.NONE },
+    when (result.text("playback")) { "full" -> SoundCloudPlayback.FULL; "preview" -> SoundCloudPlayback.PREVIEW; else -> SoundCloudPlayback.NONE })
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 private fun tags(element: JsonElement?): ScGateTags? = (element as? JsonObject)?.let {

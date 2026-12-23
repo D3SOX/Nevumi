@@ -3,19 +3,23 @@ package me.d3sox.nevumi.library
 import kotlinx.serialization.Serializable
 
 /**
- * Where a song's audio comes from; a [YOUTUBE] source's location is the video's ID. A [RADIO] source is a music server's
- * internet radio station, whose location is the live stream's address, and a [PODCAST] source a podcast episode on the
- * music server, whose location is the episode's stream ID.
+ * Where a song's audio comes from; a [YOUTUBE] source's location is the video's ID, and a [SOUNDCLOUD] source's the track's
+ * SoundCloud page, which sc-gate-dl streams. A [RADIO] source is a music server's internet radio station, whose location is
+ * the live stream's address, and a [PODCAST] source a podcast episode on the music server, whose location is the episode's
+ * stream ID.
  */
 @Serializable
 enum class SourceKind {
-    LOCAL, DOWNLOAD, SERVER, YOUTUBE, RADIO, PODCAST;
+    LOCAL, DOWNLOAD, SERVER, YOUTUBE, SOUNDCLOUD, RADIO, PODCAST;
 
     /** Whether the audio comes over the network rather than from a file on this device. */
     val streams: Boolean get() = this != LOCAL && this != DOWNLOAD
 
+    /** Whether the audio comes from a site outside the listener's library, so it does not make a song part of it. */
+    val external: Boolean get() = this == YOUTUBE || this == SOUNDCLOUD
+
     companion object {
-        /** The kinds the source priority setting orders. A YouTube stream always comes last, after every copy the library holds. */
+        /** The kinds the source priority setting orders. YouTube and SoundCloud streams always come last, after every copy the library holds. */
         val prioritized = listOf(LOCAL, DOWNLOAD, SERVER)
     }
 }
@@ -44,8 +48,8 @@ data class TrackSource(
 const val LOCAL_INDEX_FORMAT = 2
 
 /**
- * Songs streamed or queued from YouTube are kept for the queue and history, but only songs with another source belong to the
- * library. Radio stations and podcast episodes are kept for the queue only.
+ * Songs streamed or queued from YouTube or SoundCloud are kept for the queue and history, but only songs with another source
+ * belong to the library. Radio stations and podcast episodes are kept for the queue only.
  */
 val Track.inLibrary: Boolean get() = sources.any { !it.kind.streams || it.kind == SourceKind.SERVER }
 
@@ -58,12 +62,15 @@ val Track.isPodcastEpisode: Boolean get() = sources.any { it.kind == SourceKind.
 /** The YouTube video the song streams from, if it was ever played from YouTube. */
 val Track.youTubeVideoId: String? get() = sources.firstOrNull { it.kind == SourceKind.YOUTUBE }?.location
 
+/** The SoundCloud page of the track the song streams from, if it was ever played from SoundCloud. */
+val Track.soundCloudUrl: String? get() = sources.firstOrNull { it.kind == SourceKind.SOUNDCLOUD }?.location
+
 object SourceResolver {
     fun resolve(
         sources: List<TrackSource>,
         priority: List<SourceKind> = SourceKind.prioritized,
         online: Boolean = true,
-    ): TrackSource? = (priority + SourceKind.YOUTUBE + SourceKind.RADIO + SourceKind.PODCAST).firstNotNullOfOrNull { kind ->
+    ): TrackSource? = (priority + SourceKind.YOUTUBE + SourceKind.SOUNDCLOUD + SourceKind.RADIO + SourceKind.PODCAST).firstNotNullOfOrNull { kind ->
         sources.firstOrNull { it.kind == kind && it.available && (online || !kind.streams) }
     }
 }

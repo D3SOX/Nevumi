@@ -138,7 +138,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     private val context = ControllerContext()
     private val loader = AppStateLoader(context, library, queue, preferences, navidrome, playlists, fileEdits, serverFiles, listeningHistory, artwork)
     val playbackController = PlaybackController(context, library, queue, engine, navidrome, sourceAccessible, preferences, offline,
-        listeningHistory, scrobbling, pairedDevices, youTube)
+        listeningHistory, scrobbling, pairedDevices, youTube, soundCloud)
     val fileEditController = FileEditController(context, loader, fileEdits, serverFiles, preferences)
     val libraryController = LibraryController(context, loader, playbackController, fileEditController, library, queue, engine, localSources,
         offline, preferences, artwork, serverChanges, fileEdits, listeningHistory)
@@ -148,7 +148,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     val historyController = HistoryController(context, listeningHistory, scrobbling)
     val playlistController = PlaylistController(context, serverController, library, playlists, artwork, navidrome, serverChanges, offline)
     val downloadController = DownloadController(context, loader, playbackController, library, queue, engine, offline)
-    val soundCloudController = SoundCloudController(context, serverController, libraryController, queueController, soundCloud)
+    val soundCloudController = SoundCloudController(context, serverController, library, libraryController, queueController, artwork, soundCloud)
     val youTubeController = YouTubeController(context, library, libraryController, queueController, artwork, youTube, youTubeDownloads, playlists)
     val discoveryController = DiscoveryController(context, queueController, discovery)
     val backupController = BackupController(context, loader, playbackController, fileEditController, queue, engine, backup)

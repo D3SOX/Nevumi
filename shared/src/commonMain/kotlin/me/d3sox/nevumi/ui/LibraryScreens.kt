@@ -151,7 +151,7 @@ internal fun LibraryScreens(state: AppState, controller: MusicController, modifi
         listOf(state.tracks, playlisted, rankedStatistics, filterTime)) {
         val folders = state.preferences.localFolderRules()
         fun localAllowed(track: Track) = folders.allows(track)
-        val unfiltered = state.tracks.filter { track -> track.inLibrary && (localAllowed(track) || track.sources.any { it.kind != SourceKind.LOCAL && it.kind != SourceKind.YOUTUBE }) }
+        val unfiltered = state.tracks.filter { track -> track.inLibrary && (localAllowed(track) || track.sources.any { it.kind != SourceKind.LOCAL && !it.kind.external }) }
         val visible = if (sources == SourceKind.LOCAL) unfiltered.filter(::localAllowed) else unfiltered
         val streamed = state.tracks.filterNot { it.inLibrary }
         val query = state.preferences.libraryFilter.copy(sort = order, descending = reversed, sourceKind = sources)

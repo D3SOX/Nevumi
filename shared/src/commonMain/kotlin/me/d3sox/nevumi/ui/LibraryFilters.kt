@@ -26,6 +26,7 @@ import me.d3sox.nevumi.resources.album_artist
 import me.d3sox.nevumi.resources.artist
 import me.d3sox.nevumi.resources.cancel
 import me.d3sox.nevumi.resources.downloads
+import me.d3sox.nevumi.resources.settings_soundcloud
 import me.d3sox.nevumi.resources.youtube
 import me.d3sox.nevumi.resources.library_all_sources
 import me.d3sox.nevumi.resources.library_clear_all_filters
@@ -158,6 +159,7 @@ internal fun SourceKind?.sourceName(): StringResource = when (this) {
     SourceKind.SERVER -> Res.string.server
     SourceKind.DOWNLOAD -> Res.string.downloads
     SourceKind.YOUTUBE -> Res.string.youtube
+    SourceKind.SOUNDCLOUD -> Res.string.settings_soundcloud
     SourceKind.RADIO -> Res.string.radio_title
     SourceKind.PODCAST -> Res.string.podcasts_title
     null -> Res.string.library_all_sources
@@ -168,6 +170,7 @@ internal fun SourceKind?.sourceIcon(): AppIcon = when (this) {
     SourceKind.SERVER -> AppIcon.CLOUD
     SourceKind.DOWNLOAD -> AppIcon.DOWNLOAD
     SourceKind.YOUTUBE -> AppIcon.YOUTUBE
+    SourceKind.SOUNDCLOUD -> AppIcon.CLOUD
     SourceKind.RADIO -> AppIcon.RADIO
     SourceKind.PODCAST -> AppIcon.PODCAST
     null -> AppIcon.LIBRARY
