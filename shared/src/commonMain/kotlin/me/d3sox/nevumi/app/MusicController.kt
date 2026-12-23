@@ -340,9 +340,9 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     suspend fun completeLastFmSignIn() = historyController.completeLastFmSignIn()
     suspend fun cancelLastFmSignIn() = historyController.cancelLastFmSignIn()
     fun setScrobblingEnabled(id: String, enabled: Boolean) = historyController.setScrobblingEnabled(id, enabled)
-    /** Adds the plays of the Last.fm account [profileId] to the listening history and keeps them up to date, or removes them again. */
-    fun includeLastFmHistory(profileId: String, included: Boolean) = context.action(serialized = false) {
-        historyController.lastFmHistory?.let { if (included) it.include(profileId) else it.remove(profileId) }
+    /** Adds the plays of the Last.fm or ListenBrainz account [profileId] to the listening history and keeps them up to date, or removes them again. */
+    fun includeServiceHistory(profileId: String, included: Boolean) = context.action(serialized = false) {
+        historyController.serviceHistory?.let { if (included) it.include(profileId) else it.remove(profileId) }
     }
     fun retryScrobbleSubmission(id: String) = historyController.retryScrobbleSubmission(id)
     fun discardScrobbleSubmission(id: String) = historyController.discardScrobbleSubmission(id)

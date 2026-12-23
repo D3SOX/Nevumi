@@ -44,7 +44,7 @@ import me.d3sox.nevumi.resources.sources_connect_listenbrainz_failed
 import me.d3sox.nevumi.resources.sources_connected_as
 import me.d3sox.nevumi.resources.sources_discard_listen
 import me.d3sox.nevumi.resources.sources_disconnect
-import me.d3sox.nevumi.resources.sources_disconnect_lastfm_history
+import me.d3sox.nevumi.resources.sources_disconnect_history
 import me.d3sox.nevumi.resources.sources_disconnect_scrobbling_description
 import me.d3sox.nevumi.resources.sources_disconnect_service
 import me.d3sox.nevumi.resources.sources_disconnect_service_question
@@ -52,6 +52,7 @@ import me.d3sox.nevumi.resources.sources_get_api_credentials
 import me.d3sox.nevumi.resources.sources_lastfm_authorize_hint
 import me.d3sox.nevumi.resources.sources_lastfm_callback_hint
 import me.d3sox.nevumi.resources.sources_lastfm_credentials_intro
+import me.d3sox.nevumi.resources.sources_lastfm_pro_hint
 import me.d3sox.nevumi.resources.sources_listenbrainz_token_intro
 import me.d3sox.nevumi.resources.sources_open_authorization_failed
 import me.d3sox.nevumi.resources.sources_open_lastfm_authorization
@@ -123,7 +124,7 @@ internal fun ScrobblingSettingsContent(state: AppState, controller: MusicControl
             SettingsSection(stringResource(Res.string.settings_section_accounts)) {
                 state.scrobbling.profiles.forEach { profile ->
                     ScrobblingAccount(profile, controller) { disconnect = profile }
-                    if (profile.service == ScrobblingService.LASTFM) LastFmHistorySetting(profile, state, controller)
+                    if (profile.service != ScrobblingService.NAVIDROME) ServiceHistorySetting(profile, state, controller)
                 }
                 for (service in listOf(ScrobblingService.LISTENBRAINZ, ScrobblingService.LASTFM)) {
                     val connected = state.scrobbling.profiles.any { it.service == service }
@@ -189,7 +190,7 @@ internal fun ScrobblingSettingsContent(state: AppState, controller: MusicControl
     disconnect?.let { profile -> AlertDialog(onDismissRequest = { disconnect = null },
         title = { Text(stringResource(Res.string.sources_disconnect_service_question, profile.service.displayName())) },
         text = { Text(listOfNotNull(stringResource(Res.string.sources_disconnect_scrobbling_description, profile.username),
-            if (state.scrobbling.lastFmHistory.any { it.profileId == profile.id }) stringResource(Res.string.sources_disconnect_lastfm_history) else null).joinToString(" ")) },
+            if (state.scrobbling.serviceHistory.any { it.profileId == profile.id }) stringResource(Res.string.sources_disconnect_history, profile.service.displayName()) else null).joinToString(" ")) },
         confirmButton = { TextButton(onClick = { controller.disconnectScrobbling(profile.id); disconnect = null }) { Text(stringResource(Res.string.sources_disconnect)) } },
         dismissButton = { TextButton(onClick = { disconnect = null }) { Text(stringResource(Res.string.cancel)) } }) }
     retry?.let { entry -> AlertDialog(onDismissRequest = { retry = null }, title = { Text(stringResource(Res.string.sources_retry_unconfirmed_listen_question)) },
@@ -241,6 +242,7 @@ internal fun ConnectLastFm(controller: MusicController, dismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(Res.string.sources_lastfm_credentials_intro))
             SettingsNote(stringResource(Res.string.sources_lastfm_callback_hint))
+            SettingsNote(stringResource(Res.string.sources_lastfm_pro_hint))
             ActionButton(stringResource(Res.string.sources_get_api_credentials), AppIcon.OPEN_EXTERNAL, style = ActionStyle.OUTLINED) { browser.openUri("https://www.last.fm/api/account/create") }
             OutlinedTextField(apiKey, { apiKey = it }, modifier = Modifier.fillMaxWidth(), enabled = !connecting, label = { Text(stringResource(Res.string.sources_application_api_key)) }, leadingIcon = { Icon(AppIcon.KEY.vector, null) }, singleLine = true)
             OutlinedTextField(sharedSecret, { sharedSecret = it }, modifier = Modifier.fillMaxWidth(), enabled = !connecting, label = { Text(stringResource(Res.string.sources_application_shared_secret)) }, leadingIcon = { Icon(AppIcon.LOCK.vector, null) },

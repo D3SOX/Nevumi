@@ -44,7 +44,7 @@ internal class RecapEntry(val place: Int, val name: String, val detail: String, 
 
 /** Marks [time] as an estimate where plays from Last.fm are part of it, on every page, since each can be shared alone. */
 @Composable
-internal fun RecapContent.measured(time: String): String = if (recap.lastFmPlays == 0) time else stringResource(Res.string.recap_partly_estimated, time)
+internal fun RecapContent.measured(time: String): String = if (recap.servicePlays == 0) time else stringResource(Res.string.recap_partly_estimated, time)
 
 @Composable
 internal fun RecapContent.entries(ranks: List<ListeningRank>): List<RecapEntry> =

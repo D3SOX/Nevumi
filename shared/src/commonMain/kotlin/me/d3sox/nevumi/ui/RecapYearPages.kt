@@ -22,7 +22,7 @@ import me.d3sox.nevumi.resources.recap_recorded
 import me.d3sox.nevumi.resources.recap_recorded_one_day
 import me.d3sox.nevumi.resources.recap_time_days
 import me.d3sox.nevumi.resources.recap_time_intro
-import me.d3sox.nevumi.resources.recap_time_lastfm
+import me.d3sox.nevumi.resources.recap_time_scrobbled
 import me.d3sox.nevumi.resources.recap_time_whole
 import me.d3sox.nevumi.resources.songs
 import org.jetbrains.compose.resources.pluralStringResource
@@ -90,7 +90,7 @@ internal fun timePage(content: RecapContent): RecapPage {
     val detail = withoutBreak(hours)
     val counts = listOf(groupedCount(report.playCount.toLong(), Res.plurals.plays), groupedCount(content.recap.songs.size.toLong(), Res.plurals.songs),
         groupedCount(content.recap.artists.size.toLong(), Res.plurals.artists))
-    val estimated = content.recap.lastFmPlays.takeIf { it > 0 }?.let { stringResource(Res.string.recap_time_lastfm, groupedCount(it.toLong(), Res.plurals.plays)) }.orEmpty()
+    val estimated = content.recap.servicePlays.takeIf { it > 0 }?.let { stringResource(Res.string.recap_time_scrobbled, groupedCount(it.toLong(), Res.plurals.plays)) }.orEmpty()
     return RecapPage("time", 7f, "$intro ${groupedNumber(minutes)} $unit. $detail ${counts.joinToString()}. $estimated".trim(), RecapColors.violet, RecapColors.mint) {
         val column = if (wide) width * .4f else width - margin * 2
         val left = if (wide) margin * 1.5f else margin
