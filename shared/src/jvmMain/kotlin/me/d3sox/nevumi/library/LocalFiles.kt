@@ -22,7 +22,7 @@ val localMusicExtensions = setOf("mp3", "m4a", "wav", "flac")
 val AudioFile.fieldTag: Tag? get() = tag.let { if (it is WavTag && it.isExistingId3Tag) it.getID3Tag() else it }
 
 /** How ID3v2.2 and 2.3 refer to a standard genre by its number, as in "(18)", "(18)Minimal" or "18", or to a remix or cover. */
-private val numberedGenre = Regex("""\((\d+|RX|CR)\).*|\d+|RX|CR""")
+private val numberedGenre = Regex("""\((\d+|RX|CR)\).*|\d+|RX|CR""", RegexOption.IGNORE_CASE)
 
 /** Every genre of the tag. For ID3v2.2 and 2.3 the tag library drops all parentheses, so there it only resolves [numberedGenre]s. */
 private fun Tag.genres(): List<String> {

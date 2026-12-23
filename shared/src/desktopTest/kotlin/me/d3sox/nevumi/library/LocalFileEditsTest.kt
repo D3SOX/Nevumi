@@ -1128,7 +1128,8 @@ class LocalFileEditsTest {
         try {
             val library = MusicLibrary(store)
             val edits = LocalFileEdits(store, library, directory.resolve("edits").toString())
-            for ((index, genre) in listOf("Techno (Peak Time / Driving)" to "Techno (Peak Time / Driving)", "(18)" to "Techno", "18" to "Techno").withIndex()) {
+            for ((index, genre) in listOf("Techno (Peak Time / Driving)" to "Techno (Peak Time / Driving)", "(18)" to "Techno", "18" to "Techno",
+                "(rx)" to "Remix").withIndex()) {
                 val audio = directory.resolve("song-$index.mp3")
                 val writer = ProcessBuilder("ffmpeg", "-hide_banner", "-loglevel", "error", "-i",
                     Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.mp3").toString(),
