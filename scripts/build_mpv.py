@@ -142,6 +142,10 @@ def build_libraries(prefix):
                 copy_licenses(target, prefix / "share/licenses" / submodule)
         if name in MESON_OPTIONS:
             meson(source, work / "build", prefix, ["--default-library=static", *MESON_OPTIONS[name]], environment)
+        if name == "libplacebo" and WINDOWS:
+            # mpv links with the C compiler, so libplacebo has to name the C++ runtime it uses.
+            package = prefix / "lib/pkgconfig/libplacebo.pc"
+            package.write_text(package.read_text().replace("-lplacebo", "-lplacebo -lstdc++"))
         copy_licenses(source, prefix / "share/licenses" / name)
         done.write_text(f"{REVISION} {prefix}")
     return environment
