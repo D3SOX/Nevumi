@@ -173,9 +173,9 @@ class LinuxCrossfadeOutputTest {
     @Test
     fun aFullScaleBassStaysCleanInAMix() = withNullSink { directory, sink ->
         // 72 beats at 120 BPM, so the mix lasts from 28 to 36 seconds and the bass leaves in the middle. The next song is a little
-        // faster, so the first one has to change its tempo as well.
+        // faster, so the first one has to change its tempo as well. It is quiet, as PulseAudio cuts off what is over full scale in total.
         fun rhythm(track: PlayableTrack) = SongRhythm(beats = BeatGrid(if (track.id == "song-0") 500.0 else 490.0, 0.0, 36_000.0))
-        val tracks = listOf(0.95 to 60, 0.2 to 1_000, 0.2 to 2_000).mapIndexed { index, (loudness, frequency) ->
+        val tracks = listOf(0.95 to 60, 0.04 to 1_000, 0.04 to 2_000).mapIndexed { index, (loudness, frequency) ->
             val file = directory.resolve("bass-$index.wav")
             writeSamples(file, 48_000 * 40) { frame -> loudness * sin(2 * PI * frequency * frame / 48_000) }
             PlayableTrack("song-$index", file.toString())
@@ -196,13 +196,13 @@ class LinuxCrossfadeOutputTest {
         // Shortly before the bass leaves, the rest of the song has lost a quarter of its level.
         assertTrue(spoiled(50) { bass[it] < 0.9 } < 5, "The bass faded with the rest of the song: $bass")
         assertTrue(spoiled(50) { amplitude(output, it * 4_800, 180) > 0.003 } < 5, "The bass was cut off at its peaks")
-        assertTrue(spoiled(15) { amplitude(output, it * 4_800, 1_000) > 0.002 } < 5, "The incoming song was heard before its turn")
+        assertTrue(spoiled(15) { amplitude(output, it * 4_800, 1_000) > 0.0004 } < 5, "The incoming song was heard before its turn")
         // The bass leaves between five and seven seconds in. A volume that changes in steps clicks at about ten of them.
         val clicks = (start * 4_800 + 48_000 * 5 until start * 4_800 + 48_000 * 7)
-            .filter { abs(output[it] - 2 * output[it + 1] + output[it + 2]) > 0.008 }.map { it / 480 }.distinct().size
+            .filter { abs(output[it] - 2 * output[it + 1] + output[it + 2]) > 0.005 }.map { it / 480 }.distinct().size
         assertTrue(clicks < 6, "The bass left in $clicks audible steps")
         val levels = (output.size - 48_000 * 7 / 2 until output.size step 4_800).map { start -> (start until start + 4_800).maxOf { abs(output[it]) } }
-        assertTrue(levels.count { it in 0.19..0.21 } > 20, "A song lost its level after a mix: $levels")
+        assertTrue(levels.count { it in 0.038..0.042 } > 20, "A song lost its level after a mix: $levels")
     }
 
     /** When the beats marked with [frequency] sound, in seconds. */
