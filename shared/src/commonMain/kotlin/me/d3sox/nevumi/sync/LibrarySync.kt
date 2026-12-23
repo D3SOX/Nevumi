@@ -101,6 +101,12 @@ data class SyncSnapshot(val version: Int = 1, val deviceId: String, val tracks: 
     val favorites: List<SyncFavorite> = emptyList(), val ratings: List<SyncRating> = emptyList(), val listens: List<Listen> = emptyList(),
     val playlists: List<SyncPlaylist> = emptyList(), val savedQueues: List<SyncSavedQueue> = emptyList())
 
+/** The most a device accepts in one sync message. */
+internal const val MAX_SYNC_MESSAGE = 32 * 1024 * 1024
+
+/** A library, mostly its listening history, too large for one sync message. */
+internal class SyncTransferTooLarge : IllegalArgumentException("This library is too large to sync with the other device")
+
 class LibrarySync(private val store: MusicStore, private val library: MusicLibrary,
     private val serverChanges: me.d3sox.nevumi.navidrome.NavidromeChanges? = null,
     private val audioContentId: (String) -> AudioContentId? = FileAudioAccess::contentId) {
@@ -132,14 +138,11 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
     }
     /**
      * [listensSince] limits the shared history to listens that started, or arrived from another paired device, at or after that
-     * time, plus listens still in progress; the first sync shares everything.
+     * time, plus listens still in progress; the first sync shares everything. Throws [SyncTransferTooLarge] when those listens
+     * alone do not fit in one message.
      */
     suspend fun snapshot(peerDeviceId: String? = null, additionalTracks: Set<String> = emptySet(), listensSince: Long? = null): SyncSnapshot = work.withLock {
-        val snapshot = createSnapshot().let { full ->
-            val shared = if (listensSince == null) full.listens
-                else full.listens.filter { it.startedAt >= listensSince || (it.importedAt ?: 0) >= listensSince || !it.ended }
-            full.copy(listens = shared.map { it.copy(importedAt = null) })
-        }
+        val snapshot = store.transaction { createSnapshot().let { it.copy(listens = sharedListens(it.deviceId, listensSince)) } }
         val favorites = snapshot.favorites.filter { it.revision.counter > 0 }
         val ratings = snapshot.ratings.filter { it.revision.counter > 0 }
         val references = (favorites.map { it.trackKey } + ratings.map { it.trackKey } + snapshot.listens.map { it.trackId } +
@@ -173,6 +176,20 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
         }.distinct()
     }
 
+    private suspend fun sharedListens(device: String, since: Long?): List<Listen> = buildList {
+        var size = 0L
+        store.forEach<Listen>("listens") { listen ->
+            if (since == null || maxOf(listen.startedAt, listen.importedAt ?: 0) >= since || !listen.ended) {
+                val shared = listen.copy(metadata = listen.metadata.copy(folder = ""), originDeviceId = listen.originDeviceId ?: device, importedAt = null)
+                // Years of listens that cannot be sent anyway would fill the memory.
+                size += store.json.encodeToString(shared).length
+                if (size > MAX_SYNC_MESSAGE) throw SyncTransferTooLarge()
+                add(shared)
+            }
+        }
+    }
+
+    /** Everything to share except the listening history, which only [snapshot] needs. */
     private suspend fun createSnapshot(): SyncSnapshot = store.transaction {
         val tracks = library.tracks()
         val device = deviceId()
@@ -264,9 +281,7 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
         store.put("sync:clock", "sync-settings", counter)
         SyncSnapshot(deviceId = device, tracks = tracks.map { track ->
             SyncTrack(track.id, track.metadata.copy(folder = ""), track.sources.filter { it.kind == SourceKind.SERVER }.map { it.id }.sorted())
-        }, favorites = favorites, ratings = ratings, playlists = playlists, savedQueues = savedQueues, listens = store.list<Listen>("listens").map {
-            it.copy(metadata = it.metadata.copy(folder = ""), originDeviceId = it.originDeviceId ?: device)
-        })
+        }, favorites = favorites, ratings = ratings, playlists = playlists, savedQueues = savedQueues)
     }
 
     suspend fun merge(snapshot: SyncSnapshot) = work.withLock { mergeSnapshot(snapshot) }

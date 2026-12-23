@@ -9,8 +9,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.okio.decodeFromBufferedSource
+import kotlinx.serialization.json.okio.encodeToBufferedSink
+import okio.Buffer
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.InetSocketAddress
@@ -41,6 +45,7 @@ private data class SyncResponse(val version: Int = 1, val deviceId: String, val 
     val snapshot: SyncSnapshot? = null, val playback: PlaybackTransfer? = null, val error: String? = null,
     val skippedSongs: Int = 0)
 
+@OptIn(ExperimentalSerializationApi::class)
 class JvmPairedDevices(private val store: MusicStore, override val library: LibrarySync,
     private val vault: CredentialVault, private val name: String,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -266,7 +271,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
             // Any certificate passes while an invitation is open, so other devices may only send a pairing request.
             val paired = state.value.peers.any { it.certificateSha256 == certificate }
             if (paired) deadline.cancel()
-            certificate to read<SyncRequest>(socket, if (paired) MAX_FRAME else MAX_PAIRING_FRAME)
+            certificate to read<SyncRequest>(socket, if (paired) MAX_SYNC_MESSAGE else MAX_PAIRING_FRAME)
         } finally { deadline.cancel() }
         require(request.version == 1 && request.deviceId != ownId && validId(request.deviceId) &&
             request.name.length in 1..80 && request.listeningPort in 1..65535) { "Invalid device request" }
@@ -394,16 +399,16 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
     }
     private fun validId(value: String) = value.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
     private inline fun <reified T> write(socket: SSLSocket, value: T) {
-        val bytes = wire.encodeToString(value).toByteArray(Charsets.UTF_8)
-        if (bytes.size > MAX_FRAME) throw SyncTransferTooLarge()
-        require(bytes.isNotEmpty()) { "Empty device message" }
-        DataOutputStream(socket.outputStream).apply { writeInt(bytes.size); write(bytes); flush() }
+        // Encoded and decoded as a stream, because a long listening history also needs several times its size in memory as one text.
+        val message = Buffer().also { wire.encodeToBufferedSink(value, it) }
+        if (message.size > MAX_SYNC_MESSAGE) throw SyncTransferTooLarge()
+        DataOutputStream(socket.outputStream).apply { writeInt(message.size.toInt()); message.writeTo(this); flush() }
     }
-    private inline fun <reified T> read(socket: SSLSocket, limit: Int = MAX_FRAME): T {
+    private inline fun <reified T> read(socket: SSLSocket, limit: Int = MAX_SYNC_MESSAGE): T {
         val input = DataInputStream(socket.inputStream)
         val size = input.readInt()
         require(size in 1..limit) { "Invalid device message size" }
-        return wire.decodeFromString<T>(ByteArray(size).also { input.readFully(it) }.toString(Charsets.UTF_8))
+        return wire.decodeFromBufferedSource<T>(Buffer().readFrom(input, size.toLong()))
     }
     override fun close() {
         closed = true
@@ -415,8 +420,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
     override suspend fun closeAndJoin() = withContext(NonCancellable) { close(); supervisor.join() }
 
     companion object {
-        private const val MAX_FRAME = 32 * 1024 * 1024
-        /** The error a device answers with when its part of the sync exceeds [MAX_FRAME]. */
+        /** The error a device answers with when its part of the sync exceeds [MAX_SYNC_MESSAGE]. */
         private const val TRANSFER_LIMIT = "transfer-limit"
         /** A pairing request carries only identifiers, a name and the secret. */
         private const val MAX_PAIRING_FRAME = 16 * 1024
@@ -428,6 +432,3 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         private const val SYNC_MERGED = 0x06
     }
 }
-
-/** A library, mostly its listening history, too large for one sync message. */
-private class SyncTransferTooLarge : IllegalArgumentException("This library is too large to sync with the other device")
