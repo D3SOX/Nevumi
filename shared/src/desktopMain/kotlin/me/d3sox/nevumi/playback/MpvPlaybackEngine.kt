@@ -158,7 +158,9 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                         val audioPts = doublePropertyOrNull("audio-pts")
                         // Gapless looping can decode the next pass while the previous pass is still audible.
                         // Its negative audio timestamp describes the old pass's remaining buffered samples.
-                        val bufferedRepeat = repeatMode == RepeatMode.ONE && duration > 0 && audioPts != null && audioPts < -0.002
+                        // A song paused there resumes with a seek into the old pass, so what is still buffered must not count as a repeat.
+                        val bufferedRepeat = repeatMode == RepeatMode.ONE && duration > 0 && audioPts != null && audioPts < -0.002 &&
+                            pausedSeekPosition == null
                         if (bufferedRepeat && bufferedRepeatId == null) bufferedRepeatId = Uuid.random().toString()
                         val completedRepeat = !bufferedRepeat && !paused && bufferedRepeatId != null
                         if (completedRepeat) bufferedRepeatId?.let {
