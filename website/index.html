@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Nevumi is an open source music player for Android and Linux. Play local music, connect Navidrome or Subsonic, and keep your queues across devices.">
+  <meta name="description" content="Nevumi is an open source music player for Android, Linux, Windows and macOS. Play local music, connect Navidrome or Subsonic, and keep your queues across devices.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#17121f">
   <title>Nevumi · Your music, your queue</title>
@@ -27,7 +27,7 @@
     </nav>
     <div class="hero-copy">
       <h1 id="hero-title" class="wordmark">Nevumi</h1>
-      <p class="lede">An open source music player for Android and Linux. Play local files and your Navidrome or Subsonic server, and choose what happens next.</p>
+      <p class="lede">An open source music player for Android, Linux, Windows and macOS. Play local files and your Navidrome or Subsonic server, and choose what happens next.</p>
       <div class="actions">
         <a class="button primary" href="#install"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#arrow_downward"/></svg>Install Nevumi</a>
         <a class="button ghost" href="https://github.com/D3SOX/Nevumi"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#github"/></svg>View on GitHub</a>
@@ -80,7 +80,7 @@
             <div class="links">
               <a class="button primary" href="fdroidrepos://nevumi.app/fdroid/repo?fingerprint=FDEBFCB9DD790730FE607ACB8340588A839C44D9EA5BA6671AB3FAB83952F94B"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#fdroid"/></svg>Add to F-Droid</a>
               <a class="button quiet" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22me.d3sox.nevumi%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FD3SOX%2FNevumi%22%2C%22author%22%3A%22D3SOX%22%2C%22name%22%3A%22Nevumi%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%7D%22%7D"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#obtainium"/></svg>Install with Obtainium</a>
-              <a class="text-link" href="https://github.com/D3SOX/Nevumi/releases"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#download"/></svg>Download an APK</a>
+              <a class="text-link" href="https://github.com/D3SOX/Nevumi/releases/latest"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#download"/></svg>Download an APK</a>
             </div>
             <a class="qr" href="fdroidrepos://nevumi.app/fdroid/repo?fingerprint=FDEBFCB9DD790730FE607ACB8340588A839C44D9EA5BA6671AB3FAB83952F94B"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/fdroid-qr-dark.png"><img src="assets/fdroid-qr-light.png" alt="Scan this QR code in F-Droid to add Nevumi's signed repository" width="280" height="280" loading="lazy"></picture></a>
           </div>
@@ -90,7 +90,7 @@
           <h3>Linux <span>x86_64</span></h3>
           <p>Use our signed Arch repository for updates through pacman. AppImages are on GitHub.</p>
           <div class="links">
-            <a class="button primary" href="https://github.com/D3SOX/Nevumi/releases"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#download"/></svg>Download for Linux</a>
+            <a class="button primary" href="https://github.com/D3SOX/Nevumi/releases/latest"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#download"/></svg>Download for Linux</a>
           </div>
           <details><summary><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#expand_more"/></svg>Install on Arch Linux</summary><p>Download the signing key and check its fingerprint:</p><div class="code-block" data-copy-label="Copy signing key commands"><pre><code><span class="c">curl</span> <span class="o">-fsSL -o</span> nevumi.asc <span class="s">https://nevumi.app/nevumi.asc</span>
 <span class="c">gpg</span> <span class="o">--show-keys --fingerprint</span> nevumi.asc</code></pre></div><p class="fingerprint">5948F17F1611CC2B995BC6121F0D542126D514AB</p><p>Import and trust the key:</p><div class="code-block" data-copy-label="Copy key trust commands"><pre><code><span class="c">sudo pacman-key</span> <span class="o">--add</span> nevumi.asc
@@ -100,6 +100,22 @@
   <span class="c">sudo tee</span> <span class="o">-a</span> /etc/pacman.conf <span class="o">&gt;</span>/dev/null
 
 <span class="c">sudo pacman</span> <span class="o">-Syu</span> nevumi</code></pre></div></details>
+        </article>
+        <article class="platform">
+          <h3>Windows <span>10 or newer, x86_64</span></h3>
+          <p>Run the MSI installer from GitHub, which needs no administrator rights, or use the portable ZIP.</p>
+          <div class="links">
+            <a class="button primary" href="https://github.com/D3SOX/Nevumi/releases/latest"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#download"/></svg>Download for Windows</a>
+          </div>
+          <details><summary><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#expand_more"/></svg>If Windows shows a warning</summary><p>The files are not signed yet, so Windows may show "Windows protected your PC". Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p></details>
+        </article>
+        <article class="platform">
+          <h3>macOS <span>13 or newer, Apple silicon</span></h3>
+          <p>Download the DMG from GitHub, open it and drag Nevumi to Applications.</p>
+          <div class="links">
+            <a class="button primary" href="https://github.com/D3SOX/Nevumi/releases/latest"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#download"/></svg>Download for macOS</a>
+          </div>
+          <details><summary><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#expand_more"/></svg>If macOS blocks the first launch</summary><p>Nevumi is not notarized by Apple yet. Open <strong>System Settings</strong>, go to <strong>Privacy &amp; Security</strong> and choose <strong>Open Anyway</strong>.</p></details>
         </article>
       </div>
     </section>
