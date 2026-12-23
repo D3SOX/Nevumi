@@ -196,22 +196,24 @@ class LibrarySyncTest {
                 Triple(LibrarySync(store, library), me.d3sox.nevumi.playlists.Playlists(store), songs.map { it.id })
             }
             val (phone, desktop) = devices
+            suspend fun sync() = repeat(3) {
+                desktop.first.merge(phone.first.snapshot())
+                phone.first.merge(desktop.first.snapshot())
+            }
             phone.second.saveRecap(2026, "Your 2026 in review", "", phone.third)
             desktop.second.saveRecap(2026, "Your 2026 in review", "", desktop.third.reversed())
-            repeat(3) {
-                desktop.first.merge(phone.first.snapshot())
-                phone.first.merge(desktop.first.snapshot())
-            }
+            sync()
             assertEquals(listOf("Your 2026 in review"), phone.second.all().map { it.name })
             assertEquals(listOf("Your 2026 in review"), desktop.second.all().map { it.name })
-            // A name the user chose is not lost, though.
-            phone.second.rename("recap-2026", "Phone name")
-            desktop.second.rename("recap-2026", "Desktop name")
-            repeat(3) {
-                desktop.first.merge(phone.first.snapshot())
-                phone.first.merge(desktop.first.snapshot())
-            }
-            assertEquals(setOf("Phone name", "Desktop name"), phone.second.all().map { it.name.removeSuffix(" (conflict copy)") }.toSet())
+            // What the user changes on both is not lost, though: neither songs of the shared playlist nor a name from before it was shared.
+            phone.second.replaceTracks("recap-2026", phone.third.take(1))
+            desktop.second.replaceTracks("recap-2026", desktop.third.drop(1))
+            sync()
+            assertEquals(setOf(phone.third.take(1), phone.third.drop(1)), phone.second.all().map { it.trackIds }.toSet())
+            phone.second.rename(phone.second.saveRecap(2025, "Your 2025 in review", "", phone.third).id, "Phone name")
+            desktop.second.saveRecap(2025, "Your 2025 in review", "", desktop.third)
+            sync()
+            assertEquals(setOf("Phone name", "Your 2025 in review"), phone.second.all().map { it.name.removeSuffix(" (conflict copy)") }.filter { "2026" !in it }.toSet())
         } finally { stores.forEach { it.close() }; directory.toFile().deleteRecursively() }
     }
 

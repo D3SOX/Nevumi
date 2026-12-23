@@ -716,16 +716,19 @@ class NavidromeChangesTest {
     }
 
     @Test
-    fun aRecapPlaylistSavedAgainAfterItsDeletionIsKeptWhenTheServersVersionChanged() = withPublishedRecap {
+    fun aDeletedRecapPlaylistThatChangedOnTheServerComesBackBesideTheOneSavedAgain() = withPublishedRecap {
         val remote = client.playlists().single { it.name == name }
         playlists.delete(id)
         client.savePlaylist("$name, edited elsewhere", listOf(client.songs().last().id), remote.id)
-        playlists.saveRecap(2026, "$name again", "", songs)
+        val again = playlists.saveRecap(2026, "$name again", "", songs)
         changes.synchronize()
-        val kept = assertNotNull(playlists.get(id))
-        assertEquals(listOf("$name again", songs, null), listOf(kept.name, kept.trackIds, kept.conflict))
-        changes.importPlaylists(client)
-        assertEquals(setOf("$name again", "$name, edited elsewhere"), playlists.all().map { it.name }.filter { it.startsWith(name) }.toSet())
+        assertEquals(again, playlists.get(again.id))
+        assertEquals("$name, edited elsewhere" to true, playlists.get(id)?.conflict?.let { it.name to it.deletionRequested })
+        assertEquals(again, playlists.recap(2026))
+        playlists.resolveConflict(id, keepLocal = true)
+        changes.synchronize()
+        assertEquals(listOf(again), playlists.all())
+        assertTrue(client.playlists().none { it.name.startsWith(name) })
     }
 
     @Test
@@ -741,18 +744,22 @@ class NavidromeChangesTest {
         }
         repeat(2) { changes.synchronize() }
         assertTrue(replaced)
-        assertNull(assertNotNull(playlists.get(id)).server)
+        assertNull(assertNotNull(playlists.recap(2026)).server)
         assertTrue(client.playlists().none { it.name == "$name again" })
     }
 
     @Test
     fun deletingARecapPlaylistAndTheOneThatReplacedItLeavesNeitherOnTheServer() = withPublishedRecap {
         playlists.delete(id)
-        playlists.saveRecap(2026, "$name again", "", songs)
-        changes.publishPlaylist(id)
-        playlists.delete(id)
+        val again = playlists.saveRecap(2026, "$name again", "", songs)
+        // Undo and redo.
+        playlists.delete(again.id)
+        playlists.restore(again)
+        changes.publishPlaylist(again.id)
+        playlists.delete(again.id)
         changes.synchronize()
-        assertEquals(emptyList(), client.playlists().map { it.name }.filter { it.startsWith(name) || it == "Nevumi pending $id" })
+        assertEquals(emptyList(), client.playlists().map { it.name }.filter { it.startsWith(name) || it.startsWith("Nevumi pending recap") })
+        assertEquals(id, playlists.saveRecap(2026, name, "", songs).id)
     }
 
     @Test

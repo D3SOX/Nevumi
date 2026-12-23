@@ -40,7 +40,7 @@ import me.d3sox.nevumi.history.playlistTrackIds
 import me.d3sox.nevumi.history.recapYears
 import me.d3sox.nevumi.library.LibraryTab
 import me.d3sox.nevumi.playlists.acceptedTrackIds
-import me.d3sox.nevumi.playlists.recapPlaylistId
+import me.d3sox.nevumi.playlists.recapOf
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.recap_choose_year
 import me.d3sox.nevumi.resources.recap_close
@@ -209,7 +209,7 @@ private fun RecapActions(content: RecapContent, painter: RecapPainter, playable:
     val year = content.recap.year.toString()
     val name = stringResource(Res.string.recap_playlist_name, year)
     val description = stringResource(Res.string.recap_playlist_description, year)
-    val saved = state.playlists.firstOrNull { it.id == recapPlaylistId(content.recap.year) }
+    val saved = state.playlists.recapOf(content.recap.year)
     val songs = remember(saved?.server, playable) { saved?.acceptedTrackIds(playable, state.tracks) ?: playable }
     val current = saved != null && saved.trackIds == songs
     val navigate = LocalLibraryNavigate.current
@@ -220,7 +220,7 @@ private fun RecapActions(content: RecapContent, painter: RecapPainter, playable:
         Button(share, Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = padding,
             colors = ButtonDefaults.buttonColors(RecapColors.mint, RecapColors.ink)) { Text(stringResource(Res.string.recap_share), maxLines = 1) }
         if (playable.isNotEmpty()) Button({
-            if (current) { close(); navigate(LibraryTab.PLAYLISTS, recapPlaylistId(content.recap.year)) }
+            if (current) { close(); navigate(LibraryTab.PLAYLISTS, saved.id) }
             else scope.launch {
                 val cover = renderRecapCover(content, painter)
                 controller.saveRecapPlaylist(content.recap.year, name, description, songs, withContext(Dispatchers.Default) { encodePng(cover) })

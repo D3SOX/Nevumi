@@ -101,11 +101,13 @@ class Playlists(private val store: MusicStore, private val clock: () -> Long = {
     /** Saves the recap playlist of [year], or gives the one already saved these songs and leaves its name and description alone. */
     suspend fun saveRecap(year: Int, name: String, description: String, trackIds: List<String>): Playlist = store.transaction {
         require(trackIds.isNotEmpty()) { "None of these songs are in your library" }
-        val id = recapPlaylistId(year)
-        if (get(id) != null) replaceTracks(id, trackIds)
+        val saved = recap(year)
+        val id = saved?.id ?: recapPlaylistId(year, whileDeleting = store.read<PlaylistRemoval>("playlist-removal:${recapPlaylistId(year)}") != null)
+        if (saved != null) replaceTracks(id, trackIds)
         else store.put("playlist:$id", "playlists", clock().let { Playlist(id, name, trackIds, description = description, createdAt = it, updatedAt = it) })
         requireNotNull(get(id))
     }
+    suspend fun recap(year: Int): Playlist? = store.list<Playlist>("playlists").recapOf(year)
     /** Saves the YouTube Music playlist at [link] with its current name, description and songs, or updates the one already saved. */
     suspend fun follow(link: YouTubeLink, name: String, description: String, trackIds: List<String>): Playlist = store.transaction {
         val existing = followed(link)
@@ -228,14 +230,7 @@ class Playlists(private val store: MusicStore, private val clock: () -> Long = {
     suspend fun delete(id: String) = store.transaction {
         val playlist = requireNotNull(get(id)) { "Playlist is missing" }
         requireMetadataEditable(playlist)
-        if (playlist.server != null) {
-            // A recap playlist keeps its ID when it is saved again, while the server may still have to delete the one before it.
-            store.read<PlaylistRemoval>("playlist-removal:$id")?.takeIf { it.playlist.server?.id != null }?.let { earlier ->
-                val own = Uuid.random().toString()
-                store.put("playlist-removal:$own", "playlist-removals", earlier.copy(playlist = earlier.playlist.copy(id = own)))
-            }
-            store.put("playlist-removal:$id", "playlist-removals", PlaylistRemoval(playlist))
-        }
+        if (playlist.server != null) store.put("playlist-removal:$id", "playlist-removals", PlaylistRemoval(playlist))
         store.database.records().delete("playlist:$id")
     }
     /** Records that playback started from this playlist; a playlist deleted meanwhile is ignored. */

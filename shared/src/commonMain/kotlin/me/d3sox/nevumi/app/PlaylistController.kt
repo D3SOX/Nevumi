@@ -17,7 +17,6 @@ import me.d3sox.nevumi.playlists.Playlist
 import me.d3sox.nevumi.playlists.PlaylistServer
 import me.d3sox.nevumi.playlists.PlaylistSort
 import me.d3sox.nevumi.playlists.Playlists
-import me.d3sox.nevumi.playlists.recapPlaylistId
 import me.d3sox.nevumi.queue.QueueExportScope
 import me.d3sox.nevumi.queue.QueueSnapshot
 import me.d3sox.nevumi.resources.Res
@@ -65,7 +64,7 @@ class PlaylistController internal constructor(private val context: ControllerCon
     /** Saves the recap playlist of [year] with [cover], or updates the songs of the one already saved. */
     fun saveRecapPlaylist(year: Int, name: String, description: String, trackIds: List<String>, cover: ByteArray?) = context.action {
         val collections = requireNotNull(playlists) { "Playlists are unavailable" }
-        val before = collections.get(recapPlaylistId(year))
+        val before = collections.recap(year)
         val saved = collections.saveRecap(year, name, description, trackIds)
         val key = "playlist:${saved.id}"
         // Without its own cover the playlist shows one of its songs, which is no reason to report that it could not be saved.

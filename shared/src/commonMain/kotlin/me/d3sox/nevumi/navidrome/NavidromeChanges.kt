@@ -333,8 +333,7 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
                 store.transaction {
                     val key = "playlist-removal:${removal.playlist.id}"
                     if (store.read<PlaylistRemoval>(key) == removal) {
-                        // A recap playlist keeps its ID, so it can have been saved again; the server's version then becomes a playlist of its own.
-                        if (store.read<Playlist>("playlist:${removal.playlist.id}") == null) store.put("playlist:${removal.playlist.id}", "playlists", removal.playlist.copy(pendingSync = true,
+                        store.put("playlist:${removal.playlist.id}", "playlists", removal.playlist.copy(pendingSync = true,
                             server = link.copy(id = remote.id, readOnly = remote.readOnly || remote.owner != connection.username),
                             conflict = PlaylistConflict(remote.name, remote.songIds, remoteTracks, deletionRequested = true, description = remote.description)))
                         store.database.records().delete(key)
@@ -360,7 +359,7 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
                 val saved = pendingPlaylist(connection, playlist.id) ?: connection.savePlaylist(provisional, songIds, description = playlist.description)
                 link = link.copy(id = saved.id, baselineName = saved.name, baselineSongIds = saved.songIds, baselineDescription = saved.description)
                 val retained = store.transaction {
-                    val current = current(playlist)
+                    val current = playlists.get(playlist.id)
                     if (current == null) {
                         val key = "playlist-removal:${playlist.id}"
                         store.read<PlaylistRemoval>(key)?.let { removal ->
@@ -379,7 +378,7 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
                 if (error.code != 70) throw error
                 // Deleted on the server while edited here: publish the edited copy again rather than lose the edits.
                 store.transaction {
-                    val current = current(playlist) ?: return@transaction
+                    val current = playlists.get(playlist.id) ?: return@transaction
                     store.put("playlist:${playlist.id}", "playlists", current.copy(server = link.copy(id = null,
                         owner = connection.username, readOnly = false, coverArt = null, changed = "")))
                 }
@@ -390,7 +389,7 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
                 // Its change time stays unrecorded so the next pull imports the rest of this version, such as a new cover.
                 val remoteTracks = localTracks(remote, connection)
                 val discarded = store.transaction {
-                    val current = current(playlist) ?: return@transaction false
+                    val current = playlists.get(playlist.id) ?: return@transaction false
                     store.put("playlist:${playlist.id}", "playlists", current.copy(name = remote.name, trackIds = remoteTracks,
                         description = remote.description, pendingSync = false, server = link.copy(baselineName = remote.name,
                             baselineSongIds = remote.songIds, baselineDescription = remote.description, readOnly = true, changed = "")))
@@ -403,7 +402,7 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
             if (!alreadySaved && (remote.name != link.baselineName || remote.songIds != link.baselineSongIds || remote.description != link.baselineDescription)) {
                 val remoteTracks = localTracks(remote, connection)
                 store.transaction {
-                    val current = current(playlist) ?: return@transaction
+                    val current = playlists.get(playlist.id) ?: return@transaction
                     store.put("playlist:${playlist.id}", "playlists", current.copy(
                         server = link.copy(readOnly = remote.readOnly || remote.owner != connection.username),
                         conflict = PlaylistConflict(remote.name, remote.songIds, remoteTracks, description = remote.description)))
@@ -416,7 +415,7 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
                 else -> connection.savePlaylist(playlist.name, songIds, link.id, description = playlist.description)
             }
             store.transaction {
-                val current = current(playlist) ?: return@transaction
+                val current = playlists.get(playlist.id) ?: return@transaction
                 store.put("playlist:${playlist.id}", "playlists", current.copy(
                     server = link.copy(baselineName = saved.name, baselineSongIds = saved.songIds, baselineDescription = saved.description,
                         readOnly = saved.readOnly || saved.owner != connection.username),
@@ -425,9 +424,6 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
         }
         failure?.let { throw it }
     }
-
-    /** [playlist] as it is now, or null once it is deleted. A recap playlist saved again after that has the same ID, but is another one. */
-    private suspend fun current(playlist: Playlist): Playlist? = playlists.get(playlist.id)?.takeIf { it.createdAt == playlist.createdAt }
 
     private suspend fun pendingPlaylist(connection: NavidromeClient, id: String): ServerPlaylist? {
         val candidates = connection.playlists("Nevumi pending $id").filter { it.name == "Nevumi pending $id" && it.owner == connection.username }
