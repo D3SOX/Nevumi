@@ -26,6 +26,7 @@ import me.d3sox.nevumi.resources.backup_error_version
 import me.d3sox.nevumi.resources.backup_notice_exported
 import me.d3sox.nevumi.resources.backup_notice_restored
 import me.d3sox.nevumi.ui.BackupFiles
+import okio.use
 import org.jetbrains.compose.resources.getString
 import kotlin.time.Clock
 
@@ -64,8 +65,9 @@ class BackupController internal constructor(private val context: ControllerConte
 
     /** Reads a backup file through the picker, so the user can choose which of its sections to restore. */
     fun open(files: BackupFiles) = run(Res.string.backup_error_restore) {
-        val file = files.open() ?: return@run
-        val sections = requireNotNull(backup).sections(file)
+        val backup = requireNotNull(backup)
+        val file = files.open()?.use { backup.read(it) } ?: return@run
+        val sections = backup.sections(file)
         mutableStatus.update { it.copy(opened = OpenedBackup(file, sections)) }
     }
 

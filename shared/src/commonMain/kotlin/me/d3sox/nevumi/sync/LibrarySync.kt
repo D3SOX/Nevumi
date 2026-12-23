@@ -28,6 +28,7 @@ import kotlin.uuid.Uuid
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okio.utf8Size
 
 @Serializable
 data class SyncTrack(val key: String, val metadata: TrackMetadata, val serverSourceIds: List<String> = emptyList(),
@@ -182,7 +183,7 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
             if (since == null || maxOf(listen.startedAt, listen.importedAt ?: 0) >= since || !listen.ended) {
                 val shared = listen.copy(metadata = listen.metadata.copy(folder = ""), originDeviceId = listen.originDeviceId ?: device, importedAt = null)
                 // Years of listens that cannot be sent anyway would fill the memory.
-                size += store.json.encodeToString(shared).length
+                size += store.json.encodeToString(shared).utf8Size()
                 if (size > MAX_SYNC_MESSAGE) throw SyncTransferTooLarge()
                 add(shared)
             }

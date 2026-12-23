@@ -726,7 +726,8 @@ class LibrarySyncTest {
         val store = openMusicStore(directory.resolve("library.db").toString())
         try {
             val library = MusicLibrary(store)
-            val metadata = TrackMetadata("Song".repeat(250_000))
+            // The limit counts bytes, and each of these characters takes three.
+            val metadata = TrackMetadata("曲".repeat(350_000))
             val track = library.importTrack(TrackMetadata("Song"), TrackSource("server:fixture:1", SourceKind.SERVER, "1")).id
             ListeningHistory(store, library).import(List(34) { Listen("listen-$it", track, "play-$it", 1_000L + it, metadata, ended = true) })
             val sync = LibrarySync(store, library)

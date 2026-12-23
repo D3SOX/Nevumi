@@ -52,7 +52,10 @@ import me.d3sox.nevumi.soundcloud.SoundCloudDownloads
 import me.d3sox.nevumi.soundcloud.SoundCloudProfile
 import me.d3sox.nevumi.storage.MusicStore
 import me.d3sox.nevumi.sync.LibrarySync
+import okio.Buffer
 import okio.BufferedSink
+import okio.ForwardingSource
+import okio.Source
 import okio.buffer
 import okio.use
 import kotlin.math.abs
@@ -160,7 +163,19 @@ class MusicBackup(private val store: MusicStore, private val library: MusicLibra
         withContext(Dispatchers.IO) { json.encodeToBufferedSink(document, sink) }
     }
 
-    /** The sections [file] holds data for; throws [BackupFormatException] when it is not a backup this version can read. */
+    /** Copies the backup in [source]; throws [BackupFormatException] when it is not a backup this version can read. */
+    suspend fun read(source: Source): BackupFile = withContext(Dispatchers.IO) {
+        val file = BackupFile()
+        // A newer version may store its data differently, so the version is checked before anything else is decoded. Checking while
+        // copying also stops at the start of a large file of another kind.
+        val header = file.sink().buffer().use { copy -> json.read(CopyingSource(source, copy), BackupHeader.serializer()) }
+        if ((header.format as? JsonPrimitive)?.contentOrNull != BACKUP_FORMAT) throw BackupFormatException()
+        val version = (header.version as? JsonPrimitive)?.intOrNull ?: throw BackupFormatException()
+        if (version != BACKUP_VERSION) throw BackupFormatException(version)
+        file
+    }
+
+    /** The sections [file] holds data for; throws [BackupFormatException] when its data is damaged. */
     suspend fun sections(file: BackupFile): Set<BackupSection> {
         var listens = false
         val document = decode(file) { listens = true }
@@ -359,23 +374,28 @@ class MusicBackup(private val store: MusicStore, private val library: MusicLibra
 
     /** Reads [file] without its listens, which go to [onListen] one at a time. */
     private suspend fun decode(file: BackupFile, onListen: (Listen) -> Unit = {}): BackupDocument = withContext(Dispatchers.IO) {
-        // A newer version may store its data differently, so the version is checked before anything else is decoded.
-        val header = json.read(file, BackupHeader.serializer())
-        if ((header.format as? JsonPrimitive)?.contentOrNull != BACKUP_FORMAT) throw BackupFormatException()
-        val version = (header.version as? JsonPrimitive)?.intOrNull ?: throw BackupFormatException()
-        if (version != BACKUP_VERSION) throw BackupFormatException(version)
         val streaming = Json(json) { serializersModule = SerializersModule { contextual(List::class) { ListenReader(onListen) } } }
-        streaming.read(file, BackupDocument.serializer())
+        streaming.read(file.source(), BackupDocument.serializer())
     }
 
-    private fun <T> Json.read(file: BackupFile, type: DeserializationStrategy<T>): T =
-        try { file.source().buffer().use { decodeFromBufferedSource(type, it) } }
+    private fun <T> Json.read(source: Source, type: DeserializationStrategy<T>): T =
+        try { source.buffer().use { decodeFromBufferedSource(type, it) } }
         catch (_: IllegalArgumentException) { throw BackupFormatException() }
 }
 
 /** What tells a backup from other files and from backups of newer versions. */
 @Serializable
 private class BackupHeader(val format: JsonElement? = null, val version: JsonElement? = null)
+
+/** Reads [source] and writes everything it reads to [copy] as well. */
+private class CopyingSource(source: Source, private val copy: BufferedSink) : ForwardingSource(source) {
+    override fun read(sink: Buffer, byteCount: Long): Long = super.read(sink, byteCount).also { count ->
+        if (count > 0) {
+            sink.copyTo(copy.buffer, sink.size - count, count)
+            copy.emitCompleteSegments()
+        }
+    }
+}
 
 /** Reads [BackupDocument.listens] by handing each listen to [onListen], and leaves the list itself empty. */
 private class ListenReader(private val onListen: (Listen) -> Unit) : KSerializer<List<Listen>> by ListSerializer(Listen.serializer()) {

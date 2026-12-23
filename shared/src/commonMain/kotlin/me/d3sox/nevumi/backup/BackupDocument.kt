@@ -15,6 +15,10 @@ import me.d3sox.nevumi.queue.SavedQueueKind
 import me.d3sox.nevumi.settings.MusicSettings
 import me.d3sox.nevumi.sftp.SftpConfiguration
 import me.d3sox.nevumi.soundcloud.SoundCloudProfile
+import okio.Buffer
+import okio.GzipSink
+import okio.GzipSource
+import okio.Sink
 import okio.Source
 
 internal const val BACKUP_FORMAT = "nevumi-backup"
@@ -22,8 +26,19 @@ internal const val BACKUP_VERSION = 1
 
 enum class BackupSection { SETTINGS, PLAYLISTS, SAVED_QUEUES, FAVORITES, RATINGS, LISTENING_HISTORY, SERVICE_PROFILES, EQUALIZER_PROFILES, DOWNLOADS }
 
-/** A backup file to restore; [source] starts reading it from the beginning. */
-fun interface BackupFile { fun source(): Source }
+/**
+ * A backup file's content. It is read more than once, and the file itself could change or disappear in between, so the app works on this
+ * copy. It is compressed, because years of listening history do not fit in memory as text.
+ */
+class BackupFile internal constructor() {
+    private val compressed = Buffer()
+
+    /** Takes the content, which is complete once the sink is closed. */
+    internal fun sink(): Sink = GzipSink(compressed)
+
+    /** Starts reading the content from the beginning. */
+    internal fun source(): Source = GzipSource(compressed.copy())
+}
 
 /**
  * Everything a backup file holds. Songs are listed once in [tracks] under a key that only has meaning inside the file;
