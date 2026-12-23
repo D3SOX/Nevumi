@@ -92,14 +92,6 @@ internal class ElasticType(private val families: List<FontFamily>, private val m
         }.maxBy { block -> block.lines.sumOf { (it.width * it.height).toDouble() } }
     }
 
-    /** Splits [words] into [count] lines whose longest is as short as possible. */
-    private fun balanced(words: List<String>, count: Int): List<String> {
-        if (count == 1) return listOf(words.joinToString(" "))
-        return (1..words.size - count + 1).map { first ->
-            listOf(words.take(first).joinToString(" ")) + balanced(words.drop(first), count - 1)
-        }.minBy { lines -> lines.maxOf { it.length } }
-    }
-
     private companion object {
         const val SIZE = 100f
         /** How much taller or wider than drawn a letter may get before it looks stretched. */
@@ -118,6 +110,23 @@ internal class ElasticType(private val families: List<FontFamily>, private val m
             in ' '..'~' -> .01f
             else -> .14f
         }
+    }
+}
+
+/** Splits [words] into [count] lines whose longest is as short as possible. */
+private fun balanced(words: List<String>, count: Int): List<String> {
+    val ends = words.runningFold(0) { end, word -> end + word.length + 1 }
+    // How long the longest line gets and where the first one ends, for the words from an index on in a number of lines.
+    // Trying every combination of breaks instead would hold up the first frame of a long title.
+    val splits = HashMap<Pair<Int, Int>, Pair<Int, Int>>()
+    fun split(from: Int, lines: Int): Pair<Int, Int> = splits.getOrPut(from to lines) {
+        if (lines == 1) ends.last() - ends[from] to words.size
+        else (from + 1..words.size - lines + 1).map { maxOf(ends[it] - ends[from], split(it, lines - 1).first) to it }.minBy { it.first }
+    }
+    var from = 0
+    return (count downTo 1).map { lines ->
+        val end = split(from, lines).second
+        words.subList(from, end).joinToString(" ").also { from = end }
     }
 }
 
