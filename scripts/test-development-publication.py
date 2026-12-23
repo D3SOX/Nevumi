@@ -9,6 +9,7 @@ import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
+ASSETS = ["nevumi.apk", "nevumi.pkg.tar.zst", "nevumi.AppImage", "nevumi.zip", "nevumi.dmg"]
 
 
 class DevelopmentPublicationTest(unittest.TestCase):
@@ -20,7 +21,7 @@ class DevelopmentPublicationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nevumi-publication-") as temporary:
             directory = Path(temporary)
             (directory / "development").mkdir()
-            for name in ["nevumi.apk", "nevumi.pkg.tar.zst", "nevumi.AppImage"]:
+            for name in ASSETS:
                 (directory / "development" / name).touch()
             stub = """
 import os
@@ -55,7 +56,7 @@ if arguments[:2] == ['release', 'view']:
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("git push origin current:refs/tags/development-123", calls)
         self.assertIn("gh release create development-123 --verify-tag --draft --prerelease", calls)
-        self.assertIn("gh release upload development-123 --clobber", calls)
+        self.assertIn("gh release upload development-123 --clobber " + " ".join(f"./{name}" for name in ASSETS) + "\n", calls)
         self.assertIn("gh release edit development-123 --draft=false", calls)
 
     def test_a_tag_failure_stops_the_publication(self):
@@ -66,7 +67,8 @@ if arguments[:2] == ['release', 'view']:
     def test_a_published_rerun_verifies_the_existing_assets(self):
         result, calls = self.publish(PUBLISHED="1")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(3, calls.count("gh release verify-asset development-123"))
+        for name in ASSETS:
+            self.assertIn(f"gh release verify-asset development-123 ./{name}\n", calls)
         self.assertNotIn("gh release upload", calls)
 
 
