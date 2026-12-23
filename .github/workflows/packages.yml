@@ -3,8 +3,6 @@ name: Windows and macOS packages
 on:
   workflow_call:
   workflow_dispatch:
-  push:
-    branches: [windows-macos-support]
 permissions:
   contents: read
 jobs:
@@ -17,6 +15,7 @@ jobs:
       matrix:
         include:
           - { name: windows-x86_64, os: windows-2025, shell: 'msys2 {0}' }
+          - { name: macos-arm64, os: macos-15, shell: 'bash -e {0}' }
     defaults:
       run:
         shell: ${{ matrix.shell }}
@@ -71,9 +70,9 @@ jobs:
           echo "NEVUMI_TEST_OPENGL=$(cygpath -m /ucrt64/bin/opengl32.dll)" >> "$(cygpath "$GITHUB_ENV")"
           # Mesa would otherwise pick Direct3D 12, which needs a graphics card.
           echo "GALLIUM_DRIVER=llvmpipe" >> "$(cygpath "$GITHUB_ENV")"
+      - run: ./gradlew --configure-on-demand :shared:desktopTest -PportableTests --console=plain
       - run: ./gradlew --configure-on-demand :desktopApp:${{ runner.os == 'Windows' && 'packageMsi' || 'createDistributable' }} --console=plain
       - run: python3 scripts/test-desktop-player.py
-        continue-on-error: true
       - name: Package
         run: |
           version=$(sed -n 's/^appVersion=//p' gradle.properties)
