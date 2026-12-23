@@ -69,9 +69,9 @@ class PlaybackController internal constructor(private val context: ControllerCon
     private data class IncomingPlayback(val peerId: String, val id: String, val previous: PlaybackTransfer,
         val preparedQueue: QueueSnapshot, val revision: Long, val activated: Boolean = false)
     private var incomingPlayback: IncomingPlayback? = null
+    private suspend fun IncomingPlayback.queueUnchanged() = queue.snapshot().copy(positionMs = preparedQueue.positionMs) == preparedQueue
     /** Whether the prepared queue is still as it was received, so the previous one may come back. */
-    private suspend fun IncomingPlayback.untouched() = transportIntent.value.revision == revision &&
-        queue.snapshot().copy(positionMs = preparedQueue.positionMs) == preparedQueue
+    private suspend fun IncomingPlayback.untouched() = transportIntent.value.revision == revision && queueUnchanged()
     /** Whether the listener's own queue was playing when an interlude took over. */
     internal var playingBeforeInterlude = false
     private var cachedEntryId: String? = null
@@ -434,9 +434,10 @@ class PlaybackController internal constructor(private val context: ControllerCon
         val devices = requireNotNull(pairedDevices) { "Device pairing is unavailable" }
         context.update { it.copy(error = null) }
         val revision = transportIntent.value.revision
-        val transfer = context.operations.withLock { capturePlayback(Uuid.random().toString()).also {
-            require(it.queue.currentIndex >= 0) { "Choose a song first" }
-        } }
+        val transfer = context.operations.withLock {
+            restoreAfterInterlude()
+            capturePlayback(Uuid.random().toString()).also { require(it.queue.currentIndex >= 0) { "Choose a song first" } }
+        }
         val skippedSongs: Int
         try {
             // Inside the cleanup: a lost reply still leaves the other device holding the prepared queue.
@@ -483,9 +484,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
     }
 
     private suspend fun applyTransferredPlayback(playback: PlaybackTransfer) {
-        context.state.value.preferences.copy(speed = playback.speed, pitch = playback.pitch).forEngine(engine.supportsBitPerfectOutput).let {
-            engine.setSpeed(it.speed); engine.setPitch(it.pitch)
-        }
+        setSpeedOf(playback)
         queue.restore(playback.queue)
         loadSnapshot(playback.queue, playback.playWhenReady)
         // A live station never reports a length, so loading it is enough.
@@ -493,27 +492,67 @@ class PlaybackController internal constructor(private val context: ControllerCon
         val ready = withTimeoutOrNull(10_000) { engine.status.first { it.entryId == playback.queue.currentEntryId && (it.durationMs > 0 || live || it.error != null) } }
             ?: error("Playback did not start in time")
         require(ready.error == null) { ready.error ?: "Playback could not start" }
-        preferences?.update { it.copy(speed = playback.speed, pitch = playback.pitch) }?.let { settings ->
-            context.update { it.copy(preferences = settings) }
-        }
+        saveSpeedOf(playback)
         context.update { it.copy(queue = playback.queue, playback = engine.status.value) }
     }
 
+    private fun setSpeedOf(playback: PlaybackTransfer) =
+        context.state.value.preferences.copy(speed = playback.speed, pitch = playback.pitch).forEngine(engine.supportsBitPerfectOutput).let {
+            engine.setSpeed(it.speed); engine.setPitch(it.pitch)
+        }
+
+    private suspend fun saveSpeedOf(playback: PlaybackTransfer) {
+        preferences?.update { it.copy(speed = playback.speed, pitch = playback.pitch) }?.let { settings ->
+            context.update { it.copy(preferences = settings) }
+        }
+    }
+
     private suspend fun restoreTransferredPlayback(previous: PlaybackTransfer) {
+        if (previous.queue.currentIndex >= 0) { pause().join(); applyTransferredPlayback(previous) }
+        else { queue.restore(previous.queue); unloadQueue(); context.update { it.copy(queue = previous.queue) } }
+    }
+
+    /** Empties the player, so it does not go on with a song the queue no longer holds; the next play loads the queue again. */
+    private suspend fun unloadQueue() {
         pause().join()
-        if (previous.queue.currentIndex >= 0) applyTransferredPlayback(previous)
-        else { queue.restore(previous.queue); queueLoaded = false; context.update { it.copy(queue = previous.queue) } }
+        engine.updateQueue(emptyList())
+        queueLoaded = false
+    }
+
+    /** Brings the listener's own queue back if an interlude plays in its place. */
+    internal suspend fun restoreAfterInterlude() {
+        if (!queue.snapshot().interlude) return
+        // Also after the interlude played to its end, which is no pause.
+        val play = playingBeforeInterlude && engine.status.value.playWhenReady
+        queue.endInterlude()
+        val snapshot = queue.snapshot()
+        context.update { it.copy(queue = snapshot) }
+        try { if (snapshot.currentIndex >= 0) return loadSnapshot(snapshot, play) }
+        catch (error: Exception) {
+            // A song that cannot play now must not stop the queue change that ended the interlude.
+            rethrowCancellation(error)
+            context.update { it.copy(error = error.message ?: "Operation failed") }
+        }
+        unloadQueue()
     }
 
     /** A play request on this device voids a playback transfer that is still being received. */
     internal fun discardIncomingPlayback() { incomingPlayback = null }
 
-    /** Like [discardIncomingPlayback], but puts the previous queue back first; returns whether that one was playing, or null if it stays gone. */
+    /**
+     * Like [discardIncomingPlayback], but puts the previous queue back into the store, unless this device already plays or changed
+     * the received one. The caller loads other music; returns whether the previous queue was playing, or null if it stays gone.
+     */
     internal suspend fun revokeIncomingPlayback(): Boolean? {
-        val revoked = incomingPlayback?.takeIf { !it.activated && it.untouched() }?.previous
+        val incoming = incomingPlayback?.takeUnless { it.activated }
         incomingPlayback = null
-        if (revoked != null) restoreTransferredPlayback(revoked.copy(playWhenReady = false))
-        return revoked?.playWhenReady
+        // Playing the received queue accepts it, while a pause, such as the sleep timer's, does not.
+        val accepted = transportIntent.value.let { it.play && it.revision != incoming?.revision }
+        if (incoming == null || accepted || !incoming.queueUnchanged()) return null
+        queue.restore(incoming.previous.queue)
+        setSpeedOf(incoming.previous)
+        saveSpeedOf(incoming.previous)
+        return incoming.previous.playWhenReady
     }
 
     /** Applies the saved playback settings to the engine at startup. */

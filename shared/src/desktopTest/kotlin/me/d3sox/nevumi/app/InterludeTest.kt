@@ -19,6 +19,8 @@ class InterludeTest {
     private lateinit var directory: Path
     /** What a paired device calls to move its playback here. */
     private lateinit var receiver: PlaybackReceiver
+    /** The playback last moved to a paired device. */
+    private var moved: PlaybackTransfer? = null
 
     private fun withPlayer(test: suspend (player: MusicController, stored: PlaybackQueue, songs: List<Track>) -> Unit) = runBlocking {
         directory = Files.createTempDirectory("interlude")
@@ -35,6 +37,8 @@ class InterludeTest {
         val devices = object : PairedDevices by JvmPairedDevices(store, LibrarySync(store, library), vault, "This device") {
             override suspend fun start() = Unit
             override fun setPlaybackReceiver(receiver: PlaybackReceiver) { this@InterludeTest.receiver = receiver }
+            override suspend fun preparePlayback(deviceId: String, playback: PlaybackTransfer): Int { moved = playback; return 0 }
+            override suspend fun activatePlaybackTransfer(deviceId: String, transferId: String, positionMs: Long, playWhenReady: Boolean) = Unit
         }
         val player = MusicController(library, PlaybackQueue(store), CrossfadePlaybackEngine { MpvPlaybackEngine("null") }, preferences = MusicPreferences(store),
             pairedDevices = devices)
@@ -150,6 +154,34 @@ class InterludeTest {
         assertEquals(own.entries, stored.snapshot().entries)
         assertEquals(songs[0].id, player.state.value.playback.trackId)
         assertTrue(player.state.value.playback.playWhenReady)
+    }
+
+    @Test fun anInterludeStartsWhenAPausedTransferReplacedASongThatBecameUnavailable() = withPlayer { player, stored, songs ->
+        player.playTrack(songs[0].id).join(); player.pause().join()
+        val own = stored.snapshot()
+        receiver.receive("peer", transfer(songs[4]))
+        // Such as by the sleep timer; only playing the received queue would accept it.
+        player.pause().join()
+        Files.delete(directory.resolve("0.flac"))
+        player.playInterlude(listOf(songs[3].id), "Review").join()
+        assertNull(player.state.value.error)
+        assertEquals(songs[3].id, player.state.value.playback.trackId)
+        assertEquals(own.entries, stored.snapshot().entries)
+    }
+
+    @Test fun movingPlaybackDuringAnInterludeMovesTheOwnQueue() = withPlayer { player, _, songs ->
+        player.playTrack(songs[0].id, listOf(songs[0].id)).join(); player.pause().join()
+        player.playInterlude(listOf(songs[3].id), "Review").join()
+        player.transferPlayback("peer").join()
+        assertEquals(listOf(songs[0].id), assertNotNull(moved).queue.entries.map { it.trackId })
+        assertFalse(assertNotNull(moved).playWhenReady)
+    }
+
+    @Test fun aCanceledTransferToADeviceWithoutAQueueLeavesThePlayerEmpty() = withPlayer { player, _, songs ->
+        player.playInterlude(listOf(songs[3].id), "Review").join()
+        receiver.receive("peer", transfer(songs[4]))
+        receiver.cancel("peer", "transfer")
+        withTimeout(3_000) { player.state.first { it.playback.trackId == null && it.queue.entries.isEmpty() } }
     }
 
     @Test fun anInterludeWithoutAQueueEndsInSilence() = withPlayer { player, _, songs ->
