@@ -26,7 +26,7 @@ def package(output):
                 destination.unlink()
                 raise RuntimeError(f"Native source checksum mismatch for {name}")
         print("Verified " + destination.name)
-    shutil.copyfile(ROOT / "native/projectm-crossfade.cmake", output / "projectm-crossfade.cmake")
+    shutil.copyfile(ROOT / "native/projectm-patches.cmake", output / "projectm-patches.cmake")
     for archive in [source_archive(), *library_archives().values()]:
         shutil.copyfile(archive, output / archive.name)
         print("Verified " + archive.name)
