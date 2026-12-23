@@ -68,6 +68,8 @@ jobs:
           pacman -S --noconfirm mingw-w64-ucrt-x86_64-{ffmpeg,mesa}
           cp /ucrt64/bin/opengl32.dll "$(cygpath "$JAVA_HOME_21_X64")/bin/"
           echo "NEVUMI_TEST_OPENGL=$(cygpath -m /ucrt64/bin/opengl32.dll)" >> "$(cygpath "$GITHUB_ENV")"
+          # Mesa would otherwise pick Direct3D 12, which needs a graphics card.
+          echo "GALLIUM_DRIVER=llvmpipe" >> "$(cygpath "$GITHUB_ENV")"
       - run: ./gradlew --configure-on-demand :shared:desktopTest -PportableTests --console=plain
       - run: ./gradlew --configure-on-demand :desktopApp:${{ runner.os == 'Windows' && 'packageMsi' || 'createDistributable' }} --console=plain
       - run: python3 scripts/test-desktop-player.py
