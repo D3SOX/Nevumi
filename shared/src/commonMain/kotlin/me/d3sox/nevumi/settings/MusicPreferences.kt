@@ -145,6 +145,10 @@ data class MusicSettings(
     val lastLibraryTab: LibraryTab = LibraryTab.SONGS,
     val homeSections: List<HomeSectionId> = HomeSectionId.entries,
     val disabledHomeSections: Set<HomeSectionId> = emptySet(),
+    /** The latest year whose review the user took off Home. */
+    val hiddenRecapYear: Int = 0,
+    /** The user declined to add their Last.fm plays from Statistics; the scrobbling settings still offer it. */
+    val hideLastFmHistoryOffer: Boolean = false,
     val rememberScrollPositions: Boolean = true,
     /** Only read to move the positions 0.17.0 saved here into their own records; see [MusicPreferences.libraryPositions]. */
     val libraryPositions: Map<String, LibraryPosition> = emptyMap(),

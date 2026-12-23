@@ -98,6 +98,20 @@ class Playlists(private val store: MusicStore, private val clock: () -> Long = {
         store.put("playlist:${playlist.id}", "playlists", playlist)
         return playlist
     }
+    /**
+     * Creates the recap playlist of [year], or updates the songs of the one there is and leaves its name and description alone. [choose]
+     * gives the songs for it, which can only be those of its music server if it is on one. Returns that one as it was, or null, and the
+     * saved one.
+     */
+    suspend fun saveRecap(year: Int, name: String, description: String, choose: suspend (serverId: String?) -> List<String>): Pair<Playlist?, Playlist> = store.transaction {
+        val before = store.list<Playlist>("playlists").recapOf(year)
+        val trackIds = choose(before?.server?.serverId)
+        require(trackIds.isNotEmpty()) { "None of these songs are in your library" }
+        val id = before?.id ?: newRecapPlaylistId(year)
+        if (before != null) replaceTracks(id, trackIds)
+        else store.put("playlist:$id", "playlists", clock().let { Playlist(id, name, trackIds, description = description, createdAt = it, updatedAt = it) })
+        before to requireNotNull(get(id))
+    }
     /** Saves the YouTube Music playlist at [link] with its current name, description and songs, or updates the one already saved. */
     suspend fun follow(link: YouTubeLink, name: String, description: String, trackIds: List<String>): Playlist = store.transaction {
         val existing = followed(link)

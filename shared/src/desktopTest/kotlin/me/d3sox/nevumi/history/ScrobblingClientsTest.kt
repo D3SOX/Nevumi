@@ -83,6 +83,35 @@ class ScrobblingClientsTest {
     }
 
     @Test
+    fun recentPlaysLeaveOutTheSongPlayingNowAndReadASinglePlay() = runBlocking {
+        var payload = ""
+        var form: Parameters? = null
+        val http = HttpClient(MockEngine { request -> form = parseQueryString(body(request.body)); respond(payload, headers = jsonHeaders) })
+        try {
+            val client = LastFmClient(http, "fixture-key", "fixture-secret", "fixture-session")
+            payload = """{"recenttracks":{"track":[
+                {"artist":{"mbid":"","#text":"Nova"},"name":"Now","album":{"mbid":"","#text":""},"@attr":{"nowplaying":"true"}},
+                {"artist":{"mbid":"","#text":"Nova"},"name":"Dawn","album":{"mbid":"","#text":"First Light"},"date":{"uts":"1700000300","#text":"14 Nov 2023, 22:18"}},
+                {"artist":{"mbid":"","#text":"Echo"},"name":"Dusk","album":{"mbid":"","#text":""},"date":{"uts":"1700000000","#text":"14 Nov 2023, 22:13"}}],
+                "@attr":{"user":"fixture","totalPages":"3","page":"1","perPage":"200","total":"412"}}}"""
+            assertEquals(LastFmPage(listOf(LastFmPlay(1_700_000_300, "Nova", "Dawn", "First Light"), LastFmPlay(1_700_000_000, "Echo", "Dusk")), 3, 412),
+                client.recentPlays("fixture", 5, 1_700_000_400))
+            assertEquals(mapOf("method" to "user.getRecentTracks", "user" to "fixture", "from" to "5", "to" to "1700000400", "limit" to "200", "page" to "1", "sk" to "fixture-session"),
+                listOf("method", "user", "from", "to", "limit", "page", "sk").associateWith { form!![it] })
+            payload = """{"recenttracks":{"track":{"artist":{"name":"Solo"},"name":"Only","album":{"#text":""},"date":{"uts":"7"}},"@attr":{"totalPages":"1","total":"1"}}}"""
+            assertEquals(listOf(LastFmPlay(7, "Solo", "Only")), client.recentPlays("fixture", 0, 9).plays)
+            payload = """{"recenttracks":{"track":[],"@attr":{"totalPages":"0","total":"0"}}}"""
+            assertEquals(LastFmPage(emptyList(), 0, 0), client.recentPlays("fixture", 0, 9))
+            // Taken for the last page, a reply without counts would end an import early.
+            payload = """{"recenttracks":{"track":[]}}"""
+            assertEquals(ScrobbleFailure.UNCERTAIN, assertFailsWith<ScrobbleException> { client.recentPlays("fixture", 0, 9) }.failure)
+            payload = """{"error":17,"message":"Login: User required to be logged in"}"""
+            assertEquals("Last.fm hides your recent listening. Show it in your Last.fm privacy settings.",
+                assertFailsWith<ScrobbleException> { client.recentPlays("fixture", 0, 9) }.message)
+        } finally { http.close() }
+    }
+
+    @Test
     fun invalidOptionalRecordingIdentifiersAreOmittedWithoutDroppingTheListen() = runBlocking {
         var metadata: JsonObject? = null
         var form: Parameters? = null

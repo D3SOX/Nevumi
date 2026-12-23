@@ -78,12 +78,15 @@ internal class PortalFileChooser(private val address: String? = null) {
         }
 
     /** Writes [text] to a file the user chooses, replacing it whole; false when the user cancels. */
-    suspend fun save(title: String, filter: PortalFilter, name: String, text: String): Boolean {
+    suspend fun save(title: String, filter: PortalFilter, name: String, text: String): Boolean = save(title, filter, name, text.toByteArray())
+
+    /** Writes [content] to a file the user chooses, replacing it whole; false when the user cancels. */
+    suspend fun save(title: String, filter: PortalFilter, name: String, content: ByteArray): Boolean {
         val file = choose(title, filter = filter, saveName = name) ?: return false
         withContext(Dispatchers.IO) {
             val temporary = Files.createTempFile(file.absoluteFile.parentFile.toPath(), ".nevumi-", ".tmp")
             try {
-                Files.writeString(temporary, text, Charsets.UTF_8)
+                Files.write(temporary, content)
                 // Some network and FUSE file systems cannot replace a file atomically; a plain replace still keeps the export whole.
                 try { Files.move(temporary, file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
                 catch (_: AtomicMoveNotSupportedException) { Files.move(temporary, file.toPath(), StandardCopyOption.REPLACE_EXISTING) }
