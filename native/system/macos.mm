@@ -276,8 +276,9 @@ NEVUMI_SYSTEM(void, updateMediaControls)(JNIEnv* env, jobject, jobject media) {
             static NSString* shownPath;
             static MPMediaItemArtwork* shownArtwork;
             if (artwork != shownPath && ![artwork isEqualToString:shownPath]) {
-                shownPath = artwork;
                 NSImage* image = artwork ? [[NSImage alloc] initWithContentsOfFile:artwork] : nil;
+                // The cover may still be on its way to the disk. Forgetting the path tries it again with the next update.
+                shownPath = image ? artwork : nil;
                 shownArtwork = image ? [[MPMediaItemArtwork alloc] initWithBoundsSize:image.size requestHandler:^(CGSize) { return image; }] : nil;
             }
             if (shownArtwork) info[MPMediaItemPropertyArtwork] = shownArtwork;

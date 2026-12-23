@@ -147,7 +147,11 @@ public:
             try {
                 updater.Thumbnail(path.empty() ? nullptr
                     : Streams::RandomAccessStreamReference::CreateFromFile(StorageFile::GetFileFromPathAsync(path).get()));
-            } catch (const winrt::hresult_error&) { updater.Thumbnail(nullptr); }
+            } catch (const winrt::hresult_error&) {
+                // The cover may still be on its way to the disk. Forgetting the path tries it again with the next update.
+                artwork.clear();
+                updater.Thumbnail(nullptr);
+            }
         }
         updater.Update();
         const auto state = media.state();
