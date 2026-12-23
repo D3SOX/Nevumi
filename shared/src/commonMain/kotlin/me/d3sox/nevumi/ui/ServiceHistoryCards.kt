@@ -30,7 +30,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 private fun ServiceHistoryStatus.label(): String? = when {
     !importing -> stringResource(Res.string.sources_history_included, groupedCount(plays.toLong(), Res.plurals.plays), formatListenTime(checkedAt))
-    expected > plays -> stringResource(Res.string.sources_history_importing, groupedNumber(plays.toLong()), groupedCount(expected.toLong(), Res.plurals.plays))
+    plays in 1..<expected -> stringResource(Res.string.sources_history_importing, groupedNumber(plays.toLong()), groupedCount(expected.toLong(), Res.plurals.plays))
     error != null -> null
     else -> stringResource(Res.string.sources_history_starting)
 }

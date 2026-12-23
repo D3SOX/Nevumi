@@ -83,9 +83,10 @@ internal fun serviceListens(plays: List<ServicePlay>, tracks: List<Track>): List
     val latest = HashMap<String, Long>()
     val listens = plays.sortedBy { it.at }.map { play ->
         val track = matcher.find(play)
-        val duration = track?.metadata?.durationMs?.takeIf { it > 0 } ?: play.durationMs.takeIf { it > 0 } ?: TYPICAL_SONG_MS
+        val known = track?.metadata?.durationMs?.takeIf { it > 0 } ?: play.durationMs
+        val duration = if (known > 0) known else TYPICAL_SONG_MS
         Listen("$SERVICE_ORIGIN:${play.at}:${play.artist}:${play.title}", track?.id ?: "$SERVICE_ORIGIN:${keys.of(play.artist, play.title)}",
-            "$SERVICE_ORIGIN:${play.at}", play.at * 1_000, track?.metadata?.copy(folder = "") ?: TrackMetadata(play.title, play.artist, play.album, play.durationMs),
+            "$SERVICE_ORIGIN:${play.at}", play.at * 1_000, (track?.metadata?.copy(folder = "") ?: TrackMetadata(play.title, play.artist, play.album)).copy(durationMs = known),
             listenedMs = duration, playedMs = duration, durationMs = duration, ended = true, originDeviceId = SERVICE_ORIGIN)
     }.filter { listen ->
         // Two scrobblers can have reported the same play; only then does the next play tell how long this one lasted.

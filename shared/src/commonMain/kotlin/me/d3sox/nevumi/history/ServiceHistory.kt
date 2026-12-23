@@ -45,7 +45,7 @@ private data class IncludedAccount(val profileId: String, val plays: Int = 0, va
         val finished = copy(pass = null, complete = pass.started, checkedAt = pass.started * 1_000)
         val unexplained = (pass.counted ?: return finished) - plays
         return when {
-            unexplained <= missing -> finished
+            unexplained <= missing -> finished.copy(missing = unexplained.coerceAtLeast(0))
             pass.from == FIRST_SECOND -> finished.copy(missing = unexplained)
             else -> finished.copy(pass = ServicePass(FIRST_SECOND, pass.started, pass.started + 1, counted = pass.counted))
         }
