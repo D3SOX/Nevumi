@@ -319,6 +319,10 @@ NEVUMI_SYSTEM(void, closeOwnAudio)(JNIEnv*, jobject, jlong handle) {
     if (@available(macOS 14.2, *)) delete reinterpret_cast<OwnAudio*>(handle);
 }
 
+NEVUMI_SYSTEM(jboolean, screenReader)(JNIEnv*, jobject) {
+    @autoreleasepool { return NSWorkspace.sharedWorkspace.voiceOverEnabled; }
+}
+
 NEVUMI_SYSTEM(jlong, openFolderWatch)(JNIEnv* env, jobject, jobjectArray folders) {
     @autoreleasepool {
         auto* paths = [NSMutableArray<NSString*> new];

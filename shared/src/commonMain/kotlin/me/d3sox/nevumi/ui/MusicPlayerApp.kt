@@ -145,6 +145,8 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         page = AppPage.SEARCH
         scope.launch { playerSheet.animateTo(PlayerPanel.MINI, spring()) }
     }
+    // The year in review covers the whole app, including the system bars, so it is no page of its own.
+    var recapYear by rememberSaveable { mutableStateOf<Int?>(null) }
     val openYouTubeLinkedPage = rememberYouTubeLinkedPageOpener(controller, ::openYouTubePage)
     val cover = if (state.preferences.colors == ColorMode.ARTWORK) rememberArtwork(state.artwork[state.playback.trackId]) else null
     val artworkColor by produceState<Color?>(null, cover) {
@@ -157,6 +159,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         LocalLibraryNavigate provides { tab, id -> openLibrary(tab, id) },
         LocalOpenYouTubeLinkedPage provides openYouTubeLinkedPage,
         LocalOpenSettings provides { page = AppPage.SETTINGS },
+        LocalOpenRecap provides { recapYear = it },
         LocalLibraryFocusHandled provides { libraryDestination = libraryDestination?.copy(trackId = null) },
         LocalPlayingContextNavigate provides { origin, track ->
             origin.youTube?.let(::openYouTubePage) ?: openLibrary(origin.tab, origin.collectionId, track)
@@ -165,6 +168,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         CrashReportPrompt()
         val messages = remember { SnackbarHostState() }
         fun openNotice(destination: ActionDestination) {
+            recapYear = null
             when (destination) {
                 ActionDestination.QUEUE -> {
                     if (docked) scope.launch { dockedSheet.animateTo(PlayerPanel.QUEUE, spring()) }
@@ -214,12 +218,13 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         var searchFocus by remember { mutableIntStateOf(0) }
         LaunchedEffect(shortcuts) {
             shortcuts?.searches?.collect {
+                recapYear = null
                 page = AppPage.SEARCH; searchFocus++
                 scope.launch { playerSheet.animateTo(PlayerPanel.MINI, spring()) }
             }
         }
         MusicDropTarget(controller) {
-        Surface(Modifier.fillMaxSize().testTag("app-window")) {
+        Surface(Modifier.fillMaxSize().testTag("app-window").then(if (recapYear != null) Modifier.clearAndSetSemantics {} else Modifier)) {
             TrackMenuHost {
             // Screens handle IME padding themselves so keyboard dismissal cannot resize page transitions.
             Row(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
@@ -303,6 +308,10 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         }
         }
         }
+        RecapOverlay(recapYear, state, controller, choose = { recapYear = it }) { recapYear = null }
+        // The review covers the app's own notices, so it shows them itself, below its controls.
+        if (recapYear != null) Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(top = 64.dp, start = 16.dp, end = 16.dp),
+            contentAlignment = androidx.compose.ui.Alignment.TopCenter) { SnackbarHost(messages) { data -> ActionSnackbar(data, ::openNotice) } }
     }
     }
     state.playbackConfirmation?.let { request ->

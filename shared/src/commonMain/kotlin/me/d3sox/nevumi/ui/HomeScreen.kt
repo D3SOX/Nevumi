@@ -142,12 +142,15 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
             state = rememberLibraryListState(controller, "home"), contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)) {
             item(key = "intro") {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(countLabel(tracks.size, Res.plurals.songs), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (feed.mixes.isNotEmpty()) TextButton(onClick = { seed = Random.nextInt() }) {
-                        Icon(AppIcon.SHUFFLE.vector, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.library_refresh_mixes))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(countLabel(tracks.size, Res.plurals.songs), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (feed.mixes.isNotEmpty()) TextButton(onClick = { seed = Random.nextInt() }) {
+                            Icon(AppIcon.SHUFFLE.vector, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.library_refresh_mixes))
+                        }
+                        AppIconButton(AppIcon.TABS, stringResource(Res.string.customize_home)) { selected = "customize-home" }
                     }
-                    AppIconButton(AppIcon.TABS, stringResource(Res.string.customize_home)) { selected = "customize-home" }
+                    HomeRecapCard(state, controller)
                 }
             }
             if (loadedFeed == null) item(key = "loading") {

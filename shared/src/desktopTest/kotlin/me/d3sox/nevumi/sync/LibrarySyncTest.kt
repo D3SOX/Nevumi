@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.sync
 
+import me.d3sox.nevumi.playlists.recapOf
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.storage.openMusicStore
@@ -183,6 +184,33 @@ class LibrarySyncTest {
             assertEquals("After syncing", desktopPlaylists.get(original.id)!!.name)
             Unit
         } finally { firstStore.close(); secondStore.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun aPairedDeviceUpdatesTheRecapPlaylistItReceivedInsteadOfAddingAnother() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-library-sync-recap-playlists")
+        val stores = listOf("phone", "desktop").map { openMusicStore(directory.resolve("$it.db").toString()) }
+        try {
+            val (phone, desktop) = stores.map { store ->
+                val library = MusicLibrary(store)
+                val songs = listOf("night", "day").map { library.importTrack(TrackMetadata(it, durationMs = 120_000), TrackSource("server:fixture:$it", SourceKind.SERVER, it)) }
+                Triple(LibrarySync(store, library), me.d3sox.nevumi.playlists.Playlists(store), songs.map { it.id })
+            }
+            suspend fun sync() = repeat(3) {
+                desktop.first.merge(phone.first.snapshot())
+                phone.first.merge(desktop.first.snapshot())
+            }
+            val saved = phone.second.saveRecap(2026, "Your 2026 in review", "") { phone.third }.second
+            sync()
+            assertEquals(saved.id, desktop.second.saveRecap(2026, "Your 2026 in review", "") { desktop.third.reversed() }.second.id)
+            sync()
+            assertEquals(listOf(saved.id to phone.third.reversed()), phone.second.all().map { it.id to it.trackIds })
+            // When both change it at once, the copy that keeps the other version does not become the recap.
+            phone.second.rename(saved.id, "Phone name")
+            desktop.second.rename(saved.id, "Desktop name")
+            sync()
+            for (playlists in listOf(phone.second.all(), desktop.second.all())) assertEquals(2 to saved.id, playlists.size to playlists.recapOf(2026)?.id)
+        } finally { stores.forEach { it.close() }; directory.toFile().deleteRecursively() }
     }
 
     @Test

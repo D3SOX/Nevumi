@@ -53,7 +53,9 @@ data class ScrobbleSubmission(val id: String, val profileId: String, val playbac
     val songId: String? = null)
 
 data class ScrobblingStatus(val profiles: List<ScrobblingProfile> = emptyList(),
-    val submissions: List<ScrobbleSubmission> = emptyList(), val error: String? = null)
+    val submissions: List<ScrobbleSubmission> = emptyList(), val error: String? = null,
+    /** The Last.fm accounts whose plays are part of the listening history. */
+    val lastFmHistory: List<LastFmHistoryStatus> = emptyList())
 
 internal fun Listen.qualifiesForScrobbling(settings: MusicSettings): Boolean {
     val percentageMs = durationMs.takeIf { it > 0 }?.let { it * settings.scrobblePercent / 100 }
@@ -93,6 +95,12 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
     private var examined: List<Any?>? = null
     /** Listens whose song had no source on a Navidrome profile's server yet; a later library refresh can link them. */
     private var unlinked = emptyList<Listen>()
+    /** Takes over the plays that connected Last.fm accounts have from other apps and devices. */
+    val lastFmHistory = LastFmHistory(store, now) { profileId, from, until, page ->
+        val profile = store.read<ScrobblingProfile>("scrobbling-profile:$profileId")
+            ?: throw ScrobbleException(ScrobbleFailure.AUTHORIZATION, "Reconnect your Last.fm account.")
+        lastFmClient(profile).recentPlays(profile.username, from, until, page)
+    }
     fun onPlayback(status: PlaybackStatus) { playback.value = status }
 
     fun start() {
@@ -108,6 +116,7 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
             playback.distinctUntilChanged { a, b -> a.playbackId == b.playbackId && a.trackId == b.trackId && a.playing == b.playing &&
                 a.playWhenReady == b.playWhenReady && a.ended == b.ended && a.error == b.error }.collect { wake.trySend(Unit) }
         }
+        scope.launch { lastFmHistory.run(network) }
         worker = scope.launch {
             while (isActive) {
                 try {
@@ -172,10 +181,12 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
         val profile = requireNotNull(profiles().filter { it.service == ScrobblingService.LASTFM }.maxByOrNull { it.enabled }) {
             "Connect Last.fm in the scrobbling settings"
         }
+        return lastFmClient(profile).topArtists(profile.username, period, limit)
+    }
+    private suspend fun lastFmClient(profile: ScrobblingProfile): LastFmClient {
         val credentials = vault.read("scrobbling:${profile.id}")?.let { store.json.decodeFromString<LastFmCredentials>(it) }
             ?: throw ScrobbleException(ScrobbleFailure.AUTHORIZATION, "Reconnect your Last.fm account.")
         return LastFmClient(http, credentials.apiKey, credentials.sharedSecret, credentials.sessionKey, profile.baseUrl)
-            .topArtists(profile.username, period, limit)
     }
 
     suspend fun configureNavidrome(): ScrobblingProfile? {
@@ -208,9 +219,9 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
     suspend fun profiles(): List<ScrobblingProfile> = store.list("scrobbling-profiles")
     suspend fun submissions(): List<ScrobbleSubmission> = decoding.withLock { journal.update(store.database.records().list("scrobble-submissions")).all }
     fun observe() = combine(store.database.records().observe("scrobbling-profiles").distinctUntilChanged(),
-        store.database.records().observe("scrobble-submissions").distinctUntilChanged(), error) { profiles, submissions, error ->
+        store.database.records().observe("scrobble-submissions").distinctUntilChanged(), error, lastFmHistory.observe()) { profiles, submissions, error, lastFm ->
         ScrobblingStatus(profiles.map { store.json.decodeFromString<ScrobblingProfile>(it.value) },
-            decoding.withLock { journal.update(submissions).all }, error)
+            decoding.withLock { journal.update(submissions).all }, error, lastFm)
     }.distinctUntilChanged()
 
     suspend fun setEnabled(id: String, enabled: Boolean) = sending.withLock {
@@ -232,6 +243,7 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
             for (entry in submissions().filter { it.profileId == id && it.listen != null })
                 save(entry.copy(state = ScrobbleState.DISCARDED, listen = null, songId = null, error = null, retryAt = 0))
             store.database.records().delete("scrobbling-profile:$id")
+            lastFmHistory.remove(id)
         }
         profile.service
     }
@@ -243,6 +255,8 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
     }
     suspend fun discardPending() = sending.withLock { discardPendingEntries() }
     suspend fun clearHistory(history: ListeningHistory) = sending.withLock {
+        // Last.fm also has what Nevumi scrobbled, which would show up again once the recorded listens are gone.
+        lastFmHistory.remove()
         history.clear()
         discardPendingEntries()
     }

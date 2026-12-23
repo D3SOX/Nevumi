@@ -2,6 +2,7 @@ package me.d3sox.nevumi.history
 
 import me.d3sox.nevumi.library.ArtistSplitting
 import me.d3sox.nevumi.library.Track
+import me.d3sox.nevumi.library.TrackMetadata
 import kotlin.time.Clock
 
 enum class ListeningPeriod(val days: Int?) {
@@ -17,24 +18,28 @@ data class ListeningReport(val playCount: Int, val listenedMs: Long, val songs: 
 
 fun listeningReport(listens: List<Listen>, tracks: List<Track>, period: ListeningPeriod = ListeningPeriod.ALL_TIME,
     now: Long = Clock.System.now().toEpochMilliseconds(), splitting: ArtistSplitting = ArtistSplitting()): ListeningReport {
-    val catalog = tracks.associateBy { it.id }
+    val catalog = tracks.associate { it.id to it.metadata }
     val cutoff = period.days?.let { now - it * 86_400_000L } ?: Long.MIN_VALUE
-    val events = listens.filter { it.trackId in catalog && it.startedAt in cutoff..now }
+    return rankListens(listens.filter { it.trackId in catalog && it.startedAt in cutoff..now }, catalog, splitting)
+}
+
+/** Totals [events] by song, artist, album and genre; [songs] holds the tags of every song in them. */
+internal fun rankListens(events: List<Listen>, songs: Map<String, TrackMetadata>, splitting: ArtistSplitting): ListeningReport {
     // Songs are usually played many times, so total the listens per song before grouping by lowercased names.
-    class Totals(val track: Track, var plays: Int = 0, var milliseconds: Long = 0)
+    class Totals(val id: String, val metadata: TrackMetadata, var plays: Int = 0, var milliseconds: Long = 0)
     val totals = linkedMapOf<String, Totals>()
-    for (event in events) totals.getOrPut(event.trackId) { Totals(catalog.getValue(event.trackId)) }.apply {
+    for (event in events) totals.getOrPut(event.trackId) { Totals(event.trackId, songs.getValue(event.trackId)) }.apply {
         if (event.qualified) plays++
         milliseconds += event.listenedMs
     }
-    fun ranks(keys: (Track) -> List<Pair<String, String>>): List<ListeningRank> {
+    fun ranks(keys: (TrackMetadata) -> List<Pair<String, String>>): List<ListeningRank> {
         data class Group(val name: String, val detail: String, val ids: MutableSet<String> = linkedSetOf(),
             var plays: Int = 0, var milliseconds: Long = 0)
         val groups = linkedMapOf<Pair<String, String>, Group>()
         for (total in totals.values) {
-            for ((name, detail) in keys(total.track).distinctBy { it.first.lowercase() to it.second.lowercase() }) {
+            for ((name, detail) in keys(total.metadata).distinctBy { it.first.lowercase() to it.second.lowercase() }) {
                 val group = groups.getOrPut(name.lowercase() to detail.lowercase()) { Group(name, detail) }
-                group.ids += total.track.id
+                group.ids += total.id
                 group.plays += total.plays
                 group.milliseconds += total.milliseconds
             }
@@ -43,13 +48,12 @@ fun listeningReport(listens: List<Listen>, tracks: List<Track>, period: Listenin
             .sortedByRank { it.detail.lowercase() }
     }
     // Song identity is the canonical ID; titles can be identical for different recordings.
-    val songs = totals.map { (id, total) ->
-        ListeningRank(total.track.metadata.title, total.track.metadata.artist, listOf(id), total.plays, total.milliseconds)
-    }.sortedByRank { it.trackIds.single() }
-    return ListeningReport(events.count { it.qualified }, events.sumOf { it.listenedMs }, songs,
-        ranks { track -> splitting.names(track.metadata).ifEmpty { listOf("") }.map { it to "" } },
-        ranks { listOf(it.metadata.album.ifBlank { "" } to it.metadata.albumArtist.ifBlank { it.metadata.artist }) },
-        ranks { it.metadata.genres.ifEmpty { listOf("") }.map { genre -> genre to "" } })
+    val ranked = totals.values.map { ListeningRank(it.metadata.title, it.metadata.artist, listOf(it.id), it.plays, it.milliseconds) }
+        .sortedByRank { it.trackIds.single() }
+    return ListeningReport(events.count { it.qualified }, events.sumOf { it.listenedMs }, ranked,
+        ranks { song -> splitting.names(song).ifEmpty { listOf("") }.map { it to "" } },
+        ranks { listOf(it.album.ifBlank { "" } to it.albumArtist.ifBlank { it.artist }) },
+        ranks { it.genres.ifEmpty { listOf("") }.map { genre -> genre to "" } })
 }
 
 /** Lowercases each name once instead of on every comparison. */

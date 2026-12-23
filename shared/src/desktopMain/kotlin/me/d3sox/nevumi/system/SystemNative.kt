@@ -46,6 +46,8 @@ internal object SystemNative {
     /** Windows: shows a file dialog and returns the chosen path, or null when it was cancelled. */
     external fun chooseFile(title: String, folder: Boolean, typeName: String?, patterns: String?, saveName: String?): String?
 
+    /** macOS: whether VoiceOver is on. */
+    external fun screenReader(): Boolean
     /** macOS: watches [folders] and everything inside them. */
     external fun openFolderWatch(folders: Array<String>): Long
     /** Waits up to [timeoutMs] for changed paths. */

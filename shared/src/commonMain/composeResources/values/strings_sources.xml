@@ -9,6 +9,18 @@
     <string name="sources_scrobble_after_description">Send a listen once this much of a song has played</string>
     <string name="sources_scrobble_or_after_description">Or after this long, if that comes first. Off uses only the percentage.</string>
     <string name="sources_not_connected">Not connected</string>
+    <!-- Plays taken over from Last.fm -->
+    <string name="sources_lastfm_history">Include Last.fm history</string>
+    <string name="sources_lastfm_history_description">Adds the plays Last.fm has from other apps and devices to your listening history and year in review. Songs that are not in your library only count in the review. Their length is estimated, because Last.fm only knows when a song started.</string>
+    <!-- Plays here already and in total, e.g. "Importing 4,200 of 48,000 plays" -->
+    <string name="sources_lastfm_history_importing">Importing %1$s of %2$s</string>
+    <string name="sources_lastfm_history_starting">Importing your plays</string>
+    <!-- Plays and a time, e.g. "48,000 plays, last checked Dec 22, 2026, 10:41:05 AM" -->
+    <string name="sources_lastfm_history_included">%1$s, last checked %2$s</string>
+    <string name="sources_lastfm_history_offer">Add your plays from Last.fm</string>
+    <string name="sources_lastfm_history_add">Add plays</string>
+    <string name="sources_lastfm_history_dismiss">Not now</string>
+    <string name="sources_disconnect_lastfm_history">Its plays also leave your listening history here. They stay on Last.fm.</string>
     <string name="sources_connect_another_account">Add another account</string>
     <string name="settings_section_scrobbling">Scrobbling</string>
     <string name="settings_section_accounts">Accounts</string>

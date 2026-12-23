@@ -340,6 +340,10 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     suspend fun completeLastFmSignIn() = historyController.completeLastFmSignIn()
     suspend fun cancelLastFmSignIn() = historyController.cancelLastFmSignIn()
     fun setScrobblingEnabled(id: String, enabled: Boolean) = historyController.setScrobblingEnabled(id, enabled)
+    /** Adds the plays of the Last.fm account [profileId] to the listening history and keeps them up to date, or removes them again. */
+    fun includeLastFmHistory(profileId: String, included: Boolean) = context.action(serialized = false) {
+        historyController.lastFmHistory?.let { if (included) it.include(profileId) else it.remove(profileId) }
+    }
     fun retryScrobbleSubmission(id: String) = historyController.retryScrobbleSubmission(id)
     fun discardScrobbleSubmission(id: String) = historyController.discardScrobbleSubmission(id)
     fun disconnectScrobbling(id: String) = historyController.disconnectScrobbling(id)
@@ -352,6 +356,8 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
 
     // Playlists
     fun createPlaylist(name: String, trackIds: List<String> = emptyList()) = playlistController.createPlaylist(name, trackIds)
+    fun saveRecapPlaylist(recap: me.d3sox.nevumi.history.ListeningRecap, name: String, description: String, cover: ByteArray?) =
+        playlistController.saveRecapPlaylist(recap, name, description, cover)
     suspend fun createQueuePlaylist(name: String, snapshot: QueueSnapshot, selection: me.d3sox.nevumi.queue.QueueExportScope) = playlistController.createQueuePlaylist(name, snapshot, selection)
     fun publishPlaylist(id: String) = playlistController.publishPlaylist(id)
     suspend fun importM3u(document: me.d3sox.nevumi.ui.PlaylistDocument) = playlistController.importM3u(document)

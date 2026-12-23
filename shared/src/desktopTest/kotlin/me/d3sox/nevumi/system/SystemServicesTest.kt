@@ -64,6 +64,7 @@ class SystemServicesTest {
     @Test fun theSystemReportsItsNetworkAndAccentColor() {
         assertTrue(SystemNative.network() in 0..3)
         assertTrue(SystemNative.accentColor() in 0..0xFFFFFF)
+        if (DesktopSystem.current == DesktopSystem.MACOS) SystemNative.screenReader()
     }
 
     @Test fun thePlayingSongsFileCanBeReplacedRenamedAndDeleted() = runBlocking {

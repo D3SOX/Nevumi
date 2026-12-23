@@ -11,6 +11,7 @@ import me.d3sox.nevumi.history.ScrobblingService
 class HistoryController internal constructor(private val context: ControllerContext, private val listeningHistory: ListeningHistory?,
     private val scrobbling: Scrobbling?) {
     val scrobblingAvailable: Boolean get() = scrobbling != null
+    val lastFmHistory: me.d3sox.nevumi.history.LastFmHistory? get() = scrobbling?.lastFmHistory
 
     init {
         scrobbling?.start()
