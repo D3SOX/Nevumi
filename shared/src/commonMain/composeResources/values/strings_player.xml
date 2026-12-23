@@ -197,6 +197,10 @@
     <string name="player_reorder">Reorder: %1$s</string>
     <string name="player_unavailable_track">Unavailable track</string>
     <string name="player_scroll_queue">Scroll queue</string>
+    <!-- Orders the upcoming songs by tempo and key, so Automix can blend each into the next -->
+    <string name="player_sort_for_mixing">Sort for Automix</string>
+    <!-- A song's tempo in beats per minute -->
+    <string name="player_bpm">%1$d BPM</string>
     <string name="player_play_song_now_title">Play this song now?</string>
     <string name="player_jump_to_song">Jump to %1$s in the queue?</string>
     <string name="player_this_song">this song</string>

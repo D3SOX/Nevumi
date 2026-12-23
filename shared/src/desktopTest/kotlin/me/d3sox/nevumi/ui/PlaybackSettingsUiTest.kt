@@ -38,7 +38,7 @@ class PlaybackSettingsUiTest {
                 onNodeWithContentDescription("Decrease Crossfade").assertIsNotEnabled()
                 onNodeWithContentDescription("Gapless playback").performClick()
                 waitUntil(timeoutMillis = 5_000) { !controller.state.value.preferences.gaplessPlayback }
-                onNodeWithText("15 min").performClick()
+                onNodeWithText("15 min").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.sleepTimerEndsAt != null }
                 val fifteen = requireNotNull(controller.state.value.sleepTimerEndsAt)
                 onNodeWithText("+5 min").performScrollTo().performClick()
@@ -54,7 +54,7 @@ class PlaybackSettingsUiTest {
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.sleepTimerEndsAt?.let { it - started in 45 * 60_000L..46 * 60_000L } == true }
                 onNodeWithText("Cancel timer").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.sleepTimerEndsAt == null }
-                onNodeWithText("Audio effects").performClick()
+                onNodeWithText("Audio effects").performScrollTo().performClick()
                 assertTrue(openedEffects)
                 runBlocking { controller.updatePreferences { it.copy(milkDrop = visualizer) }.join() }
             }

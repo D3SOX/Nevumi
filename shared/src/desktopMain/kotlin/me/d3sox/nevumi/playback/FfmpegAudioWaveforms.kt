@@ -12,19 +12,23 @@ import kotlin.math.sqrt
 
 internal actual fun waveformPreparationParallelism(): Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
 
-/** Waveforms and sound edges cached in the user's cache directory, shared by the waveform view and crossfades. */
+/** Waveforms, sound edges and rhythms cached in the user's cache directory, shared by the waveform view, crossfades and Automix. */
 class FfmpegAudioWaveforms(directory: String = File(cacheDirectory(), "waveforms").path) : AudioWaveforms {
     private val cached = CachedAudioWaveforms(directory, ::decode)
     override suspend fun load(source: TrackSource, durationMs: Long) = cached.load(source, durationMs)
     override suspend fun cached(source: TrackSource) = cached.cached(source)
     override suspend fun soundEdges(source: TrackSource) = cached.soundEdges(source)
-    private suspend fun decode(location: String, durationMs: Long): AudioAnalysis {
-        val process = ProcessBuilder(ffmpegCommand, "-v", "error", "-i", location, "-ac", "2", "-ar", "8000", "-f", "f32le", "pipe:1")
+    override suspend fun rhythm(source: TrackSource, durationMs: Long?) = cached.rhythm(source, durationMs)
+    private suspend fun decode(location: String, durationMs: Long, rhythm: Boolean): AudioAnalysis {
+        val process = ProcessBuilder(ffmpegCommand, "-v", "error", "-i", location, "-ac", "2", "-ar", SAMPLE_RATE.toString(), "-f", "f32le", "pipe:1")
             .redirectError(ProcessBuilder.Redirect.DISCARD).start()
         try {
             val energy = DoubleArray(128)
             val counts = LongArray(128)
             val envelope = SoundEnvelope()
+            val analyzer = if (rhythm) RhythmAnalyzer(SAMPLE_RATE) else null
+            val mono = FloatArray(8 * 1024)
+            var left = 0f
             val total = (durationMs * 16).coerceAtLeast(1)
             var sample = 0L
             val buffer = ByteBuffer.allocate(64 * 1024).order(ByteOrder.LITTLE_ENDIAN)
@@ -35,6 +39,16 @@ class FfmpegAudioWaveforms(directory: String = File(cacheDirectory(), "waveforms
                     if (read < 0) break
                     buffer.limit(buffer.position() + read).position(0)
                     val floats = buffer.asFloatBuffer()
+                    if (analyzer != null) {
+                        val samples = floats.duplicate()
+                        val first = sample
+                        var frames = 0
+                        for (index in 0 until samples.remaining()) {
+                            val value = samples.get()
+                            if ((first + index) % 2 == 0L) left = value else mono[frames++] = (left + value) / 2
+                        }
+                        analyzer.add(mono, frames)
+                    }
                     while (floats.hasRemaining()) {
                         val band = (sample * 128 / total).coerceIn(0, 127).toInt()
                         val end = if (band == 127) Long.MAX_VALUE else ((band + 1) * total + 127) / 128
@@ -57,10 +71,11 @@ class FfmpegAudioWaveforms(directory: String = File(cacheDirectory(), "waveforms
             }
             check(process.waitFor() == 0 && sample > 0)
             return AudioAnalysis(energy.indices.map { sqrt(energy[it] / counts[it].coerceAtLeast(1)).toFloat().coerceIn(0f, 1f) },
-                envelope.edges())
+                envelope.edges(), analyzer?.finish())
         } finally { if (process.isAlive) process.destroyForcibly() }
     }
 }
 
-/** Two channels at 8 kHz. */
-private const val SAMPLES_PER_WINDOW = 2 * 8_000 * SOUND_WINDOW_MS / 1_000
+private const val SAMPLE_RATE = 8_000
+/** Two channels. */
+private const val SAMPLES_PER_WINDOW = 2 * SAMPLE_RATE * SOUND_WINDOW_MS / 1_000

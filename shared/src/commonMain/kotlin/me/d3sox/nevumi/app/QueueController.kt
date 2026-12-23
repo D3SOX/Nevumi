@@ -15,6 +15,7 @@ import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.playback.PlaybackEngine
 import me.d3sox.nevumi.playback.RepeatMode
+import me.d3sox.nevumi.playback.SongRhythm
 import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.queue.QueueAction
@@ -22,6 +23,7 @@ import me.d3sox.nevumi.queue.QueueClear
 import me.d3sox.nevumi.queue.QueueOrigin
 import me.d3sox.nevumi.queue.QueueSection
 import me.d3sox.nevumi.queue.QueueSnapshot
+import me.d3sox.nevumi.queue.mixOrder
 import me.d3sox.nevumi.queue.SavedQueueKind
 import me.d3sox.nevumi.queue.smartShuffleWeights
 import me.d3sox.nevumi.queue.weightedIndex
@@ -29,6 +31,10 @@ import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.notice_added_to_play_after
 import me.d3sox.nevumi.resources.notice_added_to_play_next
 import me.d3sox.nevumi.resources.notice_added_to_queue
+import me.d3sox.nevumi.resources.notice_mix_order
+import me.d3sox.nevumi.resources.notice_mix_order_one_left
+import me.d3sox.nevumi.resources.notice_mix_order_some_left
+import me.d3sox.nevumi.resources.notice_mix_order_unknown
 import me.d3sox.nevumi.resources.notice_moved_to_context
 import me.d3sox.nevumi.resources.notice_moved_to_up_next
 import me.d3sox.nevumi.resources.notice_queue_cleared
@@ -40,7 +46,9 @@ import kotlin.random.Random
 /** Keeps the queue and the saved queues: what plays next, shuffle and repeat, saved queues and the undo of queue changes. */
 class QueueController internal constructor(private val context: ControllerContext, private val playback: PlaybackController,
     private val library: MusicLibrary, private val queue: PlaybackQueue, private val engine: PlaybackEngine,
-    private val playlists: Playlists?, private val pairedDevices: PairedDevices?) {
+    private val playlists: Playlists?, private val pairedDevices: PairedDevices?,
+    /** What is known of a song's beat so far, without analyzing it. */
+    private val rhythm: suspend (Track) -> SongRhythm? = { null }) {
     init {
         context.scope.launch { queue.observeSaved().collect { context.operations.withLock {
             val saved = queue.saved()
@@ -201,6 +209,27 @@ class QueueController internal constructor(private val context: ControllerContex
         val snapshot = queue.snapshot()
         if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(snapshot))
         context.update { it.copy(queue = snapshot) }
+    }
+    /** Orders what plays after Up next so each song mixes well into the next, by what is known of their beats so far. */
+    fun sortQueueForMixing() = context.action {
+        val before = queue.snapshot()
+        val catalog = context.state.value.tracks.associateBy { it.id }
+        val rhythms = (before.context.map { it.trackId } + listOfNotNull((before.upNext.lastOrNull()?.trackId ?: before.currentTrackId))).distinct()
+            .mapNotNull { id -> catalog[id]?.let { track -> rhythm(track)?.let { id to it } } }.toMap()
+        // The songs of Up next play first, so the order starts from the last of them.
+        val first = rhythms[before.upNext.lastOrNull()?.trackId ?: before.currentTrackId]
+        val unknown = before.context.count { rhythms[it.trackId]?.beats == null }
+        if (before.context.size - unknown < 2) { context.confirm(Res.string.notice_mix_order_unknown); return@action }
+        queue.arrange(mixOrder(first, before.context) { rhythms[it.trackId] })
+        val snapshot = queue.snapshot()
+        context.update { it.copy(queue = snapshot) }
+        if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(snapshot))
+        val (message, arguments) = when (unknown) {
+            0 -> Res.string.notice_mix_order to emptyList()
+            1 -> Res.string.notice_mix_order_one_left to emptyList()
+            else -> Res.string.notice_mix_order_some_left to listOf(unknown)
+        }
+        context.confirm(message, undo = { restoreQueue(before) }, redo = { restoreQueue(snapshot) }, arguments = arguments)
     }
     private suspend fun requestPlaybackConfirmation(title: String, confirmed: Boolean, play: () -> Job): Boolean {
         val snapshot = queue.stored()

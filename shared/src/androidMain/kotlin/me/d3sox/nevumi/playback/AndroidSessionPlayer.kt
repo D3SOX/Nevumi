@@ -25,9 +25,9 @@ import kotlinx.coroutines.flow.first
 
 /** One public media session and one audio-focus owner for all overlapping decoders. */
 @UnstableApi
-class AndroidSessionPlayer(private val context: Context, soundEdges: suspend (PlayableTrack) -> SoundEdges? = { null }) :
-    SimpleBasePlayer(Looper.getMainLooper()) {
-    val engine = CrossfadePlaybackEngine(soundEdges) { AndroidExoPlaybackEngine(context) }
+class AndroidSessionPlayer(private val context: Context, soundEdges: suspend (PlayableTrack) -> SoundEdges? = { null },
+    rhythms: suspend (PlayableTrack) -> SongRhythm? = { null }) : SimpleBasePlayer(Looper.getMainLooper()) {
+    val engine = CrossfadePlaybackEngine(soundEdges, rhythms) { AndroidExoPlaybackEngine(context) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val audio = context.getSystemService(AudioManager::class.java)
     private val audioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
@@ -234,7 +234,8 @@ class AndroidSessionPlayer(private val context: Context, soundEdges: suspend (Pl
     private fun tracks() = items.map { item ->
         PlayableTrack(requireNotNull(item.mediaMetadata.extras?.getString("trackId") ?: item.mediaId),
             requireNotNull(item.localConfiguration).uri.toString(), item.mediaMetadata.title?.toString().orEmpty(),
-            item.mediaMetadata.artist?.toString().orEmpty(), item.mediaId, item.mediaMetadata.extras?.getString("sourceId"))
+            item.mediaMetadata.artist?.toString().orEmpty(), item.mediaId, item.mediaMetadata.extras?.getString("sourceId"),
+            continuesAlbum = item.mediaMetadata.extras?.getBoolean("continuesAlbum") == true)
     }
     private suspend fun awaitSelection(entry: String, previousId: String?, request: Long,
         previousSource: String? = null, selectedSource: String? = null) = withTimeout(10_000) {

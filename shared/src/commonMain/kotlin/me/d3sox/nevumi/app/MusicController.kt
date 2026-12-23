@@ -134,7 +134,8 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     backup: me.d3sox.nevumi.backup.MusicBackup? = null,
     lyrics: me.d3sox.nevumi.lyrics.LyricsLibrary? = null,
     releases: me.d3sox.nevumi.releases.ArtistReleases? = null,
-    releaseNotifier: ReleaseNotifier? = null) : AutoCloseable {
+    releaseNotifier: ReleaseNotifier? = null,
+    private val waveforms: me.d3sox.nevumi.playback.AudioWaveforms? = null) : AutoCloseable {
     private val context = ControllerContext()
     private val loader = AppStateLoader(context, library, queue, preferences, navidrome, playlists, fileEdits, serverFiles, listeningHistory, artwork)
     val playbackController = PlaybackController(context, library, queue, engine, navidrome, sourceAccessible, preferences, offline,
@@ -142,7 +143,10 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     val fileEditController = FileEditController(context, loader, fileEdits, serverFiles, preferences)
     val libraryController = LibraryController(context, loader, playbackController, fileEditController, library, queue, engine, localSources,
         offline, preferences, artwork, serverChanges, fileEdits, listeningHistory)
-    val queueController = QueueController(context, playbackController, library, queue, engine, playlists, pairedDevices)
+    val queueController = QueueController(context, playbackController, library, queue, engine, playlists, pairedDevices) { track ->
+        track.sources.filter { it.available && !it.kind.streams }.sortedBy { state.value.preferences.sourcePriority.indexOf(it.kind) }
+            .firstNotNullOfOrNull { waveforms?.rhythm(it) }
+    }
     val serverController = ServerController(context, loader, playbackController, libraryController, library, queue, engine, navidrome,
         serverFiles, serverChanges, artwork, offline, tunnel, networkAccess)
     val historyController = HistoryController(context, listeningHistory, scrobbling)
@@ -411,6 +415,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     fun shuffleStart(trackIds: List<String>) = queueController.shuffleStart(trackIds)
     fun setQueueRepeat(mode: RepeatMode, playCount: Int? = null) = queueController.setQueueRepeat(mode, playCount)
     fun shuffleQueueAlbums() = queueController.shuffleQueueAlbums()
+    fun sortQueueForMixing() = queueController.sortQueueForMixing()
     fun cancelPlaybackConfirmation() = queueController.cancelPlaybackConfirmation()
     fun acceptPlaybackConfirmation() = queueController.acceptPlaybackConfirmation()
     fun loadSavedQueue(id: String, confirmed: Boolean = false): kotlinx.coroutines.Job = queueController.loadSavedQueue(id, confirmed)

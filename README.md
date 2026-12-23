@@ -27,6 +27,7 @@ I started it because I couldn't find a music player with all the features I want
 - **Playlists.** Create regular, smart and M3U playlists, sort them into folders and sync them with your music server.
 - **Queue.** Up next is a separate queue. Save queues and switch between them.
 - **Playback.** Nevumi has gapless playback, crossfade that skips the silence between songs, speed and pitch control, an equalizer with AutoEQ headphone profiles and a sleep timer that fades the music out or stops at the end of the song.
+- **Automix.** Nevumi can blend songs into each other like a DJ. It finds the tempo, the beats and the key of local and downloaded songs, plays both songs at one tempo with their beats together, and lets the bass change hands on a bar line. Songs without a steady beat, songs whose tempos are more than 8% apart and albums that run on without a break play as usual. You can sort the queue by tempo and key. Automix is off until you turn it on.
 - **Lyrics.** Nevumi shows synced and plain lyrics from tags, `.lrc` files and your music server. It can also [look them up online](#online-lyrics).
 - **Waveforms.** Nevumi draws each song's waveform from its audio.
 - **Visualizer.** Nevumi plays MilkDrop visualizations through projectM and ships with over 10,000 presets.

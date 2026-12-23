@@ -19,6 +19,7 @@ import kotlin.math.roundToInt
 import kotlin.time.Clock
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.audio_effects
+import me.d3sox.nevumi.resources.automix
 import me.d3sox.nevumi.resources.cancel
 import me.d3sox.nevumi.resources.crossfade
 import me.d3sox.nevumi.resources.done
@@ -68,6 +69,8 @@ internal fun PlaybackQuickSettings(state: AppState, controller: MusicController,
                 Text(stringResource(Res.string.audio_effects))
             }
             if (!state.preferences.bitPerfect(controller.engine.supportsBitPerfectOutput)) {
+                SettingsToggle(stringResource(Res.string.automix), AppIcon.AUTOMIX, automixDescription(state.preferences),
+                    state.preferences.automix) { enabled -> controller.updatePreferences { it.copy(automix = enabled) } }
                 SettingsSlider(stringResource(Res.string.crossfade), AppIcon.CROSSFADE, state.preferences.crossfadeDurationMs / 1_000f, 0f..12f, 11,
                     format = { if (it == 0f) off else crossfadeSeconds[it.roundToInt()] }) { seconds ->
                     controller.updatePreferences { it.copy(crossfadeDurationMs = seconds.roundToInt() * 1_000L) }

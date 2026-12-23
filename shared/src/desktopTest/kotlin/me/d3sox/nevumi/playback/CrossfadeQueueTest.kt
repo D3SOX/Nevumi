@@ -1,9 +1,15 @@
 package me.d3sox.nevumi.playback
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -265,6 +271,227 @@ class CrossfadeQueueTest {
             withTimeout(3_000) { engine.status.first { it.entryId == "song" && it.durationMs > 0 } }
             Unit
         } finally { engine.close() }
+    }
+
+    /** Silent songs of [seconds]; the tests say through injected rhythms where their beats are. */
+    private fun silentSongs(directory: Path, count: Int, seconds: Int) = (0 until count).map { index ->
+        val frames = 8_000 * seconds
+        val wave = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN)
+        wave.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVEfmt ".toByteArray())
+            .putInt(16).putShort(1).putShort(1).putInt(8_000).putInt(16_000).putShort(2).putShort(16)
+            .put("data".toByteArray()).putInt(frames * 2)
+        val file = directory.resolve("silent-$index.wav")
+        Files.write(file, wave.array())
+        PlayableTrack("song-$index", file.toString())
+    }
+
+    /** 72 beats at 120 BPM, so a mix of 16 beats lasts from 28 to 36 seconds. */
+    private val steadyBeat = SongRhythm(beats = BeatGrid(500.0, 0.0, 36_000.0, opensLoud = true, endsLoud = true))
+
+    @Test fun automixMakesTheNextSongTheCurrentOneHalfwayThroughTheMix() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-automix")
+        val engine = CrossfadePlaybackEngine(rhythms = { steadyBeat }) { MpvPlaybackEngine("null") }
+        try {
+            val tracks = silentSongs(directory, 2, 40)
+            engine.setAutomix(true)
+            engine.loadQueue(tracks, positionMs = 26_000)
+            val seen = mutableListOf<PlaybackStatus>()
+            val switched = withTimeout(12_000) { engine.status.onEach { seen += it }.first { it.entryId == "song-1" } }
+            assertTrue(seen.none { it.fadingOut != null && it.entryId == "song-0" }, "The incoming song was shown before it took over")
+            assertEquals(32_000.0, requireNotNull(switched.fadingOut).positionMs.toDouble(), 400.0)
+            assertEquals(4_000.0, switched.positionMs.toDouble(), 400.0, "The songs must be four seconds into the mix: $switched")
+            assertEquals(120.0, switched.bpm)
+            val alone = withTimeout(8_000) { engine.status.first { it.entryId == "song-1" && it.fadingOut == null } }
+            assertEquals(8_000.0, alone.positionMs.toDouble(), 500.0)
+            assertTrue(alone.playing && alone.volume == 1.0 && alone.speed == 1.0)
+        } finally { engine.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun seekingBackDuringAMixStaysWithTheSong() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-automix-seek")
+        val players = CopyOnWriteArrayList<MpvPlaybackEngine>()
+        val engine = CrossfadePlaybackEngine(rhythms = { steadyBeat }) { MpvPlaybackEngine("null").also { players += it } }
+        try {
+            engine.setAutomix(true)
+            engine.loadQueue(silentSongs(directory, 2, 40), positionMs = 26_000)
+            // The next song plays along by now, but the listener still sees and hears the first one.
+            withTimeout(8_000) { while (players.count { it.status.value.playing } < 2) delay(25) }
+            withTimeout(5_000) { engine.status.first { it.positionMs >= 29_000 } }
+            assertEquals("song-0", engine.status.value.entryId)
+            engine.seek(5_000)
+            withTimeout(3_000) { engine.status.first { it.positionMs in 5_000..6_500 } }
+            withTimeout(3_000) { while (players.count { it.status.value.playing } != 1) delay(25) }
+            val back = engine.status.value
+            assertTrue(back.playing && back.entryId == "song-0" && back.fadingOut == null, "Seeking back left the song: $back")
+            // Pausing in a mix stops both songs.
+            engine.seek(26_500)
+            withTimeout(8_000) { while (players.count { it.status.value.playing } < 2) delay(25) }
+            engine.pause()
+            withTimeout(3_000) { while (players.any { it.status.value.playing }) delay(25) }
+        } finally { engine.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun automixLeavesSongsWithoutABeatAndContinuousAlbumsToPlayWithoutABreak() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-automix-gapless")
+        val players = CopyOnWriteArrayList<MpvPlaybackEngine>()
+        suspend fun play(tracks: List<PlayableTrack>, fromMs: Long, rhythm: SongRhythm) {
+            players.clear()
+            val engine = CrossfadePlaybackEngine(rhythms = { rhythm }) { MpvPlaybackEngine("null").also { players += it } }
+            try {
+                engine.setAutomix(true)
+                engine.loadQueue(tracks, positionMs = fromMs)
+                val seen = mutableListOf<PlaybackStatus>()
+                withTimeout(20_000) { engine.status.onEach { seen += it }.first { it.entryId == tracks.last().entryId && it.ended } }
+                assertEquals(tracks.map { it.entryId }, seen.mapNotNull { it.entryId }.distinct())
+                assertTrue(seen.none { it.fadingOut != null }, "The songs overlapped")
+                assertEquals(1, players.size, "One decoder must play the songs to join them without a break")
+            } finally { engine.close() }
+        }
+        try {
+            play(silentSongs(directory, 3, 3), 0, SongRhythm())
+            val album = listOf(silentSongs(directory, 1, 36)[0], silentSongs(directory.resolve("end").also(Files::createDirectories), 1, 2)[0]
+                .copy(id = "end", entryId = "end", continuesAlbum = true))
+            play(album, 32_000, steadyBeat)
+        } finally { directory.toFile().deleteRecursively() }
+    }
+
+    /** A decoder whose song can break while it plays. */
+    private class BreakableEngine(private val real: MpvPlaybackEngine = MpvPlaybackEngine("null")) : PlaybackEngine by real {
+        private val scope = CoroutineScope(Dispatchers.Default)
+        private val broken = MutableStateFlow(false)
+        override val status = combine(real.status, broken) { status, broken -> if (broken) status.copy(error = "Broken", playing = false) else status }
+            .stateIn(scope, SharingStarted.Eagerly, real.status.value)
+        fun breakDown() { broken.value = true; real.pause() }
+        override fun load(track: PlayableTrack, positionMs: Long, play: Boolean) { broken.value = false; real.load(track, positionMs, play) }
+        override fun loadQueue(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long, play: Boolean) {
+            broken.value = false
+            real.loadQueue(tracks, startIndex, positionMs, play)
+        }
+        override fun close() { scope.cancel(); real.close() }
+    }
+
+    /** Runs [test] once two of three songs play together in a mix, before the second one takes over at 32 seconds. */
+    private fun inAMix(test: suspend CrossfadePlaybackEngine.(tracks: List<PlayableTrack>, players: List<BreakableEngine>) -> Unit) = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-automix-mix")
+        val players = CopyOnWriteArrayList<BreakableEngine>()
+        val engine = CrossfadePlaybackEngine(rhythms = { steadyBeat }) { BreakableEngine().also { players += it } }
+        try {
+            val tracks = silentSongs(directory, 3, 40)
+            engine.setAutomix(true)
+            engine.loadQueue(tracks, positionMs = 26_000)
+            withTimeout(8_000) { while (players.count { it.status.value.playing } < 2) delay(25) }
+            engine.test(tracks, players)
+        } finally { engine.close(); directory.toFile().deleteRecursively() }
+    }
+
+    private suspend fun CrossfadePlaybackEngine.awaitTakeover() = withTimeout(10_000) { status.first { it.entryId == "song-1" && it.fadingOut != null } }
+
+    private suspend fun awaitOnePlaying(players: List<PlaybackEngine>) = withTimeout(4_000) { while (players.count { it.status.value.playing } != 1) delay(25) }
+
+    @Test fun aMixPausesAndResumesAsOneAlsoAfterTheNextSongTookOver() = inAMix { _, players ->
+        for (current in listOf("song-0", "song-1")) {
+            if (current == "song-1") awaitTakeover()
+            pause()
+            withTimeout(3_000) { while (players.any { it.status.value.playing }) delay(25) }
+            delay(150)
+            val paused = players.map { it.status.value.positionMs }
+            delay(300)
+            assertEquals(paused, players.map { it.status.value.positionMs })
+            assertEquals(current, status.value.entryId)
+            play()
+            withTimeout(3_000) { while (players.count { it.status.value.playing } < 2) delay(25) }
+        }
+        val alone = withTimeout(10_000) { status.first { it.entryId == "song-1" && it.fadingOut == null } }
+        assertEquals(8_000.0, alone.positionMs.toDouble(), 700.0, "The songs lost each other while they were paused")
+    }
+
+    @Test fun skippingAndSeekingEndAMix() = inAMix { tracks, players ->
+        awaitTakeover()
+        seek(20_000)
+        awaitOnePlaying(players)
+        withTimeout(3_000) { status.first { it.entryId == "song-1" && it.positionMs in 20_000..22_000 && it.fadingOut == null } }
+        loadQueue(tracks, startIndex = 0, positionMs = 26_000)
+        withTimeout(8_000) { status.first { it.entryId == "song-0" && it.positionMs >= 28_500 } }
+        assertEquals(2, players.count { it.status.value.playing })
+        loadQueue(tracks, startIndex = 2)
+        withTimeout(3_000) { status.first { it.entryId == "song-2" && it.playing && it.positionMs in 100..2_000 } }
+        awaitOnePlaying(players)
+        assertEquals(1.0, status.value.volume)
+    }
+
+    @Test fun aQueueThatChangesDuringAMixDropsTheSongThatNoLongerFollows() = inAMix { tracks, players ->
+        updateQueue(listOf(tracks[0], tracks[2]))
+        awaitOnePlaying(players)
+        assertEquals("song-0", status.value.entryId)
+        // Too late to mix the new one, so it follows without a break.
+        withTimeout(15_000) { status.first { assertNotEquals("song-1", it.entryId); it.entryId == "song-2" && it.playing } }
+    }
+
+    @Test fun endingAfterTheCurrentSongStopsAMixThatHasNotTakenOver() = inAMix { _, players ->
+        setEndAfterCurrent(true)
+        awaitOnePlaying(players)
+        withTimeout(15_000) { status.first { assertEquals("song-0", it.entryId); it.ended } }
+        assertTrue(players.none { it.status.value.playing })
+    }
+
+    @Test fun turningAutomixOffOrChangingTheSpeedStopsTheMixAndKeepsTheQueue() {
+        inAMix { _, players ->
+            setAutomix(false)
+            awaitOnePlaying(players)
+            withTimeout(15_000) { status.first { it.entryId == "song-1" && it.playing && it.fadingOut == null } }
+        }
+        inAMix { _, players ->
+            setSpeed(1.5)
+            awaitOnePlaying(players)
+            assertEquals("song-0", status.value.entryId)
+            val next = withTimeout(12_000) { status.first { it.entryId == "song-1" && it.playing } }
+            assertNull(next.fadingOut, "Another speed than pitch leaves the beat too blurred to mix")
+        }
+    }
+
+    @Test fun aSongThatBreaksDuringAMixLeavesTheOtherOneAlone() {
+        inAMix { _, players ->
+            players.last().breakDown()
+            delay(500)
+            assertTrue(status.value.let { it.entryId == "song-0" && it.playing && it.error == null }, "${status.value}")
+        }
+        inAMix { _, players ->
+            awaitTakeover()
+            players.first().breakDown()
+            withTimeout(3_000) { status.first { it.entryId == "song-1" && it.playing && it.fadingOut == null && it.error == null } }
+        }
+        // The queue answers the error of the current song, so the next one does not play on by itself.
+        inAMix { _, players ->
+            players.first().breakDown()
+            withTimeout(3_000) { status.first { it.entryId == "song-0" && it.error != null } }
+            withTimeout(3_000) { while (players.any { it.status.value.playing }) delay(25) }
+        }
+    }
+
+    @Test fun seekingToTheEndOfASongPlaysTheNextOneWithAutomix() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-automix-end")
+        val engine = CrossfadePlaybackEngine(rhythms = { steadyBeat }) { MpvPlaybackEngine("null") }
+        try {
+            engine.setAutomix(true)
+            engine.loadQueue(silentSongs(directory, 2, 40), positionMs = 10_000)
+            // Late enough for the mix to be planned.
+            val playing = withTimeout(5_000) { engine.status.first { it.playing && it.bpm != null && it.positionMs > 10_500 } }
+            engine.seek(playing.durationMs)
+            withTimeout(5_000) { engine.status.first { it.entryId == "song-1" && it.playing && it.positionMs > 300 } }
+            Unit
+        } finally { engine.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun automixCrossfadesSongsItCannotMix() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-automix-crossfade")
+        val engine = CrossfadePlaybackEngine(rhythms = { SongRhythm() }) { MpvPlaybackEngine("null") }
+        try {
+            engine.setAutomix(true)
+            engine.setCrossfadeDuration(2_000)
+            engine.loadQueue(silentSongs(directory, 2, 8), positionMs = 4_000)
+            val fading = withTimeout(6_000) { engine.status.first { it.entryId == "song-1" && it.fadingOut != null } }
+            assertEquals(6_000.0, requireNotNull(fading.fadingOut).positionMs.toDouble(), 400.0)
+        } finally { engine.close(); directory.toFile().deleteRecursively() }
     }
 
     /** Reports a load only on [flush], as Android's decoder does once its main thread runs the command. */

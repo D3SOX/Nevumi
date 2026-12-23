@@ -12,7 +12,7 @@ class PreparedAudioWaveformsTest {
         val started = CompletableDeferred<Unit>()
         val background = TrackSource("background", SourceKind.LOCAL, "/long-song.flac")
         val current = TrackSource("current", SourceKind.LOCAL, "/current.mp3")
-        val reader = CachedAudioWaveforms(directory.toString()) { location, _ ->
+        val reader = CachedAudioWaveforms(directory.toString()) { location, _, _ ->
             if (location == background.location) {
                 started.complete(Unit)
                 // Native codecs perform synchronous work, checking cancellation between buffers.
@@ -35,7 +35,7 @@ class PreparedAudioWaveformsTest {
         val started = CompletableDeferred<Unit>()
         val finished = CompletableDeferred<Unit>()
         var nextDecodes = 0
-        val reader = CachedAudioWaveforms(directory.toString()) { location, _ ->
+        val reader = CachedAudioWaveforms(directory.toString()) { location, _, _ ->
             if (location == next.location) {
                 nextDecodes++; started.complete(Unit); delay(200); finished.complete(Unit)
             }
@@ -57,7 +57,7 @@ class PreparedAudioWaveformsTest {
         val source = TrackSource("current", SourceKind.LOCAL, "/current.wav")
         val started = CompletableDeferred<Unit>()
         var decodes = 0
-        val reader = CachedAudioWaveforms(directory.toString()) { _, _ ->
+        val reader = CachedAudioWaveforms(directory.toString()) { _, _, _ ->
             decodes++
             started.complete(Unit)
             delay(200)
@@ -77,9 +77,9 @@ class PreparedAudioWaveformsTest {
         var decodes = 0
         val source = TrackSource("song", SourceKind.LOCAL, "/song.mp3", modifiedAt = 100L, indexedSize = 500L)
         try {
-            val reader = CachedAudioWaveforms(directory.toString()) { _, _ -> decodes++; AudioAnalysis(List(128) { .5f }) }
+            val reader = CachedAudioWaveforms(directory.toString()) { _, _, _ -> decodes++; AudioAnalysis(List(128) { .5f }) }
             assertEquals(128, reader.load(source, 123_456).size)
-            val reopened = CachedAudioWaveforms(directory.toString()) { _, _ -> decodes++; AudioAnalysis(List(128) { .5f }) }
+            val reopened = CachedAudioWaveforms(directory.toString()) { _, _, _ -> decodes++; AudioAnalysis(List(128) { .5f }) }
             assertEquals(128, reopened.load(source, 123_457).size)
             assertEquals(1, decodes, "Playback duration rounding must not invalidate a prepared waveform")
             assertEquals(128, reopened.load(source.copy(modifiedAt = 200L), 123_457).size)
@@ -95,7 +95,7 @@ class PreparedAudioWaveformsTest {
         var blockBackground = true
         val background = TrackSource("background", SourceKind.LOCAL, "/background.wav")
         val current = TrackSource("current", SourceKind.LOCAL, "/current.wav")
-        val cache = CachedAudioWaveforms(directory.toString()) { source, _ ->
+        val cache = CachedAudioWaveforms(directory.toString()) { source, _, _ ->
             if (source == background.location && blockBackground) {
                 started.complete(Unit)
                 try { awaitCancellation() } finally { interrupted.complete(Unit) }
@@ -114,10 +114,33 @@ class PreparedAudioWaveformsTest {
             assertTrue(interrupted.isCompleted, "Opening Now Playing must interrupt unrelated decoding")
             blockBackground = false
             withTimeout(1_000) { backgroundFinished.await() }
-            val reopened = CachedAudioWaveforms(directory.toString()) { _, _ -> error("Idle-prepared waveform must already be on disk") }
+            val reopened = CachedAudioWaveforms(directory.toString()) { _, _, _ -> error("Idle-prepared waveform must already be on disk") }
             withTimeout(500) { while (reopened.load(background, 1_000).isEmpty()) delay(10) }
             prepared.close()
             assertEquals(List(128) { .5f }, reopened.load(background, 1_000))
         } finally { prepared.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun aRhythmFoundLaterReachesEveryReaderAndKeepsTheWaveform() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-rhythms")
+        try {
+            val source = TrackSource("local:song", SourceKind.LOCAL, "song.flac")
+            val requests = mutableListOf<Boolean>()
+            val rhythm = SongRhythm(MusicalKey(9, minor = true), BeatGrid(500.0, 0.0, 120_000.0))
+            fun reader() = CachedAudioWaveforms(directory.toString()) { _, _, withRhythm ->
+                requests += withRhythm
+                AudioAnalysis(List(128) { .5f }, rhythm = rhythm.takeIf { withRhythm })
+            }
+            // The waveform view and the queue read the same files as the player, each with its own memory.
+            val view = reader()
+            val player = reader()
+            assertEquals(128, view.load(source, 120_000).size)
+            assertNull(view.rhythm(source), "Looking for a rhythm must not decode the song")
+            assertEquals(rhythm, player.rhythm(source, 120_000))
+            assertEquals(rhythm, view.rhythm(source))
+            assertEquals(128, player.cached(source)?.size)
+            assertEquals(rhythm, reader().rhythm(source, 120_000))
+            assertEquals(listOf(false, true), requests, "The song was decoded more often than needed")
+        } finally { directory.toFile().deleteRecursively() }
     }
 }

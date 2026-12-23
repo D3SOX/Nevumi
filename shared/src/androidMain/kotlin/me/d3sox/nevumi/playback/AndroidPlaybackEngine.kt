@@ -131,7 +131,8 @@ class AndroidPlaybackEngine(context: Context, service: Class<out Service>) : Pla
     }
     private fun mediaItem(track: PlayableTrack) = MediaItem.Builder().setMediaId(track.entryId).setUri(track.location)
         .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
-            .setExtras(Bundle().apply { putString("trackId", track.id); putString("sourceId", track.sourceId) }).build()).build()
+            .setExtras(Bundle().apply { putString("trackId", track.id); putString("sourceId", track.sourceId)
+                putBoolean("continuesAlbum", track.continuesAlbum) }).build()).build()
     override fun load(track: PlayableTrack, positionMs: Long, play: Boolean) = loadQueue(listOf(track), 0, positionMs, play)
     override fun loadQueue(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long, play: Boolean) {
         require(startIndex in tracks.indices)
@@ -141,7 +142,7 @@ class AndroidPlaybackEngine(context: Context, service: Class<out Service>) : Pla
         pendingPlayback.set(PlaybackIntention(play))
         mutableStatus.update { it.copy(trackId = selected.id, entryId = selected.entryId, sourceId = selected.sourceId,
             positionMs = positionMs.coerceAtLeast(0), durationMs = 0, playing = false, playWhenReady = play,
-            playbackId = null, ended = false, error = null, fadingOut = null, audioInfo = null) }
+            playbackId = null, ended = false, error = null, fadingOut = null, audioInfo = null, bpm = null, key = null) }
         command {
             loadGate = LoadGate(selected.entryId, selected.sourceId, previous.playbackId, previous.sourceId)
             setMediaItems(tracks.map(::mediaItem), startIndex, positionMs.coerceAtLeast(0))
@@ -196,6 +197,9 @@ class AndroidPlaybackEngine(context: Context, service: Class<out Service>) : Pla
     }
     override fun setGaplessPlayback(enabled: Boolean) = command {
         sendCustomCommand(SessionPlaybackCommands.command(SessionPlaybackCommands.GAPLESS), Bundle().apply { putBoolean("enabled", enabled) })
+    }
+    override fun setAutomix(enabled: Boolean) = command {
+        sendCustomCommand(SessionPlaybackCommands.command(SessionPlaybackCommands.AUTOMIX), Bundle().apply { putBoolean("enabled", enabled) })
     }
     override val supportsBitPerfectOutput = android.os.Build.VERSION.SDK_INT >= 34
     override fun setBitPerfectOutput(enabled: Boolean) = command {

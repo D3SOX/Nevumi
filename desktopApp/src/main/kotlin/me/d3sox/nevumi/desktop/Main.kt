@@ -19,6 +19,7 @@ import me.d3sox.nevumi.navidrome.NavidromeChanges
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.playback.CrossfadePlaybackEngine
 import me.d3sox.nevumi.playback.FfmpegAudioWaveforms
+import me.d3sox.nevumi.playback.songRhythmLookup
 import me.d3sox.nevumi.playback.soundEdgeLookup
 import me.d3sox.nevumi.playback.DesktopTrayIcon
 import me.d3sox.nevumi.playback.desktopMediaSession
@@ -112,8 +113,11 @@ private suspend fun openPlayer(arguments: Array<String>, raise: () -> Unit, quit
             upload = { trackId, path -> serverFiles.upload(trackId, path) })
         val scrobbling = Scrobbling(store, library, http, credentials, offline.network, connection::client)
         val equalizerProfiles = me.d3sox.nevumi.playback.AutoEqProfiles(store, http)
+        val waveforms = FfmpegAudioWaveforms()
         val controller = MusicController(library, PlaybackQueue(store),
-            CrossfadePlaybackEngine(soundEdgeLookup(library, FfmpegAudioWaveforms())) { MpvPlaybackEngine(option("--audio-output") ?: "auto") },
+            CrossfadePlaybackEngine(soundEdgeLookup(library, waveforms), songRhythmLookup(library, waveforms)) {
+                MpvPlaybackEngine(option("--audio-output") ?: "auto")
+            },
             connection, localFiles, offline, playlists, preferences = MusicPreferences(store), artwork = artwork,
             serverChanges = serverChanges,
             fileEdits = LocalFileEdits(store, library, File(directory, "file-edits").path, localSources = LocalFiles(library, artwork)),
@@ -128,7 +132,7 @@ private suspend fun openPlayer(arguments: Array<String>, raise: () -> Unit, quit
                 listOf(me.d3sox.nevumi.lyrics.LrcLibClient(http, me.d3sox.nevumi.ui.NEVUMI_VERSION),
                     me.d3sox.nevumi.lyrics.NetEaseClient(http, me.d3sox.nevumi.ui.NEVUMI_VERSION))),
             releases = me.d3sox.nevumi.releases.ArtistReleases(store, me.d3sox.nevumi.releases.MusicBrainzClient(http, me.d3sox.nevumi.ui.NEVUMI_VERSION)),
-            releaseNotifier = me.d3sox.nevumi.releases.desktopReleaseNotifier())
+            releaseNotifier = me.d3sox.nevumi.releases.desktopReleaseNotifier(), waveforms = waveforms)
         resources += { controller.closeAndJoin() }
         option("--import-folder")?.let { controller.importSource(it) }
         val mediaControlsAvailable = try {

@@ -9,17 +9,22 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
  * Mixes two decoders for crossfades. [soundEdges] reads where a song's sound starts and ends from analysis that already ran,
  * or returns null, so a crossfade ends where the outgoing song falls silent and the incoming song starts at its first sound.
+ * [rhythms] analyzes a song's beat for Automix, or returns null when it cannot, as for a stream.
  */
-class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) -> SoundEdges? = { null },
-    private val factory: () -> PlaybackEngine) : PlaybackEngine {
+class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges? = { null },
+    rhythms: suspend (PlayableTrack) -> SongRhythm? = { null }, private val factory: () -> PlaybackEngine) : PlaybackEngine {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val commands = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     private val closing = MutableStateFlow(false)
@@ -36,9 +41,6 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
     private var prepared: PlayableTrack? = null
     /** Where the standby decoder was asked to start [prepared]. */
     private var preparedStartMs = 0L
-    private class EdgeLookup(val edges: SoundEdges?, val atMs: Long)
-    private val edgeLookups = mutableMapOf<PlayableTrack, EdgeLookup>()
-    private val edgesInFlight = mutableSetOf<PlayableTrack>()
     private var selectedEntry: String? = null
     /** Android's decoder reports a load only once its main thread runs it, so until then the worker uses the loaded entry. */
     private var loadingEntry: String? = null
@@ -49,6 +51,19 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
     /** Bit-perfect output plays one decoder at a time, so it keeps the chosen crossfade for later and plays without it. */
     private val activeCrossfadeMs get() = if (bitPerfect) 0L else crossfadeMs
     private var gapless = true
+    private var automix = false
+    /** Speed and pitch chosen apart from each other blur the beat too much to match it, and bit-perfect output cannot change the tempo. */
+    private val mixes get() = automix && !bitPerfect && abs(speed - pitch) < 0.001
+    private var mix: BeatMix? = null
+    /** How much faster than chosen the current song plays, to match another song's beat or on its way back from it. */
+    private var tempo = 1.0
+    /** How long before its beat a song is started, learned from how late decoders were. */
+    private var startLeadMs: Double? = null
+    private var startLeadLearned = false
+    /** The tempo each decoder was last told to play at. */
+    private val tempos = mutableMapOf<PlaybackEngine, Double>()
+    /** The song the decoder continues with by itself, as Automix leaves the two unmixed. */
+    private var chained: String? = null
     private var masterVolume = 1.0
     private var speed = 1.0
     private var pitch = 1.0
@@ -71,13 +86,20 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
     private var endAfterCurrent = false
     private var fadeElapsedMs = 0.0
     private var fadeDurationMs = 0.0
+    /** The shares of the volume the two songs of a fade get. */
+    private var activeFade = 1.0
+    private var outgoingFade = 0.0
     private val clock = TimeSource.Monotonic.markNow()
     private var lastTickMs = 0L
     // Starts before the recent-command window; Long.MIN_VALUE would overflow the subtraction and keep the fast cadence.
     private var commandedAtMs = -COMMAND_CADENCE_MS
     /** Fades and loads need the fast cadence; a paused or idle player only has to notice commands, which wake it at once. */
     private fun tickDelayMs(): Long = if (requestedPlaying.value || pausePending || outgoing != null || pendingLoad != null || active.status.value.playing ||
-        clock.elapsedNow().inWholeMilliseconds - commandedAtMs < COMMAND_CADENCE_MS) 25 else 250
+        clock.elapsedNow().inWholeMilliseconds - commandedAtMs < COMMAND_CADENCE_MS) TICK_MS else 250
+    // A closed player just drops the answers.
+    private val edges = SongLookup(scope, timeout = 5.seconds, retry = 10.seconds, onWorker = { commands.trySend { it() } }, soundEdges)
+    // Finding the beat decodes the whole song, so it may take a while and a failure is not repeated soon.
+    private val rhythms = SongLookup(scope, timeout = 3.minutes, retry = 1.minutes, onWorker = { commands.trySend { it() } }, rhythms)
     private val worker = scope.launch {
         try {
             while (isActive) {
@@ -114,6 +136,14 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
         command { audioLevelEnabled = enabled; engines().forEach { it.setAudioLevelEnabled(enabled) } }
     }
 
+    override fun setAutomix(enabled: Boolean) = command {
+        if (automix == enabled) return@command
+        cancelFade()
+        automix = enabled
+        engines().forEach { it.setAutomix(enabled) }
+        applyCrossfade()
+    }
+
     override fun setCrossfadeDuration(milliseconds: Long) {
         require(milliseconds in 0..12_000) { "Crossfade must be between 0 and 12 seconds" }
         command {
@@ -125,6 +155,7 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
 
     /** Gives the playing decoder the whole queue when it plays without crossfade, and only the current song when it crossfades. */
     private suspend fun applyCrossfade() {
+        chained = null
         val index = currentIndex()
         if (index >= 0) {
             // A native queue may have moved on without the worker, so a single song becomes the selected one again.
@@ -136,18 +167,19 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
 
     /** The songs the playing decoder holds when the song at [index] plays. */
     private fun decoderQueue(index: Int) = when {
-        !nativeQueue() -> listOf(tracks[index])
+        !nativeQueue() -> listOfNotNull(tracks[index], nextTrack()?.takeIf { it.entryId == chained })
         endAfterCurrent -> tracks.subList(0, index + 1).toList()
         else -> tracks
     }
 
-    private fun nativeQueue() = activeCrossfadeMs == 0L && gapless
+    private fun nativeQueue() = activeCrossfadeMs == 0L && gapless && !mixes
 
     override fun setGaplessPlayback(enabled: Boolean) = command {
         if (gapless != enabled) {
             gapless = enabled
             if (activeCrossfadeMs > 0) return@command
             cancelFade()
+            chained = null
             val index = currentIndex()
             if (index >= 0) {
                 selectedEntry = tracks[index].entryId
@@ -172,10 +204,11 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
             prepared = null
             speed = 1.0
             pitch = 1.0
-            engines().forEach { it.setSpeed(1.0); it.setPitch(1.0) }
+            tempo = 1.0
+            engines().forEach { it.playAt(1.0); it.setSpeed(1.0); it.setPitch(1.0) }
         }
         engines().forEach { it.setBitPerfectOutput(enabled) }
-        if (crossfadeMs > 0) applyCrossfade()
+        if (crossfadeMs > 0 || automix) applyCrossfade()
     }
 
     override fun setPlayPauseFade(enabled: Boolean) = command {
@@ -215,7 +248,10 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
             selectedEntry = tracks[startIndex].entryId
             loadingEntry = selectedEntry
             prepared = null
+            chained = null
             standby?.pause()
+            tempo = 1.0
+            active.playAt(1.0)
             applyRepeat()
             try {
                 active.loadQueue(decoderQueue(startIndex), if (nativeQueue()) startIndex else 0, positionMs, play)
@@ -240,6 +276,8 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
     private suspend fun applyQueue(tracks: List<PlayableTrack>) {
         this.tracks = tracks.toList()
         if (outgoing != null && tracks.none { it.entryId == outgoing?.status?.value?.entryId }) cancelFade()
+        // The incoming song is no longer next; one that is already heard keeps playing even when its source changes.
+        mix?.let { if (outgoing == null && it.next.entryId != nextTrack()?.entryId) cancelFade() }
         // A removed song may never be reported, and waiting for it would stop crossfades until the next load. Clearing it first
         // keeps the song the decoder still plays, which also advances to the next song again when it ends.
         if (tracks.none { it.entryId == loadingEntry }) {
@@ -250,7 +288,7 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
         if (index >= 0) active.updateQueue(decoderQueue(index))
         else active.updateQueue(emptyList())
         // A finished download or a new server route changes the next song's source, so the standby player loads it again.
-        if (prepared != nextTrack()) { standby?.pause(); prepared = null }
+        if (prepared != nextTrack() && mix?.joined != true) { standby?.pause(); prepared = null; mix = null }
         applyRepeat()
     }
 
@@ -258,7 +296,7 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
         requestedPlaying.value = true
         mutableStatus.update { it.copy(playWhenReady = true) }
         // A play during the fade-out turns it around; the tick fades in from the current volume once audio runs.
-        command { pausePending = false; decodersPlaying = true; active.play(); outgoing?.play() }
+        command { pausePending = false; decodersPlaying = true; active.play(); outgoing?.play(); joining()?.play() }
     }
 
     override fun pause() = pause(fade = true)
@@ -286,6 +324,7 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
         decodersPlaying = false
         active.pause()
         outgoing?.pause()
+        joining()?.pause()
         if (playPauseFade) { transportGain = 0.0; applyGains() }
     }
 
@@ -302,7 +341,8 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
         if ((loadingEntry ?: active.status.value.entryId) != entryId) return@command
         if (pausePending) pauseDecoders()
         // During a crossfade the song fading in is the active one, so it moves on while the previous song still fades out.
-        if (outgoing == null) { standby?.pause(); prepared = null }
+        // The previous song keeps fading out, but its beats no longer meet those of this one.
+        if (outgoing == null) cancelFade() else mix?.release()
         active.seek(positionMs)
     }
 
@@ -314,12 +354,20 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
     override fun setSpeed(speed: Double) {
         require(speed in 0.5..2.0) { "Playback speed must be between 0.5 and 2" }
         // A headset or watch reaches the engine without the app's settings, so bit-perfect output keeps the neutral speed here.
-        command { if (!bitPerfect) { this.speed = speed; engines().forEach { it.setSpeed(speed) } } }
+        command { if (!bitPerfect) changeSpeed { this.speed = speed; engines().forEach { it.setSpeed(speed) } } }
     }
 
     override fun setPitch(pitch: Double) {
         require(pitch in 0.5..2.0) { "Playback pitch must be between 0.5 and 2" }
-        command { if (!bitPerfect) { this.pitch = pitch; engines().forEach { it.setPitch(pitch) } } }
+        command { if (!bitPerfect) changeSpeed { this.pitch = pitch; engines().forEach { it.setPitch(pitch) } } }
+    }
+
+    /** Speed and pitch arrive one after the other, and Automix only works while they match. */
+    private suspend fun changeSpeed(change: () -> Unit) {
+        val mixed = mixes
+        if (mix != null) cancelFade()
+        change()
+        if (mixes != mixed) applyCrossfade()
     }
 
     override suspend fun setAudioEffects(effects: AudioEffects) {
@@ -365,6 +413,8 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
         if (endAfterCurrent == enabled) return@command
         endAfterCurrent = enabled
         // A crossfade into the next song may already run; the song fading in is then the one to end after.
+        if (enabled && outgoing == null) cancelFade()
+        if (enabled) chained = null
         val index = currentIndex()
         if (index >= 0) active.updateQueue(decoderQueue(index))
         if (enabled) { standby?.pause(); prepared = null }
@@ -389,6 +439,13 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
     }
 
     private fun engines() = listOfNotNull(active, standby, outgoing).distinct()
+
+    /** The incoming song's decoder while it already plays along but the outgoing song is still the current one. */
+    private fun joining() = standby.takeIf { mix?.joined == true && outgoing == null }
+
+    private fun PlaybackEngine.playAt(factor: Double) {
+        if (tempos.put(this, factor) != factor) setTempo(factor)
+    }
 
     private suspend fun tick() {
         val now = clock.elapsedNow().inWholeMilliseconds
@@ -416,64 +473,21 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
                 repeatMode = RepeatMode.OFF
             } else if (repeatPlays != null) repeatPlays = current.repeatPlays
         }
-        if (activeCrossfadeMs > 0 && current.error == null) {
-            if (outgoing != null) {
+        val playing = tracks.getOrNull(currentIndex())
+        if ((activeCrossfadeMs > 0 || mixes) && current.error == null) {
+            val running = mix
+            if (running?.joined == true) continueMix(running, elapsed)
+            else if (outgoing != null) {
                 if (requestedPlaying.value && current.playing) fadeElapsedMs += elapsed
                 applyGains()
                 // During a pause's fade-out, ending the crossfade would raise the incoming song to the full volume; it ends after the pause.
                 if (!pausePending && (fadeElapsedMs >= fadeDurationMs || outgoing?.status?.value?.ended == true)) cancelFade()
-            } else if (loadingEntry == null) {
-                // The old song's ended state would otherwise advance past the requested song.
-                val next = nextTrack()
-                val playing = tracks.getOrNull(currentIndex())
-                edgeLookups.keys.retainAll { it == playing || it == next }
-                val ending = playing?.let { edges(it) }?.takeIf { current.durationMs > 0 && it.startMs < current.durationMs }
-                val opening = next?.let { edges(it) }
-                val nextStartMs = opening?.startMs ?: 0
-                if (next != null && current.durationMs > 0 && (prepared != next || preparedStartMs != nextStartMs)) {
-                    val waiting = standby ?: factory().also { standby = it }
-                    waiting.setAudioLevelEnabled(audioLevelEnabled)
-                    waiting.setVolume(0.0)
-                    waiting.setSpeed(speed)
-                    waiting.setPitch(pitch)
-                    waiting.setAudioEffects(effects)
-                    waiting.setReplayGain(replayGain)
-                    waiting.setBitPerfectOutput(bitPerfect)
-                    waiting.setSkipSilence(skipSilence)
-                    waiting.setRepeat(RepeatMode.OFF)
-                    waiting.load(next, nextStartMs, play = false)
-                    prepared = next
-                    preparedStartMs = nextStartMs
-                }
-                // The fade ends where the song falls silent, so its trailing silence is never heard.
-                val endMs = ending?.endMs?.coerceAtMost(current.durationMs) ?: current.durationMs
-                val remaining = (endMs - current.positionMs).coerceAtLeast(0) / speed
-                val waiting = standby
-                // The incoming song only has its sound after the start it was prepared at, so a long silence leaves a shorter fade.
-                val incomingMs = (waiting?.status?.value?.durationMs ?: 0).let { duration ->
-                    (opening?.endMs?.coerceAtMost(duration) ?: duration) - preparedStartMs }.coerceAtLeast(0)
-                // Likewise the outgoing song only has its sound between its analyzed edges.
-                val outgoingMs = ending?.let { endMs - it.startMs } ?: current.durationMs
-                val fadeLimit = minOf(activeCrossfadeMs.toDouble(), outgoingMs / speed / 2, incomingMs / speed / 2)
-                if (next != null && waiting != null && prepared == next && requestedPlaying.value &&
-                    waiting.status.value.entryId == next.entryId && waiting.status.value.durationMs > 0 &&
-                    waiting.status.value.error == null && remaining <= fadeLimit &&
-                    (current.playing || current.ended)) {
-                    outgoing = active
-                    active = waiting
-                    standby = null
-                    selectedEntry = next.entryId
-                    prepared = null
-                    fadeElapsedMs = 0.0
-                    fadeDurationMs = remaining.coerceAtLeast(25.0)
-                    active.play()
-                    applyGains()
-                } else if (current.ended && next != null && requestedPlaying.value) {
-                    loadNext(next)
-                    prepared = null
-                }
-            }
+            } else if (loadingEntry == null) approachNext(playing, current)
+        } else if (joining() != null) {
+            // The current song cannot go on, and the queue decides whether another source or the next song follows.
+            cancelFade()
         }
+        if (mix?.joined != true && active.status.value.playing) glide(active, elapsed)
         if (!gapless && activeCrossfadeMs == 0L && current.ended && current.entryId == selectedEntry && requestedPlaying.value) {
             nextTrack()?.let(::loadNext)
         }
@@ -482,57 +496,234 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
         val playback = if (requested != null && active.status.value.entryId != requested.track.entryId) pendingStatus(active.status.value, requested)
             else active.status.value
         val tail = outgoing?.status?.value?.takeIf { !it.ended }
+        val rhythm = if (mixes && requested == null) tracks.getOrNull(currentIndex())?.let(rhythms::known) else null
         mutableAudioLevel.value = if (audioLevelEnabled && requestedPlaying.value && playback.playing) {
-            val energy = active.audioLevel.value * playback.volume
-            val tailEnergy = (outgoing?.audioLevel?.value ?: 0f) * (tail?.volume ?: 0.0)
+            val energy = active.audioLevel.value * playback.volume * activeFade
+            val tailEnergy = (outgoing?.audioLevel?.value ?: 0f) * (tail?.volume ?: 0.0) * outgoingFade
             sqrt(energy * energy + tailEnergy * tailEnergy).toFloat().coerceIn(0f, 1f)
         } else 0f
         mutableStatus.value = playback.copy(volume = masterVolume, speed = speed, pitch = pitch, audioEffects = effects,
             playWhenReady = requestedPlaying.value, playing = playback.playing && requestedPlaying.value,
-            repeatMode = repeatMode, repeatPlays = repeatPlays, fadingOut = tail, crossfadeDurationMs = activeCrossfadeMs)
+            repeatMode = repeatMode, repeatPlays = repeatPlays, fadingOut = tail, crossfadeDurationMs = activeCrossfadeMs,
+            bpm = rhythm?.bpm, key = rhythm?.key)
     }
 
-    /** Looks a song's edges up once, and again later while its analysis may still be running. */
-    /**
-     * The edges found for [track] so far. Lookups run beside the worker, so the fade timing never waits for one: until a lookup
-     * answers, the song crossfades as if it had none, and the next tick moves the prepared start once it does.
-     */
-    private fun edges(track: PlayableTrack): SoundEdges? {
-        val known = edgeLookups[track]
-        val stale = known == null || known.edges == null && clock.elapsedNow().inWholeMilliseconds - known.atMs >= EDGE_RETRY_MS
-        if (stale && edgesInFlight.add(track)) scope.launch {
-            val found = try { withTimeoutOrNull(EDGE_LOOKUP_TIMEOUT_MS) { soundEdges(track) } }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { null }
-            // The worker owns the lookups; a closed player just drops the answer.
-            commands.trySend {
-                edgesInFlight.remove(track)
-                edgeLookups[track] = EdgeLookup(found, clock.elapsedNow().inWholeMilliseconds)
-            }
+    /** Prepares the next song and starts its mix or crossfade when the current one gets there. */
+    private suspend fun approachNext(playing: PlayableTrack?, current: PlaybackStatus) {
+        // The old song's ended state would otherwise advance past the requested song.
+        val next = nextTrack()
+        lookUp(playing, next)
+        if (current.entryId == chained) { chained = null; selectedEntry = current.entryId }
+        mix = if (mixes) nextMix(playing, next, current) else null
+        if (mixes && activeCrossfadeMs == 0L) chain(next.takeIf { mix == null && gapless && !current.ended })
+        if (next == null || chained != null) return
+        if (playing != null && current.durationMs > 0) approach(playing, next, current)
+        if (current.ended && requestedPlaying.value) goOn(next)
+    }
+
+    /** Forgets what was found out about other songs, and asks for the rhythm of [playing] even when nothing follows, as it is shown. */
+    private fun lookUp(playing: PlayableTrack?, next: PlayableTrack?) {
+        edges.keepOnly(playing, next)
+        rhythms.keepOnly(playing, next)
+        if (mixes && playing != null && requestedPlaying.value) rhythms[playing]
+    }
+
+    /** Plays [next] after a song that ended before its mix or crossfade could start, such as while the next one was still loading. */
+    private fun goOn(next: PlayableTrack) {
+        val overlapping = outgoing != null || mix?.joined == true
+        if (overlapping || !gapless && activeCrossfadeMs == 0L) return
+        mix = null
+        loadNext(next)
+        prepared = null
+    }
+
+    private suspend fun approach(playing: PlayableTrack, next: PlayableTrack, current: PlaybackStatus) {
+        val mix = mix
+        if (mix != null) {
+            val waiting = prepare(next, 0, mix.plan.outgoingTempo * mix.plan.stretch, level = 0.0) ?: return
+            if (!mix.cued) { mix.cued = true; waiting.cue() }
+            join(mix, waiting)
+        } else if (activeCrossfadeMs > 0) {
+            val ending = edges[playing]?.takeIf { it.startMs < current.durationMs }
+            val opening = edges[next]
+            prepare(next, opening?.startMs ?: 0, tempo = 1.0, level = 1.0)?.let { crossfade(next, it, current, ending, opening) }
         }
-        return known?.edges
+    }
+
+    /**
+     * Loads [next] into the second decoder, paused at [startMs] and silent, and returns that decoder once it is ready to play. A mix
+     * raises its [level] itself, while a crossfade only changes the volume.
+     */
+    private suspend fun prepare(next: PlayableTrack, startMs: Long, tempo: Double, level: Double): PlaybackEngine? {
+        if (prepared == next && preparedStartMs == startMs) {
+            standby?.playAt(tempo)
+            standby?.setMix(level, level)
+            return standby?.takeIf { decoder -> decoder.status.value.let { it.entryId == next.entryId && it.durationMs > 0 && it.error == null } }
+        }
+        val waiting = standby ?: factory().also { standby = it }
+        waiting.setAudioLevelEnabled(audioLevelEnabled)
+        waiting.setAutomix(automix)
+        waiting.setVolume(0.0)
+        waiting.setFade(0.0)
+        waiting.setMix(level, level)
+        waiting.setSpeed(speed)
+        waiting.setPitch(pitch)
+        waiting.playAt(tempo)
+        waiting.setAudioEffects(effects)
+        waiting.setReplayGain(replayGain)
+        waiting.setBitPerfectOutput(bitPerfect)
+        waiting.setSkipSilence(skipSilence)
+        waiting.setRepeat(RepeatMode.OFF)
+        waiting.load(next, startMs, play = false)
+        prepared = next
+        preparedStartMs = startMs
+        return null
+    }
+
+    /** Lets [next] fade in once the current song has only the fade left, and [waiting] take over as the current song. */
+    private fun crossfade(next: PlayableTrack, waiting: PlaybackEngine, current: PlaybackStatus, ending: SoundEdges?, opening: SoundEdges?) {
+        // The fade ends where the song falls silent, so its trailing silence is never heard.
+        val endMs = ending?.endMs?.coerceAtMost(current.durationMs) ?: current.durationMs
+        val remaining = (endMs - current.positionMs).coerceAtLeast(0) / speed
+        // The incoming song only has its sound after the start it was prepared at, so a long silence leaves a shorter fade.
+        val duration = waiting.status.value.durationMs
+        val incomingMs = ((opening?.endMs?.coerceAtMost(duration) ?: duration) - preparedStartMs).coerceAtLeast(0)
+        // Likewise the outgoing song only has its sound between its analyzed edges.
+        val outgoingMs = ending?.let { endMs - it.startMs } ?: current.durationMs
+        val fadeLimit = minOf(activeCrossfadeMs.toDouble(), outgoingMs / speed / 2, incomingMs / speed / 2)
+        val due = remaining <= fadeLimit && (current.playing || current.ended)
+        if (!due || !requestedPlaying.value) return
+        handOver(next, waiting)
+        fadeElapsedMs = 0.0
+        fadeDurationMs = remaining.coerceAtLeast(25.0)
+        active.play()
+        applyGains()
+    }
+
+    private fun handOver(next: PlayableTrack, incoming: PlaybackEngine) {
+        outgoing = active
+        active = incoming
+        standby = null
+        selectedEntry = next.entryId
+        prepared = null
+    }
+
+    /** Lets the decoder go on to [next] by itself, or stop after the current song. */
+    private fun chain(next: PlayableTrack?) {
+        if (chained == next?.entryId) return
+        chained = next?.entryId
+        prepared = null
+        val index = currentIndex()
+        if (index >= 0) active.updateQueue(decoderQueue(index))
+    }
+
+    /** The mix from [playing] into [next], or null when the two do not go together. A plan stays until its start has passed. */
+    private fun nextMix(playing: PlayableTrack?, next: PlayableTrack?, current: PlaybackStatus): BeatMix? {
+        if (playing == null || next == null || current.durationMs <= 0) return null
+        mix?.takeIf { it.playing == playing.entryId && it.next == next && current.positionMs <= it.plan.startMs + LATE_START_MS }?.let { return it }
+        if (!requestedPlaying.value) return null
+        val outgoing = rhythms[playing]
+        val incoming = rhythms[next]
+        if (outgoing == null || incoming == null) return null
+        // An album that runs on without a break is meant to be heard that way.
+        if (next.continuesAlbum && outgoing.beats?.endsLoud == true && incoming.beats?.opensLoud == true) return null
+        return planMix(outgoing, incoming, fromMs = current.positionMs + PREPARE_MS)?.let { BeatMix(it, playing.entryId, next) }
+    }
+
+    /** Starts the incoming song silently at the moment that puts its beats on those of the outgoing one. */
+    private suspend fun join(mix: BeatMix, waiting: PlaybackEngine) {
+        if (!requestedPlaying.value || pausePending) return
+        // The exact position takes some work to read, so the reported one does until the start is near.
+        if (active.status.value.positionMs < mix.plan.startMs - LOOK_CLOSER_MS) return
+        val position = active.position()?.now() ?: return
+        val lead = startLeadMs ?: waiting.startLatencyMs.toDouble().also { startLeadMs = it }
+        val waitMs = (mix.plan.startMs - position) / (speed * tempo) - lead
+        if (waitMs > TICK_MS) return
+        // A song started late, as after a seek, begins further in.
+        if (waitMs < -LATE_START_MS / 4) waiting.seek(mix.plan.incomingAt(position + lead).roundToLong().coerceAtLeast(0))
+        else delay(waitMs.coerceAtLeast(0.0).toLong())
+        startLeadLearned = false
+        mix.join(waiting, speed, clock.elapsedNow().inWholeMicroseconds / 1_000.0)
+        applyGains()
+        waiting.play()
+    }
+
+    private suspend fun continueMix(mix: BeatMix, elapsedMs: Long) {
+        val leader = outgoing ?: active
+        val follower = if (outgoing != null) active else requireNotNull(standby)
+        if (follower.status.value.error != null) return cancelFade()
+        if (requestedPlaying.value) keepTogether(mix, leader, follower, elapsedMs)
+        val finished = leader.status.value.let { it.ended || it.error != null } || mix.positionMs >= mix.plan.endMs
+        val over = finished && !pausePending
+        if (outgoing == null && (over || mix.positionMs >= mix.plan.handOverMs)) handOver(mix.next, follower)
+        applyGains()
+        if (over) cancelFade()
+    }
+
+    private suspend fun keepTogether(mix: BeatMix, leader: PlaybackEngine, follower: PlaybackEngine, elapsedMs: Long) {
+        glide(leader, elapsedMs)
+        val together = tempos.getValue(leader) * mix.plan.stretch
+        follower.playAt(together * (mix.follow(leader, follower, speed * together, clock.elapsedNow().inWholeMicroseconds / 1_000.0) ?: 1.0))
+        // One slow start says little about the next, so this only follows halfway.
+        if (!startLeadLearned) mix.startErrorMs?.let { startLeadLearned = true; startLeadMs = ((startLeadMs ?: 0.0) - it / 2).coerceIn(0.0, 150.0) }
+    }
+
+    /** Moves the [leader]'s tempo towards the one the mix needs, or back to its own, too slowly to notice. */
+    private fun glide(leader: PlaybackEngine, elapsedMs: Long) {
+        val target = mix?.let { mix ->
+            val glideMs = abs(mix.plan.outgoingTempo - 1) / TEMPO_PER_MS * speed
+            mix.plan.outgoingTempo.takeIf { mix.joined || leader.status.value.positionMs >= mix.plan.joinMs - glideMs }
+        } ?: 1.0
+        val step = TEMPO_PER_MS * elapsedMs.coerceAtMost(100)
+        tempo += (target - tempo).coerceIn(-step, step)
+        if (abs(target - tempo) < 1e-6) tempo = target
+        // Each change interrupts the decoder a little, so they come in small steps instead of continuously.
+        leader.playAt(if (tempo == target) target else (tempo * 1_000).roundToLong() / 1_000.0)
     }
 
     private fun pendingStatus(current: PlaybackStatus, pending: PendingLoad) = current.copy(trackId = pending.track.id,
         entryId = pending.track.entryId, sourceId = pending.track.sourceId, positionMs = pending.positionMs, durationMs = 0,
-        playing = false, ended = false, error = null, playbackId = null, fadingOut = null, audioInfo = null, streamTitle = null)
+        playing = false, ended = false, error = null, playbackId = null, fadingOut = null, audioInfo = null, streamTitle = null, bpm = null, key = null)
 
     private fun applyGains() {
         val volume = masterVolume * transportGain
-        if (outgoing == null) active.setVolume(volume)
-        else {
+        val joining = joining()
+        val running = mix?.takeIf { it.joined }
+        // The fade comes first, so a decoder that was silent never plays a moment at the full volume.
+        if (running != null) {
+            val levels = running.levels
+            val leader = outgoing ?: active
+            val follower = joining ?: active
+            leader.setMix(levels.outgoing, levels.outgoingBass)
+            follower.setMix(levels.incoming, levels.incomingBass)
+            follower.setFade(if (running.heard) 1.0 else 0.0)
+            // The decoders measure what they put out, which these levels already changed.
+            activeFade = 1.0
+            outgoingFade = 1.0
+        } else if (outgoing != null) {
             val progress = (fadeElapsedMs / fadeDurationMs.coerceAtLeast(1.0)).coerceIn(0.0, 1.0)
-            active.setVolume(volume * sin(progress * PI / 2))
-            outgoing?.setVolume(volume * cos(progress * PI / 2))
+            activeFade = sin(progress * PI / 2)
+            outgoingFade = cos(progress * PI / 2)
+            active.setFade(activeFade)
+            outgoing?.setFade(outgoingFade)
         }
+        listOfNotNull(active, outgoing, joining).forEach { it.setVolume(volume) }
     }
 
     private fun cancelFade() {
+        joining()?.pause()
+        // The song that came in keeps the tempo of the mix and glides back to its own.
+        if (outgoing != null) mix?.let { tempo *= it.plan.stretch }
+        mix = null
         outgoing?.let { old -> old.pause(); old.setVolume(0.0); standby?.close(); standby = old }
         outgoing = null
+        tempos.keys.retainAll(engines().toSet())
         prepared = null
         fadeElapsedMs = 0.0
+        activeFade = 1.0
         active.setVolume(masterVolume * transportGain)
+        active.setFade(1.0)
+        active.setMix(1.0, 1.0)
     }
 
     override fun close() {
@@ -549,6 +740,12 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
 
 /** How long after a command the worker keeps the fast cadence. */
 private const val COMMAND_CADENCE_MS = 500L
-/** How often a song without analysis is looked up again, since its waveform may be decoded meanwhile. */
-private const val EDGE_RETRY_MS = 10_000L
-private const val EDGE_LOOKUP_TIMEOUT_MS = 5_000L
+private const val TICK_MS = 25L
+/** Longer than a decoder takes to report how far it moved on. */
+private const val LOOK_CLOSER_MS = 2_000.0
+/** How long the second decoder gets to open a song before its mix starts. */
+private const val PREPARE_MS = 1_500.0
+/** How far past its start a mix can still begin, which only a busy device or a small seek causes. */
+private const val LATE_START_MS = 200.0
+/** Tempo and pitch change by 0.3 % a second at most, which is a twentieth of a semitone. */
+private const val TEMPO_PER_MS = 0.000_003

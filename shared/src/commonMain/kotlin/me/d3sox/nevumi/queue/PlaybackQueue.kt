@@ -203,6 +203,14 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
             unshuffledEntryIds = current.unshuffledEntryIds ?: current.entries.map { it.id }, albumShuffled = true))
     }
 
+    /** Puts what plays after Up next into the order of [arranged], which turning shuffle off undoes like a shuffle. */
+    suspend fun arrange(arranged: List<QueueEntry>) = store.transaction {
+        val current = snapshot()
+        require(arranged.size == current.context.size && arranged.toSet() == current.context.toSet()) { "The queue changed meanwhile" }
+        write(current.copy(entries = current.entries.take((current.currentIndex + 1).coerceAtLeast(0)) + current.upNext + arranged,
+            unshuffledEntryIds = current.unshuffledEntryIds ?: current.entries.map { it.id }, albumShuffled = false))
+    }
+
     suspend fun save(name: String, select: Boolean = false, kind: SavedQueueKind = SavedQueueKind.LIVE): SavedQueue = store.transaction {
         require(name.isNotBlank()) { "Enter a queue name" }
         require(kind != SavedQueueKind.RECOVERY && (!select || kind == SavedQueueKind.LIVE)) { "Only live queues can save edits automatically" }

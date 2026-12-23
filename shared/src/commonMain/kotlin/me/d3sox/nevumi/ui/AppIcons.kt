@@ -105,6 +105,7 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.JoinFull
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Storage
@@ -224,6 +225,7 @@ internal enum class AppIcon(val vector: ImageVector) {
     ARTWORK_COLORS(Icons.Rounded.Image),
     SPEED(Icons.Rounded.Speed),
     CROSSFADE(Icons.Rounded.CompareArrows),
+    AUTOMIX(Icons.Rounded.JoinFull),
     PITCH(Icons.Rounded.Tune),
     TEXT_SCROLL(Icons.Rounded.TextRotationNone),
     STORAGE(Icons.Rounded.Storage),

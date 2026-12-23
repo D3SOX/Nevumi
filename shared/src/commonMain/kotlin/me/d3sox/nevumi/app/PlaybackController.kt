@@ -574,6 +574,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
             engine.setAudioEffects(settings.audioEffects)
             engine.setCrossfadeDuration(settings.crossfadeDurationMs)
             engine.setGaplessPlayback(settings.gaplessPlayback)
+            engine.setAutomix(settings.automix)
             engine.setReplayGain(settings.replayGain)
             engine.setPlayPauseFade(settings.fadePlayPause)
             engine.setSkipSilence(settings.skipSilence)
@@ -638,7 +639,11 @@ class PlaybackController internal constructor(private val context: ControllerCon
         // Other snapshots are only checked against, so the song the player holds keeps its fallback.
         val kept = snapshot.entries.mapTo(mutableSetOf()) { it.id } + listOfNotNull(engine.status.value.entryId)
         lastResolved.keys.retainAll(kept)
-        return entries.mapNotNull { entry -> playable(entry, snapshot, checkAllSources, sources) }
+        val playable = entries.mapNotNull { entry -> playable(entry, snapshot, checkAllSources, sources) }
+        return playable.mapIndexed { index, track ->
+            val previous = playable.getOrNull(index - 1)?.let { sources.catalog[it.id] }
+            if (previous != null && sources.catalog[track.id]?.metadata?.follows(previous.metadata) == true) track.copy(continuesAlbum = true) else track
+        }
     }
 
     private suspend fun playable(entry: QueueEntry, snapshot: QueueSnapshot, checkAllSources: Boolean, lookup: SourceLookup): PlayableTrack? {

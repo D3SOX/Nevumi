@@ -33,8 +33,10 @@ class PlaybackService : MediaSessionService() {
         setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build().apply {
             setSmallIcon(R.drawable.ic_launcher_monochrome)
         })
-        val player = AndroidSessionPlayer(this, me.d3sox.nevumi.playback.soundEdgeLookup(
-            (application as MusicApplication).controller.library, me.d3sox.nevumi.playback.AndroidAudioWaveforms(applicationContext)))
+        val library = (application as MusicApplication).controller.library
+        val waveforms = me.d3sox.nevumi.playback.AndroidAudioWaveforms(applicationContext)
+        val player = AndroidSessionPlayer(this, me.d3sox.nevumi.playback.soundEdgeLookup(library, waveforms),
+            me.d3sox.nevumi.playback.songRhythmLookup(library, waveforms))
         scope.launch { me.d3sox.nevumi.playback.SessionAudioLevel.requested.collect(player.engine::setAudioLevelEnabled) }
         scope.launch { player.engine.audioLevel.collect(me.d3sox.nevumi.playback.SessionAudioLevel::publish) }
         scope.launch {
@@ -70,6 +72,7 @@ class PlaybackService : MediaSessionService() {
                         when (command.customAction) {
                             AudioEffectsCommand.ACTION -> player.engine.setAudioEffects(AudioEffectsCommand.decode(arguments))
                             SessionPlaybackCommands.GAPLESS -> player.engine.setGaplessPlayback(arguments.getBoolean("enabled", true))
+                            SessionPlaybackCommands.AUTOMIX -> player.engine.setAutomix(arguments.getBoolean("enabled", false))
                             SessionPlaybackCommands.BIT_PERFECT -> player.engine.setBitPerfectOutput(arguments.getBoolean("enabled", false))
                             SessionPlaybackCommands.REPLAY_GAIN -> player.engine.setReplayGain(SessionPlaybackCommands.decodeReplayGain(arguments))
                             SessionPlaybackCommands.PLAY_PAUSE_FADE -> player.engine.setPlayPauseFade(arguments.getBoolean("enabled"))
