@@ -29,6 +29,7 @@ import me.d3sox.nevumi.navidrome.normalizeServerAddress
 import me.d3sox.nevumi.storage.MusicStore
 import okio.BufferedSink
 import okio.FileSystem
+import okio.Path
 import okio.Path.Companion.toPath
 import okio.buffer
 import kotlin.time.Clock
@@ -146,6 +147,12 @@ internal fun downloadFileName(name: String): String {
     return file
 }
 
+private val windowsForbidden = Regex("""[<>:"|?*\u0000-\u001F]""")
+private val windowsDevice = Regex("""(?i)^(con|prn|aux|nul|com\d|lpt\d)(?=\.|$)""")
+
+/** A server's file name as Windows can store it: some characters are forbidden there and device names are reserved. */
+internal fun windowsFileName(name: String): String = windowsDevice.replace(windowsForbidden.replace(name, "_"), "$1_").trimEnd('.', ' ')
+
 /** Saves downloads into a folder, without replacing a file that already has the same name. */
 class DirectoryMusicFiles(override val folder: String) : DeviceMusicFiles {
     private companion object { val publishing = Mutex() }
@@ -153,7 +160,7 @@ class DirectoryMusicFiles(override val folder: String) : DeviceMusicFiles {
         val fs = FileSystem.SYSTEM
         val root = folder.toPath()
         fs.createDirectories(root)
-        val name = downloadFileName(fileName)
+        val name = downloadFileName(fileName).let { if (Path.DIRECTORY_SEPARATOR == "\\") windowsFileName(it) else it }
         // Named without the song, so a name near the file system's length limit still fits.
         val partial = root / ".${Uuid.random()}.part"
         try {

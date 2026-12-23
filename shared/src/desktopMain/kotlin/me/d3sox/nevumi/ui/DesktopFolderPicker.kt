@@ -10,6 +10,6 @@ import org.jetbrains.compose.resources.getString
 internal actual fun rememberFolderPicker(): FolderPicker = remember { DesktopFolderPicker() }
 
 class DesktopFolderPicker(address: String? = null) : FolderPicker {
-    private val portal = PortalFileChooser(address)
-    override suspend fun pick(): String? = portal.choose(getString(Res.string.sources_choose_music_folder), directory = true)?.absolutePath
+    private val chooser = desktopFileChooser(address)
+    override suspend fun pick(): String? = chooser.choose(getString(Res.string.sources_choose_music_folder), directory = true)?.absolutePath
 }

@@ -20,11 +20,11 @@ import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.playback.CrossfadePlaybackEngine
 import me.d3sox.nevumi.playback.FfmpegAudioWaveforms
 import me.d3sox.nevumi.playback.soundEdgeLookup
-import me.d3sox.nevumi.playback.LinuxMediaSession
-import me.d3sox.nevumi.playback.LinuxTrayIcon
-import me.d3sox.nevumi.playback.MprisApplication
+import me.d3sox.nevumi.playback.DesktopTrayIcon
+import me.d3sox.nevumi.playback.desktopMediaSession
+import me.d3sox.nevumi.playback.desktopTrayIcon
 import me.d3sox.nevumi.queue.PlaybackQueue
-import me.d3sox.nevumi.security.SecretServiceVault
+import me.d3sox.nevumi.security.desktopCredentialVault
 import me.d3sox.nevumi.storage.openMusicStore
 import me.d3sox.nevumi.diagnostics.CrashLog
 import me.d3sox.nevumi.ui.AppShortcuts
@@ -34,12 +34,13 @@ import me.d3sox.nevumi.ui.MusicPlayerApp
 import me.d3sox.nevumi.ui.MusicPlayerStartup
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import java.awt.Desktop
+import java.awt.desktop.AppReopenedListener
 import java.io.File
-import org.freedesktop.dbus.connections.impl.DBusConnectionBuilder
-import org.freedesktop.dbus.interfaces.DBus
-import org.freedesktop.dbus.interfaces.Properties
 import me.d3sox.nevumi.downloads.OfflineMusic
-import me.d3sox.nevumi.downloads.LinuxDownloadNetwork
+import me.d3sox.nevumi.downloads.desktopDownloadNetwork
+import me.d3sox.nevumi.system.DesktopSystem
+import me.d3sox.nevumi.system.defaultDataDirectory
 import me.d3sox.nevumi.downloads.DownloadNetwork
 import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.settings.MusicPreferences
@@ -81,30 +82,33 @@ private suspend fun openPlayer(arguments: Array<String>, raise: () -> Unit, quit
         val lockChannel = java.nio.channels.FileChannel.open(File(directory, "nevumi.lock").toPath(),
             java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE).also { resources += { it.close() } }
         checkNotNull(lockChannel.tryLock()) { "Nevumi is already running with this library. Close it and try again." }
+        if (DesktopSystem.current != DesktopSystem.LINUX) try { RaiseRequests(directory, raise).also { resources += { it.close() } } }
+            catch (error: java.io.IOException) { System.err.println("A second launch cannot show this window: ${error.message}") }
         val store = openMusicStore(File(directory, "music-player.db").path).also { resources += { it.close() } }
         val library = MusicLibrary(store)
         val http = HttpClient(OkHttp).also { resources += { it.close() } }
-        val credentials = SecretServiceVault()
-        val tunnel = me.d3sox.nevumi.tunnel.TailscaleTunnel(store, me.d3sox.nevumi.tunnel.Tailscale(File(directory, "tailscale"), "nevumi-linux"))
+        val credentials = desktopCredentialVault(directory)
+        val tunnel = me.d3sox.nevumi.tunnel.TailscaleTunnel(store, me.d3sox.nevumi.tunnel.Tailscale(File(directory, "tailscale"), "nevumi-${DesktopSystem.current.name.lowercase()}"))
         val connection = NavidromeConnection(store, http, credentials, tunnel::musicServerUrl)
         val artwork = ArtworkLibrary(File(directory, "artwork").path)
         val serverChanges = NavidromeChanges(store, library, artwork, savedConnection = true, client = connection::client)
         val history = ListeningHistory(store, library)
         val playlists = Playlists(store, library = library, history = history)
-        val downloadNetwork = try { runInterruptible { LinuxDownloadNetwork().also { resources += { it.close() } } } }
+        val downloadNetwork = try { runInterruptible { desktopDownloadNetwork().also { resources += { it.close() } } } }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { System.err.println("NetworkManager monitoring unavailable: ${error.message}"); null }
+            catch (error: Exception) { System.err.println("Network monitoring unavailable: ${error.message}"); null }
         val offline = OfflineMusic(store, library, connection::client, File(directory, "audio").path, playlists,
             downloadNetwork?.state ?: MutableStateFlow(DownloadNetwork()))
         val localFiles = WatchingLocalFiles(library, artwork)
+        val musicFolder = me.d3sox.nevumi.soundcloud.musicDirectory()
         val soundCloud = me.d3sox.nevumi.soundcloud.SoundCloudDownloads(store, http, tunnel::scGateUrl,
-            me.d3sox.nevumi.soundcloud.DirectoryMusicFiles("${me.d3sox.nevumi.soundcloud.musicDirectory()}/SoundCloud"), localFiles,
+            me.d3sox.nevumi.soundcloud.DirectoryMusicFiles(File(musicFolder, "SoundCloud").path), localFiles,
             connection::client, serverChanges, artwork, offline)
         val serverFiles = me.d3sox.nevumi.sftp.SftpConnection(store, library, connection::client, credentials,
             File(directory, "server-edits").path, changes = serverChanges, artwork = artwork, tailscale = tunnel::serverFiles)
         val youTube = me.d3sox.nevumi.youtube.NewPipeYouTube().also { resources += { it.close() } }
         val youTubeDownloads = me.d3sox.nevumi.youtube.YouTubeDownloads(store, http, youTube, File(directory, "youtube-downloads").path,
-            me.d3sox.nevumi.soundcloud.DirectoryMusicFiles("${me.d3sox.nevumi.soundcloud.musicDirectory()}/YouTube"), localFiles,
+            me.d3sox.nevumi.soundcloud.DirectoryMusicFiles(File(musicFolder, "YouTube").path), localFiles,
             upload = { trackId, path -> serverFiles.upload(trackId, path) })
         val scrobbling = Scrobbling(store, library, http, credentials, offline.network, connection::client)
         val equalizerProfiles = me.d3sox.nevumi.playback.AutoEqProfiles(store, http)
@@ -117,18 +121,18 @@ private suspend fun openPlayer(arguments: Array<String>, raise: () -> Unit, quit
             scrobbling = scrobbling, equalizerProfiles = equalizerProfiles,
             serverFiles = serverFiles,
             pairedDevices = me.d3sox.nevumi.sync.JvmPairedDevices(store,
-                me.d3sox.nevumi.sync.LibrarySync(store, library, serverChanges), credentials, "Linux desktop"),
+                me.d3sox.nevumi.sync.LibrarySync(store, library, serverChanges), credentials, "${DesktopSystem.current.displayName} desktop"),
             tunnel = tunnel, soundCloud = soundCloud, youTube = youTube, youTubeDownloads = youTubeDownloads, discovery = me.d3sox.nevumi.navidrome.ServerDiscovery(store, connection::client),
             backup = me.d3sox.nevumi.backup.MusicBackup(store, library, serverChanges, scrobbling, soundCloud, equalizerProfiles, offline),
             lyrics = me.d3sox.nevumi.lyrics.LyricsSources(store, me.d3sox.nevumi.lyrics.FileLyrics(), connection::client,
                 listOf(me.d3sox.nevumi.lyrics.LrcLibClient(http, me.d3sox.nevumi.ui.NEVUMI_VERSION),
                     me.d3sox.nevumi.lyrics.NetEaseClient(http, me.d3sox.nevumi.ui.NEVUMI_VERSION))),
             releases = me.d3sox.nevumi.releases.ArtistReleases(store, me.d3sox.nevumi.releases.MusicBrainzClient(http, me.d3sox.nevumi.ui.NEVUMI_VERSION)),
-            releaseNotifier = me.d3sox.nevumi.releases.LinuxReleaseNotifier())
+            releaseNotifier = me.d3sox.nevumi.releases.desktopReleaseNotifier())
         resources += { controller.closeAndJoin() }
         option("--import-folder")?.let { controller.importSource(it) }
         val mediaControlsAvailable = try {
-            runInterruptible { LinuxMediaSession(controller, raise = raise, quit = quit).also { resources += { it.close() } } }
+            runInterruptible { desktopMediaSession(controller, raise = raise, quit = quit).also { resources += { it.close() } } }
             true
         }
             catch (cancelled: CancellationException) { throw cancelled }
@@ -143,30 +147,14 @@ private suspend fun openPlayer(arguments: Array<String>, raise: () -> Unit, quit
     }
 }
 
-/** Asks a running Nevumi to show its window instead of starting a second one; false when there is none to ask. */
-private fun raiseRunningPlayer(): Boolean = try {
-    DBusConnectionBuilder.forSessionBus().withShared(false).build().use { connection ->
-        val name = "org.mpris.MediaPlayer2.nevumi"
-        val path = "/org/mpris/MediaPlayer2"
-        val bus = connection.getRemoteObject("org.freedesktop.DBus", "/org/freedesktop/DBus", DBus::class.java)
-        // An instance with its own data directory holds another library, so it is not the one to show.
-        bus.NameHasOwner(name) &&
-            java.io.File("/proc/${bus.GetConnectionUnixProcessID(name).toLong()}/cmdline").readText().split('\u0000').none { it.startsWith("--data-dir=") } &&
-            connection.getRemoteObject(name, path, Properties::class.java).Get<Boolean>("org.mpris.MediaPlayer2", "CanRaise") &&
-            run { connection.getRemoteObject(name, path, MprisApplication::class.java).Raise(); true }
-    }
-} catch (_: Exception) { false }
-
-private fun dataDirectory(arguments: Array<String>): File {
-    val base = System.getenv("XDG_DATA_HOME") ?: File(System.getProperty("user.home"), ".local/share").path
-    return File(arguments.firstOrNull { it.startsWith("--data-dir=") }?.substringAfter('=') ?: "$base/me.d3sox.nevumi")
-}
+private fun dataDirectory(arguments: Array<String>): File =
+    arguments.firstOrNull { it.startsWith("--data-dir=") }?.substringAfter('=')?.let(::File) ?: defaultDataDirectory()
 
 fun main(arguments: Array<String>) {
     // Options such as another data directory or a folder to import need their own instance, so only a plain launch is handed over.
-    if (arguments.isEmpty() && raiseRunningPlayer()) return
+    if (arguments.isEmpty() && raiseRunningPlayer(dataDirectory(arguments))) return
     val crashLog = CrashLog(File(dataDirectory(arguments), "crashes"), {
-        "Nevumi $NEVUMI_VERSION on Linux ${System.getProperty("os.version")} (${System.getProperty("os.arch")}, Java ${System.getProperty("java.version")})"
+        "Nevumi $NEVUMI_VERSION on ${DesktopSystem.current.displayName} ${System.getProperty("os.version")} (${System.getProperty("os.arch")}, Java ${System.getProperty("java.version")})"
     }).apply { install() }
     runApplication(arguments, crashLog)
 }
@@ -179,7 +167,7 @@ private fun runApplication(arguments: Array<String>, crashLog: CrashLog) = appli
     var controller by remember { mutableStateOf<MusicController?>(null) }
     var startupError by remember { mutableStateOf<String?>(null) }
     var mediaControlsAvailable by remember { mutableStateOf(false) }
-    var activeTray by remember { mutableStateOf<LinuxTrayIcon?>(null) }
+    var activeTray by remember { mutableStateOf<DesktopTrayIcon?>(null) }
     val initialized = remember { CompletableDeferred<DesktopPlayer>() }
     val windowState = rememberWindowState(size = DpSize(1100.dp, 800.dp))
     lateinit var startup: Job
@@ -198,6 +186,13 @@ private fun runApplication(arguments: Array<String>, crashLog: CrashLog) = appli
     // The desktop asks for these on D-Bus threads; the window state belongs to the UI thread.
     val showLater = { lifecycle.launch { show() }; Unit }
     val quitLater = { lifecycle.launch { quit() }; Unit }
+    if (DesktopSystem.current == DesktopSystem.MACOS) DisposableEffect(Unit) {
+        // Clicking the Dock icon brings a hidden window back, and Quit in the app menu must close the library first.
+        val reopened = AppReopenedListener { showLater() }
+        Desktop.getDesktop().addAppEventListener(reopened)
+        Desktop.getDesktop().setQuitHandler { _, _ -> quitLater() }
+        onDispose { Desktop.getDesktop().removeAppEventListener(reopened); Desktop.getDesktop().setQuitHandler(null) }
+    }
     startup = remember {
         // A blocked service must not keep the application's UI scope alive after the window closes.
         CoroutineScope(Dispatchers.IO).launch(start = CoroutineStart.LAZY) {
@@ -220,7 +215,7 @@ private fun runApplication(arguments: Array<String>, crashLog: CrashLog) = appli
         val tray = try {
             runInterruptible(Dispatchers.IO) {
                 val icon = DesktopPlayer::class.java.getResource("/nevumi.png")?.let(javax.imageio.ImageIO::read)
-                LinuxTrayIcon(ready, icon, showLater, quitLater)
+                desktopTrayIcon(ready, icon, showLater, quitLater)
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) { System.err.println("Tray icon unavailable: ${error.message}"); return@LaunchedEffect }

@@ -140,7 +140,7 @@
     <string name="settings_confirm_up_next_interruption_description">Ask before starting other music while Up next is active</string>
     <string name="settings_previous_track_limit">Previous track limit</string>
     <string name="settings_keep_playing">Keep playing after closing</string>
-    <string name="settings_keep_playing_description">Closing the window while music plays hides it. Reopen Nevumi from the tray icon or your media controls</string>
+    <string name="settings_keep_playing_description">Closing the window while music plays hides it. Start Nevumi again or use the tray icon to bring it back</string>
     <string name="settings_resume_on_headphones">Resume when headphones connect</string>
     <string name="settings_resume_on_headphones_description">Continue the paused song when you connect wired, USB or Bluetooth audio</string>
     <string name="settings_bit_perfect">Bit-perfect USB output</string>

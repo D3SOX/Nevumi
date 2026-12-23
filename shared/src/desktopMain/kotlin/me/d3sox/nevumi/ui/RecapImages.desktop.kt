@@ -25,10 +25,10 @@ internal actual fun encodePng(image: ImageBitmap): ByteArray =
 @Composable
 internal actual fun rememberRecapImageSharer(): RecapImageSharer = remember { DesktopRecapImageSharer() }
 
-/** Linux has no common share sheet, so an image goes to the clipboard, or to files through the desktop's portal. */
+/** Desktops have no common share sheet, so an image goes to the clipboard, or to files through the system's dialogs. */
 internal class DesktopRecapImageSharer(address: String? = null,
     private val clipboard: () -> Clipboard = { Toolkit.getDefaultToolkit().systemClipboard }) : RecapImageSharer {
-    private val portal = PortalFileChooser(address)
+    private val chooser = desktopFileChooser(address)
     override val copies = true
 
     override suspend fun share(images: List<RecapImage>) = withContext(Dispatchers.IO) {
@@ -42,8 +42,8 @@ internal class DesktopRecapImageSharer(address: String? = null,
 
     override suspend fun save(images: List<RecapImage>): Boolean {
         val title = getString(Res.string.recap_share_save)
-        images.singleOrNull()?.let { return portal.save(title, portalFilter("PNG", "*.png", "image/png"), it.name, it.png) }
-        val folder = portal.choose(title, directory = true) ?: return false
+        images.singleOrNull()?.let { return chooser.save(title, FileTypes("PNG", "png"), it.name, it.png) }
+        val folder = chooser.choose(title, directory = true) ?: return false
         withContext(Dispatchers.IO) { for (image in images) unused(folder, image.name).writeBytes(image.png) }
         return true
     }

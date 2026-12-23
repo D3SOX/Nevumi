@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Build the embedded Tailscale JNI library for Linux or an Android ABI."""
+"""Build the embedded Tailscale JNI library for this desktop or an Android ABI."""
 import argparse
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "native/tailscale"
-LIBRARY = "libnevumi_tailscale.so"
+LIBRARY = {"win32": "nevumi_tailscale.dll", "darwin": "libnevumi_tailscale.dylib"}.get(sys.platform, "libnevumi_tailscale.so")
 # Log uploads and network flow logs stay out of the binary.
 TAGS = "ts_omit_logtail,ts_omit_netlog"
 ANDROID = {"arm64-v8a": ("arm64", "aarch64-linux-android"), "x86_64": ("amd64", "x86_64-linux-android")}
@@ -20,7 +21,11 @@ def build(output: Path, abi: str | None = None, ndk: Path | None = None):
     flags = "-s -w"
     if abi is None:
         java = Path(os.environ.get("JAVA_HOME") or Path(shutil.which("javac")).resolve().parent.parent)
-        environment["CGO_CFLAGS"] = f"-I{java / 'include'} -I{java / 'include/linux'}"
+        # Go splits the flags at spaces and reads backslashes as escapes.
+        include = (java / "include").as_posix()
+        environment["CGO_CFLAGS"] = f'"-I{include}" "-I{include}/{sys.platform}"'
+        if sys.platform == "win32":
+            flags += " -extldflags=-static"
     else:
         architecture, triple = ANDROID[abi]
         clang = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin" / f"{triple}{ANDROID_API}-clang"
@@ -29,7 +34,7 @@ def build(output: Path, abi: str | None = None, ndk: Path | None = None):
     output.mkdir(parents=True, exist_ok=True)
     subprocess.run(["go", "build", "-trimpath", "-buildmode=c-shared", "-tags", TAGS, "-ldflags", flags,
                     "-o", str(output / LIBRARY), "."], cwd=SOURCE, env=environment, check=True)
-    (output / "libnevumi_tailscale.h").unlink(missing_ok=True)
+    (output / LIBRARY).with_suffix(".h").unlink(missing_ok=True)
 
 
 def stage_licenses(output: Path):
@@ -51,7 +56,7 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--android-abi", choices=sorted(ANDROID))
     parser.add_argument("--ndk", type=Path)
-    parser.add_argument("--licenses", type=Path, help="where to stage dependency notices (defaults to --output on Linux)")
+    parser.add_argument("--licenses", type=Path, help="where to stage dependency notices (defaults to --output for desktops)")
     args = parser.parse_args()
     if args.android_abi and not args.ndk:
         parser.error("--ndk is required for Android builds")

@@ -288,7 +288,7 @@ internal fun FolderRuleList(def: SettingDef, folders: List<String>, addDescripti
         folders.forEach { folder ->
             SettingsCard(AppIcon.FOLDER) {
                 Column(Modifier.weight(1f)) {
-                    Text(folder.trimEnd('/').substringAfterLast('/'), style = MaterialTheme.typography.bodyLarge)
+                    Text(folder.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\'), style = MaterialTheme.typography.bodyLarge)
                     Text(folder, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 AppIconButton(AppIcon.REMOVE, stringResource(removeDescription, folder), enabled = !busy) { remove(folder) }

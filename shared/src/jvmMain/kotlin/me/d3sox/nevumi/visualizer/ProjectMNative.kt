@@ -1,14 +1,11 @@
 package me.d3sox.nevumi.visualizer
 
+import me.d3sox.nevumi.system.loadNativeLibrary
 import java.io.File
 
 /** Every handle belongs to its OpenGL thread, including destruction. */
 object ProjectMNative {
-    @Synchronized fun initialize() {
-        val resources = System.getProperty("compose.application.resources.dir")
-        if (resources != null) System.load(java.io.File(resources, "native/libnevumi_visualizer.so").absolutePath)
-        else System.loadLibrary("nevumi_visualizer")
-    }
+    @Synchronized fun initialize() = loadNativeLibrary("nevumi_visualizer")
     external fun create(width: Int, height: Int, desktop: Boolean, textures: String): Long
     external fun load(handle: Long, path: String, smooth: Boolean)
     external fun loadData(handle: Long, preset: ByteArray, smooth: Boolean)

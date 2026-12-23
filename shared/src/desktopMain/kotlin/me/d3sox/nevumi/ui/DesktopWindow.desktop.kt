@@ -28,11 +28,13 @@ import me.d3sox.nevumi.app.playRequested
 import me.d3sox.nevumi.library.localMusicExtensions
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.drop_music
+import me.d3sox.nevumi.system.DesktopSystem
 import org.jetbrains.compose.resources.stringResource
 import java.io.File
 import java.net.URI
 
 internal actual val desktopWindowSettings = true
+internal actual val commandKeyShortcuts = DesktopSystem.current == DesktopSystem.MACOS
 internal actual val deviceAudioSettings = false
 
 /**

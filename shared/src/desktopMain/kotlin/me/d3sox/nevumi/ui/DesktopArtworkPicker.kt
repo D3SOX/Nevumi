@@ -13,9 +13,9 @@ import org.jetbrains.compose.resources.getString
 internal actual fun rememberArtworkPicker(): ArtworkPicker = remember { DesktopArtworkPicker() }
 
 class DesktopArtworkPicker(address: String? = null) : ArtworkPicker {
-    private val portal = PortalFileChooser(address)
+    private val chooser = desktopFileChooser(address)
     override suspend fun pick(): ByteArray? {
-        val file = portal.choose(getString(Res.string.sources_choose_artwork), filter = portalFilter(getString(Res.string.sources_images), "image/png", "image/jpeg")) ?: return null
+        val file = chooser.choose(getString(Res.string.sources_choose_artwork), types = FileTypes(getString(Res.string.sources_images), "png", "jpg", "jpeg", "jpe", "jfif")) ?: return null
         return withContext(Dispatchers.IO) { file.inputStream().use(::readArtwork) }
     }
 }

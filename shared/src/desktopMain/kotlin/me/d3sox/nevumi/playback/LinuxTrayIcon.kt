@@ -11,9 +11,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
-import me.d3sox.nevumi.app.playRequested
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.next_track
 import me.d3sox.nevumi.resources.pause
@@ -38,7 +36,6 @@ import org.freedesktop.dbus.messages.DBusSignal
 import org.freedesktop.dbus.types.UInt32
 import org.freedesktop.dbus.types.Variant
 import org.jetbrains.compose.resources.getString
-import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 
 /** An icon as StatusNotifierItem sends it: ARGB32 pixels in network byte order. */
@@ -109,7 +106,7 @@ interface DBusMenu : DBusInterface {
  * Clicking it shows the window; its menu controls playback, shows the window and quits. [address] overrides the session bus in tests.
  */
 class LinuxTrayIcon(private val controller: MusicController, icon: BufferedImage?, private val show: () -> Unit,
-    private val quit: () -> Unit, address: String? = null) : StatusNotifierItem, Properties, AutoCloseable {
+    private val quit: () -> Unit, address: String? = null) : StatusNotifierItem, Properties, DesktopTrayIcon {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val connection = (address?.let(DBusConnectionBuilder::forAddress)
         ?: DBusConnectionBuilder.forSessionBus()).withShared(false).build()
@@ -125,7 +122,7 @@ class LinuxTrayIcon(private val controller: MusicController, icon: BufferedImage
     }
     @Volatile private var revision = 1L
     private val menu = Menu()
-    @Volatile var registered = false
+    @Volatile override var registered = false
         private set
 
     init {
@@ -144,7 +141,8 @@ class LinuxTrayIcon(private val controller: MusicController, icon: BufferedImage
         } catch (error: Exception) { scope.cancel(); connection.close(); throw error }
         runCatching { register() }
         scope.launch {
-            controller.state.map(::menuState).distinctUntilChanged().drop(1).collect {
+            // A change makes tray hosts load the menu again.
+            controller.state.map(::TrayMenuState).distinctUntilChanged().drop(1).collect {
                 loggingFailures("Tray menu update") {
                     revision++
                     connection.sendMessage(DBusMenu.LayoutUpdated(MENU_PATH, UInt32(revision), 0))
@@ -152,7 +150,7 @@ class LinuxTrayIcon(private val controller: MusicController, icon: BufferedImage
             }
         }
         scope.launch {
-            controller.state.map(::toolTipText).distinctUntilChanged().drop(1).collect {
+            controller.state.map(::trayToolTip).distinctUntilChanged().drop(1).collect {
                 loggingFailures("Tray tooltip update") { connection.sendMessage(StatusNotifierItem.NewToolTip(ITEM_PATH)) }
             }
         }
@@ -180,7 +178,7 @@ class LinuxTrayIcon(private val controller: MusicController, icon: BufferedImage
             "WindowId" to Variant(0),
             "IconName" to Variant(if (pixmaps.isEmpty()) "me.d3sox.nevumi" else ""),
             "IconPixmap" to Variant(pixmaps, "a(iiay)"),
-            "ToolTip" to Variant(TrayToolTip("", emptyList(), "Nevumi", toolTipText(controller.state.value)), "(sa(iiay)ss)"),
+            "ToolTip" to Variant(TrayToolTip("", emptyList(), "Nevumi", trayToolTip(controller.state.value)), "(sa(iiay)ss)"),
             "ItemIsMenu" to Variant(false),
             "Menu" to Variant(DBusPath(MENU_PATH)),
         )
@@ -194,27 +192,17 @@ class LinuxTrayIcon(private val controller: MusicController, icon: BufferedImage
 
     override fun close() { registered = false; scope.cancel(); connection.close() }
 
-    /** What the menu shows; a change makes tray hosts load it again. Previous restarts the first song, as in MPRIS. */
-    private fun menuState(state: AppState) = listOf(state.playback.playRequested, state.playback.trackId != null,
-        state.queue.currentIndex >= 0,
-        state.queue.currentIndex >= 0 && (state.queue.currentIndex < state.queue.entries.lastIndex || state.queue.repeatMode == RepeatMode.ALL))
-
-    private fun toolTipText(state: AppState): String {
-        val track = state.tracks.find { it.id == state.playback.trackId } ?: return ""
-        return listOf(track.metadata.title, track.metadata.artist).filter { it.isNotBlank() }.joinToString(" – ")
-    }
-
     private inner class Menu : DBusMenu, Properties {
         override fun getObjectPath() = MENU_PATH
 
         private fun items(): List<MenuItemProperties> {
-            val (playing, hasTrack, canGoPrevious, canGoNext) = menuState(controller.state.value)
+            val state = TrayMenuState(controller.state.value)
             fun item(id: Int, icon: String, enabled: Boolean = true) = MenuItemProperties(id, mapOf("label" to Variant(labels.getValue(id)),
                 "icon-name" to Variant(icon), "enabled" to Variant(enabled)))
             return listOf(
-                if (playing) item(PAUSE, "media-playback-pause", hasTrack) else item(PLAY, "media-playback-start", hasTrack),
-                item(PREVIOUS, "media-skip-backward", canGoPrevious),
-                item(NEXT, "media-skip-forward", canGoNext),
+                if (state.playing) item(PAUSE, "media-playback-pause", state.hasTrack) else item(PLAY, "media-playback-start", state.hasTrack),
+                item(PREVIOUS, "media-skip-backward", state.canGoPrevious),
+                item(NEXT, "media-skip-forward", state.canGoNext),
                 MenuItemProperties(SEPARATOR, mapOf("type" to Variant("separator"))),
                 item(SHOW, "window"),
                 item(QUIT, "application-exit"),
@@ -286,15 +274,8 @@ class LinuxTrayIcon(private val controller: MusicController, icon: BufferedImage
         const val QUIT = 7
 
         fun pixmap(image: BufferedImage, size: Int): TrayPixmap {
-            val scaled = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
-            scaled.createGraphics().apply {
-                setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
-                setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
-                drawImage(image, 0, 0, size, size, null)
-                dispose()
-            }
             val data = java.nio.ByteBuffer.allocate(size * size * 4)
-            scaled.getRGB(0, 0, size, size, null, 0, size).forEach(data::putInt)
+            scaledIcon(image, size).getRGB(0, 0, size, size, null, 0, size).forEach(data::putInt)
             return TrayPixmap(size, size, data.array())
         }
     }

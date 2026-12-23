@@ -9,7 +9,7 @@ import java.nio.file.Files
 import kotlin.math.sin
 import kotlin.test.*
 
-class DesktopVisualizerAudioTest {
+class LinuxVisualizerAudioTest {
     @Test fun theRealAudioMonitorCapturesOurPlayerAndExcludesOtherApplications() = runBlocking {
         val directory = Files.createTempDirectory("milkdrop-audio-isolation").toFile()
         val sink = "nevumi-test-${java.util.UUID.randomUUID()}"
@@ -39,7 +39,7 @@ class DesktopVisualizerAudioTest {
             for (driver in drivers) VisualizerPcm.subscribe().use {
                 MpvPlaybackEngine(driver, audioDevice = "$driver/$sink").use { player ->
                     player.load(PlayableTrack("our", music.path))
-                    val monitor = DesktopVisualizerAudio()
+                    val monitor = LinuxVisualizerAudio()
                     try {
                         val samples = withTimeoutOrNull(10_000) {
                             var pcm = floatArrayOf()

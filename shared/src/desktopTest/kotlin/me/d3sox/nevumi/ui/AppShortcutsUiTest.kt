@@ -27,6 +27,8 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+private val CTRL_OR_COMMAND = if (commandKeyShortcuts) KeyEvent.META_DOWN_MASK else KeyEvent.CTRL_DOWN_MASK
+
 @OptIn(ExperimentalTestApi::class, androidx.compose.ui.InternalComposeUiApi::class)
 class AppShortcutsUiTest {
     private val source = java.awt.Canvas()
@@ -37,7 +39,7 @@ class AppShortcutsUiTest {
             KeyEvent.KEY_PRESSED -> KeyEventType.KeyDown
             KeyEvent.KEY_RELEASED -> KeyEventType.KeyUp
             else -> KeyEventType.Unknown
-        }, if (char == KeyEvent.CHAR_UNDEFINED) 0 else char.code, isCtrlPressed = awt.isControlDown, isShiftPressed = awt.isShiftDown, nativeEvent = awt)
+        }, if (char == KeyEvent.CHAR_UNDEFINED) 0 else char.code, isCtrlPressed = awt.isControlDown, isMetaPressed = awt.isMetaDown, isShiftPressed = awt.isShiftDown, nativeEvent = awt)
     }
 
     @Test fun shortcutsControlPlaybackAndOpenSearchButLeaveTypingToTextFields() {
@@ -84,12 +86,12 @@ class AppShortcutsUiTest {
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.positionMs >= 5_000 }
                 withModifier(KeyEvent.SHIFT_DOWN_MASK, KeyEvent.VK_LEFT)
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.positionMs < 5_000 }
-                withModifier(KeyEvent.CTRL_DOWN_MASK, KeyEvent.VK_RIGHT)
+                withModifier(CTRL_OR_COMMAND, KeyEvent.VK_RIGHT)
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.trackId == second.id }
-                withModifier(KeyEvent.CTRL_DOWN_MASK, KeyEvent.VK_LEFT)
+                withModifier(CTRL_OR_COMMAND, KeyEvent.VK_LEFT)
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.trackId == first.id }
 
-                withModifier(KeyEvent.CTRL_DOWN_MASK, KeyEvent.VK_F)
+                withModifier(CTRL_OR_COMMAND, KeyEvent.VK_F)
                 onNodeWithTag("library-search-page").assertIsDisplayed()
                 onNodeWithContentDescription("Search your library").assertIsFocused()
                 // The search field takes the space, so typing it leaves playback alone.
@@ -101,7 +103,7 @@ class AppShortcutsUiTest {
                 // Ctrl+F moves the cursor back to an open search.
                 runOnIdle { window.requestFocus() }
                 onNodeWithContentDescription("Search your library").assertIsNotFocused()
-                withModifier(KeyEvent.CTRL_DOWN_MASK, KeyEvent.VK_F)
+                withModifier(CTRL_OR_COMMAND, KeyEvent.VK_F)
                 onNodeWithContentDescription("Search your library").assertIsFocused()
 
                 // A selected song replaces the search field. Ctrl+F restores it and its focus.
@@ -111,12 +113,12 @@ class AppShortcutsUiTest {
                 onNodeWithContentDescription("Clear selection").assertIsDisplayed()
                 onNodeWithContentDescription("Search your library").assertDoesNotExist()
                 runOnIdle { window.requestFocus() }
-                withModifier(KeyEvent.CTRL_DOWN_MASK, KeyEvent.VK_F)
+                withModifier(CTRL_OR_COMMAND, KeyEvent.VK_F)
                 onNodeWithContentDescription("Clear selection").assertDoesNotExist()
                 onNodeWithContentDescription("Search your library").assertIsFocused().assertTextEquals("song")
                 captureUiSnapshot("shortcuts-search-after-selection", onNodeWithTag("app-window"))
 
-                withModifier(KeyEvent.CTRL_DOWN_MASK, KeyEvent.VK_Q)
+                withModifier(CTRL_OR_COMMAND, KeyEvent.VK_Q)
                 assertEquals(1, quits)
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }

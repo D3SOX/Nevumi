@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.visualizer
 
+import me.d3sox.nevumi.system.DesktopSystem
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -115,7 +116,8 @@ class MilkDropTest {
                         // Some presets need beats or longer feedback before this steady tone becomes visible.
                         if (preset in visible)
                             assertTrue(colored > 50, "${preset.name} must draw the supplied audio, colored pixels=$colored")
-                        if (preset == visible.first()) {
+                        // Other windows and the clock also change the screen, except on the empty display that Linux tests run on.
+                        if (preset == visible.first() && DesktopSystem.current == DesktopSystem.LINUX) {
                             val robot = java.awt.Robot()
                             val bounds = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration.bounds
                             fun screen() = robot.createScreenCapture(bounds).getRGB(0, 0, bounds.width, bounds.height, null, 0, bounds.width)

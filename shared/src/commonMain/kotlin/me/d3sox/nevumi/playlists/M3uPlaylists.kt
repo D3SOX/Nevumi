@@ -3,7 +3,13 @@ package me.d3sox.nevumi.playlists
 import me.d3sox.nevumi.library.*
 import io.ktor.http.decodeURLPart
 import io.ktor.http.encodeURLParameter
+import okio.Path
 import okio.Path.Companion.toPath
+
+private val windowsDrive = Regex("""^/?[A-Za-z]:[/\\]""")
+
+/** Windows paths may use either slash, and a file URI puts one before the drive, as in file:///C:/Music. */
+private fun String.asFilePath(): Path = (if (windowsDrive.containsMatchIn(this)) removePrefix("/").replace('/', '\\') else this).toPath().normalized()
 
 data class PlaylistImport(val playlist: Playlist, val unresolved: List<String>)
 
@@ -15,28 +21,32 @@ class M3uPlaylists(private val library: MusicLibrary, private val playlists: Pla
         } }
         val locations = aliases
             .groupBy({ it.first }, { it.second }).mapValues { (_, ids) -> ids.distinct().singleOrNull() }
-        val filesByName = aliases.filter { it.first.startsWith('/') }.groupBy { it.first.substringAfterLast('/') }
+        val filesByName = aliases.filter { "://" !in it.first }.map { (path, id) -> path.toPath() to id }.filter { it.first.isAbsolute }.groupBy { it.first.name }
         val ids = mutableListOf<String>()
         val unresolved = mutableListOf<String>()
-        text.removePrefix("\uFEFF").lineSequence().map(String::trim).filter { it.isNotEmpty() && !it.startsWith('#') }.forEach { entry ->
+        fun find(entry: String): String? {
             val target = when {
-                entry.startsWith("file://") -> entry.removePrefix("file://").decodeURLPart().toPath().normalized().toString()
+                entry.startsWith("file://") -> entry.removePrefix("file://").decodeURLPart().asFilePath().toString()
                 entry.contains("://") -> entry
-                else -> (if (entry.startsWith('/') || baseLocation.isBlank()) entry.toPath() else baseLocation.toPath() / entry).normalized().toString()
+                else -> entry.asFilePath().let { if (it.isAbsolute || baseLocation.isBlank()) it else baseLocation.toPath() / it }.normalized().toString()
             }
-            val relative = baseLocation.isBlank() && !target.startsWith('/') && !target.contains("://") &&
-                target != ".." && !target.startsWith("../")
-            val id = locations[target] ?: if (relative) filesByName[target.substringAfterLast('/')].orEmpty()
-                .filter { (path, _) -> path.endsWith("/$target") }.map { it.second }.distinct().singleOrNull() else null
+            locations[target]?.let { return it }
+            val relative = target.takeIf { baseLocation.isBlank() && "://" !in it }?.toPath()?.takeIf { it.isRelative && it.segments.firstOrNull() != ".." }
+                ?: return null
+            return filesByName[relative.name].orEmpty().filter { (path, _) -> path.segments.takeLast(relative.segments.size) == relative.segments }
+                .map { it.second }.distinct().singleOrNull()
+        }
+        text.removePrefix("\uFEFF").lineSequence().map(String::trim).filter { it.isNotEmpty() && !it.startsWith('#') }.forEach { entry ->
+            val id = find(entry)
             if (id == null) unresolved += entry else ids += id
         }
         return PlaylistImport(requireNotNull(playlists) { "Playlists are unavailable" }.create(name, ids), unresolved)
     }
 
     private fun normalize(location: String): String = when {
-        location.startsWith("file://") -> location.removePrefix("file://").decodeURLPart().toPath().normalized().toString()
+        location.startsWith("file://") -> location.removePrefix("file://").decodeURLPart().asFilePath().toString()
         location.contains("://") -> location
-        else -> location.toPath().normalized().toString()
+        else -> location.asFilePath().toString()
     }
 
     suspend fun export(id: String): String {

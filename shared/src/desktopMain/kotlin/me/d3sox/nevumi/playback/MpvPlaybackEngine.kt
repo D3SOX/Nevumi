@@ -6,6 +6,8 @@ import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.StringArray
 import com.sun.jna.Structure
+import me.d3sox.nevumi.system.DesktopSystem
+import me.d3sox.nevumi.system.mpvLibrary
 import java.io.File
 import java.net.URI
 import kotlinx.coroutines.CancellationException
@@ -29,8 +31,22 @@ internal interface LibCLocale : Library {
     fun setlocale(category: Int, locale: String): String?
 }
 
-private val numericLocaleLock = Any()
-private val nativeLocale by lazy { Native.load("c", LibCLocale::class.java) }
+private val nativeLocaleLock = Any()
+private val nativeLocale by lazy {
+    Native.load(if (DesktopSystem.current == DesktopSystem.WINDOWS) "ucrtbase" else "c", LibCLocale::class.java)
+}
+/**
+ * The locale categories mpv needs in their plain C form, by the numbers each system gives them. Everywhere that is LC_NUMERIC. On macOS
+ * it is also LC_COLLATE, by which scanf orders character ranges there, so FFmpeg would take the c in a channel name for a capital letter.
+ */
+private val plainLocaleCategories = when (DesktopSystem.current) {
+    DesktopSystem.LINUX -> listOf(1)
+    DesktopSystem.WINDOWS -> listOf(4)
+    DesktopSystem.MACOS -> listOf(4, 1)
+}
+
+/** mpv always takes and returns UTF-8, while JNA would use the system's code page, which on Windows lacks most characters. */
+private const val MPV_ENCODING = "UTF-8"
 
 internal interface LibMpv : Library {
     fun mpv_create(): Pointer?
@@ -73,10 +89,10 @@ internal class MpvEndFile(pointer: Pointer) : Structure(pointer) {
 }
 
 class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = null, audioDevice: String? = null) : PlaybackEngine {
-    private val native = Native.load("mpv", LibMpv::class.java)
-    private val handle = synchronized(numericLocaleLock) {
-        // Linux LC_NUMERIC is 1. libmpv requires C numeric parsing, independently of the UI locale.
-        requireNotNull(nativeLocale.setlocale(1, "C")) { "Could not configure the audio player's numeric locale" }
+    private val native = Native.load(mpvLibrary, LibMpv::class.java, mapOf(Library.OPTION_STRING_ENCODING to MPV_ENCODING))
+    private val handle = synchronized(nativeLocaleLock) {
+        // libmpv requires C numeric parsing, independently of the UI locale.
+        plainLocaleCategories.forEach { requireNotNull(nativeLocale.setlocale(it, "C")) { "Could not configure the audio player's locale" } }
         requireNotNull(native.mpv_create()) { "Could not create audio player" }
     }
     private val lock = Any()
@@ -109,7 +125,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
 
     init {
         try {
-            // An unset ao lets mpv choose PipeWire/PulseAudio/ALSA. "auto" is not a driver name.
+            // An unset ao lets mpv choose the system's driver, such as PipeWire, WASAPI or Core Audio. "auto" is not a driver name.
             if (audioOutput != "auto") checked(native.mpv_set_option_string(handle, "ao", audioOutput))
             mapOf("vid" to "no", "terminal" to "no", "config" to "no",
                 "idle" to "yes", "keep-open" to "yes", "hr-seek" to "yes").forEach { (name, value) ->
@@ -305,7 +321,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
             explicitSeek = true
             // mpv may start the next file between the event check and the command; then the seek waits for it as well.
             val result = if (loadingFile) -1 else native.mpv_command(handle, StringArray(arrayOf("seek",
-                (positionMs.coerceAtLeast(0) / 1_000.0).toString(), "absolute+exact")))
+                (positionMs.coerceAtLeast(0) / 1_000.0).toString(), "absolute+exact"), MPV_ENCODING))
             if (result < 0) {
                 if (!loadingFile) drainEvents()
                 // The next file may also have finished loading meanwhile, so it accepts the seek now.
@@ -405,7 +421,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         else -> "file://${File(location).toURI().rawPath}"
     }.also { require('\n' !in it && '\r' !in it) { "Invalid audio location" } }
 
-    private fun command(vararg arguments: String) = checked(native.mpv_command(handle, StringArray(arguments)))
+    private fun command(vararg arguments: String) = checked(native.mpv_command(handle, StringArray(arguments, MPV_ENCODING)))
     private fun resumeAt(positionMs: Long) {
         explicitSeek = true
         if (repeatMode == RepeatMode.ONE && repeatPlays != null)
@@ -463,7 +479,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
     private fun checked(result: Int) { check(result >= 0) { "Audio backend failed ($result)" } }
     private fun stringProperty(name: String): String? {
         val value = native.mpv_get_property_string(handle, name) ?: return null
-        return try { value.getString(0) } finally { native.mpv_free(value) }
+        return try { value.getString(0, MPV_ENCODING) } finally { native.mpv_free(value) }
     }
     private fun doubleProperty(name: String): Double = Memory(8).use { value ->
         if (native.mpv_get_property(handle, name, 5, value) >= 0) value.getDouble(0) else 0.0

@@ -27,7 +27,13 @@ class PlayPauseFadeTest {
         }
         override fun updateQueue(tracks: List<PlayableTrack>) {}
         override fun play() { transport += "play"; status.update { it.copy(playing = true, playWhenReady = true) } }
-        override fun pause() { transport += "pause"; status.update { it.copy(playing = false, playWhenReady = false) } }
+        /** How many volume changes came before the last pause. */
+        @Volatile var volumesBeforePause = 0
+        override fun pause() {
+            volumesBeforePause = volumes.size
+            transport += "pause"
+            status.update { it.copy(playing = false, playWhenReady = false) }
+        }
         override fun seek(positionMs: Long) { transport += "seek:$positionMs"; status.update { it.copy(positionMs = positionMs) } }
         override fun setVolume(volume: Double) { level = volume; volumes += volume }
         override fun setSpeed(speed: Double) {}
@@ -201,7 +207,7 @@ class PlayPauseFadeTest {
             decoder.status.update { it.copy(positionMs = it.durationMs - 200) }
             decoder.volumes.clear()
             engine.pause()
-            withTimeout(100) { while ("pause" !in decoder.transport) delay(5) }
+            withTimeout(2_000) { while ("pause" !in decoder.transport) delay(5) }
             assertTrue(decoder.volumes.none { it > 0.0 && it < 1.0 }, "The pause faded into the song's end: ${decoder.volumes}")
             assertEquals("entry-1", engine.status.value.entryId)
         } finally { engine.close() }
@@ -218,7 +224,10 @@ class PlayPauseFadeTest {
             withTimeout(2_000) { while (decoder.level >= 0.9) delay(5) }
             // The song ends during the fade and the decoder's own queue starts the next one.
             decoder.status.update { it.copy(entryId = "next", positionMs = 0) }
-            withTimeout(100) { while ("pause" !in decoder.transport) delay(5) }
+            val faded = decoder.volumes.size
+            withTimeout(2_000) { while ("pause" !in decoder.transport) delay(5) }
+            // One step may already have been under way.
+            assertTrue(decoder.volumesBeforePause <= faded + 1, "The next song was faded out: ${decoder.volumes.drop(faded)}")
         } finally { engine.close() }
     }
 

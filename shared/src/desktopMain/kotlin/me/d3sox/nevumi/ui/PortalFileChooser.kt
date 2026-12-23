@@ -16,9 +16,6 @@ import org.freedesktop.dbus.types.Variant
 import java.io.File
 import java.io.IOException
 import java.net.URI
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 @DBusInterfaceName("org.freedesktop.portal.FileChooser")
@@ -36,9 +33,9 @@ interface PortalRequest : DBusInterface {
 class PortalFilter(@Position(0) val name: String, @Position(1) val patterns: List<PortalPattern>) : Struct()
 class PortalPattern(@Position(0) val kind: UInt32, @Position(1) val pattern: String) : Struct()
 
-/** File access goes through the desktop's portal, including its native overwrite confirmation. */
-internal class PortalFileChooser(private val address: String? = null) {
-    suspend fun choose(title: String, directory: Boolean = false, filter: PortalFilter? = null, saveName: String? = null): File? =
+/** Linux: file access goes through the desktop's portal. */
+internal class PortalFileChooser(private val address: String? = null) : DesktopFileChooser {
+    override suspend fun choose(title: String, directory: Boolean, types: FileTypes?, saveName: String?): File? =
         withContext(Dispatchers.IO) {
             val builder = address?.let(DBusConnectionBuilder::forAddress) ?: DBusConnectionBuilder.forSessionBus()
             builder.withShared(false).build().use { connection ->
@@ -53,7 +50,7 @@ internal class PortalFileChooser(private val address: String? = null) {
                 try {
                     val options = mutableMapOf<String, Variant<*>>("handle_token" to Variant(token), "modal" to Variant(true))
                     if (directory) options["directory"] = Variant(true)
-                    if (filter != null) options["filters"] = Variant(listOf(filter), "a(sa(us))")
+                    if (types != null) options["filters"] = Variant(listOf(portalFilter(types)), "a(sa(us))")
                     if (saveName != null) options["current_name"] = Variant(File(saveName).name)
                     val portal = connection.getRemoteObject("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", PortalChooser::class.java)
                     path = (if (saveName == null) portal.OpenFile("", title, options) else portal.SaveFile("", title, options)).path
@@ -76,25 +73,9 @@ internal class PortalFileChooser(private val address: String? = null) {
                 }
             }
         }
-
-    /** Writes [text] to a file the user chooses, replacing it whole; false when the user cancels. */
-    suspend fun save(title: String, filter: PortalFilter, name: String, text: String): Boolean = save(title, filter, name, text.toByteArray())
-
-    /** Writes [content] to a file the user chooses, replacing it whole; false when the user cancels. */
-    suspend fun save(title: String, filter: PortalFilter, name: String, content: ByteArray): Boolean {
-        val file = choose(title, filter = filter, saveName = name) ?: return false
-        withContext(Dispatchers.IO) {
-            val temporary = Files.createTempFile(file.absoluteFile.parentFile.toPath(), ".nevumi-", ".tmp")
-            try {
-                Files.write(temporary, content)
-                // Some network and FUSE file systems cannot replace a file atomically; a plain replace still keeps the export whole.
-                try { Files.move(temporary, file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
-                catch (_: AtomicMoveNotSupportedException) { Files.move(temporary, file.toPath(), StandardCopyOption.REPLACE_EXISTING) }
-            } finally { Files.deleteIfExists(temporary) }
-        }
-        return true
-    }
 }
 
-internal fun portalFilter(name: String, vararg patterns: String) = PortalFilter(name,
-    patterns.map { PortalPattern(UInt32(if ('/' in it) 1 else 0), it) })
+/** Portal patterns match case-sensitively, so each letter is given in both cases. */
+private fun portalFilter(types: FileTypes) = PortalFilter(types.name, types.extensions.map { extension ->
+    PortalPattern(UInt32(0), "*." + extension.map { if (it.isLetter()) "[${it.lowercase()}${it.uppercase()}]" else "$it" }.joinToString(""))
+})

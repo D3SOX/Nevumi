@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.URI
+import java.nio.file.AccessDeniedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -82,7 +83,21 @@ object FileSystemEditAccess : FileEditAccess {
     override suspend fun replace(location: String, staged: File, originalHash: String?) {
         val target = file(location).toPath()
         keepOwnership(target, staged.toPath())
-        Files.move(staged.toPath(), target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        try { Files.move(staged.toPath(), target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
+        catch (refused: AccessDeniedException) {
+            if (File.separatorChar != '\\') throw refused
+            replaceOpenFile(staged.toPath(), target, refused)
+        }
+    }
+
+    /** Windows does not replace a file that is open, such as the one of the playing song, but it lets such a file be renamed. */
+    private fun replaceOpenFile(staged: Path, target: Path, refused: AccessDeniedException) {
+        val replaced = staged.resolveSibling("${staged.fileName}.replaced")
+        try { Files.move(target, replaced) } catch (_: IOException) { throw refused }
+        try { Files.move(staged, target) }
+        catch (error: IOException) { Files.move(replaced, target); throw error }
+        // The player still reads the old file, which disappears once it is closed. The edit is complete even if it stays behind.
+        try { Files.deleteIfExists(replaced) } catch (_: IOException) {}
     }
 
     // The replacement is a new file owned by whoever runs Nevumi, so it takes the replaced file's owner, group and permissions.

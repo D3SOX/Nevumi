@@ -1,9 +1,21 @@
 package me.d3sox.nevumi.soundcloud
 
+import me.d3sox.nevumi.system.DesktopSystem
+import me.d3sox.nevumi.system.SystemNative
+import me.d3sox.nevumi.system.systemValue
 import java.io.File
 
-/** The user's music folder from XDG user directories, or ~/Music. */
-fun musicDirectory(environment: Map<String, String> = System.getenv(), home: String = System.getProperty("user.home")): String {
+/** The user's music folder. */
+fun musicDirectory(): String = when (DesktopSystem.current) {
+    DesktopSystem.LINUX -> xdgMusicDirectory()
+    DesktopSystem.WINDOWS -> systemValue { SystemNative.musicDirectory() } ?: homeMusicDirectory()
+    DesktopSystem.MACOS -> homeMusicDirectory()
+}
+
+private fun homeMusicDirectory() = File(System.getProperty("user.home"), "Music").path
+
+/** The music folder from XDG user directories, or ~/Music. */
+internal fun xdgMusicDirectory(environment: Map<String, String> = System.getenv(), home: String = System.getProperty("user.home")): String {
     environment["XDG_MUSIC_DIR"]?.takeIf { it.startsWith("/") }?.let { return it }
     val config = environment["XDG_CONFIG_HOME"]?.takeIf { it.isNotBlank() } ?: "$home/.config"
     val configured = try { File(config, "user-dirs.dirs").readLines() } catch (_: Exception) { emptyList() }

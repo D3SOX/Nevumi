@@ -54,7 +54,7 @@ class SoundCloudDownloadsTest {
         val downloads: SoundCloudDownloads, val requests: MutableList<String>)
 
     private fun fixture(route: suspend (String) -> String = { it }, handle: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData?): Fixture {
-        val directory = Files.createTempDirectory("soundcloud-downloads")
+        val directory = Files.createTempDirectory("soundcloud-downloads").toRealPath()
         val store = openMusicStore(directory.resolve("library.db").toString())
         val library = MusicLibrary(store)
         val requests = Collections.synchronizedList(mutableListOf<String>())
@@ -171,7 +171,7 @@ class SoundCloudDownloadsTest {
 
     @Test
     fun aSavedBrowserViewerAddressIsForgottenSoItsPasswordLeavesTheDatabase() = runBlocking {
-        val directory = Files.createTempDirectory("soundcloud-viewer")
+        val directory = Files.createTempDirectory("soundcloud-viewer").toRealPath()
         val store = openMusicStore(directory.resolve("library.db").toString())
         val http = HttpClient(MockEngine { respond("", HttpStatusCode.NotFound) })
         // As saved by earlier versions.
@@ -401,7 +401,7 @@ class SoundCloudDownloadsTest {
     @Test
     fun aServerDownloadWaitsForTheMusicServerItWasSavedTo() = runBlocking {
         val ready = java.util.concurrent.atomic.AtomicBoolean(false)
-        val directory = Files.createTempDirectory("soundcloud-music-server")
+        val directory = Files.createTempDirectory("soundcloud-music-server").toRealPath()
         val store = openMusicStore(directory.resolve("library.db").toString())
         val http = HttpClient(MockEngine { request ->
             when (request.url.encodedPath) {
@@ -429,7 +429,7 @@ class SoundCloudDownloadsTest {
 
     @Test
     fun aRestartedServerDownloadGoesToTheServersConnectedNowAndKeepsAnOfflineRequest() = runBlocking {
-        val directory = Files.createTempDirectory("soundcloud-restart")
+        val directory = Files.createTempDirectory("soundcloud-restart").toRealPath()
         val store = openMusicStore(directory.resolve("library.db").toString())
         val http = HttpClient(MockEngine { request ->
             when (request.url.encodedPath) {
@@ -467,7 +467,7 @@ class SoundCloudDownloadsTest {
 
     private fun olderSongWithTheSameTags(missing: Boolean) = runBlocking {
         val subsonic = { body: String -> """{"subsonic-response":{"status":"ok","version":"1.16.1","type":"gonic"$body}}""" }
-        val directory = Files.createTempDirectory("soundcloud-unindexed")
+        val directory = Files.createTempDirectory("soundcloud-unindexed").toRealPath()
         val store = openMusicStore(directory.resolve("library.db").toString())
         val library = MusicLibrary(store)
         // The scan finishes without the new file, as when sc-gate-dl's folder is outside the music server's library.
@@ -501,7 +501,7 @@ class SoundCloudDownloadsTest {
     @Test
     fun aServerDownloadReplacingADeletedFileTakesOverItsSong() = runBlocking {
         val subsonic = { body: String -> """{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome"$body}}""" }
-        val directory = Files.createTempDirectory("soundcloud-replaced")
+        val directory = Files.createTempDirectory("soundcloud-replaced").toRealPath()
         val store = openMusicStore(directory.resolve("library.db").toString())
         val library = MusicLibrary(store)
         var path = "SoundCloud/Artist - Night Drive.m4a"
@@ -549,7 +549,7 @@ class SoundCloudDownloadsTest {
         var scanned = false
         var native = false
         var tagged = title == null
-        val directory = Files.createTempDirectory("soundcloud-server")
+        val directory = Files.createTempDirectory("soundcloud-server").toRealPath()
         val store = openMusicStore(directory.resolve("library.db").toString())
         val library = MusicLibrary(store)
         val http = HttpClient(MockEngine { request ->

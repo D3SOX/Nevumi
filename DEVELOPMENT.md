@@ -4,6 +4,8 @@
 
 Install JDK 21, Python 3.11 or newer for the scripts (3.12 or newer for the F-Droid tooling in `scripts/requirements.txt`), the Go version in `native/tailscale/go.mod`, the Android SDK packages in `scripts/android-sdk-packages`. Linux also needs CMake, Ninja, SDL2 and OpenGL development files, mpv and its development library, FFmpeg, libsecret and PulseAudio client tools. Running or packaging the desktop app also needs JDK 25, which distributions bundle as their runtime. Android builds don't.
 
+On Windows, build in an [MSYS2](https://www.msys2.org) UCRT64 shell with the packages listed in `.github/workflows/packages.yml` and `MSYS2_PATH_TYPE=inherit`, so that it finds the JDKs and Go. On macOS, install the Xcode command line tools, CMake, `pkg-config`, and Meson, Ninja and Jinja2 for the Python that runs the scripts. Intel Macs are not supported, because AndroidX no longer bundles SQLite for them.
+
 Set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to your Android SDK. Gradle detects installed toolchains or reads `JAVA_HOME_21_X64` and `JAVA_HOME_25_X64`.
 
 ```sh
@@ -12,7 +14,7 @@ Set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to your Android SDK. Gradle detects
 ./gradlew :desktopApp:createDistributable
 ```
 
-The first native build downloads checksum-verified projectM 4.1.8 and its evaluator. Subsequent builds reuse those sources. Native dependencies remain shared libraries. The Tailscale client in `native/tailscale` builds with Go modules pinned in its `go.sum`.
+The first native build downloads checksum-verified projectM 4.1.8 and its evaluator. Subsequent builds reuse those sources. On Linux, native dependencies remain shared libraries. On Windows and macOS, the first build also compiles FFmpeg, mpv and their dependencies from pinned sources, which takes several minutes, and links them into the libraries it bundles. The Tailscale client in `native/tailscale` builds with Go modules pinned in its `go.sum`.
 
 The acceptance suite uses disposable Navidrome, gonic, SFTP, scrobbling and internet radio fixtures. The gonic fixture also serves a podcast feed to itself. CI runs desktop tests and Android instrumentation on API 31 and API 36 with 16 KB memory pages. Release checks also install the optimized APK and open MilkDrop. Development and release builds test the Arch package and its signed repository in an Arch container. The fixture helpers under `scripts/` can start the same services locally. Use an emulator for instrumentation tests, which clear the app's test data.
 
@@ -22,6 +24,10 @@ Pull requests run the app suites when app, build, fixture or app-packaging input
 ./gradlew :shared:desktopTest
 ./gradlew :androidApp:connectedDebugAndroidTest
 ```
+
+On Windows and macOS, add `-PportableTests` to run the desktop tests that cover system differences and need neither Linux services nor the server fixtures. `packages.yml` does that, checks the packaged app with `scripts/test-desktop-player.py` and packages it with `scripts/package-desktop.py`.
+
+`native/system` holds the services that Windows and macOS only offer to native code, such as media controls, file dialogs and notifications. Linux reaches the same services over D-Bus.
 
 Desktop UI tests need a display, such as `xvfb-run`, and the audio-monitor test needs a PulseAudio-compatible service. `scripts/ci-tests.sh` starts and stops the complete fixture set on an isolated CI runner.
 
@@ -71,7 +77,7 @@ GitHub Pages uses GitHub Actions as its source, with `nevumi.app` as the custom 
 
 Dependabot updates Gradle dependencies, GitHub Actions, Go modules, the container images in `scripts/compose.yaml` and the F-Droid tooling. That tooling's direct pins are in `scripts/requirements.in`. `scripts/requirements.txt` locks every transitive dependency with its hashes. Regenerate it with the `pip-compile` command in its header.
 
-`pins.yml` runs `scripts/update-pins.py` weekly for the pins Dependabot can't update: projectM, mpv, appimagetool, the MilkDrop presets, the Go version, NewPipe Extractor with its checksums in `gradle/verification-metadata.xml`, and the Android SDK packages. It opens a pull request for each update. GitHub starts no checks on these pull requests until you approve their workflows, or close and reopen them. To update a pin locally, run `python3 scripts/update-pins.py <pin>` with an authenticated `gh`. The Android pins also need `sdkmanager`.
+`pins.yml` runs `scripts/update-pins.py` weekly for the pins Dependabot can't update: projectM, mpv, the libraries built into the Windows and macOS packages, SDL2, appimagetool, the MilkDrop presets, the Go version, NewPipe Extractor with its checksums in `gradle/verification-metadata.xml`, and the Android SDK packages. It opens a pull request for each update. GitHub starts no checks on these pull requests until you approve their workflows, or close and reopen them. To update a pin locally, run `python3 scripts/update-pins.py <pin>` with an authenticated `gh`. The Android pins also need `sdkmanager`.
 
 ### README badges
 

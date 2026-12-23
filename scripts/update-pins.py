@@ -94,6 +94,39 @@ def mpv():
     return f"mpv {current} to {version}"
 
 
+def mpv_library(name: str):
+    """A library that Windows and macOS builds link into mpv and FFmpeg."""
+    repository, current = re.search(rf'\("{name}", "(\S+)", "(\S+)", "\w+", "\w+"\)', MPV.read_text()).groups()
+    # The projects name release tags differently, as in v1.0.18, n9.1 and VER-2-15-0, and mark other tags with a suffix.
+    tags = github(f"repos/{repository}/tags?per_page=100", ".[].name").splitlines()
+    numbers = lambda tag: tuple(map(int, re.findall(r"\d+", tag)))
+    prefix = re.match(r"\D*", current)[0]
+    latest = max((tag for tag in tags if re.fullmatch(rf"{re.escape(prefix)}\d+(?:[.-]\d+)+", tag)), key=numbers)
+    if numbers(latest) <= numbers(current):
+        return None
+    revision = github(f"repos/{repository}/commits/{latest}", ".sha")
+    archive = sha256(f"https://codeload.github.com/{repository}/tar.gz/{revision}")
+    edit(MPV, rf'^(    \("{name}", "\S+", )"\S+", "\w+", "\w+"', rf'\g<1>"{latest}", "{revision}", "{archive}"')
+    if name == "libplacebo":
+        for submodule, owner in re.findall(r'^    \("([\w-]+)", "(\S+)", "\w{40}", "\w{64}"\)', MPV.read_text(), re.MULTILINE):
+            revision = github(f"repos/{repository}/contents/3rdparty/{submodule}?ref={latest}", ".sha")
+            archive = sha256(f"https://codeload.github.com/{owner}/tar.gz/{revision}")
+            edit(MPV, rf'^(    \("{submodule}", "\S+", )"\w+", "\w+"', rf'\g<1>"{revision}", "{archive}"')
+    return f"{name} {current} to {latest}"
+
+
+def sdl2():
+    current = re.search(r"/release-(\S+?)/SDL2-", CMAKE.read_text())[1]
+    # Version 3 uses the same repository.
+    tags = github("repos/libsdl-org/SDL/releases?per_page=100", '.[].tag_name | select(startswith("release-2."))').splitlines()
+    version = max((tag.removeprefix("release-") for tag in tags), key=version_key, default=current)
+    if version_key(version) <= version_key(current):
+        return None
+    url = f"https://github.com/libsdl-org/SDL/releases/download/release-{version}/SDL2-{version}.tar.gz"
+    edit(CMAKE, r"https://github\.com/libsdl-org/SDL/\S+(\n\s+URL_HASH SHA256=)\w+", rf"{url}\g<1>{sha256(url)}")
+    return f"SDL {current} to {version}"
+
+
 def appimagetool():
     text = APPIMAGE.read_text()
     current = re.search(r'"release", "download", "(\S+)", "--repo", "AppImage/appimagetool"', text)[1]
@@ -186,6 +219,8 @@ def android(package: str):
 PINS = {
     "projectm": projectm,
     "mpv": mpv,
+    **{name: lambda name=name: mpv_library(name) for name in ["freetype", "fribidi", "harfbuzz", "libass", "libplacebo", "ffmpeg"]},
+    "sdl2": sdl2,
     "appimagetool": appimagetool,
     "milkdrop-presets": milkdrop_presets,
     "go": go,

@@ -7,9 +7,9 @@ import org.freedesktop.dbus.interfaces.DBus
 import org.freedesktop.dbus.interfaces.Properties
 import org.freedesktop.dbus.types.Variant
 
-class LinuxDownloadNetwork(address: String? = null) : AutoCloseable {
+class LinuxDownloadNetwork(address: String? = null) : DesktopDownloadNetwork {
     private val mutableState = MutableStateFlow(DownloadNetwork(connected = false, metered = true))
-    val state = mutableState.asStateFlow()
+    override val state = mutableState.asStateFlow()
     private val connection = (address?.let(DBusConnectionBuilder::forAddress)
         ?: DBusConnectionBuilder.forSystemBus()).withShared(false).build()
     private val values = mutableMapOf<String, Variant<*>>()

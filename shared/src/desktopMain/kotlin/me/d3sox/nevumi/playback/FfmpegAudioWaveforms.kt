@@ -1,6 +1,8 @@
 package me.d3sox.nevumi.playback
 
 import me.d3sox.nevumi.library.TrackSource
+import me.d3sox.nevumi.system.cacheDirectory
+import me.d3sox.nevumi.system.ffmpegCommand
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -11,13 +13,13 @@ import kotlin.math.sqrt
 internal actual fun waveformPreparationParallelism(): Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
 
 /** Waveforms and sound edges cached in the user's cache directory, shared by the waveform view and crossfades. */
-class FfmpegAudioWaveforms(directory: String = defaultDirectory()) : AudioWaveforms {
+class FfmpegAudioWaveforms(directory: String = File(cacheDirectory(), "waveforms").path) : AudioWaveforms {
     private val cached = CachedAudioWaveforms(directory, ::decode)
     override suspend fun load(source: TrackSource, durationMs: Long) = cached.load(source, durationMs)
     override suspend fun cached(source: TrackSource) = cached.cached(source)
     override suspend fun soundEdges(source: TrackSource) = cached.soundEdges(source)
     private suspend fun decode(location: String, durationMs: Long): AudioAnalysis {
-        val process = ProcessBuilder("ffmpeg", "-v", "error", "-i", location, "-ac", "2", "-ar", "8000", "-f", "f32le", "pipe:1")
+        val process = ProcessBuilder(ffmpegCommand, "-v", "error", "-i", location, "-ac", "2", "-ar", "8000", "-f", "f32le", "pipe:1")
             .redirectError(ProcessBuilder.Redirect.DISCARD).start()
         try {
             val energy = DoubleArray(128)
@@ -58,11 +60,6 @@ class FfmpegAudioWaveforms(directory: String = defaultDirectory()) : AudioWavefo
                 envelope.edges())
         } finally { if (process.isAlive) process.destroyForcibly() }
     }
-}
-
-private fun defaultDirectory(): String {
-    val root = System.getenv("XDG_CACHE_HOME")?.takeIf { it.isNotBlank() } ?: File(System.getProperty("user.home"), ".cache").path
-    return File(root, "nevumi/waveforms").path
 }
 
 /** Two channels at 8 kHz. */

@@ -34,7 +34,7 @@ jobs:
           import os
           import subprocess
 
-          include = ['.github/workflows/tests.yml', '.github/actions/*', 'androidApp/*', 'baselineprofile/*', 'desktopApp/*',
+          include = ['.github/workflows/tests.yml', '.github/workflows/packages.yml', '.github/actions/*', 'androidApp/*', 'baselineprofile/*', 'desktopApp/*',
                      'shared/*', 'native/*', 'gradle/*', '*.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat',
                      'scripts/*', 'packaging/*', '.fdroid.yml', 'config/*']
           exclude = ['scripts/package-website.py', 'packaging/screenshots/*', 'packaging/fdroid-qr*.png']
@@ -259,9 +259,13 @@ jobs:
         with:
           name: detekt-report
           path: build/reports/detekt
+  packages:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    uses: ./.github/workflows/packages.yml
   tests:
     name: Tests
-    needs: [changes, android-shards, desktop, android, android-lint, detekt]
+    needs: [changes, android-shards, desktop, android, android-lint, detekt, packages]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
