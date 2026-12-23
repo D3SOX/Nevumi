@@ -15,7 +15,7 @@ jobs:
       matrix:
         include:
           - { name: windows-x86_64, os: windows-2025, shell: 'msys2 {0}' }
-          - { name: macos-arm64, os: macos-15, shell: 'bash -e {0}' }
+          - { name: macos-arm64, os: macos-26, shell: 'bash -e {0}' }
     defaults:
       run:
         shell: ${{ matrix.shell }}
