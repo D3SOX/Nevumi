@@ -533,8 +533,12 @@ class SoundCloudDownloadsTest {
             downloads.connect("http://sc-gate.test", ScGateFormat.MP3_320, SoundCloudDestination.SERVER)
             val completed = async(start = CoroutineStart.UNDISPATCHED) { downloads.completed.first() }
             downloads.download(track, ScGateDestination.LIBRARY)
-            assertEquals(known.id, withTimeout(10_000) { completed.await() }.trackId)
-            val source = assertNotNull(library.findTrack(known.id)).sources.single()
+            val job = withTimeout(10_000) { completed.await() }
+            assertEquals(known.id, job.trackId)
+            val song = assertNotNull(library.findTrack(known.id))
+            // The server may as well have got the old file back, so the song streamed before is not merged into this one.
+            assertFalse(job.savedAs(song))
+            val source = song.sources.single()
             assertTrue(source.available)
             assertEquals("SoundCloud/Artist - Night Drive.mp3", source.filePath)
         } finally { downloads.closeAndJoin(); http.close(); store.close(); directory.toFile().deleteRecursively() }

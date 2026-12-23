@@ -138,11 +138,12 @@ data class SoundCloudJob(
     val recoverable: Boolean get() = state == SoundCloudJobState.FAILED && remoteId != null && fileName == null
 
     /**
-     * Whether [track] holds the very file this job saved. A music server that lists no file paths is searched by title and artist,
-     * which another song can share.
+     * Whether [track] surely holds the file this job saved. A music server that lists no file paths is searched by title and
+     * artist, which another song can share, and a song whose file was gone before may have got its old file back.
      */
     internal fun savedAs(track: Track): Boolean = destination == ScGateDestination.CLIENT ||
-        fileName != null && track.sources.any { it.kind == SourceKind.SERVER && it.filePath.isNamed(fileName) }
+        fileName != null && serverSongId !in missingSongIds.orEmpty() &&
+        track.sources.any { it.id == "server:$musicServerId:$serverSongId" && it.filePath.isNamed(fileName) }
 }
 
 private fun String?.isNamed(fileName: String) = this != null && (this == fileName || endsWith("/$fileName"))
