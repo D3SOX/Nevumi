@@ -13,9 +13,15 @@ internal fun ComposeUiTest.assertLibraryBackInHeader() {
     onNodeWithContentDescription("Nevumi logo").assertDoesNotExist()
 }
 
-/** Startup recovers files, loads the queue and reads the library twice, which can take several seconds on a busy CI runner. */
+/**
+ * Startup recovers files, loads the queue and reads the library twice, which can take several seconds on a busy CI runner. If the test
+ * shows the app, this also waits until its library is on the screen, which comes a little after the controller has it.
+ */
 @OptIn(ExperimentalTestApi::class)
-internal fun ComposeUiTest.waitForStartup(controller: MusicController) = waitUntil(timeoutMillis = 15_000) { !controller.state.value.loading }
+internal fun ComposeUiTest.waitForStartup(controller: MusicController) = waitUntil(timeoutMillis = 15_000) {
+    fun shows(tag: String) = onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+    !controller.state.value.loading && (!shows("app-window") || shows("library-pager"))
+}
 
 /**
  * MusicPlayerApp renders a copy of the controller state that a collector updates, so the controller can report a ready
