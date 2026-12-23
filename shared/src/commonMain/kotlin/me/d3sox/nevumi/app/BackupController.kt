@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.sync.withLock
+import me.d3sox.nevumi.backup.BackupFile
 import me.d3sox.nevumi.backup.BackupFormatException
 import me.d3sox.nevumi.backup.BackupSection
 import me.d3sox.nevumi.backup.MusicBackup
@@ -34,8 +35,8 @@ import kotlin.time.Clock
  */
 data class BackupStatus(val working: Boolean = false, val summary: RestoreSummary? = null, val opened: OpenedBackup? = null)
 
-/** A backup file read for restoring, with the sections it holds data for. */
-class OpenedBackup internal constructor(internal val text: String, val sections: Set<BackupSection>)
+/** A backup file chosen for restoring, with the sections it holds data for. */
+class OpenedBackup internal constructor(internal val file: BackupFile, val sections: Set<BackupSection>)
 
 /** Writes the app's data to a backup file and merges a backup file back, through the file picker. */
 class BackupController internal constructor(private val context: ControllerContext, private val loader: AppStateLoader,
@@ -47,9 +48,15 @@ class BackupController internal constructor(private val context: ControllerConte
     val lastExportedAt = backup?.lastExportedAt ?: flowOf(null)
 
     fun export(files: BackupFiles, appVersion: String = "", sections: Set<BackupSection> = BackupSection.entries.toSet()) = run(Res.string.backup_error_export) {
-        // One consistent snapshot of the app's data; the lock is released before the save dialog waits for the user.
-        val text = context.operations.withLock { requireNotNull(backup).export(appVersion, sections) }
-        if (files.save(backupFileName(Clock.System.now().toEpochMilliseconds()), text)) {
+        val saved = files.save(backupFileName(Clock.System.now().toEpochMilliseconds())) { sink ->
+            // One consistent snapshot of the app's data; the lock is not held while the save dialog waits for the user.
+            context.operations.withLock {
+                // An import may have started while the dialog was open.
+                checkNotImporting()
+                requireNotNull(backup).export(sink, appVersion, sections)
+            }
+        }
+        if (saved) {
             withContext(NonCancellable) { requireNotNull(backup).recordSuccessfulExport() }
             context.confirm(Res.string.backup_notice_exported)
         }
@@ -57,16 +64,16 @@ class BackupController internal constructor(private val context: ControllerConte
 
     /** Reads a backup file through the picker, so the user can choose which of its sections to restore. */
     fun open(files: BackupFiles) = run(Res.string.backup_error_restore) {
-        val text = files.open() ?: return@run
-        val sections = requireNotNull(backup).sections(text)
-        mutableStatus.update { it.copy(opened = OpenedBackup(text, sections)) }
+        val file = files.open() ?: return@run
+        val sections = requireNotNull(backup).sections(file)
+        mutableStatus.update { it.copy(opened = OpenedBackup(file, sections)) }
     }
 
     fun cancelRestore() = mutableStatus.update { it.copy(opened = null) }
 
     /** Merges the [sections] of the opened backup. */
     fun restore(sections: Set<BackupSection>) = run(Res.string.backup_error_restore) {
-        val text = mutableStatus.getAndUpdate { it.copy(opened = null) }.opened?.text ?: return@run
+        val file = mutableStatus.getAndUpdate { it.copy(opened = null) }.opened?.file ?: return@run
         // The merge takes several steps, so it holds the operation lock against other changes, but only once the user chose what to restore.
         val summary = context.operations.withLock {
             // An import may have started while the picker or the choice was open.
@@ -74,7 +81,7 @@ class BackupController internal constructor(private val context: ControllerConte
             // Settings are not observed; reload them with the library and apply them as changing them in Settings does,
             // also after a failure, because each restored part is saved as it goes.
             val previous = context.state.value.preferences
-            try { requireNotNull(backup).restore(text, sections) } finally {
+            try { requireNotNull(backup).restore(file, sections) } finally {
                 withContext(NonCancellable) {
                     loader.refresh()
                     playback.applyPreferences()

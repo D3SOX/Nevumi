@@ -40,6 +40,7 @@ detekt = "1.23.8"
 [libraries]
 coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+serialization-json-okio = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json-okio", version.ref = "serialization" }
 material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "material3" }
 graphics-shapes = { module = "androidx.graphics:graphics-shapes", version.ref = "graphicsShapes" }
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }

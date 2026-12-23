@@ -43,6 +43,8 @@ interface RecordDao {
     @Query("SELECT value FROM records WHERE `key` = :key") suspend fun read(key: String): String?
     @Query("SELECT * FROM records WHERE kind = :kind ORDER BY `key`")
     suspend fun list(kind: String): List<StoredRecord>
+    @Query("SELECT * FROM records WHERE kind = :kind AND `key` > :after ORDER BY `key` LIMIT :limit")
+    suspend fun page(kind: String, after: String, limit: Int): List<StoredRecord>
     @Query("SELECT `key` FROM records WHERE kind = :kind") suspend fun keys(kind: String): List<String>
     @Query("SELECT DISTINCT kind FROM records") suspend fun kinds(): List<String>
     /** Records of [kind] written after its revision was [revision]; deletions show in the revision of `deleted:` + kind. */
@@ -135,6 +137,15 @@ class MusicStore internal constructor(internal val database: MusicDatabase) {
     }
     internal suspend inline fun <reified T> list(kind: String): List<T> =
         database.records().list(kind).map { json.decodeFromString<T>(it.value) }
+    /** Reads every record of [kind] in pages, for a large kind such as the listening history, whose [list] would fill the memory. */
+    internal suspend inline fun <reified T> forEach(kind: String, action: (T) -> Unit) {
+        var after = ""
+        while (true) {
+            val page = database.records().page(kind, after, 500)
+            for (record in page) action(json.decodeFromString<T>(record.value))
+            after = page.lastOrNull()?.key ?: return
+        }
+    }
     internal suspend fun <T> transaction(block: suspend () -> T): T =
         database.useWriterConnection { connection -> connection.immediateTransaction { withContext(WriterTransaction()) { block() } } }
     /** Whether the caller runs inside [transaction]; caches filled there must be verified again after it ends. */

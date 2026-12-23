@@ -9,7 +9,10 @@ import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.playback.PlaybackStatus
 import me.d3sox.nevumi.settings.MusicSettings
 import me.d3sox.nevumi.storage.MusicStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.count
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -38,8 +41,8 @@ fun listeningStatistics(listens: List<Listen>): Map<String, ListeningStatistics>
 
 internal suspend fun remapListeningHistory(store: MusicStore, mapping: Map<String, String>) {
     if (mapping.isEmpty()) return
-    for (event in store.list<Listen>("listens")) mapping[event.trackId]?.let { to ->
-        store.put("listen:${event.id}", "listens", event.copy(trackId = to))
+    store.forEach<Listen>("listens") { event ->
+        mapping[event.trackId]?.let { to -> store.put("listen:${event.id}", "listens", event.copy(trackId = to)) }
     }
 }
 
@@ -149,14 +152,15 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
     }
 
     /** Adds listens recorded elsewhere, such as from a backup, skipping those already present; returns how many were added. */
-    suspend fun import(listens: List<Listen>): Int = recording.withLock {
-        require(listens.all { it.listenedMs >= 0 && it.playedMs >= 0 && it.durationMs >= 0 && it.startedAt >= 0 }) { "Invalid listening history" }
+    suspend fun import(listens: Flow<Listen>): Int = recording.withLock {
         store.transaction {
-            listens.distinctBy { it.id }.count { listen ->
-                (store.read<Listen>("listen:${listen.id}") == null).also { missing -> if (missing) store.put("listen:${listen.id}", "listens", listen) }
+            listens.count { listen ->
+                require(listen.listenedMs >= 0 && listen.playedMs >= 0 && listen.durationMs >= 0 && listen.startedAt >= 0) { "Invalid listening history" }
+                (store.database.records().read("listen:${listen.id}") == null).also { missing -> if (missing) store.put("listen:${listen.id}", "listens", listen) }
             }
         }
     }
+    suspend fun import(listens: List<Listen>): Int = import(listens.asFlow())
     /** The whole history, including what scrobbling services know from elsewhere. */
     suspend fun all(): List<Listen> = loadAll()
     /** Only what Nevumi recorded, here or on another device. */
@@ -171,7 +175,7 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
         }
         sessions.clear()
     }
-    fun observe(): kotlinx.coroutines.flow.Flow<List<Listen>> = combine(store.database.records().observeRevision("listens").distinctUntilChanged(),
+    fun observe(): Flow<List<Listen>> = combine(store.database.records().observeRevision("listens").distinctUntilChanged(),
         store.database.records().observeRevision(SERVICE_PLAYS).distinctUntilChanged()) { _, _ -> }.map { loadAll() }
     suspend fun statistics(): Map<String, ListeningStatistics> = listeningStatistics(all())
     suspend fun report(tracks: List<Track>, period: ListeningPeriod = ListeningPeriod.ALL_TIME): ListeningReport =

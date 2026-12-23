@@ -4,6 +4,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.system.DesktopSystem
 import me.d3sox.nevumi.system.SystemNative
+import okio.BufferedSink
+import okio.buffer
+import okio.sink
 import java.awt.EventQueue
 import java.awt.FileDialog
 import java.awt.Frame
@@ -24,12 +27,15 @@ internal interface DesktopFileChooser {
     suspend fun save(title: String, types: FileTypes, name: String, text: String): Boolean = save(title, types, name, text.toByteArray())
 
     /** Writes [content] to a file the user chooses, replacing it whole; false when the user cancels. */
-    suspend fun save(title: String, types: FileTypes, name: String, content: ByteArray): Boolean {
+    suspend fun save(title: String, types: FileTypes, name: String, content: ByteArray): Boolean = save(title, types, name) { it.write(content) }
+
+    /** Saves what [write] writes to a file the user chooses, replacing it whole once it is complete; false when the user cancels. */
+    suspend fun save(title: String, types: FileTypes, name: String, write: suspend (BufferedSink) -> Unit): Boolean {
         val file = choose(title, types = types, saveName = name) ?: return false
         withContext(Dispatchers.IO) {
             val temporary = Files.createTempFile(file.absoluteFile.parentFile.toPath(), ".nevumi-", ".tmp")
             try {
-                Files.write(temporary, content)
+                temporary.sink().buffer().use { write(it) }
                 // Some network and FUSE file systems cannot replace a file atomically; a plain replace still keeps the export whole.
                 try { Files.move(temporary, file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
                 catch (_: AtomicMoveNotSupportedException) { Files.move(temporary, file.toPath(), StandardCopyOption.REPLACE_EXISTING) }
