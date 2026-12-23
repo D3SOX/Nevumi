@@ -53,7 +53,7 @@ class NavidromeIntegrationTest {
         val http = HttpClient(io.ktor.client.engine.mock.MockEngine { request ->
             val body = when {
                 request.url.encodedPath.endsWith("/search3.view") && request.url.parameters["songOffset"] == "0" ->
-                    """{"subsonic-response":{"status":"ok","searchResult3":{"song":[{"id":"song","title":"Northern Light","albumId":"album","duration":180,"track":1,"discNumber":1,"mediaType":"song","musicBrainzId":"189002e7-3285-4e2e-92a3-7f6c30d407a2","genre":"Ambient","genres":[{"name":"Ambient"},{"name":"Electronic"}]}]}}}"""
+                    """{"subsonic-response":{"status":"ok","searchResult3":{"song":[{"id":"song","title":"Northern Light","albumId":"album","duration":180,"track":1,"discNumber":1,"mediaType":"song","musicBrainzId":"189002e7-3285-4e2e-92a3-7f6c30d407a2","genre":"Ambient","genres":[{"name":"Ambient"},{"name":"Techno (Peak Time"},{"name":"Driving)"},{"name":"Electronic"}]}]}}}"""
                 request.url.encodedPath.endsWith("/search3.view") ->
                     """{"subsonic-response":{"status":"ok","searchResult3":{"song":[]}}}"""
                 request.url.encodedPath.endsWith("/getAlbum.view") ->
@@ -66,7 +66,8 @@ class NavidromeIntegrationTest {
             val metadata = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test")).songs().single().metadata
             assertEquals("189002e7-3285-4e2e-92a3-7f6c30d407a2", metadata.recordingId)
             assertEquals("6e1d48f7-717c-416e-af35-5d2454a13af2", metadata.releaseId)
-            assertEquals(listOf("Ambient", "Electronic"), metadata.genres)
+            // Navidrome splits genre tags at every slash, also inside parentheses.
+            assertEquals(listOf("Ambient", "Techno (Peak Time / Driving)", "Electronic"), metadata.genres)
         } finally { http.close() }
     }
 

@@ -154,6 +154,7 @@ class AndroidLocalSources(private val context: Context, private val library: Mus
         val queryUri = if (wholeDevice) collection else Uri.parse(location)
         val result = mutableListOf<Track>()
         val seen = mutableSetOf<String>()
+        var unread = false
         val folders = library.localFolderRules()
         val chosen = library.chosenSongs()
         val previous = library.tracks().flatMap { track -> track.sources.map { it.id to track } }.toMap()
@@ -176,8 +177,10 @@ class AndroidLocalSources(private val context: Context, private val library: Mus
                 val sourceId = "local:$uri"
                 val cached = previous[sourceId]
                 val source = cached?.sources?.firstOrNull { it.id == sourceId }
-                if (!force && source?.available == true && source.modifiedAt == modifiedAt && source.indexedSize > 0 &&
-                    source.indexedSize == size && source.indexFormat == LOCAL_INDEX_FORMAT && (!source.hasArtwork || artwork == null || artwork.path(cached.id) != null)) {
+                val unchanged = source?.available == true && source.modifiedAt == modifiedAt && source.indexedSize > 0 && source.indexedSize == size
+                val indexed = unchanged && source.indexFormat == LOCAL_INDEX_FORMAT &&
+                    (!source.hasArtwork || artwork == null || artwork.path(cached.id) != null)
+                if (!force && indexed) {
                     seen += sourceId
                     result += cached
                     continue
@@ -193,7 +196,11 @@ class AndroidLocalSources(private val context: Context, private val library: Mus
                             }
                             AudioFileIO.read(copy)
                         }
-                    } catch (_: Exception) { continue }
+                    } catch (_: Exception) {
+                        // An unchanged file was read before, so it may only be out of reach for a moment. Its song stays playable, and the next start tries again.
+                        if (unchanged) { seen += sourceId; result += cached; unread = true }
+                        continue
+                    }
                     val metadata = audio.trackMetadata(name.substringBeforeLast('.'), cursor.getString(2).orEmpty().trimEnd('/'))
                     val cover = audio.fieldTag?.firstArtwork?.binaryData ?: folderCover(uri)
                     val track = library.importTrack(metadata, TrackSource(sourceId, SourceKind.LOCAL, uri.toString(),
@@ -217,7 +224,8 @@ class AndroidLocalSources(private val context: Context, private val library: Mus
         library.setSourceAvailability(missing, false)
         if (wholeDevice) {
             library.rememberLocalRoot(location)
-            library.saveLocalIndexStamp(location, requireNotNull(stamp))
+            // No device has an empty stamp, so after an unread file the next start scans again, also when nothing else changed.
+            library.saveLocalIndexStamp(location, if (unread) "" else requireNotNull(stamp))
         }
         result
     }

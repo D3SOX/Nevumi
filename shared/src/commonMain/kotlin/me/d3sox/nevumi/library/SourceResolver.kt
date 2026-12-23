@@ -37,8 +37,11 @@ data class TrackSource(
     val folderCoverModifiedAt: Long = 0,
 )
 
-/** Raise this when local scans read more from a file, so the next scan reads every file again. 1 added folder covers and artist lists. */
-const val LOCAL_INDEX_FORMAT = 1
+/**
+ * Raise this when local scans read more from a file, so the next scan reads every file again. 1 added folder covers and artist
+ * lists, 2 the parentheses in ID3v2.3 genres.
+ */
+const val LOCAL_INDEX_FORMAT = 2
 
 /**
  * Songs streamed or queued from YouTube are kept for the queue and history, but only songs with another source belong to the

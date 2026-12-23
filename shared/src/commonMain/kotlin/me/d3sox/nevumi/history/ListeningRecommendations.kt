@@ -2,6 +2,7 @@ package me.d3sox.nevumi.history
 
 import me.d3sox.nevumi.library.ArtistSplitting
 import me.d3sox.nevumi.library.Track
+import me.d3sox.nevumi.library.joinSplitGenres
 import kotlin.time.Clock
 
 /** Recommended because the listener plays the artist or genre [name]; the UI phrases the reason. */
@@ -18,7 +19,7 @@ fun listeningRecommendations(listens: List<Listen>, tracks: List<Track>, limit: 
     val qualified = listens.filter { it.qualified && it.startedAt <= now }
     for (event in qualified) {
         for (artist in splitting.names(event.metadata)) artists.getOrPut(artist.lowercase()) { Preference(artist) }.plays++
-        for (genre in event.metadata.genres.map(String::trim).filter(String::isNotEmpty).distinctBy { it.lowercase() })
+        for (genre in joinSplitGenres(event.metadata.genres).map(String::trim).filter(String::isNotEmpty).distinctBy { it.lowercase() })
             genres.getOrPut(genre.lowercase()) { Preference(genre) }.plays++
     }
     val statistics = listeningStatistics(qualified)
@@ -27,7 +28,7 @@ fun listeningRecommendations(listens: List<Listen>, tracks: List<Track>, limit: 
         val previous = statistics[track.id]
         if (previous != null && previous.lastPlayedAt >= now - 7 * 86_400_000L) return@mapNotNull null
         val artist = splitting.names(track.metadata).mapNotNull { artists[it.lowercase()] }.maxByOrNull { it.plays }
-        val matchingGenres = track.metadata.genres.map(String::trim).distinctBy { it.lowercase() }.mapNotNull { genres[it.lowercase()] }
+        val matchingGenres = joinSplitGenres(track.metadata.genres).map(String::trim).distinctBy { it.lowercase() }.mapNotNull { genres[it.lowercase()] }
         val affinity = (artist?.plays ?: 0) * 3 + matchingGenres.sumOf { it.plays }
         if (affinity == 0) return@mapNotNull null
         val recommendation = artist?.let { ListeningRecommendation(track, ListeningRecommendation.Reason.ARTIST, it.name) }

@@ -80,6 +80,17 @@ class ListeningRecapTest {
     }
 
     @Test
+    fun genresThatAServerSplitInsideParenthesesCountAsOne() {
+        val metadata = TrackMetadata("Side Streets", "Mira Vale", durationMs = 180_000,
+            genres = listOf("Trance", "Techno (Raw", "Deep", "Hypnotic)", "Techno (Peak Time", "Driving)", "House", "Live (Unfinished", "Garage"))
+        val song = song("Side Streets").copy(metadata = metadata)
+        val recap = assertNotNull(recap(listOf(listen(song, "2026-02-01T12:00")), listOf(song), 2026))
+        // A parenthesis that never closes says nothing about where the genre ends.
+        assertEquals(setOf("Trance", "Techno (Raw / Deep / Hypnotic)", "Techno (Peak Time / Driving)", "House", "Live (Unfinished", "Garage"),
+            recap.genres.map { it.name }.toSet())
+    }
+
+    @Test
     fun theOfferedYearIsTheLastOneDuringJanuary() {
         val years = listOf(2026, 2025, 2023)
         assertEquals(2026, suggestedRecapYear(years, at("2026-12-22T12:00"), calendar))

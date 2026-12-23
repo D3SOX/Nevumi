@@ -105,7 +105,8 @@ internal class ElasticType(private val families: List<FontFamily>, private val m
             else -> .92f
         }
         fun descent(char: Char) = when (char) {
-            in "gjpqy" -> .24f
+            in "()" -> .28f
+            in "gjpqy[]{}" -> .24f
             in ",;Q" -> .2f
             in ' '..'~' -> .01f
             else -> .14f

@@ -3,6 +3,7 @@ package me.d3sox.nevumi.history
 import me.d3sox.nevumi.library.ArtistSplitting
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.TrackMetadata
+import me.d3sox.nevumi.library.joinSplitGenres
 import kotlin.time.Clock
 
 enum class ListeningPeriod(val days: Int?) {
@@ -53,7 +54,8 @@ internal fun rankListens(events: List<Listen>, songs: Map<String, TrackMetadata>
     return ListeningReport(events.count { it.qualified }, events.sumOf { it.listenedMs }, ranked,
         ranks { song -> splitting.names(song).ifEmpty { listOf("") }.map { it to "" } },
         ranks { listOf(it.album.ifBlank { "" } to it.albumArtist.ifBlank { it.artist }) },
-        ranks { it.genres.ifEmpty { listOf("") }.map { genre -> genre to "" } })
+        // Listens and songs saved by earlier versions still have the genres as the server split them.
+        ranks { joinSplitGenres(it.genres).ifEmpty { listOf("") }.map { genre -> genre to "" } })
 }
 
 /** Lowercases each name once instead of on every comparison. */

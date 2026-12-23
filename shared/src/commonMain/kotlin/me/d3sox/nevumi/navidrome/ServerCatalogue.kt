@@ -16,6 +16,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import me.d3sox.nevumi.library.TrackMetadata
+import me.d3sox.nevumi.library.joinSplitGenres
 
 // Reading the song catalogue, with fallbacks for servers without OpenSubsonic's empty search.
 
@@ -70,9 +71,9 @@ internal suspend fun NavidromeClient.parseSong(song: JsonObject, releases: Mutab
         val recordingId = recordingId(song)
         val albumId = song["albumId"]?.jsonPrimitive?.content.orEmpty()
         val releaseId = if (recordingId.isNotBlank() && albumId.isNotBlank()) releases.getOrPut(albumId) { albumRelease(albumId) } else ""
-        val genres = song["genres"]?.jsonArray.orEmpty().mapNotNull {
+        val genres = joinSplitGenres(song["genres"]?.jsonArray.orEmpty().mapNotNull {
             it.jsonObject["name"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank)
-        }.distinct().ifEmpty { song["genre"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank)?.let(::listOf).orEmpty() }
+        }).distinct().ifEmpty { song["genre"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank)?.let(::listOf).orEmpty() }
         return ServerSong(song.getValue("id").jsonPrimitive.content,
             TrackMetadata(song["title"]?.jsonPrimitive?.content ?: song["name"]?.jsonPrimitive?.content.orEmpty(),
                 song["artist"]?.jsonPrimitive?.content.orEmpty(),
