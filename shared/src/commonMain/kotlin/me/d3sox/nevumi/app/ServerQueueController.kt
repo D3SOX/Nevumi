@@ -84,7 +84,7 @@ class ServerQueueController internal constructor(private val context: Controller
         val tracks = context.state.value.tracks
         val songs = serverSongs(tracks, connection.serverId)
         val trackId = songs[remote.currentId] ?: return
-        val local = localQueue(queue.snapshot(), tracks, connection.serverId)
+        val local = localQueue(queue.stored(), tracks, connection.serverId)
         if (local != null && local.songIds == remote.songIds && local.currentId == remote.currentId &&
             abs(local.positionMs - remote.positionMs) < SAME_POSITION_MS) return
         offered = offer
@@ -132,7 +132,7 @@ class ServerQueueController internal constructor(private val context: Controller
         val connection = connection() ?: return
         // A server that could not be read yet, such as one unreachable at startup, is read now; the next change uploads.
         if (checkedServer != connection.serverId) return check(force = true)
-        val local = localQueue(queue.snapshot(), context.state.value.tracks, connection.serverId) ?: return
+        val local = localQueue(queue.stored(), context.state.value.tracks, connection.serverId) ?: return
         if (local == attempt { navidrome?.uploadedPlayQueue(connection.serverId) }) return
         if (attempt { connection.savePlayQueue(local) } != null) attempt { navidrome?.rememberUploadedPlayQueue(connection.serverId, local) }
     }

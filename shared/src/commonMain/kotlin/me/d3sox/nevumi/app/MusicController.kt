@@ -400,6 +400,8 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
         origin: me.d3sox.nevumi.queue.QueueOrigin = me.d3sox.nevumi.queue.QueueOrigin(), preserveManualQueue: Boolean = false,
         confirmed: Boolean = false): kotlinx.coroutines.Job =
         queueController.playTrack(trackId, contextTrackIds, contextIndex, contextName, shuffleContext, origin, preserveManualQueue, confirmed)
+    fun playInterlude(trackIds: List<String>, name: String) = queueController.playInterlude(trackIds, name)
+    fun endInterlude() = queueController.endInterlude()
     fun selectQueueEntry(entryId: String) = queueController.selectQueueEntry(entryId)
     fun saveQueue(name: String, kind: me.d3sox.nevumi.queue.SavedQueueKind = me.d3sox.nevumi.queue.SavedQueueKind.LIVE) = queueController.saveQueue(name, kind)
     fun overwriteSavedQueue(id: String) = queueController.overwriteSavedQueue(id)

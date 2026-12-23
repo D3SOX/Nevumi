@@ -228,7 +228,16 @@ class CrossfadePlaybackEngine(private val soundEdges: suspend (PlayableTrack) ->
         }
     }
 
-    override fun updateQueue(tracks: List<PlayableTrack>) = command {
+    override fun updateQueue(tracks: List<PlayableTrack>) {
+        // Looked up now, because a later load may replace it before the command runs.
+        val removed = pendingLoad?.takeIf { pending -> tracks.none { it.entryId == pending.track.entryId } }
+        command {
+            if (removed != null && pendingLoad === removed) pendingLoad = null
+            applyQueue(tracks)
+        }
+    }
+
+    private suspend fun applyQueue(tracks: List<PlayableTrack>) {
         this.tracks = tracks.toList()
         if (outgoing != null && tracks.none { it.entryId == outgoing?.status?.value?.entryId }) cancelFade()
         // A removed song may never be reported, and waiting for it would stop crossfades until the next load. Clearing it first

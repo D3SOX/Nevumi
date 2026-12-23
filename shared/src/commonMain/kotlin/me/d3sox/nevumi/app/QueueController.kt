@@ -102,8 +102,9 @@ class QueueController internal constructor(private val context: ControllerContex
         require(tracks.getOrNull(index)?.id == trackId) { "Track is missing" }
         playback.requirePlayable(trackId)
         playback.discardIncomingPlayback()
-        val currentQueue = queue.snapshot()
         persistPlaybackPosition()
+        queue.endInterlude()
+        val currentQueue = queue.snapshot()
         val manualQueue = currentQueue.upNext.isNotEmpty() || currentQueue.entries.getOrNull(currentQueue.currentIndex)?.section == QueueSection.MANUAL
         if (preserveManualQueue && manualQueue) queue.playNow(trackId, origin)
         else queue.replace(tracks.map { it.id }, index, contextName, shuffle = shuffleContext, origin = origin,
@@ -112,6 +113,39 @@ class QueueController internal constructor(private val context: ControllerContex
         // Only a successful load counts as a play.
         if (origin.tab == LibraryTab.PLAYLISTS) origin.collectionId?.let { playlists?.markPlayed(it) }
         playback.queueLoaded = true
+    }
+
+    /** Whether the listener's own queue was playing when an interlude took over. */
+    private var playingBeforeInterlude = false
+
+    /** Plays [trackIds] in place of the queue, which comes back as it was with [endInterlude]. */
+    fun playInterlude(trackIds: List<String>, name: String): Job = context.also { it.playRequests++ }.action {
+        playback.failedSources.clear()
+        context.update { it.copy(error = null) }
+        playback.requirePlayable(trackIds.first())
+        playback.discardIncomingPlayback()
+        persistPlaybackPosition()
+        if (!queue.snapshot().interlude) playingBeforeInterlude = engine.status.value.playRequested
+        queue.startInterlude(trackIds, name)
+        playback.loadSnapshot(queue.snapshot())
+    }
+
+    /** Brings the queue back after an interlude; its music goes on if it was playing before and the interlude was not paused. */
+    fun endInterlude(): Job = context.action { restoreAfterInterlude() }
+
+    private suspend fun restoreAfterInterlude() {
+        if (!queue.snapshot().interlude) return
+        val play = playingBeforeInterlude && engine.status.value.playRequested
+        queue.endInterlude()
+        val snapshot = queue.snapshot()
+        context.update { it.copy(queue = snapshot) }
+        var loaded = false
+        try {
+            if (snapshot.currentIndex >= 0) { playback.loadSnapshot(snapshot, play); loaded = true }
+        } finally {
+            // Without a song to go back to, the interlude's own must not play on; the next play loads the queue again.
+            if (!loaded) { playback.pause().join(); engine.updateQueue(emptyList()); playback.queueLoaded = false }
+        }
     }
 
     fun selectQueueEntry(entryId: String) = context.also { it.playRequests++ }.action {
@@ -186,7 +220,7 @@ class QueueController internal constructor(private val context: ControllerContex
         context.update { it.copy(queue = snapshot) }
     }
     private suspend fun requestPlaybackConfirmation(title: String, confirmed: Boolean, play: () -> Job): Boolean {
-        val snapshot = queue.snapshot()
+        val snapshot = queue.stored()
         val manual = snapshot.upNext.isNotEmpty() || snapshot.entries.getOrNull(snapshot.currentIndex)?.section == QueueSection.MANUAL
         if (!confirmed && context.state.value.preferences.confirmNextUpInterruption && manual) {
             context.update { it.copy(playbackConfirmation = PlaybackConfirmation(title, play)) }
@@ -276,6 +310,7 @@ class QueueController internal constructor(private val context: ControllerContex
     }
     fun enqueue(trackIds: List<String>, operation: QueueAction, origin: QueueOrigin? = null) = context.action {
         trackIds.forEach { requireNotNull(library.findTrack(it)) { "Track is missing" } }
+        restoreAfterInterlude()
         val before = queue.snapshot()
         queue.enqueue(trackIds, operation, origin)
         val snapshot = queue.snapshot()
@@ -291,6 +326,7 @@ class QueueController internal constructor(private val context: ControllerContex
     }, ActionDestination.QUEUE, undo = { restoreQueue(before) }, redo = { restoreQueue(after) })
 
     private suspend fun restoreQueue(before: QueueSnapshot) {
+        restoreAfterInterlude()
         val active = queue.snapshot()
         val inactiveSaved = before.selectedSavedQueueId?.takeIf { it != active.selectedSavedQueueId }
         require(before.selectedSavedQueueId != null || active.selectedSavedQueueId == null) {

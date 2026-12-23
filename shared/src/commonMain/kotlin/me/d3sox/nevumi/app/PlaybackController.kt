@@ -105,6 +105,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
                 }
                 val prepared = playback.copy(queue = playback.queue.copy(selectedSavedQueueId = null))
                     .withAvailableEntries(playback.queue.entries.filter { it.id in playableIds })
+                queue.endInterlude()
                 val previous = capturePlayback(Uuid.random().toString(), includeSavedSelection = true)
                 try {
                     applyTransferredPlayback(prepared.copy(playWhenReady = false))
