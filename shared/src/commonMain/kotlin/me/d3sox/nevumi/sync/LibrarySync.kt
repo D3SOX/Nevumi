@@ -9,7 +9,6 @@ import me.d3sox.nevumi.library.FileAudioAccess
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.musicBrainzId
 import me.d3sox.nevumi.playlists.Playlist
-import me.d3sox.nevumi.playlists.isRecapPlaylist
 import me.d3sox.nevumi.queue.SavedQueue
 import me.d3sox.nevumi.queue.QueueEntry
 import me.d3sox.nevumi.queue.QueueSnapshot
@@ -443,11 +442,7 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
                 if (concurrent) {
                     val loser = if (playlist.revision > previous!!.revision) previous else playlist
                     val localKeys = if (loser === previous) previous.trackKeys else mappedTracks.filterNotNull()
-                    // Devices that each saved the year's recap have built the same playlist from their history, so a copy would only be a
-                    // duplicate. Once they share it, or if one was renamed, both versions are kept like those of any other playlist.
-                    val duplicate = isRecapPlaylist(playlist.id) && previous.name == playlist.name && previous.description == playlist.description &&
-                        previous.devices().none { it in playlist.devices() }
-                    if (!loser.deleted && !duplicate) applyPlaylist(loser.copy(
+                    if (!loser.deleted) applyPlaylist(loser.copy(
                         id = "${playlist.id}-conflict-${loser.revision.deviceId}-${loser.revision.counter}",
                         name = "${loser.name} (conflict copy)"), localKeys)
                 }
@@ -514,8 +509,6 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
         }
     }
 
-    /** The devices that this version of the playlist comes from. */
-    private fun SyncPlaylist.devices() = seen.keys + revision.deviceId
     private fun observed(seen: Map<String, Long>, revision: SyncRevision): Map<String, Long> =
         seen + (revision.deviceId to maxOf(seen[revision.deviceId] ?: 0, revision.counter))
 }

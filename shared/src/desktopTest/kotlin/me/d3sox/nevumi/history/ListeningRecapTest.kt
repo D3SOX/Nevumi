@@ -93,9 +93,10 @@ class ListeningRecapTest {
         val store = openMusicStore(directory.resolve("library.db").toString())
         try {
             val playlists = Playlists(store)
-            val saved = playlists.saveRecap(2026, "Your 2026 in review", "The songs you played most in 2026", listOf("one", "two"))
+            val saved = playlists.saveRecap(2026, "Your 2026 in review", "The songs you played most in 2026", listOf("one", "two")).second
             playlists.rename(saved.id, "Best of 2026")
-            playlists.saveRecap(2026, "Your 2026 in review", "The songs you played most in 2026", listOf("two", "one", "three"))
+            val (before, after) = playlists.saveRecap(2026, "Your 2026 in review", "The songs you played most in 2026", listOf("two", "one", "three"))
+            assertEquals(listOf(saved.id, saved.id), listOf(before?.id, after.id))
             playlists.saveRecap(2025, "Your 2025 in review", "The songs you played most in 2025", listOf("one"))
             assertEquals(mapOf("Best of 2026" to listOf("two", "one", "three"), "Your 2025 in review" to listOf("one")), playlists.all().associate { it.name to it.trackIds })
             // Published to a music server, it takes only the songs that server has.
@@ -104,7 +105,10 @@ class ListeningRecapTest {
             assertEquals(listOf("Served"), published.acceptedTrackIds(listOf("Local", "Served"), listOf(song("Local"), served)))
             assertEquals(listOf("Local", "Served"), saved.acceptedTrackIds(listOf("Local", "Served"), listOf(song("Local"), served)))
             playlists.delete(saved.id)
-            assertEquals(listOf("one"), playlists.saveRecap(2026, "Your 2026 in review", "", listOf("one")).trackIds)
+            // A music server or a paired device may still have to delete that one, so the next must not take its ID.
+            val (none, next) = playlists.saveRecap(2026, "Your 2026 in review", "", listOf("one"))
+            assertNull(none)
+            assertNotEquals(saved.id, next.id)
             assertEquals(2, playlists.all().size)
             assertFailsWith<IllegalArgumentException> { playlists.saveRecap(2024, "Your 2024 in review", "", emptyList()) }
             Unit

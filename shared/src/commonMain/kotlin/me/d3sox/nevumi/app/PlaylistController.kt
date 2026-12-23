@@ -64,8 +64,7 @@ class PlaylistController internal constructor(private val context: ControllerCon
     /** Saves the recap playlist of [year] with [cover], or updates the songs of the one already saved. */
     fun saveRecapPlaylist(year: Int, name: String, description: String, trackIds: List<String>, cover: ByteArray?) = context.action {
         val collections = requireNotNull(playlists) { "Playlists are unavailable" }
-        val before = collections.recap(year)
-        val saved = collections.saveRecap(year, name, description, trackIds)
+        val (before, saved) = collections.saveRecap(year, name, description, trackIds)
         val key = "playlist:${saved.id}"
         // Without its own cover the playlist shows one of its songs, which is no reason to report that it could not be saved.
         suspend fun saveCover() {

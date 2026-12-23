@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.sync
 
+import me.d3sox.nevumi.playlists.recapOf
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.storage.openMusicStore
@@ -186,34 +187,29 @@ class LibrarySyncTest {
     }
 
     @Test
-    fun recapPlaylistsSavedOnTwoDevicesBecomeOneAfterSyncing() = runBlocking {
+    fun aPairedDeviceUpdatesTheRecapPlaylistItReceivedInsteadOfAddingAnother() = runBlocking {
         val directory = Files.createTempDirectory("nevumi-library-sync-recap-playlists")
         val stores = listOf("phone", "desktop").map { openMusicStore(directory.resolve("$it.db").toString()) }
         try {
-            val devices = stores.map { store ->
+            val (phone, desktop) = stores.map { store ->
                 val library = MusicLibrary(store)
                 val songs = listOf("night", "day").map { library.importTrack(TrackMetadata(it, durationMs = 120_000), TrackSource("server:fixture:$it", SourceKind.SERVER, it)) }
                 Triple(LibrarySync(store, library), me.d3sox.nevumi.playlists.Playlists(store), songs.map { it.id })
             }
-            val (phone, desktop) = devices
             suspend fun sync() = repeat(3) {
                 desktop.first.merge(phone.first.snapshot())
                 phone.first.merge(desktop.first.snapshot())
             }
-            phone.second.saveRecap(2026, "Your 2026 in review", "", phone.third)
-            desktop.second.saveRecap(2026, "Your 2026 in review", "", desktop.third.reversed())
+            val saved = phone.second.saveRecap(2026, "Your 2026 in review", "", phone.third).second
             sync()
-            assertEquals(listOf("Your 2026 in review"), phone.second.all().map { it.name })
-            assertEquals(listOf("Your 2026 in review"), desktop.second.all().map { it.name })
-            // What the user changes on both is not lost, though: neither songs of the shared playlist nor a name from before it was shared.
-            phone.second.replaceTracks("recap-2026", phone.third.take(1))
-            desktop.second.replaceTracks("recap-2026", desktop.third.drop(1))
+            assertEquals(saved.id, desktop.second.saveRecap(2026, "Your 2026 in review", "", desktop.third.reversed()).second.id)
             sync()
-            assertEquals(setOf(phone.third.take(1), phone.third.drop(1)), phone.second.all().map { it.trackIds }.toSet())
-            phone.second.rename(phone.second.saveRecap(2025, "Your 2025 in review", "", phone.third).id, "Phone name")
-            desktop.second.saveRecap(2025, "Your 2025 in review", "", desktop.third)
+            assertEquals(listOf(saved.id to phone.third.reversed()), phone.second.all().map { it.id to it.trackIds })
+            // When both change it at once, the copy that keeps the other version does not become the recap.
+            phone.second.rename(saved.id, "Phone name")
+            desktop.second.rename(saved.id, "Desktop name")
             sync()
-            assertEquals(setOf("Phone name", "Your 2025 in review"), phone.second.all().map { it.name.removeSuffix(" (conflict copy)") }.filter { "2026" !in it }.toSet())
+            for (playlists in listOf(phone.second.all(), desktop.second.all())) assertEquals(2 to saved.id, playlists.size to playlists.recapOf(2026)?.id)
         } finally { stores.forEach { it.close() }; directory.toFile().deleteRecursively() }
     }
 

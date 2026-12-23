@@ -4,15 +4,19 @@ import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.Track
 import kotlin.uuid.Uuid
 
-private val recapId = Regex("recap-([0-9]+)(:[0-9a-f-]+)?")
 /**
- * The year's recap playlist has a fixed ID, so there is one for each year however often, and on however many devices, it is saved.
- * Only while the music server still has to delete the one before does the next get an ID of its own, so the two cannot get mixed up.
+ * Marks a playlist as the recap of [year]. Otherwise it is like any other: each one created has an ID of its own, so what a music server
+ * or a paired device has yet to do with a deleted one never reaches the next. The IDs sort by the time of creation.
  */
-internal fun recapPlaylistId(year: Int, whileDeleting: Boolean = false) = "recap-$year" + if (whileDeleting) ":${Uuid.random()}" else ""
-fun isRecapPlaylist(id: String) = recapId.matches(id)
-/** The recap playlist of [year], the last one saved if a deleted one came back meanwhile. */
-fun List<Playlist>.recapOf(year: Int): Playlist? = filter { recapId.matchEntire(it.id)?.groupValues?.get(1) == year.toString() }.maxByOrNull { it.createdAt }
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+internal fun newRecapPlaylistId(year: Int) = "recap-$year:${Uuid.generateV7()}"
+
+/** The recap playlist of [year] that saving it again updates: the latest, should several devices have created one. */
+fun List<Playlist>.recapOf(year: Int): Playlist? {
+    // The copies that conflicting edits leave have longer IDs.
+    val recap = Regex("recap-$year:[0-9a-f-]{36}")
+    return filter { recap.matches(it.id) }.maxByOrNull { it.id }
+}
 
 /** Which of [trackIds] this playlist can hold, since one on a music server takes only the songs of that server. */
 fun Playlist.acceptedTrackIds(trackIds: List<String>, tracks: List<Track>): List<String> {

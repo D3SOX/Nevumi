@@ -10,7 +10,7 @@ import me.d3sox.nevumi.history.deviceCalendar
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.playlists.Playlists
-import me.d3sox.nevumi.playlists.recapPlaylistId
+import me.d3sox.nevumi.playlists.recapOf
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.storage.openMusicStore
@@ -95,7 +95,7 @@ class RecapUiTest {
                 onNodeWithText("Save playlist").performClick()
                 waitUntil(timeoutMillis = 10_000) { play(100); controller.state.value.playlists.isNotEmpty() }
                 play(100)
-                assertEquals(listOf(recapPlaylistId(year)), controller.state.value.playlists.map { it.id })
+                assertEquals(controller.state.value.playlists.recapOf(year), controller.state.value.playlists.single())
                 assertEquals(songs.map { it.id }.toSet(), controller.state.value.playlists.single().trackIds.toSet())
                 onNodeWithText("Open playlist").assertExists()
                 onNodeWithText("Share").performClick()

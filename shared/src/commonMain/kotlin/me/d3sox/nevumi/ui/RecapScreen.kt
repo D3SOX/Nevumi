@@ -210,7 +210,7 @@ private fun RecapActions(content: RecapContent, painter: RecapPainter, playable:
     val name = stringResource(Res.string.recap_playlist_name, year)
     val description = stringResource(Res.string.recap_playlist_description, year)
     val saved = state.playlists.recapOf(content.recap.year)
-    val songs = remember(saved?.server, playable) { saved?.acceptedTrackIds(playable, state.tracks) ?: playable }
+    val songs = remember(saved?.server, playable, state.tracks) { saved?.acceptedTrackIds(playable, state.tracks) ?: playable }
     val current = saved != null && saved.trackIds == songs
     val navigate = LocalLibraryNavigate.current
     val scope = rememberCoroutineScope()
