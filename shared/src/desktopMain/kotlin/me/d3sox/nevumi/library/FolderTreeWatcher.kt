@@ -4,6 +4,7 @@ import com.sun.nio.file.ExtendedWatchEventModifier
 import me.d3sox.nevumi.system.DesktopSystem
 import me.d3sox.nevumi.system.SystemNative
 import me.d3sox.nevumi.system.systemService
+import java.io.IOException
 import java.nio.file.FileSystems
 import java.nio.file.Path
 import java.nio.file.StandardWatchEventKinds.ENTRY_CREATE
@@ -26,7 +27,11 @@ internal fun folderTreeWatcher(roots: List<Path>): FolderTreeWatcher =
 private class WindowsFolderTreeWatcher(roots: List<Path>) : FolderTreeWatcher {
     private val service = FileSystems.getDefault().newWatchService()
 
-    init { roots.forEach { it.register(service, arrayOf(ENTRY_CREATE, ENTRY_MODIFY, ENTRY_DELETE), ExtendedWatchEventModifier.FILE_TREE) } }
+    init {
+        for (root in roots) try { root.register(service, arrayOf(ENTRY_CREATE, ENTRY_MODIFY, ENTRY_DELETE), ExtendedWatchEventModifier.FILE_TREE) }
+            // Some network drives cannot report changes. The other folders are still watched.
+            catch (error: IOException) { System.err.println("Not watching $root for music changes: ${error.message}") }
+    }
 
     override fun poll(timeoutMs: Long): List<Path> {
         val key = service.poll(timeoutMs, TimeUnit.MILLISECONDS) ?: return emptyList()

@@ -46,5 +46,5 @@ internal val mpvLibrary: String = File(nativeDirectory, if (DesktopSystem.curren
 
 /** Windows only lets the program the user just started bring a window to the front, so a second launch hands that right on. */
 fun allowRunningPlayerToFront() {
-    if (DesktopSystem.current == DesktopSystem.WINDOWS) try { SystemNative.allowForeground() } catch (_: LinkageError) { }
+    if (DesktopSystem.current == DesktopSystem.WINDOWS) systemValue { SystemNative.allowForeground() }
 }

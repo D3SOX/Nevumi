@@ -68,6 +68,9 @@ internal object SystemNative {
     const val SEEK = 7
 }
 
+/** Asks the system for something the app can do without; null when the library is missing or the system does not answer. */
+internal fun <T> systemValue(read: () -> T): T? = try { read() } catch (_: LinkageError) { null } catch (_: IllegalStateException) { null }
+
 /** Starts a service that uses [SystemNative]. Without the library, it fails like any other unavailable service instead of ending the app. */
 internal fun <T> systemService(start: () -> T): T = try { start() }
     catch (error: LinkageError) { throw IllegalStateException("Nevumi's system library could not be loaded", error) }

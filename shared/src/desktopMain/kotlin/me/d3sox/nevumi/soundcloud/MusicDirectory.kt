@@ -2,12 +2,13 @@ package me.d3sox.nevumi.soundcloud
 
 import me.d3sox.nevumi.system.DesktopSystem
 import me.d3sox.nevumi.system.SystemNative
+import me.d3sox.nevumi.system.systemValue
 import java.io.File
 
 /** The user's music folder. */
 fun musicDirectory(): String = when (DesktopSystem.current) {
     DesktopSystem.LINUX -> xdgMusicDirectory()
-    DesktopSystem.WINDOWS -> try { SystemNative.musicDirectory() } catch (_: LinkageError) { homeMusicDirectory() }
+    DesktopSystem.WINDOWS -> systemValue { SystemNative.musicDirectory() } ?: homeMusicDirectory()
     DesktopSystem.MACOS -> homeMusicDirectory()
 }
 

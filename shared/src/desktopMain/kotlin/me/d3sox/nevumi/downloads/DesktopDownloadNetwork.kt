@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import me.d3sox.nevumi.system.DesktopSystem
 import me.d3sox.nevumi.system.SystemNative
 import me.d3sox.nevumi.system.systemService
+import me.d3sox.nevumi.system.systemValue
 
 /** Tells downloads whether this device is online and whether its connection is metered. */
 interface DesktopDownloadNetwork : AutoCloseable {
@@ -27,7 +28,15 @@ private class PolledDownloadNetwork : DesktopDownloadNetwork {
     override val state = mutableState.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    init { scope.launch { while (true) { delay(3_000); mutableState.value = current() } } }
+    init {
+        scope.launch {
+            while (true) {
+                delay(3_000)
+                // The last answer stands while the system gives none, such as right after waking up.
+                systemValue(::current)?.let { mutableState.value = it }
+            }
+        }
+    }
 
     private fun current(): DownloadNetwork {
         val flags = SystemNative.network()

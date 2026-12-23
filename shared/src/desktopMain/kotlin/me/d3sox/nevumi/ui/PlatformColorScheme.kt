@@ -13,6 +13,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.system.DesktopSystem
 import me.d3sox.nevumi.system.SystemNative
+import me.d3sox.nevumi.system.systemValue
 import java.util.concurrent.TimeUnit
 
 @Composable
@@ -32,8 +33,7 @@ internal actual fun platformColorScheme(dark: Boolean): ColorScheme? {
     }
 }
 
-private fun nativeAccent(): Color? = try { SystemNative.accentColor().takeIf { it >= 0 }?.let { Color(0xFF000000 or it.toLong()) } }
-    catch (_: LinkageError) { null }
+private fun nativeAccent(): Color? = systemValue { SystemNative.accentColor() }?.takeIf { it >= 0 }?.let { Color(0xFF000000 or it.toLong()) }
 
 private fun portalAccent(): Color? {
     return try {
