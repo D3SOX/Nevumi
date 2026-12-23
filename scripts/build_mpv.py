@@ -108,6 +108,8 @@ def build_ffmpeg(source, output, prefix, environment):
     # MSYS2's shell runs the configure script, which only understands forward slashes.
     subprocess.run(["sh", (source / "configure").as_posix(), f"--prefix={prefix.as_posix()}", "--disable-autodetect", "--enable-zlib", "--enable-pic",
                     "--disable-debug", "--disable-doc", "--disable-programs", "--enable-ffmpeg", "--disable-indevs", "--disable-outdevs",
+                    # Generated pictures stand in for a camera in tests.
+                    "--enable-indev=lavfi",
                     "--disable-encoders", "--enable-encoder=pcm_f32le,rawvideo", "--disable-muxers", "--enable-muxer=pcm_f32le,rawvideo", *platform],
                    cwd=output, env=environment, check=True)
     subprocess.run(["make", f"-j{JOBS}", "install"], cwd=output, env=environment, check=True)
