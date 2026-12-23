@@ -48,6 +48,8 @@ private fun recordingMbid(value: String): String? = try {
     Uuid.parse(value.trim()).takeUnless { it == Uuid.NIL }?.toString()
 } catch (_: IllegalArgumentException) { null }
 
+private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+
 class ListenBrainzClient(private val http: HttpClient, private val token: String,
     private val baseUrl: String = "https://api.listenbrainz.org") {
     suspend fun validateToken(): String = scrobbleRequest {
@@ -57,6 +59,33 @@ class ListenBrainzClient(private val http: HttpClient, private val token: String
         if (result["valid"]?.jsonPrimitive?.booleanOrNull != true)
             throw ScrobbleException(ScrobbleFailure.AUTHORIZATION, "The ListenBrainz token is invalid")
         result.getValue("user_name").jsonPrimitive.content
+    }
+
+    /** How many plays [username] has. */
+    suspend fun playCount(username: String): Int = scrobbleRequest { read(username, "listen-count").getValue("count").jsonPrimitive.int }
+
+    /**
+     * [username]'s plays that started before [until], in epoch seconds, newest first, until they reach [from]. ListenBrainz has no
+     * numbered pages. A [page] after the first is only asked for when the one before held nothing but the last second, which it leaves out.
+     */
+    suspend fun plays(username: String, from: Long, until: Long, page: Int = 1): ServicePage = scrobbleRequest {
+        val plays = read(username, "listens", "max_ts" to until - (page - 1), "count" to 1_000).getValue("listens").jsonArray.mapNotNull { listen ->
+            val song = listen.jsonObject["track_metadata"] as? JsonObject ?: return@mapNotNull null
+            ServicePlay(listen.jsonObject.getValue("listened_at").jsonPrimitive.long, song.text("artist_name"), song.text("track_name"), song.text("release_name"),
+                (song["additional_info"] as? JsonObject)?.text("duration_ms")?.toLongOrNull() ?: 0)
+        }
+        val more = plays.isNotEmpty() && plays.minOf { it.at } > from
+        ServicePage(plays.filter { it.artist.isNotEmpty() && it.title.isNotEmpty() }, if (more) page + 1 else page, plays.size)
+    }
+
+    private suspend fun read(username: String, what: String, vararg parameters: Pair<String, Number>): JsonObject {
+        val response = http.get(baseUrl) {
+            url { appendPathSegments("1", "user", username, what) }
+            header(HttpHeaders.Authorization, "Token $token")
+            for ((name, value) in parameters) parameter(name, value)
+        }
+        checkStatus(response)
+        return Json.parseToJsonElement(response.bodyAsText()).jsonObject.getValue("payload").jsonObject
     }
 
     suspend fun submit(listen: Listen) = send(listen, nowPlaying = false)
@@ -139,19 +168,18 @@ class LastFmClient(private val http: HttpClient, private val apiKey: String, pri
      * [page], counted from 1, of [username]'s plays that started from [from] until before [until], in epoch seconds, newest first. It is signed
      * with the user's session, because Last.fm keeps the plays of accounts that hide them for their owner.
      */
-    suspend fun recentPlays(username: String, from: Long, until: Long, page: Int = 1): LastFmPage = scrobbleRequest {
+    suspend fun recentPlays(username: String, from: Long, until: Long, page: Int = 1): ServicePage = scrobbleRequest {
         val recent = request("user.getRecentTracks", mapOf("user" to username, "from" to from.toString(), "to" to until.toString(), "limit" to "200", "page" to page.toString(),
             "sk" to requireNotNull(sessionKey) { "Sign in to Last.fm" })).getValue("recenttracks").jsonObject
-        fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
         fun JsonObject.name(key: String) = when (val value = this[key]) { is JsonObject -> value.text("#text").ifEmpty { value.text("name") }; else -> text(key) }
         // Last.fm's JSON turns a list of one into a bare object.
         val tracks = when (val track = recent["track"]) { is JsonArray -> track.mapNotNull { it as? JsonObject }; is JsonObject -> listOf(track); else -> emptyList() }
         // Without its counts a page could pass for the last one, so such a reply is a failure.
         val counts = recent.getValue("@attr").jsonObject
-        LastFmPage(tracks.mapNotNull { track ->
+        ServicePage(tracks.mapNotNull { track ->
             // The song playing now is listed too, without a date, and becomes a play later.
             val at = (track["date"] as? JsonObject)?.text("uts")?.toLongOrNull() ?: return@mapNotNull null
-            LastFmPlay(at, track.name("artist"), track.text("name"), track.name("album")).takeIf { it.artist.isNotEmpty() && it.title.isNotEmpty() }
+            ServicePlay(at, track.name("artist"), track.text("name"), track.name("album")).takeIf { it.artist.isNotEmpty() && it.title.isNotEmpty() }
         }, counts.text("totalPages").toInt(), counts.text("total").toInt())
     }
 
@@ -208,6 +236,8 @@ class LastFmClient(private val http: HttpClient, private val apiKey: String, pri
                 9 -> "Reconnect your Last.fm account."
                 10, 26 -> "Last.fm rejected the application API key."
                 17 -> "Last.fm hides your recent listening. Show it in your Last.fm privacy settings."
+                // Since December 2026 a key without Pro can only sign in and scrobble.
+                33 -> "Last.fm only shares your plays if the owner of the API key has Last.fm Pro. Scrobbling works without it."
                 else -> "Last.fm request failed: code $code"
             })
         }

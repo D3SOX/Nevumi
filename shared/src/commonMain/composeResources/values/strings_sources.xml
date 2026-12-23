@@ -9,18 +9,20 @@
     <string name="sources_scrobble_after_description">Send a listen once this much of a song has played</string>
     <string name="sources_scrobble_or_after_description">Or after this long, if that comes first. Off uses only the percentage.</string>
     <string name="sources_not_connected">Not connected</string>
-    <!-- Plays taken over from Last.fm -->
+    <!-- Plays taken over from Last.fm or ListenBrainz -->
     <string name="sources_lastfm_history">Include Last.fm history</string>
-    <string name="sources_lastfm_history_description">Adds the plays Last.fm has from other apps and devices to your listening history and year in review. Songs that are not in your library only count in the review. Their length is estimated, because Last.fm only knows when a song started.</string>
+    <string name="sources_lastfm_history_description">Adds the plays Last.fm has from other apps and devices to your listening history and year in review. Songs that are not in your library only count in the review. Their length is estimated, because Last.fm only knows when a song started. The owner of your API key needs Last.fm Pro for this. ListenBrainz can import the same plays for free.</string>
+    <string name="sources_listenbrainz_history">Include ListenBrainz history</string>
+    <string name="sources_listenbrainz_history_description">Adds the plays ListenBrainz has from other apps and devices to your listening history and year in review. Songs that are not in your library only count in the review. For your Last.fm plays, first import them in your ListenBrainz settings.</string>
     <!-- Plays here already and in total, e.g. "Importing 4,200 of 48,000 plays" -->
-    <string name="sources_lastfm_history_importing">Importing %1$s of %2$s</string>
-    <string name="sources_lastfm_history_starting">Importing your plays</string>
+    <string name="sources_history_importing">Importing %1$s of %2$s</string>
+    <string name="sources_history_starting">Importing your plays</string>
     <!-- Plays and a time, e.g. "48,000 plays, last checked Dec 22, 2026, 10:41:05 AM" -->
-    <string name="sources_lastfm_history_included">%1$s, last checked %2$s</string>
-    <string name="sources_lastfm_history_offer">Add your plays from Last.fm</string>
-    <string name="sources_lastfm_history_add">Add plays</string>
-    <string name="sources_lastfm_history_dismiss">Not now</string>
-    <string name="sources_disconnect_lastfm_history">Its plays also leave your listening history here. They stay on Last.fm.</string>
+    <string name="sources_history_included">%1$s, last checked %2$s</string>
+    <string name="sources_history_offer">Add your plays from %1$s</string>
+    <string name="sources_history_add">Add plays</string>
+    <string name="sources_history_dismiss">Not now</string>
+    <string name="sources_disconnect_history">Its plays also leave your listening history here. They stay on %1$s.</string>
     <string name="sources_connect_another_account">Add another account</string>
     <string name="settings_section_scrobbling">Scrobbling</string>
     <string name="settings_section_accounts">Accounts</string>
@@ -49,6 +51,7 @@
     <string name="sources_retry_listen">Retry listen</string>
     <string name="sources_lastfm_credentials_intro">Enter the API credentials for your Last.fm application, then authorize Nevumi in your browser.</string>
     <string name="sources_lastfm_callback_hint">Leave the Callback URL field blank when creating your Last.fm API application.</string>
+    <string name="sources_lastfm_pro_hint">Last.fm only gives new API keys to accounts with Last.fm Pro. Keys you already have can scrobble without it.</string>
     <string name="sources_get_api_credentials">Get API credentials</string>
     <string name="sources_application_api_key">Application API key</string>
     <string name="sources_application_shared_secret">Application shared secret</string>

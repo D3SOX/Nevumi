@@ -1,5 +1,7 @@
 package me.d3sox.nevumi.history
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import me.d3sox.nevumi.library.ArtistSplitting
 import me.d3sox.nevumi.library.Track
@@ -7,22 +9,24 @@ import me.d3sox.nevumi.library.TrackMetadata
 import me.d3sox.nevumi.library.foldedText
 import me.d3sox.nevumi.library.inLibrary
 
-/** A play as Last.fm has it; [at] is when it started, in epoch seconds. Last.fm knows neither its length nor its genres. */
+/** A play as Last.fm or ListenBrainz has it; [at] is when it started, in epoch seconds. Only ListenBrainz knows the length of some songs. */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
-data class LastFmPlay(val at: Long, val artist: String, val title: String, val album: String = "")
+data class ServicePlay(val at: Long, val artist: String, val title: String, val album: String = "",
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val durationMs: Long = 0)
 
 /** The plays of one account in a span of 30 days, so that new ones rewrite one small record rather than all of them. */
 @Serializable
-internal data class LastFmPlays(val profileId: String, val span: Long, val plays: List<LastFmPlay>)
+internal data class ServicePlays(val profileId: String, val span: Long, val plays: List<ServicePlay>)
 
-internal const val LASTFM_PLAYS = "lastfm-plays"
-/** The origin of listens taken over from Last.fm. */
-internal const val LASTFM_ORIGIN = "lastfm"
+internal const val SERVICE_PLAYS = "lastfm-plays"
+/** The origin of listens taken over from a scrobbling service. */
+internal const val SERVICE_ORIGIN = "lastfm"
 
-/** Whether this listen comes from Last.fm, which makes its listening time an estimate. */
-val Listen.fromLastFm: Boolean get() = originDeviceId == LASTFM_ORIGIN
+/** Whether this listen comes from Last.fm or ListenBrainz, which makes its listening time an estimate. */
+val Listen.fromService: Boolean get() = originDeviceId == SERVICE_ORIGIN
 
-/** How long a song from Last.fm is taken to be when the library does not have it. */
+/** How long a song is taken to be when neither the library nor the service knows. */
 private const val TYPICAL_SONG_MS = 210_000L
 
 /** Whether Nevumi scrobbles this recorded listen or still may. A song it stopped early it does not, so a play soon after is another one. */
@@ -48,8 +52,8 @@ private class SongKeys {
     private fun fold(text: String) = foldedText(text).ifEmpty { text.trim().lowercase() }
 }
 
-/** Finds the library song that a play on Last.fm was of. */
-private class LastFmMatcher(tracks: List<Track>, private val keys: SongKeys) {
+/** Finds the library song that a play on a scrobbling service was of. */
+private class ServiceMatcher(tracks: List<Track>, private val keys: SongKeys) {
     private val splitting = ArtistSplitting()
     private val songs = HashMap<String, MutableList<Track>>()
     private val found = HashMap<Triple<String, String, String>, Track?>()
@@ -62,7 +66,7 @@ private class LastFmMatcher(tracks: List<Track>, private val keys: SongKeys) {
 
     private fun artists(song: TrackMetadata) = (listOf(song.artist, song.albumArtist) + splitting.names(song)).filter { it.isNotBlank() }.distinct()
 
-    fun find(play: LastFmPlay): Track? = found.getOrPut(Triple(play.artist, play.title, play.album)) {
+    fun find(play: ServicePlay): Track? = found.getOrPut(Triple(play.artist, play.title, play.album)) {
         val candidates = artists(TrackMetadata(play.title, play.artist)).firstNotNullOfOrNull { songs[keys.of(it, play.title)] }.orEmpty()
         candidates.firstOrNull { it.metadata.title.equals(play.title, ignoreCase = true) && foldedText(it.metadata.album) == foldedText(play.album) }
             ?: candidates.firstOrNull { it.metadata.title.equals(play.title, ignoreCase = true) } ?: candidates.firstOrNull()
@@ -70,19 +74,20 @@ private class LastFmMatcher(tracks: List<Track>, private val keys: SongKeys) {
 }
 
 /**
- * Turns [plays] into listens, linked to the song in [tracks] they were of. Last.fm only has their start, so each is taken to have
+ * Turns [plays] into listens, linked to the song in [tracks] they were of. The services only have their start, so each is taken to have
  * played in full unless the next one started before that.
  */
-internal fun lastFmListens(plays: List<LastFmPlay>, tracks: List<Track>): List<Listen> {
+internal fun serviceListens(plays: List<ServicePlay>, tracks: List<Track>): List<Listen> {
     val keys = SongKeys()
-    val matcher = LastFmMatcher(tracks, keys)
+    val matcher = ServiceMatcher(tracks, keys)
     val latest = HashMap<String, Long>()
     val listens = plays.sortedBy { it.at }.map { play ->
         val track = matcher.find(play)
-        val duration = track?.metadata?.durationMs?.takeIf { it > 0 } ?: TYPICAL_SONG_MS
-        Listen("$LASTFM_ORIGIN:${play.at}:${play.artist}:${play.title}", track?.id ?: "$LASTFM_ORIGIN:${keys.of(play.artist, play.title)}",
-            "$LASTFM_ORIGIN:${play.at}", play.at * 1_000, track?.metadata?.copy(folder = "") ?: TrackMetadata(play.title, play.artist, play.album),
-            listenedMs = duration, playedMs = duration, durationMs = duration, ended = true, originDeviceId = LASTFM_ORIGIN)
+        val known = track?.metadata?.durationMs?.takeIf { it > 0 } ?: play.durationMs
+        val duration = if (known > 0) known else TYPICAL_SONG_MS
+        Listen("$SERVICE_ORIGIN:${play.at}:${play.artist}:${play.title}", track?.id ?: "$SERVICE_ORIGIN:${keys.of(play.artist, play.title)}",
+            "$SERVICE_ORIGIN:${play.at}", play.at * 1_000, (track?.metadata?.copy(folder = "") ?: TrackMetadata(play.title, play.artist, play.album)).copy(durationMs = known),
+            listenedMs = duration, playedMs = duration, durationMs = duration, ended = true, originDeviceId = SERVICE_ORIGIN)
     }.filter { listen ->
         // Two scrobblers can have reported the same play; only then does the next play tell how long this one lasted.
         val repeated = latest[listen.trackId]?.let { listen.startedAt - it < listen.apart } == true

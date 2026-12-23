@@ -41,8 +41,8 @@ data class ListeningRecap(val year: Int,
     val days: List<Long>,
     /** For each song, the days it was played on with its plays. */
     val songDays: Map<String, Map<Int, Int>>,
-    /** How many plays come from Last.fm, whose listening time is an estimate. */
-    val lastFmPlays: Int = 0) {
+    /** How many plays come from a scrobbling service, whose listening time is an estimate. */
+    val servicePlays: Int = 0) {
     val monthStarts: List<Int> get() = monthStarts(year)
     val months: List<Long> get() = monthStarts.zipWithNext { start, end -> days.subList(start, end).sum() }
     // Songs without a tag still count toward the totals, but "Unknown artist" is nobody's favorite.
@@ -99,7 +99,7 @@ fun listeningRecap(listens: List<Listen>, tracks: List<Track>, year: Int, now: L
         .mapValues { (_, plays) -> plays.groupingBy { calendar.dateOf(it.startedAt).day }.eachCount() }
     return ListeningRecap(year, complete = now >= calendar.startOf(year + 1), calendar.dateOf(events.first().startedAt).day,
         calendar.dateOf(events.last().startedAt).day,
-        rankListens(events, songs, splitting), listenedByDay(events, year, calendar), songDays, events.count { it.fromLastFm })
+        rankListens(events, songs, splitting), listenedByDay(events, year, calendar), songDays, events.count { it.fromService })
 }
 
 /** The recap's most played songs that the library can still play, for its playlist. One on the music server [serverId] takes only the songs of that server. */

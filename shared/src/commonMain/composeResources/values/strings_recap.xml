@@ -23,8 +23,8 @@
     <!-- Whole days or hours, e.g. "That is 5 hours without a break." -->
     <string name="recap_time_whole">That is %1$s without a break.</string>
 
-    <!-- Plays from Last.fm, e.g. "Includes 3,204 plays from Last.fm with an estimated length." -->
-    <string name="recap_time_lastfm">Includes %1$s from Last.fm with an estimated length.</string>
+    <!-- Plays from Last.fm or ListenBrainz, e.g. "Includes 3,204 plays from your scrobbles with an estimated length." -->
+    <string name="recap_time_scrobbled">Includes %1$s from your scrobbles with an estimated length.</string>
 
     <!-- Follows a listening time or a sentence ending in one, e.g. "3,195 minutes, partly estimated" -->
     <string name="recap_partly_estimated">%1$s, partly estimated</string>

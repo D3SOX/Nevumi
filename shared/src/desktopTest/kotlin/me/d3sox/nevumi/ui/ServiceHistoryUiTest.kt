@@ -27,7 +27,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
-class LastFmHistoryUiTest {
+class ServiceHistoryUiTest {
     @Test
     fun lastFmPlaysAreAddedOnRequestShowInTheReviewAndLeaveAgain() {
         val directory = Files.createTempDirectory("lastfm-history-ui")
@@ -75,7 +75,7 @@ class LastFmHistoryUiTest {
                 captureUiSnapshot("lastfm-importing")
                 secondPage.complete(Unit)
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.listens.size == 3 }
-                waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("lastfm-history-offer").fetchSemanticsNodes().isEmpty() }
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("service-history-offer").fetchSemanticsNodes().isEmpty() }
                 // Statistics lists the songs of the library, while the review also counts the one that is not in it.
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("2 plays").fetchSemanticsNodes().isNotEmpty() }
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("recap-card").fetchSemanticsNodes().isNotEmpty() }
@@ -85,7 +85,7 @@ class LastFmHistoryUiTest {
                 mainClock.advanceTimeBy(1_000)
                 onNodeWithTag("recap-page").performTouchInput { click(centerRight - androidx.compose.ui.geometry.Offset(20f, 0f)) }
                 mainClock.advanceTimeBy(4_000)
-                onNodeWithTag("recap-page").assertContentDescriptionContains("3 plays, 2 songs, 1 artist. Includes 3 plays from Last.fm with an estimated length.", substring = true)
+                onNodeWithTag("recap-page").assertContentDescriptionContains("3 plays, 2 songs, 1 artist. Includes 3 plays from your scrobbles with an estimated length.", substring = true)
                 captureUiSnapshot("lastfm-recap")
                 onNodeWithContentDescription("Close review").performClick()
                 mainClock.advanceTimeBy(1_000)

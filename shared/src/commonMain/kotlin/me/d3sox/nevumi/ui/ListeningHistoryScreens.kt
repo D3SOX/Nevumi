@@ -84,7 +84,7 @@ internal fun ListeningStatisticsScreen(state: AppState, controller: MusicControl
         Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (group == null) {
                 StatisticsRecapCard(state)
-                LastFmHistoryOffer(state, controller)
+                ServiceHistoryOffer(state, controller)
             }
             SettingChoice(stringResource(Res.string.sources_statistics_period), period, listOf(ListeningPeriod.ALL_TIME to stringResource(Res.string.sources_period_all_time),
                 ListeningPeriod.LAST_7_DAYS to stringResource(Res.string.sources_period_last_7_days), ListeningPeriod.LAST_30_DAYS to stringResource(Res.string.sources_period_last_30_days),

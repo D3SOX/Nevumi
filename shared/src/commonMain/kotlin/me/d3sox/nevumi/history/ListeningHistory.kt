@@ -58,8 +58,8 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
     private var loadedRevision: Long? = null
     private var loaded = false
     private var sorted = emptyList<Listen>()
-    // Plays from Last.fm are linked to songs again only when they or the library change, which takes a moment for years of them.
-    private val lastFmPlays = me.d3sox.nevumi.storage.decodedRecords<LastFmPlays>(store.json)
+    // Plays from scrobbling services are linked to songs again only when they or the library change, which takes a moment for years of them.
+    private val servicePlays = me.d3sox.nevumi.storage.decodedRecords<ServicePlays>(store.json)
     private class LinkedPlays(val revision: Long, val tracks: List<Track>, val listens: List<Listen>)
     private class Merged(val linked: LinkedPlays, val recorded: List<Listen>, val new: List<Listen>, val all: List<Listen>)
     private var linked: LinkedPlays? = null
@@ -74,16 +74,16 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
         loaded = !store.inTransaction()
         sorted
     }
-    /** The recorded listens together with those from Last.fm that Nevumi did not record itself. */
+    /** The recorded listens together with those from scrobbling services that Nevumi did not record itself. */
     private suspend fun loadAll(): List<Listen> {
         val recorded = load()
         return decoding.withLock {
-            val revision = store.revision(LASTFM_PLAYS)
-            val plays = lastFmPlays.read(store, LASTFM_PLAYS).all
+            val revision = store.revision(SERVICE_PLAYS)
+            val plays = servicePlays.read(store, SERVICE_PLAYS).all
             if (plays.isEmpty()) { linked = null; merged = null; return@withLock recorded }
             val tracks = library.tracks()
             val linked = linked?.takeIf { it.revision == revision && sameSongs(it.tracks, tracks) }
-                ?: LinkedPlays(revision, tracks, lastFmListens(plays.flatMap { it.plays }.distinct(), tracks))
+                ?: LinkedPlays(revision, tracks, serviceListens(plays.flatMap { it.plays }.distinct(), tracks))
             val before = merged?.takeIf { it.linked === linked }
             if (before != null && before.recorded === recorded) return@withLock before.all
             // The running listen changes all the time, but never its song or start, so the same plays stay new until it is stopped early.
@@ -157,7 +157,7 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
             }
         }
     }
-    /** The whole history, including what Last.fm knows from elsewhere. */
+    /** The whole history, including what scrobbling services know from elsewhere. */
     suspend fun all(): List<Listen> = loadAll()
     /** Only what Nevumi recorded, here or on another device. */
     suspend fun recorded(): List<Listen> = load()
@@ -172,7 +172,7 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
         sessions.clear()
     }
     fun observe(): kotlinx.coroutines.flow.Flow<List<Listen>> = combine(store.database.records().observeRevision("listens").distinctUntilChanged(),
-        store.database.records().observeRevision(LASTFM_PLAYS).distinctUntilChanged()) { _, _ -> }.map { loadAll() }
+        store.database.records().observeRevision(SERVICE_PLAYS).distinctUntilChanged()) { _, _ -> }.map { loadAll() }
     suspend fun statistics(): Map<String, ListeningStatistics> = listeningStatistics(all())
     suspend fun report(tracks: List<Track>, period: ListeningPeriod = ListeningPeriod.ALL_TIME): ListeningReport =
         listeningReport(all(), tracks, period, wallClock())
