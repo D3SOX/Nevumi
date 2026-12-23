@@ -39,6 +39,8 @@ MESON_OPTIONS = {
     "libplacebo": ["-Dauto_features=disabled", "-Ddemos=false"],
 }
 WINDOWS, MACOS = sys.platform == "win32", sys.platform == "darwin"
+# Built files are kept until this script, with its versions and options, changes.
+REVISION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 JOBS = str(min(os.cpu_count() or 1, 4))
 if MACOS:
     # Go 1.27's oldest supported version. Every compiler this script or its importers start reads it.
@@ -123,7 +125,7 @@ def build_libraries(prefix):
     for name, _, tag, *_ in LIBRARIES:
         work = directory / f"{name}-{tag}"
         done = work / "installed"
-        if done.is_file() and done.read_text() == str(prefix):
+        if done.is_file() and done.read_text() == f"{REVISION} {prefix}":
             continue
         work.mkdir(parents=True, exist_ok=True)
         source = work / "source"
@@ -141,18 +143,17 @@ def build_libraries(prefix):
         if name in MESON_OPTIONS:
             meson(source, work / "build", prefix, ["--default-library=static", *MESON_OPTIONS[name]], environment)
         copy_licenses(source, prefix / "share/licenses" / name)
-        done.write_text(str(prefix))
+        done.write_text(f"{REVISION} {prefix}")
     return environment
 
 
 def build_once(prefix):
     """Builds into [prefix] unless this version of the script already did, so CI only has to cache that folder."""
     marker = prefix / "built-by"
-    revision = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-    if marker.is_file() and marker.read_text() == revision:
+    if marker.is_file() and marker.read_text() == REVISION:
         return
     build(prefix)
-    marker.write_text(revision)
+    marker.write_text(REVISION)
 
 
 def build(prefix):

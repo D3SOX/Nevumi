@@ -37,6 +37,10 @@ def build(output: Path, build_type: str):
         libraries += [prefix / "bin/libmpv-2.dll", prefix / "bin/ffmpeg.exe"] if WINDOWS else [prefix / "lib/libmpv.2.dylib", prefix / "bin/ffmpeg"]
         shutil.copytree(prefix / "share/licenses", output / "licenses", dirs_exist_ok=True)
         components.append("sdl2")
+        if WINDOWS:
+            # MSYS2's Python lives next to the libraries that are linked in.
+            for package in ["cppwinrt", "glew", "zlib"]:
+                shutil.copytree(Path(sys.prefix) / "share/licenses" / package, output / "licenses" / package, dirs_exist_ok=True)
     else:
         libraries = [directory / "libnevumi_visualizer.so"] + list(directory.glob("_deps/projectm-build/src/libprojectM/libprojectM-4.so*"))
         if len(libraries) < 2:
