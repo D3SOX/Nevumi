@@ -79,7 +79,8 @@ internal fun RecapOverlay(year: Int?, state: AppState, controller: MusicControll
         RecapScreen(state, controller, shown, year != null, choose, close)
     }
     // Also when the app returns without the review, such as after it was swiped away while the review's songs played on.
-    LaunchedEffect(year == null) { if (year == null) controller.endInterlude() }
+    // Once the review is gone it ends again, for a tap on the sound button while it slid away.
+    LaunchedEffect(year == null, visible.isIdle) { if (year == null) controller.endInterlude() }
     // The pages color the system bars, so the app takes them back once they are gone.
     if (visible.isIdle && !visible.currentState) platformSystemBars(MaterialTheme.colorScheme.surface.luminance() < .4f)
 }
@@ -200,7 +201,7 @@ private fun RecapMusic(content: RecapContent, playable: List<String>, state: App
     val playing = started && state.playback.playWhenReady
     RecapButton(if (playing) AppIcon.VOLUME else AppIcon.MUTE, stringResource(if (playing) Res.string.recap_pause_songs else Res.string.recap_play_songs), page) {
         if (playing) controller.pause()
-        else if (started && state.playback.trackId in playable) controller.play()
+        else if (started && state.queue.contextName == name) controller.play()
         else controller.playInterlude(playable, name)
     }
 }

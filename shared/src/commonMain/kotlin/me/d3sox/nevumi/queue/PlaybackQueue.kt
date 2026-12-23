@@ -248,7 +248,7 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
     }
 
     /** Fifteen unique queue contents; playback checkpoints update an existing recovery copy. */
-    suspend fun captureRecovery(now: Long = kotlin.time.Clock.System.now().toEpochMilliseconds()) = captureRecovery(snapshot(), now)
+    suspend fun captureRecovery(now: Long = kotlin.time.Clock.System.now().toEpochMilliseconds()) = captureRecovery(stored(), now)
 
     suspend fun captureRecovery(snapshot: QueueSnapshot, now: Long = kotlin.time.Clock.System.now().toEpochMilliseconds()) = store.transaction {
         if (snapshot.entries.isEmpty()) return@transaction

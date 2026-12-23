@@ -5,8 +5,10 @@ import me.d3sox.nevumi.playback.CrossfadePlaybackEngine
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.playback.RepeatMode
 import me.d3sox.nevumi.queue.*
+import me.d3sox.nevumi.security.CredentialVault
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.storage.openMusicStore
+import me.d3sox.nevumi.sync.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.nio.file.Files
@@ -14,13 +16,28 @@ import java.nio.file.Path
 import kotlin.test.*
 
 class InterludeTest {
+    private lateinit var directory: Path
+    /** What a paired device calls to move its playback here. */
+    private lateinit var receiver: PlaybackReceiver
+
     private fun withPlayer(test: suspend (player: MusicController, stored: PlaybackQueue, songs: List<Track>) -> Unit) = runBlocking {
-        val directory = Files.createTempDirectory("interlude")
+        directory = Files.createTempDirectory("interlude")
         val store = openMusicStore(directory.resolve("library.db").toString())
         val library = MusicLibrary(store)
-        val audio = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.flac").toString()
-        val songs = (0..4).map { library.importTrack(TrackMetadata("Song $it"), TrackSource("local:$it", SourceKind.LOCAL, audio)) }
-        val player = MusicController(library, PlaybackQueue(store), CrossfadePlaybackEngine { MpvPlaybackEngine("null") }, preferences = MusicPreferences(store))
+        val audio = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.flac")
+        val songs = (0..4).map { library.importTrack(TrackMetadata("Song $it"),
+            TrackSource("local:$it", SourceKind.LOCAL, Files.copy(audio, directory.resolve("$it.flac")).toString())) }
+        val vault = object : CredentialVault {
+            override suspend fun save(key: String, secret: String) = Unit
+            override suspend fun read(key: String): String? = null
+            override suspend fun delete(key: String) = Unit
+        }
+        val devices = object : PairedDevices by JvmPairedDevices(store, LibrarySync(store, library), vault, "This device") {
+            override suspend fun start() = Unit
+            override fun setPlaybackReceiver(receiver: PlaybackReceiver) { this@InterludeTest.receiver = receiver }
+        }
+        val player = MusicController(library, PlaybackQueue(store), CrossfadePlaybackEngine { MpvPlaybackEngine("null") }, preferences = MusicPreferences(store),
+            pairedDevices = devices)
         try {
             withTimeout(3_000) { player.state.first { it.started } }
             player.updatePreferences { it.copy(confirmNextUpInterruption = true) }.join()
@@ -69,6 +86,70 @@ class InterludeTest {
             assertEquals(songs[0].id, player.state.value.playback.trackId)
             assertEquals(!mute, player.state.value.playback.playWhenReady)
         }
+    }
+
+    @Test fun musicGoesOnAfterAnInterludePlayedToItsEnd() = withPlayer { player, _, songs ->
+        player.playTrack(songs[0].id).join()
+        player.playInterlude(listOf(songs[3].id), "Review").join()
+        withTimeout(3_000) { player.state.first { it.playback.playing && it.playback.durationMs > 0 } }
+        player.seek(2_800).join()
+        withTimeout(3_000) { player.state.first { it.playback.ended } }
+        player.endInterlude().join()
+        assertEquals(songs[0].id, player.state.value.playback.trackId)
+        assertTrue(player.state.value.playback.playWhenReady)
+    }
+
+    @Test fun aFailedInterludeDoesNotStayInThePlayer() = withPlayer { player, _, songs ->
+        Files.write(directory.resolve("3.flac"), ByteArray(64))
+        player.playInterlude(listOf(songs[3].id), "Review").join()
+        val error = withTimeout(5_000) { player.state.first { it.error != null }.error }
+        player.endInterlude().join()
+        withTimeout(3_000) { player.engine.status.first { it.trackId == null && it.error == null } }
+        player.dismissError(assertNotNull(error)); player.dismissError(player.state.value.error.orEmpty())
+    }
+
+    @Test fun recoverySnapshotsTakenDuringAnInterludeHoldTheOwnQueue() = withPlayer { player, _, songs ->
+        player.playTrack(songs[0].id, listOf(songs[0].id)).join(); player.pause().join()
+        player.playInterlude(listOf(songs[3].id), "Review").join()
+        player.queue.captureRecovery()
+        assertEquals(listOf(listOf(songs[0].id)), player.queue.saved().map { saved -> saved.snapshot.entries.map { it.trackId } })
+    }
+
+    @Test fun addingToTheQueueWorksWhenItsCurrentSongBecameUnavailable() = withPlayer { player, stored, songs ->
+        player.playTrack(songs[0].id, listOf(songs[0].id)).join(); player.pause().join()
+        player.playInterlude(listOf(songs[3].id), "Review").join()
+        Files.delete(directory.resolve("0.flac"))
+        player.enqueue(songs[1].id, QueueAction.PLAY_NEXT).join()
+        assertEquals(listOf(songs[0].id, songs[1].id), stored.snapshot().entries.map { it.trackId })
+        assertFalse(player.engine.status.value.playWhenReady)
+        player.dismissError(assertNotNull(player.state.value.error))
+    }
+
+    private fun transfer(song: Track) = QueueEntry("moved", song.id).let { PlaybackTransfer("transfer", QueueSnapshot(listOf(it), it.id), playWhenReady = true) }
+
+    @Test fun aCanceledTransferDuringAnInterludeLeavesAPausedQueuePaused() = withPlayer { player, stored, songs ->
+        player.playTrack(songs[0].id).join(); player.pause().join()
+        val own = stored.snapshot()
+        player.playInterlude(listOf(songs[3].id), "Review").join()
+        receiver.receive("peer", transfer(songs[4]))
+        receiver.cancel("peer", "transfer")
+        assertEquals(own.entries, stored.snapshot().entries)
+        assertEquals(own.entries, player.state.value.queue.entries)
+        assertFalse(player.engine.status.value.playWhenReady)
+    }
+
+    @Test fun anInterludeDuringATransferStillBringsTheOwnQueueBack() = withPlayer { player, stored, songs ->
+        player.playTrack(songs[0].id).join()
+        val own = stored.snapshot()
+        receiver.receive("peer", transfer(songs[4]))
+        player.playInterlude(listOf(songs[3].id), "Review").join()
+        assertFails { receiver.activate("peer", "transfer", 0, true) }
+        receiver.cancel("peer", "transfer")
+        assertEquals(songs[3].id, player.state.value.playback.trackId)
+        player.endInterlude().join()
+        assertEquals(own.entries, stored.snapshot().entries)
+        assertEquals(songs[0].id, player.state.value.playback.trackId)
+        assertTrue(player.state.value.playback.playWhenReady)
     }
 
     @Test fun anInterludeWithoutAQueueEndsInSilence() = withPlayer { player, _, songs ->

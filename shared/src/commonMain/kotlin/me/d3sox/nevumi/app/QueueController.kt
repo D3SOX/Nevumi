@@ -115,17 +115,14 @@ class QueueController internal constructor(private val context: ControllerContex
         playback.queueLoaded = true
     }
 
-    /** Whether the listener's own queue was playing when an interlude took over. */
-    private var playingBeforeInterlude = false
-
     /** Plays [trackIds] in place of the queue, which comes back as it was with [endInterlude]. */
     fun playInterlude(trackIds: List<String>, name: String): Job = context.also { it.playRequests++ }.action {
         playback.failedSources.clear()
         context.update { it.copy(error = null) }
         playback.requirePlayable(trackIds.first())
-        playback.discardIncomingPlayback()
+        val revoked = playback.revokeIncomingPlayback()
         persistPlaybackPosition()
-        if (!queue.snapshot().interlude) playingBeforeInterlude = engine.status.value.playRequested
+        if (!queue.snapshot().interlude) playback.playingBeforeInterlude = revoked ?: engine.status.value.playRequested
         queue.startInterlude(trackIds, name)
         playback.loadSnapshot(queue.snapshot())
     }
@@ -135,17 +132,21 @@ class QueueController internal constructor(private val context: ControllerContex
 
     private suspend fun restoreAfterInterlude() {
         if (!queue.snapshot().interlude) return
-        val play = playingBeforeInterlude && engine.status.value.playRequested
+        // Also after the interlude played to its end, which is no pause.
+        val play = playback.playingBeforeInterlude && engine.status.value.playWhenReady
         queue.endInterlude()
         val snapshot = queue.snapshot()
         context.update { it.copy(queue = snapshot) }
-        var loaded = false
-        try {
-            if (snapshot.currentIndex >= 0) { playback.loadSnapshot(snapshot, play); loaded = true }
-        } finally {
-            // Without a song to go back to, the interlude's own must not play on; the next play loads the queue again.
-            if (!loaded) { playback.pause().join(); engine.updateQueue(emptyList()); playback.queueLoaded = false }
+        try { if (snapshot.currentIndex >= 0) return playback.loadSnapshot(snapshot, play) }
+        catch (error: Exception) {
+            // A song that cannot play now must not stop the queue change that ended the interlude.
+            rethrowCancellation(error)
+            context.update { it.copy(error = error.message ?: "Operation failed") }
         }
+        // Without a song to go back to, the interlude's own must not play on; the next play loads the queue again.
+        playback.pause().join()
+        engine.updateQueue(emptyList())
+        playback.queueLoaded = false
     }
 
     fun selectQueueEntry(entryId: String) = context.also { it.playRequests++ }.action {

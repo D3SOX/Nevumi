@@ -258,8 +258,8 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
     }
     override fun updateQueue(tracks: List<PlayableTrack>) = synchronized(lock) {
         check(!closed)
-        // An emptied queue never finishes loading its song, and waiting for it would keep reporting that song.
-        if (tracks.isEmpty()) pendingLoad = null
+        // An emptied queue never finishes loading its song, and waiting for it or keeping its failure would go on reporting that song.
+        if (tracks.isEmpty()) { pendingLoad = null; failedLoad = null }
         val working = this.tracks.toMutableList()
         val currentEntry = working.getOrNull(longProperty("playlist-pos").toInt())?.entryId
         val replacements = tracks.associateBy { it.entryId }
