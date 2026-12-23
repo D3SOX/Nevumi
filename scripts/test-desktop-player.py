@@ -25,15 +25,15 @@ def launcher(image):
     return image / "Nevumi.exe" if WINDOWS else image / "Contents/MacOS/Nevumi"
 
 
-def windows_of(process):
-    """The visible top-level windows of [process] on Windows."""
+def nevumi_windows():
+    """Nevumi's visible windows on Windows. The launcher runs the app in a child process, so they do not belong to the one it starts."""
     user32, found = ctypes.windll.user32, []
 
     @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
     def visit(window, _):
-        owner = ctypes.c_ulong()
-        user32.GetWindowThreadProcessId(ctypes.c_void_p(window), ctypes.byref(owner))
-        if owner.value == process.pid and user32.IsWindowVisible(ctypes.c_void_p(window)):
+        title = ctypes.create_unicode_buffer(100)
+        user32.GetWindowTextW(ctypes.c_void_p(window), title, len(title))
+        if title.value == "Nevumi" and user32.IsWindowVisible(ctypes.c_void_p(window)):
             found.append(window)
         return True
 
@@ -44,7 +44,7 @@ def windows_of(process):
 def quit_app(process):
     """Closes the app like its user does."""
     if WINDOWS:
-        for window in windows_of(process):
+        for window in nevumi_windows():
             ctypes.windll.user32.PostMessageW(ctypes.c_void_p(window), 0x0010, None, None)  # WM_CLOSE
     else:
         process.terminate()
@@ -83,7 +83,7 @@ class DesktopPlayerTest(unittest.TestCase):
         try:
             self.wait_until(lambda: self.songs(data), app, log, "The music was not imported")
             if WINDOWS:
-                self.wait_until(lambda: windows_of(app), app, log, "The window did not open")
+                self.wait_until(nevumi_windows, app, log, "The window did not open")
             quit_app(app)
             app.wait(timeout=30)
             text = log.read_text(errors="replace")
@@ -91,6 +91,8 @@ class DesktopPlayerTest(unittest.TestCase):
             self.assertNotIn("Exception", text)
         finally:
             if app.poll() is None:
+                if WINDOWS:
+                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(app.pid)], check=True)
                 app.kill()
                 app.wait()
 
