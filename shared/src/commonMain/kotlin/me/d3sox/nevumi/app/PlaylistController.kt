@@ -7,6 +7,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.artwork.ArtworkLibrary
 import me.d3sox.nevumi.downloads.OfflineMusic
+import me.d3sox.nevumi.history.ListeningRecap
+import me.d3sox.nevumi.history.playlistTrackIds
 import me.d3sox.nevumi.library.LibraryQuery
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.navidrome.NavidromeChanges
@@ -61,22 +63,23 @@ class PlaylistController internal constructor(private val context: ControllerCon
             redo = { collections.restore(created); refreshPlaylists() })
         return created
     }
-    /** Saves the recap playlist of [year] with [cover], or updates the songs of the one already saved. */
-    fun saveRecapPlaylist(year: Int, name: String, description: String, trackIds: List<String>, cover: ByteArray?) = context.action {
+    /** Saves the playlist of [recap] with [cover], or updates the songs of the one already saved. */
+    fun saveRecapPlaylist(recap: ListeningRecap, name: String, description: String, cover: ByteArray?) = context.action {
         val collections = requireNotNull(playlists) { "Playlists are unavailable" }
-        val (before, saved) = collections.saveRecap(year, name, description, trackIds)
+        val (before, saved) = collections.saveRecap(recap.year, name, description) { serverId -> recap.playlistTrackIds(library.tracks(), serverId) }
         val key = "playlist:${saved.id}"
-        // Without its own cover the playlist shows one of its songs, which is no reason to report that it could not be saved.
-        suspend fun saveCover() {
-            try { if (cover != null) artwork?.save(key, cover) } catch (error: Exception) { rethrowCancellation(error) }
+        // Without its own cover the playlist shows one of its songs, so a cover that fails is no reason to report that the playlist did.
+        suspend fun tryCover(change: suspend (ArtworkLibrary) -> Unit) {
+            try { artwork?.let { change(it) } } catch (error: Exception) { rethrowCancellation(error) }
         }
+        suspend fun saveCover() { if (cover != null) tryCover { it.save(key, cover) } }
         if (before == null) saveCover()
         refreshPlaylists()
         if (before != null) context.confirm(Res.string.notice_playlist_updated, ActionDestination.PLAYLISTS,
             undo = { collections.replaceTracks(saved.id, before.trackIds); refreshPlaylists() },
-            redo = { collections.replaceTracks(saved.id, trackIds); refreshPlaylists() })
+            redo = { collections.replaceTracks(saved.id, saved.trackIds); refreshPlaylists() })
         else context.confirm(Res.string.notice_playlist_created, ActionDestination.PLAYLISTS,
-            undo = { collections.delete(saved.id); artwork?.remove(key); refreshPlaylists() },
+            undo = { collections.delete(saved.id); tryCover { it.remove(key) }; refreshPlaylists() },
             redo = { collections.restore(saved); saveCover(); refreshPlaylists() })
     }
     private suspend fun refreshPlaylists() {

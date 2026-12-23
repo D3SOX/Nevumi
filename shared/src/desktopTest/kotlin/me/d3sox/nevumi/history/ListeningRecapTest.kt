@@ -4,7 +4,6 @@ import kotlinx.coroutines.runBlocking
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.playlists.PlaylistServer
 import me.d3sox.nevumi.playlists.Playlists
-import me.d3sox.nevumi.playlists.acceptedTrackIds
 import me.d3sox.nevumi.storage.openMusicStore
 import java.nio.file.Files
 import java.time.LocalDateTime
@@ -73,6 +72,11 @@ class ListeningRecapTest {
         assertEquals(3, recap.plays(recap.artists[1]).sum())
         assertEquals(listOf(0, 7), recap.monthlyPlays(recap.genres.single()).take(2))
         assertEquals(listOf("Kept"), recap.playlistTrackIds(library))
+        // The limit applies to the songs that the playlist can take, not before them.
+        val served = song("Served").copy(sources = listOf(TrackSource("server:home:1", SourceKind.SERVER, "1")))
+        val mixed = assertNotNull(recap(listOf(listen(kept, "2026-03-01T12:00"), listen(kept, "2026-03-02T12:00"), listen(served, "2026-03-03T12:00")), library + served, 2026))
+        assertEquals(listOf("Kept"), mixed.playlistTrackIds(library + served, limit = 1))
+        assertEquals(listOf("Served"), mixed.playlistTrackIds(library + served, serverId = "home", limit = 1))
     }
 
     @Test
@@ -93,24 +97,23 @@ class ListeningRecapTest {
         val store = openMusicStore(directory.resolve("library.db").toString())
         try {
             val playlists = Playlists(store)
-            val saved = playlists.saveRecap(2026, "Your 2026 in review", "The songs you played most in 2026", listOf("one", "two")).second
+            val saved = playlists.saveRecap(2026, "Your 2026 in review", "The songs you played most in 2026", ) { listOf("one", "two") }.second
             playlists.rename(saved.id, "Best of 2026")
-            val (before, after) = playlists.saveRecap(2026, "Your 2026 in review", "The songs you played most in 2026", listOf("two", "one", "three"))
+            val (before, after) = playlists.saveRecap(2026, "Your 2026 in review", "The songs you played most in 2026") { listOf("two", "one", "three") }
             assertEquals(listOf(saved.id, saved.id), listOf(before?.id, after.id))
-            playlists.saveRecap(2025, "Your 2025 in review", "The songs you played most in 2025", listOf("one"))
+            playlists.saveRecap(2025, "Your 2025 in review", "The songs you played most in 2025") { listOf("one") }
             assertEquals(mapOf("Best of 2026" to listOf("two", "one", "three"), "Your 2025 in review" to listOf("one")), playlists.all().associate { it.name to it.trackIds })
-            // Published to a music server, it takes only the songs that server has.
-            val published = saved.copy(server = PlaylistServer("home", "7", "Best of 2026", emptyList(), "fixture"))
-            val served = song("Served").let { it.copy(sources = listOf(TrackSource("server:home:1", SourceKind.SERVER, "1"))) }
-            assertEquals(listOf("Served"), published.acceptedTrackIds(listOf("Local", "Served"), listOf(song("Local"), served)))
-            assertEquals(listOf("Local", "Served"), saved.acceptedTrackIds(listOf("Local", "Served"), listOf(song("Local"), served)))
+            // Published to a music server, it can take only the songs that server has.
+            store.put("playlist:${saved.id}", "playlists", after.copy(server = PlaylistServer("home", "7", "Best of 2026", emptyList(), "fixture")))
+            assertFailsWith<IllegalArgumentException> { playlists.saveRecap(2026, "", "") { serverId -> assertEquals("home", serverId); emptyList() } }
+            store.put("playlist:${saved.id}", "playlists", after)
             playlists.delete(saved.id)
             // A music server or a paired device may still have to delete that one, so the next must not take its ID.
-            val (none, next) = playlists.saveRecap(2026, "Your 2026 in review", "", listOf("one"))
+            val (none, next) = playlists.saveRecap(2026, "Your 2026 in review", "") { listOf("one") }
             assertNull(none)
             assertNotEquals(saved.id, next.id)
             assertEquals(2, playlists.all().size)
-            assertFailsWith<IllegalArgumentException> { playlists.saveRecap(2024, "Your 2024 in review", "", emptyList()) }
+            assertFailsWith<IllegalArgumentException> { playlists.saveRecap(2024, "Your 2024 in review", "") { emptyList() } }
             Unit
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }

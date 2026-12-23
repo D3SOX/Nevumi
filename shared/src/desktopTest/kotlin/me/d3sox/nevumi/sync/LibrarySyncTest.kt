@@ -200,9 +200,9 @@ class LibrarySyncTest {
                 desktop.first.merge(phone.first.snapshot())
                 phone.first.merge(desktop.first.snapshot())
             }
-            val saved = phone.second.saveRecap(2026, "Your 2026 in review", "", phone.third).second
+            val saved = phone.second.saveRecap(2026, "Your 2026 in review", "") { phone.third }.second
             sync()
-            assertEquals(saved.id, desktop.second.saveRecap(2026, "Your 2026 in review", "", desktop.third.reversed()).second.id)
+            assertEquals(saved.id, desktop.second.saveRecap(2026, "Your 2026 in review", "") { desktop.third.reversed() }.second.id)
             sync()
             assertEquals(listOf(saved.id to phone.third.reversed()), phone.second.all().map { it.id to it.trackIds })
             // When both change it at once, the copy that keeps the other version does not become the recap.

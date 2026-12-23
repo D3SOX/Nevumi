@@ -1,7 +1,5 @@
 package me.d3sox.nevumi.playlists
 
-import me.d3sox.nevumi.library.SourceKind
-import me.d3sox.nevumi.library.Track
 import kotlin.uuid.Uuid
 
 /**
@@ -16,11 +14,4 @@ fun List<Playlist>.recapOf(year: Int): Playlist? {
     // The copies that conflicting edits leave have longer IDs.
     val recap = Regex("recap-$year:[0-9a-f-]{36}")
     return filter { recap.matches(it.id) }.maxByOrNull { it.id }
-}
-
-/** Which of [trackIds] this playlist can hold, since one on a music server takes only the songs of that server. */
-fun Playlist.acceptedTrackIds(trackIds: List<String>, tracks: List<Track>): List<String> {
-    val prefix = "server:${(server ?: return trackIds).serverId}:"
-    val accepted = tracks.filter { track -> track.sources.any { it.kind == SourceKind.SERVER && it.id.startsWith(prefix) } }.mapTo(HashSet()) { it.id }
-    return trackIds.filter { it in accepted }
 }

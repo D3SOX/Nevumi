@@ -34,12 +34,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
+import me.d3sox.nevumi.app.rethrowCancellation
 import me.d3sox.nevumi.history.deviceCalendar
 import me.d3sox.nevumi.history.listeningRecap
 import me.d3sox.nevumi.history.playlistTrackIds
 import me.d3sox.nevumi.history.recapYears
 import me.d3sox.nevumi.library.LibraryTab
-import me.d3sox.nevumi.playlists.acceptedTrackIds
 import me.d3sox.nevumi.playlists.recapOf
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.recap_choose_year
@@ -141,7 +141,7 @@ private fun PlayingRecap(content: RecapContent, loaded: LoadedRecap, state: AppS
                             stringResource(if (playback.paused) Res.string.recap_resume else Res.string.recap_pause), front) { playback.paused = !playback.paused }
                     }
                 }
-                if (last) RecapActions(content, painter, loaded.playable, state, controller, close, Modifier.align(Alignment.BottomEnd).onSizeChanged { actions = it.height },
+                if (last) RecapActions(content, painter, state, controller, close, Modifier.align(Alignment.BottomEnd).onSizeChanged { actions = it.height },
                     share = { sharing = page.id }, replay = { playback.open(0) })
             }
         }
@@ -204,14 +204,15 @@ private fun RecapMusic(content: RecapContent, playable: List<String>, state: App
 }
 
 @Composable
-private fun RecapActions(content: RecapContent, painter: RecapPainter, playable: List<String>, state: AppState, controller: MusicController, close: () -> Unit, modifier: Modifier,
+private fun RecapActions(content: RecapContent, painter: RecapPainter, state: AppState, controller: MusicController, close: () -> Unit, modifier: Modifier,
     share: () -> Unit, replay: () -> Unit) {
     val year = content.recap.year.toString()
     val name = stringResource(Res.string.recap_playlist_name, year)
     val description = stringResource(Res.string.recap_playlist_description, year)
     val saved = state.playlists.recapOf(content.recap.year)
-    val songs = remember(saved?.server, playable, state.tracks) { saved?.acceptedTrackIds(playable, state.tracks) ?: playable }
-    val current = saved != null && saved.trackIds == songs
+    // The pages stay as they were opened, but the playlist takes only songs that are in the library now.
+    val songs = remember(content, state.tracks, saved?.server?.serverId) { content.recap.playlistTrackIds(state.tracks, saved?.server?.serverId) }
+    val current = saved != null && (songs.isEmpty() || saved.trackIds == songs)
     val navigate = LocalLibraryNavigate.current
     val scope = rememberCoroutineScope()
     Row(modifier.widthIn(max = 460.dp).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
@@ -219,11 +220,12 @@ private fun RecapActions(content: RecapContent, painter: RecapPainter, playable:
         val padding = PaddingValues(horizontal = 12.dp)
         Button(share, Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = padding,
             colors = ButtonDefaults.buttonColors(RecapColors.mint, RecapColors.ink)) { Text(stringResource(Res.string.recap_share), maxLines = 1) }
-        if (playable.isNotEmpty()) Button({
+        if (current || songs.isNotEmpty()) Button({
             if (current) { close(); navigate(LibraryTab.PLAYLISTS, saved.id) }
             else scope.launch {
-                val cover = renderRecapCover(content, painter)
-                controller.saveRecapPlaylist(content.recap.year, name, description, songs, withContext(Dispatchers.Default) { encodePng(cover) })
+                val cover = try { renderRecapCover(content, painter).let { withContext(Dispatchers.Default) { encodePng(it) } } }
+                    catch (error: Exception) { rethrowCancellation(error); null }
+                controller.saveRecapPlaylist(content.recap, name, description, cover)
             }
         }, Modifier.weight(1.2f).heightIn(min = 48.dp), contentPadding = padding, colors = ButtonDefaults.buttonColors(RecapColors.lavender, RecapColors.ink)) {
             Text(stringResource(if (current) Res.string.recap_playlist_open else if (saved != null) Res.string.recap_playlist_update else Res.string.recap_playlist_save), maxLines = 1)
