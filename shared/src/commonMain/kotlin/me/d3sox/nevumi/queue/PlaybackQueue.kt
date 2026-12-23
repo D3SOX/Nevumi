@@ -3,6 +3,7 @@ package me.d3sox.nevumi.queue
 import me.d3sox.nevumi.storage.MusicStore
 import kotlin.concurrent.Volatile
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlin.uuid.Uuid
 import kotlin.random.Random
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -69,6 +70,8 @@ data class QueueSnapshot(
     val contextName: String = "Library",
     val origin: QueueOrigin? = null,
     val selectedSavedQueueId: String? = null,
+    /** Set while these songs play in place of the listener's queue, as started by [PlaybackQueue.startInterlude]. */
+    @Transient val interlude: Boolean = false,
 ) {
     // Playback asks for the current index many times per second; a delegated property stays out of serialization and equality.
     private val positions: Map<String, Int> by lazy { entries.withIndex().associate { it.value.id to it.index } }
@@ -92,15 +95,21 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
      * transaction is compared against the stored JSON first, because the transaction may still be rolled back.
      */
     @Volatile private var decoded: DecodedQueue? = null
+    /** What plays in place of the stored queue; only kept in memory, so the listener's queue also survives the app being killed. */
+    @Volatile private var interlude: QueueSnapshot? = null
     /** Counts queue replacements in this process, so the queue list can swap queues without animating between them. */
     @Volatile var replacements = 0
         private set
 
     private suspend fun write(snapshot: QueueSnapshot, replacement: Boolean = false, captureEdits: Boolean = true) = store.transaction {
+        if (snapshot.interlude) {
+            interlude = snapshot
+            return@transaction
+        }
         if (captureEdits) {
             val settings = store.read<MusicSettings>("settings:music") ?: MusicSettings()
             if (settings.queueRecoveryEnabled && (replacement || settings.queueRecoveryMode == QueueRecoveryMode.ON_CHANGE)) {
-                val before = snapshot()
+                val before = stored()
                 if (before.recoveryContents() != snapshot.recoveryContents()) {
                     if (replacement) captureRecovery(before)
                     if (settings.queueRecoveryMode == QueueRecoveryMode.ON_CHANGE) captureRecovery(snapshot)
@@ -115,6 +124,20 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
         if (replacement) replacements++
         if (selected != null) store.put("saved-queue:${selected.id}", "saved-queues",
             selected.copy(snapshot = live.copy(selectedSavedQueueId = null)))
+        interlude = null
+    }
+
+    /** Plays [trackIds] in place of the queue, which stays as it is until [endInterlude] or another queue replaces it. */
+    fun startInterlude(trackIds: List<String>, name: String) {
+        val entries = trackIds.map { QueueEntry(Uuid.random().toString(), it) }
+        interlude = QueueSnapshot(entries, entries.firstOrNull()?.id, contextName = name, interlude = true)
+        replacements++
+    }
+
+    fun endInterlude() {
+        if (interlude == null) return
+        interlude = null
+        replacements++
     }
 
     suspend fun enqueue(trackIds: List<String>, action: QueueAction, origin: QueueOrigin? = null) = store.transaction {
@@ -225,7 +248,7 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
     }
 
     /** Fifteen unique queue contents; playback checkpoints update an existing recovery copy. */
-    suspend fun captureRecovery(now: Long = kotlin.time.Clock.System.now().toEpochMilliseconds()) = captureRecovery(snapshot(), now)
+    suspend fun captureRecovery(now: Long = kotlin.time.Clock.System.now().toEpochMilliseconds()) = captureRecovery(stored(), now)
 
     suspend fun captureRecovery(snapshot: QueueSnapshot, now: Long = kotlin.time.Clock.System.now().toEpochMilliseconds()) = store.transaction {
         if (snapshot.entries.isEmpty()) return@transaction
@@ -274,7 +297,10 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
     }
 
     suspend fun playAfter(trackId: String) = enqueue(listOf(trackId), QueueAction.PLAY_AFTER)
-    suspend fun snapshot(): QueueSnapshot {
+    /** The queue that plays, which is the interlude while there is one. */
+    suspend fun snapshot(): QueueSnapshot = interlude ?: stored()
+    /** The listener's own queue, even while an interlude plays in its place. */
+    suspend fun stored(): QueueSnapshot {
         val revision = store.revision("queues")
         val cached = decoded
         if (cached != null && cached.verified && cached.revision == revision) return cached.snapshot

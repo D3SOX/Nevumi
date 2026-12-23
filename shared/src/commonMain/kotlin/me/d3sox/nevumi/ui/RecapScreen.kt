@@ -78,6 +78,9 @@ internal fun RecapOverlay(year: Int?, state: AppState, controller: MusicControll
     AnimatedVisibility(visible, enter = slideInVertically(tween(350)) { it } + fadeIn(tween(150)), exit = slideOutVertically(tween(300)) { it } + fadeOut(tween(300))) {
         RecapScreen(state, controller, shown, year != null, choose, close)
     }
+    // Also when the app returns without the review, such as after it was swiped away while the review's songs played on.
+    // Once the review is gone it ends again, for a tap on the sound button while it slid away.
+    LaunchedEffect(year == null, visible.isIdle) { if (year == null) controller.endInterlude() }
     // The pages color the system bars, so the app takes them back once they are gone.
     if (visible.isIdle && !visible.currentState) platformSystemBars(MaterialTheme.colorScheme.surface.luminance() < .4f)
 }
@@ -189,17 +192,17 @@ private fun RecapControls(year: Int, years: List<Int>, page: RecapPage?, choose:
 private fun RecapButton(icon: AppIcon, label: String, page: RecapPage?, onClick: () -> Unit) = IconButton(onClick,
     colors = IconButtonDefaults.iconButtonColors((page?.field ?: RecapColors.lavender).copy(alpha = .8f), page?.ink ?: RecapColors.ink)) { Icon(icon.vector, label) }
 
-/** Plays the year's top songs behind the pages, only once the user asks for it. */
+/** Plays the year's top songs behind the pages, only once the user asks for it; the queue comes back when the review closes. */
 @Composable
 private fun RecapMusic(content: RecapContent, playable: List<String>, state: AppState, controller: MusicController, page: RecapPage) {
     if (playable.isEmpty()) return
-    var started by rememberSaveable { mutableStateOf(false) }
     val name = stringResource(Res.string.recap_playlist_name, content.recap.year.toString())
+    val started = state.queue.interlude
     val playing = started && state.playback.playWhenReady
     RecapButton(if (playing) AppIcon.VOLUME else AppIcon.MUTE, stringResource(if (playing) Res.string.recap_pause_songs else Res.string.recap_play_songs), page) {
         if (playing) controller.pause()
-        else if (started && state.playback.trackId in playable) controller.play()
-        else { started = true; controller.playTrack(playable.first(), playable, 0, name) }
+        else if (started && state.queue.contextName == name) controller.play()
+        else controller.playInterlude(playable, name)
     }
 }
 

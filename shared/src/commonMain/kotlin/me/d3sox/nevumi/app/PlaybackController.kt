@@ -69,6 +69,11 @@ class PlaybackController internal constructor(private val context: ControllerCon
     private data class IncomingPlayback(val peerId: String, val id: String, val previous: PlaybackTransfer,
         val preparedQueue: QueueSnapshot, val revision: Long, val activated: Boolean = false)
     private var incomingPlayback: IncomingPlayback? = null
+    private suspend fun IncomingPlayback.queueUnchanged() = queue.snapshot().copy(positionMs = preparedQueue.positionMs) == preparedQueue
+    /** Whether the prepared queue is still as it was received, so the previous one may come back. */
+    private suspend fun IncomingPlayback.untouched() = transportIntent.value.revision == revision && queueUnchanged()
+    /** Whether the listener's own queue was playing when an interlude took over. */
+    internal var playingBeforeInterlude = false
     private var cachedEntryId: String? = null
     private var observedStatus: PlaybackStatus? = null
     private val clock = kotlin.time.TimeSource.Monotonic.markNow()
@@ -105,7 +110,10 @@ class PlaybackController internal constructor(private val context: ControllerCon
                 }
                 val prepared = playback.copy(queue = playback.queue.copy(selectedSavedQueueId = null))
                     .withAvailableEntries(playback.queue.entries.filter { it.id in playableIds })
+                val interlude = queue.snapshot().interlude
+                queue.endInterlude()
                 val previous = capturePlayback(Uuid.random().toString(), includeSavedSelection = true)
+                    .let { it.copy(playWhenReady = it.playWhenReady && (!interlude || playingBeforeInterlude)) }
                 try {
                     applyTransferredPlayback(prepared.copy(playWhenReady = false))
                     incomingPlayback = IncomingPlayback(peerId, playback.id, previous, prepared.queue, transportIntent.value.revision)
@@ -119,8 +127,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
                     context.operations.withLock {
                         val incoming = incomingPlayback
                         if (incoming != null && incoming.peerId == peerId && incoming.id == playback.id && !incoming.activated) try {
-                            if (queue.snapshot().copy(positionMs = incoming.preparedQueue.positionMs) == incoming.preparedQueue &&
-                                transportIntent.value.revision == incoming.revision) restoreTransferredPlayback(incoming.previous)
+                            if (incoming.untouched()) restoreTransferredPlayback(incoming.previous)
                         } finally { incomingPlayback = null }
                     }
                 }
@@ -129,8 +136,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
             override suspend fun activate(peerId: String, transferId: String, positionMs: Long, playWhenReady: Boolean) = context.operations.withLock {
                 val incoming = requireNotNull(incomingPlayback) { "Playback transfer was canceled" }
                 require(positionMs >= 0 && incoming.peerId == peerId && incoming.id == transferId &&
-                    queue.snapshot().copy(positionMs = incoming.preparedQueue.positionMs) == incoming.preparedQueue &&
-                    transportIntent.value.revision == incoming.revision) { "Playback changed on the receiving device" }
+                    incoming.untouched()) { "Playback changed on the receiving device" }
                 engine.seek(positionMs)
                 seekedPlay = engine.status.value.playbackId
                 // A timeout must fail like any other error, so the sender is told why instead of seeing a closed connection.
@@ -152,8 +158,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
             override suspend fun cancel(peerId: String, transferId: String) = context.operations.withLock {
                 val incoming = incomingPlayback
                 if (incoming != null && incoming.peerId == peerId && incoming.id == transferId) {
-                    if (queue.snapshot().copy(positionMs = incoming.preparedQueue.positionMs) == incoming.preparedQueue && transportIntent.value.revision == incoming.revision)
-                        restoreTransferredPlayback(incoming.previous)
+                    if (incoming.untouched()) restoreTransferredPlayback(incoming.previous)
                     incomingPlayback = null
                 }
             }
@@ -428,10 +433,12 @@ class PlaybackController internal constructor(private val context: ControllerCon
     fun transferPlayback(deviceId: String): Job = context.action(serialized = false) {
         val devices = requireNotNull(pairedDevices) { "Device pairing is unavailable" }
         context.update { it.copy(error = null) }
-        val revision = transportIntent.value.revision
-        val transfer = context.operations.withLock { capturePlayback(Uuid.random().toString()).also {
-            require(it.queue.currentIndex >= 0) { "Choose a song first" }
-        } }
+        val revision: Long
+        val transfer = context.operations.withLock {
+            restoreAfterInterlude()
+            revision = transportIntent.value.revision
+            capturePlayback(Uuid.random().toString()).also { require(it.queue.currentIndex >= 0) { "Choose a song first" } }
+        }
         val skippedSongs: Int
         try {
             // Inside the cleanup: a lost reply still leaves the other device holding the prepared queue.
@@ -478,9 +485,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
     }
 
     private suspend fun applyTransferredPlayback(playback: PlaybackTransfer) {
-        context.state.value.preferences.copy(speed = playback.speed, pitch = playback.pitch).forEngine(engine.supportsBitPerfectOutput).let {
-            engine.setSpeed(it.speed); engine.setPitch(it.pitch)
-        }
+        setSpeedOf(playback)
         queue.restore(playback.queue)
         loadSnapshot(playback.queue, playback.playWhenReady)
         // A live station never reports a length, so loading it is enough.
@@ -488,20 +493,74 @@ class PlaybackController internal constructor(private val context: ControllerCon
         val ready = withTimeoutOrNull(10_000) { engine.status.first { it.entryId == playback.queue.currentEntryId && (it.durationMs > 0 || live || it.error != null) } }
             ?: error("Playback did not start in time")
         require(ready.error == null) { ready.error ?: "Playback could not start" }
-        preferences?.update { it.copy(speed = playback.speed, pitch = playback.pitch) }?.let { settings ->
-            context.update { it.copy(preferences = settings) }
-        }
+        saveSpeedOf(playback)
         context.update { it.copy(queue = playback.queue, playback = engine.status.value) }
     }
 
+    private fun setSpeedOf(playback: PlaybackTransfer) =
+        context.state.value.preferences.copy(speed = playback.speed, pitch = playback.pitch).forEngine(engine.supportsBitPerfectOutput).let {
+            engine.setSpeed(it.speed); engine.setPitch(it.pitch)
+        }
+
+    private suspend fun saveSpeedOf(playback: PlaybackTransfer) {
+        preferences?.update { it.copy(speed = playback.speed, pitch = playback.pitch) }?.let { settings ->
+            context.update { it.copy(preferences = settings) }
+        }
+    }
+
     private suspend fun restoreTransferredPlayback(previous: PlaybackTransfer) {
+        if (previous.queue.currentIndex >= 0) { pause().join(); applyTransferredPlayback(previous) }
+        else {
+            queue.restore(previous.queue)
+            unloadQueue()
+            setSpeedOf(previous)
+            saveSpeedOf(previous)
+            context.update { it.copy(queue = previous.queue) }
+        }
+    }
+
+    /** Empties the player, so it does not go on with a song the queue no longer holds; the next play loads the queue again. */
+    private suspend fun unloadQueue() {
         pause().join()
-        if (previous.queue.currentIndex >= 0) applyTransferredPlayback(previous)
-        else { queue.restore(previous.queue); queueLoaded = false; context.update { it.copy(queue = previous.queue) } }
+        engine.updateQueue(emptyList())
+        queueLoaded = false
+    }
+
+    /** Brings the listener's own queue back if an interlude plays in its place. */
+    internal suspend fun restoreAfterInterlude() {
+        if (!queue.snapshot().interlude) return
+        // Also after the interlude played to its end, which is no pause.
+        val play = playingBeforeInterlude && engine.status.value.playWhenReady
+        queue.endInterlude()
+        val snapshot = queue.snapshot()
+        context.update { it.copy(queue = snapshot) }
+        try { if (snapshot.currentIndex >= 0) return loadSnapshot(snapshot, play) }
+        catch (error: Exception) {
+            // A song that cannot play now must not stop the queue change that ended the interlude.
+            rethrowCancellation(error)
+            context.update { it.copy(error = error.message ?: "Operation failed") }
+        }
+        unloadQueue()
     }
 
     /** A play request on this device voids a playback transfer that is still being received. */
     internal fun discardIncomingPlayback() { incomingPlayback = null }
+
+    /**
+     * Like [discardIncomingPlayback], but puts the previous queue back into the store, unless this device already plays or changed
+     * the received one. The caller loads other music; returns whether the previous queue would play on, or null if it stays gone.
+     */
+    internal suspend fun revokeIncomingPlayback(): Boolean? {
+        val incoming = incomingPlayback?.takeUnless { it.activated }
+        incomingPlayback = null
+        // Playing the received queue accepts it, while a pause, such as the sleep timer's, does not.
+        val accepted = transportIntent.value.let { it.play && it.revision != incoming?.revision }
+        if (incoming == null || accepted || !incoming.queueUnchanged()) return null
+        queue.restore(incoming.previous.queue)
+        setSpeedOf(incoming.previous)
+        saveSpeedOf(incoming.previous)
+        return incoming.previous.playWhenReady && transportIntent.value.revision == incoming.revision
+    }
 
     /** Applies the saved playback settings to the engine at startup. */
     internal suspend fun applyPreferences() {
