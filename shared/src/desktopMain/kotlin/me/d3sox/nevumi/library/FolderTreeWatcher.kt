@@ -16,6 +16,8 @@ import kotlin.io.path.isDirectory
 
 /** Watches whole folder trees with one watch each, which Windows and macOS support and Linux does not. */
 internal interface FolderTreeWatcher : AutoCloseable {
+    /** Turns false when a root stopped being watched, such as one that was deleted and created again. */
+    val complete: Boolean get() = true
     /** Waits up to [timeoutMs] and returns the changed paths. A root itself means that anything inside it may have changed. */
     fun poll(timeoutMs: Long): List<Path>
 }
@@ -25,6 +27,8 @@ internal fun folderTreeWatcher(roots: List<Path>): FolderTreeWatcher =
 
 /** A watch per folder would keep Explorer from renaming or deleting any folder in the library. */
 private class WindowsFolderTreeWatcher(roots: List<Path>) : FolderTreeWatcher {
+    override var complete = true
+        private set
     private val service = FileSystems.getDefault().newWatchService()
 
     init {
@@ -42,7 +46,7 @@ private class WindowsFolderTreeWatcher(roots: List<Path>) : FolderTreeWatcher {
             // A folder also counts as modified whenever a file inside it changes, which is reported on its own.
             path.takeUnless { event.kind() == ENTRY_MODIFY && it.isDirectory() }
         }
-        key.reset()
+        if (!key.reset()) complete = false
         return changed
     }
 

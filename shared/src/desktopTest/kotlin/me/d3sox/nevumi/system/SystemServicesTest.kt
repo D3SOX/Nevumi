@@ -42,7 +42,8 @@ class SystemServicesTest {
             desktopCredentialVault(directory).save(key, "first")
             desktopCredentialVault(directory).save(key, secret)
             assertEquals(secret, desktopCredentialVault(directory).read(key))
-            assertTrue(directory.walkTopDown().filter { it.isFile }.none { secret in it.readText(Charsets.ISO_8859_1) })
+            val plain = secret.toByteArray().toString(Charsets.ISO_8859_1)
+            assertTrue(directory.walkTopDown().filter { it.isFile }.none { plain in it.readText(Charsets.ISO_8859_1) })
         } finally {
             desktopCredentialVault(directory).delete(key)
             assertNull(desktopCredentialVault(directory).read(key))
@@ -71,7 +72,7 @@ class SystemServicesTest {
         val directory = Files.createTempDirectory("nevumi-open-file")
         try {
             // Long enough that mpv has not read all of it.
-            val song = directory.resolve("song.wav").toFile()
+            val song = directory.resolve("夜 ROSALÍA #1.wav").toFile()
             val format = AudioFormat(48_000f, 16, 2, true, false)
             AudioInputStream(ByteArrayInputStream(ByteArray(60 * 48_000 * 4)), format, 60L * 48_000).use { AudioSystem.write(it, AudioFileFormat.Type.WAVE, song) }
             MpvPlaybackEngine("null").use { engine ->
@@ -80,7 +81,7 @@ class SystemServicesTest {
                 val staged = directory.resolve("staged").toFile().apply { writeText("edited") }
                 FileSystemEditAccess.replace(song.path, staged)
                 assertEquals("edited", song.readText())
-                assertEquals(listOf("song.wav"), directory.toFile().list()?.toList())
+                assertEquals(listOf(song.name), directory.toFile().list()?.toList())
                 FileSystemEditAccess.rename(song.path, "renamed.wav")
                 FileSystemEditAccess.delete(directory.resolve("renamed.wav").toString())
                 assertEquals(emptyList(), directory.toFile().list()?.toList())
@@ -117,6 +118,8 @@ class SystemServicesTest {
             // Windows refuses this while something watches the folders inside.
             expectChange(root) { Files.move(root.resolve("Artist"), directory.resolve("Moved")) }
             expectChange(root) { root.toFile().deleteRecursively() }
+            // The folder is watched again when it returns, such as from a backup or a drive that was plugged in again.
+            expectChange(root) { Files.createDirectory(root); Files.copy(fixture, root.resolve("returned.flac")) }
             collector.cancel()
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }

@@ -12,7 +12,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
-#include <deque>
+#include <stdexcept>
 #include <vector>
 
 /** macOS hides the notifications of the app in front unless it asks to show them. */
@@ -164,6 +164,7 @@ public:
 
 class FolderWatch {
     FSEventStreamRef stream = nullptr;
+    dispatch_queue_t queue = dispatch_queue_create("me.d3sox.nevumi.folders", DISPATCH_QUEUE_SERIAL);
     std::mutex mutex;
     std::condition_variable arrived;
     NSMutableOrderedSet<NSString*>* changed = [NSMutableOrderedSet new];
@@ -189,13 +190,19 @@ public:
         FSEventStreamContext context{0, this, nullptr, nullptr, nullptr};
         stream = FSEventStreamCreate(nullptr, receive, &context, (__bridge CFArrayRef) paths, kFSEventStreamEventIdSinceNow, 0.1,
             kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagNoDefer);
-        FSEventStreamSetDispatchQueue(stream, dispatch_queue_create("me.d3sox.nevumi.folders", DISPATCH_QUEUE_SERIAL));
-        FSEventStreamStart(stream);
+        if (!stream) throw std::runtime_error("macOS cannot watch these folders");
+        FSEventStreamSetDispatchQueue(stream, queue);
+        if (FSEventStreamStart(stream)) return;
+        FSEventStreamInvalidate(stream);
+        FSEventStreamRelease(stream);
+        throw std::runtime_error("macOS cannot watch these folders");
     }
     ~FolderWatch() {
         FSEventStreamStop(stream);
         FSEventStreamInvalidate(stream);
         FSEventStreamRelease(stream);
+        // A callback may still be running, and it uses this object.
+        dispatch_sync(queue, ^{});
     }
     NSArray<NSString*>* read(jlong timeoutMs) {
         std::unique_lock lock(mutex);
@@ -223,9 +230,9 @@ NEVUMI_SYSTEM(jint, accentColor)(JNIEnv*, jobject) {
 
 NEVUMI_SYSTEM(jint, network)(JNIEnv*, jobject) {
     startNetworkMonitor();
-    // Downloads must not wait forever if the system never reports a path.
+    // Until the first report, the connection counts as metered, so nothing is downloaded that should have waited.
     const auto flags = networkFlags.load();
-    return flags < 0 ? 1 : flags;
+    return flags < 0 ? 3 : flags;
 }
 
 NEVUMI_SYSTEM(void, notify)(JNIEnv* env, jobject, jstring title, jstring message) {
@@ -328,7 +335,8 @@ NEVUMI_SYSTEM(jlong, openFolderWatch)(JNIEnv* env, jobject, jobjectArray folders
         auto* paths = [NSMutableArray<NSString*> new];
         for (jsize index = 0; index < env->GetArrayLength(folders); index++)
             [paths addObject:text(env, static_cast<jstring>(env->GetObjectArrayElement(folders, index)))];
-        return reinterpret_cast<jlong>(new FolderWatch(paths));
+        try { return reinterpret_cast<jlong>(new FolderWatch(paths)); }
+        catch (const std::exception& error) { throwJava(env, error.what()); return 0; }
     }
 }
 

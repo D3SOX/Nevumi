@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
+import me.d3sox.nevumi.app.PlaybackSeek
 import me.d3sox.nevumi.app.playRequested
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.system.DesktopSystem
@@ -52,17 +53,18 @@ private class NativeMediaSession(private val controller: MusicController) : Auto
                 state.playback.positionMs / POSITION_INTERVAL_MS)
             }.distinctUntilChanged().collect { loggingFailures("Media controls update") { publish() } }
         }
-        scope.launch { controller.seeks.collect { seek -> loggingFailures("Media controls seek update") { publish(seek.positionMs) } } }
+        scope.launch { controller.seeks.collect { seek -> loggingFailures("Media controls seek update") { publish(seek) } } }
     }
 
-    private fun publish(positionMs: Long? = null) {
+    private fun publish(seek: PlaybackSeek? = null) {
         val state = controller.state.value
         val playback = state.playback
         val track = state.tracks.find { it.id == playback.trackId }
         val queue = state.queue
         SystemNative.updateMediaControls(track?.let {
             NativeMedia(it.metadata.title, it.metadata.artist, it.metadata.album, state.artwork[it.id], playback.durationMs,
-                positionMs ?: playback.positionMs, playback.speed, when {
+                // Another song may have started since the seek.
+                seek?.takeIf { it.entryId == playback.entryId }?.positionMs ?: playback.positionMs, playback.speed, when {
                     playback.ended || playback.error != null -> SystemNative.STOPPED
                     playback.playRequested -> SystemNative.PLAYING
                     else -> SystemNative.PAUSED

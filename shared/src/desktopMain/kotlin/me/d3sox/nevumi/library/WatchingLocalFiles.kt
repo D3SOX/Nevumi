@@ -145,9 +145,10 @@ class WatchingLocalFiles(private val library: MusicLibrary, artwork: ArtworkLibr
                 // A library folder on a disconnected drive is watched once it returns.
                 val chosen = roots().map { Path.of(it) }
                 val roots = chosen.filter { Files.isDirectory(it) }
-                if (roots != watched) {
+                if (roots != watched || watcher?.complete == false) {
                     watcher?.close()
-                    watcher = if (roots.isEmpty()) null else folderTreeWatcher(roots)
+                    watcher = if (roots.isEmpty()) null else try { folderTreeWatcher(roots) }
+                        catch (error: IllegalStateException) { System.err.println("Not watching for music changes: ${error.message}"); null }
                     // At startup the controller scans what changed while the app was closed. A folder added later may have changed before its
                     // watch existed, and one that was watched before while the watch was replaced.
                     if (started) pending.addAll(scanner.pendingRefreshLocations().map { Path.of(it) }.filter { it in roots })

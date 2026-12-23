@@ -96,8 +96,8 @@ object FileSystemEditAccess : FileEditAccess {
         try { Files.move(target, replaced) } catch (_: IOException) { throw refused }
         try { Files.move(staged, target) }
         catch (error: IOException) { Files.move(replaced, target); throw error }
-        // The player still reads the old file, which disappears once it is closed.
-        Files.deleteIfExists(replaced)
+        // The player still reads the old file, which disappears once it is closed. The edit is complete even if it stays behind.
+        try { Files.deleteIfExists(replaced) } catch (_: IOException) {}
     }
 
     // The replacement is a new file owned by whoever runs Nevumi, so it takes the replaced file's owner, group and permissions.

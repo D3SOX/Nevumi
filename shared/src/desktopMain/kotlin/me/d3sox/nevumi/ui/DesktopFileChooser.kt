@@ -53,6 +53,10 @@ private object WindowsFileChooser : DesktopFileChooser {
     }
 }
 
+/** macOS keeps a name typed without an extension, which opening would not offer again. It only asked about replacing that exact name. */
+internal fun File.withExtension(types: FileTypes): File =
+    if (extension.lowercase() in types.extensions) this else File("$path.${types.extensions.first()}").takeUnless { it.exists() } ?: this
+
 /** AWT shows macOS's native panels. */
 private object MacFileChooser : DesktopFileChooser {
     override suspend fun choose(title: String, directory: Boolean, types: FileTypes?, saveName: String?): File? = withContext(Dispatchers.IO) {
@@ -65,7 +69,7 @@ private object MacFileChooser : DesktopFileChooser {
                 if (saveName != null) dialog.file = saveName
                 else if (types != null) dialog.setFilenameFilter { _, name -> name.substringAfterLast('.').lowercase() in types.extensions }
                 dialog.isVisible = true
-                chosen = dialog.file?.let { File(dialog.directory, it) }
+                chosen = dialog.file?.let { File(dialog.directory, it) }?.let { if (saveName != null && types != null) it.withExtension(types) else it }
                 dialog.dispose()
             } finally { System.clearProperty(FOLDERS) }
         }

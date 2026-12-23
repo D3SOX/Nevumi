@@ -125,8 +125,8 @@ def build_libraries(prefix):
     archives = library_archives()
     for name, _, tag, *_ in LIBRARIES:
         work = directory / f"{name}-{tag}"
-        done = work / "installed"
-        if done.is_file() and done.read_text() == f"{REVISION} {prefix}":
+        done = prefix / "installed" / name
+        if done.is_file() and done.read_text() == REVISION:
             continue
         work.mkdir(parents=True, exist_ok=True)
         source = work / "source"
@@ -148,7 +148,8 @@ def build_libraries(prefix):
             package = prefix / "lib/pkgconfig/libplacebo.pc"
             package.write_text(package.read_text().replace("-lplacebo", "-lplacebo -lstdc++"))
         copy_licenses(source, prefix / "share/licenses" / name)
-        done.write_text(f"{REVISION} {prefix}")
+        done.parent.mkdir(parents=True, exist_ok=True)
+        done.write_text(REVISION)
     return environment
 
 

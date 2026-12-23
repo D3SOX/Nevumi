@@ -15,7 +15,7 @@ internal actual fun rememberArtworkPicker(): ArtworkPicker = remember { DesktopA
 class DesktopArtworkPicker(address: String? = null) : ArtworkPicker {
     private val chooser = desktopFileChooser(address)
     override suspend fun pick(): ByteArray? {
-        val file = chooser.choose(getString(Res.string.sources_choose_artwork), types = FileTypes(getString(Res.string.sources_images), "png", "jpg", "jpeg")) ?: return null
+        val file = chooser.choose(getString(Res.string.sources_choose_artwork), types = FileTypes(getString(Res.string.sources_images), "png", "jpg", "jpeg", "jpe", "jfif")) ?: return null
         return withContext(Dispatchers.IO) { file.inputStream().use(::readArtwork) }
     }
 }

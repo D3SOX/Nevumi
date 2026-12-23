@@ -88,7 +88,12 @@ private class AwtTrayIcon(controller: MusicController, icon: BufferedImage, show
         private set
 
     init {
-        EventQueue.invokeAndWait { SystemTray.getSystemTray().add(tray) }
+        try { EventQueue.invokeAndWait { SystemTray.getSystemTray().add(tray) } }
+        catch (interrupted: InterruptedException) {
+            // The icon is still added later, so it also has to be removed later.
+            close()
+            throw interrupted
+        }
         registered = true
         scope.launch {
             controller.state.map(::TrayMenuState).distinctUntilChanged().collect { menu -> EventQueue.invokeLater {

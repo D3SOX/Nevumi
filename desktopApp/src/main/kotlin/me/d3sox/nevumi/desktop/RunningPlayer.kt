@@ -10,6 +10,7 @@ import java.io.File
 import java.io.IOException
 import java.net.StandardProtocolFamily
 import java.net.UnixDomainSocketAddress
+import java.nio.ByteBuffer
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 
@@ -35,8 +36,8 @@ private fun socketFile(directory: File) = File(directory, "nevumi.sock")
 private fun raiseOverSocket(directory: File): Boolean = try {
     if (!socketFile(directory).exists()) false
     else {
-        allowRunningPlayerToFront()
-        SocketChannel.open(UnixDomainSocketAddress.of(socketFile(directory).path)).close()
+        // The player raises its window when the connection closes, so it already has the right to.
+        SocketChannel.open(UnixDomainSocketAddress.of(socketFile(directory).path)).use { allowRunningPlayerToFront() }
         true
     }
 } catch (_: IOException) { false }
@@ -51,7 +52,7 @@ internal class RaiseRequests(directory: File, raise: () -> Unit) : AutoCloseable
         file.delete()
         server.bind(UnixDomainSocketAddress.of(file.path))
         Thread({
-            try { while (true) { server.accept().close(); raise() } } catch (_: IOException) { /* Closed on quit. */ }
+            try { while (true) { server.accept().use { it.read(ByteBuffer.allocate(1)) }; raise() } } catch (_: IOException) { /* Closed on quit. */ }
         }, "Nevumi raise requests").apply { isDaemon = true; start() }
     }
 
