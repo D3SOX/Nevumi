@@ -50,12 +50,19 @@ jobs:
           echo "$PWD/.test-environment/build-tools/bin" >> "$GITHUB_PATH"
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       # Building FFmpeg and mpv takes longer than everything else, and they only change with their script.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: mpv
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            shared/build/native/mpv/prefix
-            shared/build/native/mpv/built
+          path: shared/build/native/mpv/prefix
           key: mpv-${{ matrix.name }}-${{ hashFiles('scripts/build_mpv.py') }}
+      - run: python3 scripts/build_mpv.py --prefix shared/build/native/mpv/prefix
+      - if: steps.mpv.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: shared/build/native/mpv/prefix
+          key: ${{ steps.mpv.outputs.cache-primary-key }}
+      # The bundled FFmpeg cannot encode the songs the tests make. It comes after the build, which must not link against it.
+      - run: ${{ runner.os == 'Windows' && 'pacman -S --noconfirm mingw-w64-ucrt-x86_64-ffmpeg' || 'brew install --quiet ffmpeg' }}
       - run: ./gradlew --configure-on-demand :shared:desktopTest -PportableTests --console=plain
       - run: ./gradlew --configure-on-demand :desktopApp:${{ runner.os == 'Windows' && 'packageMsi' || 'createDistributable' }} --console=plain
       - run: python3 scripts/test-desktop-player.py

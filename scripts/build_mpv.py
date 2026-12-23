@@ -40,6 +40,9 @@ MESON_OPTIONS = {
 }
 WINDOWS, MACOS = sys.platform == "win32", sys.platform == "darwin"
 JOBS = str(min(os.cpu_count() or 1, 4))
+if MACOS:
+    # Go 1.27's oldest supported version. Every compiler this script or its importers start reads it.
+    os.environ.setdefault("MACOSX_DEPLOYMENT_TARGET", "13.0")
 
 
 def download(name, url, checksum):
@@ -141,10 +144,10 @@ def build_libraries(prefix):
 
 
 def build_once(prefix):
-    """Builds into [prefix] unless this script already did, which lets CI cache only the result."""
-    marker = ROOT / "shared/build/native/mpv/built"
+    """Builds into [prefix] unless this version of the script already did, so CI only has to cache that folder."""
+    marker = prefix / "built-by"
     revision = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-    if marker.is_file() and marker.read_text() == revision and prefix.is_dir():
+    if marker.is_file() and marker.read_text() == revision:
         return
     build(prefix)
     marker.write_text(revision)
@@ -172,4 +175,4 @@ def build(prefix):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prefix", type=Path, required=True)
-    build(parser.parse_args().prefix.resolve())
+    build_once(parser.parse_args().prefix.resolve())

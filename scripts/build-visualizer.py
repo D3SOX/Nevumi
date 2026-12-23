@@ -53,7 +53,4 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--build-type", choices=["Release", "RelWithDebInfo"], default=os.environ.get("NEVUMI_NATIVE_BUILD_TYPE", "Release"))
     args = parser.parse_args()
-    if MACOS:
-        # Go 1.27's oldest supported version. Every compiler called from here reads it.
-        os.environ.setdefault("MACOSX_DEPLOYMENT_TARGET", "13.0")
     build(args.output.resolve(), args.build_type)

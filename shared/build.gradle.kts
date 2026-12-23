@@ -135,7 +135,7 @@ tasks.withType<Test>().configureEach {
         else systemProperty("compose.application.resources.dir", runtime.absolutePath)
         if (providers.gradleProperty("portableTests").isPresent) {
             // Windows and macOS runners have neither the servers of scripts/ci-tests.sh nor Linux's desktop services.
-            val needs = Regex("""\.test-environment|MUSICPLAYER_TEST_|127\.0\.0\.1:145|freedesktop|"(pactl|/bin/sh|bash|mkfifo)"|#!/bin/sh""")
+            val needs = Regex("""\.test-environment|MUSICPLAYER_TEST_|127\.0\.0\.1:145|freedesktop|SecretServiceVault\(|"(pactl|/bin/sh|bash|mkfifo)"|#!/bin/sh""")
             fileTree("src/desktopTest/kotlin").filter { needs.containsMatchIn(it.readText()) }
                 .forEach { filter.excludeTestsMatching("*.${it.nameWithoutExtension}") }
         }
