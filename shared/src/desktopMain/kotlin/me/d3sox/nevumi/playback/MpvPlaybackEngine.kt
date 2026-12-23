@@ -31,11 +31,19 @@ internal interface LibCLocale : Library {
     fun setlocale(category: Int, locale: String): String?
 }
 
-private val numericLocaleLock = Any()
+private val nativeLocaleLock = Any()
 private val nativeLocale by lazy {
     Native.load(if (DesktopSystem.current == DesktopSystem.WINDOWS) "ucrtbase" else "c", LibCLocale::class.java)
 }
-private val numericLocale = if (DesktopSystem.current == DesktopSystem.LINUX) 1 else 4
+/**
+ * The locale categories mpv needs in their plain C form, by the numbers each system gives them. Everywhere that is LC_NUMERIC. On macOS
+ * it is also LC_COLLATE, by which scanf orders character ranges there, so FFmpeg would take the c in a channel name for a capital letter.
+ */
+private val plainLocaleCategories = when (DesktopSystem.current) {
+    DesktopSystem.LINUX -> listOf(1)
+    DesktopSystem.WINDOWS -> listOf(4)
+    DesktopSystem.MACOS -> listOf(4, 1)
+}
 
 internal interface LibMpv : Library {
     fun mpv_create(): Pointer?
@@ -79,9 +87,9 @@ internal class MpvEndFile(pointer: Pointer) : Structure(pointer) {
 
 class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = null, audioDevice: String? = null) : PlaybackEngine {
     private val native = Native.load(mpvLibrary, LibMpv::class.java)
-    private val handle = synchronized(numericLocaleLock) {
+    private val handle = synchronized(nativeLocaleLock) {
         // libmpv requires C numeric parsing, independently of the UI locale.
-        requireNotNull(nativeLocale.setlocale(numericLocale, "C")) { "Could not configure the audio player's numeric locale" }
+        plainLocaleCategories.forEach { requireNotNull(nativeLocale.setlocale(it, "C")) { "Could not configure the audio player's locale" } }
         requireNotNull(native.mpv_create()) { "Could not create audio player" }
     }
     private val lock = Any()

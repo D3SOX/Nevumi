@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build the pinned audio backend: libmpv for CI and AppImages on Linux, and self-contained libmpv and FFmpeg for Windows and macOS."""
 import argparse
+import ctypes
 import hashlib
 import os
 from pathlib import Path
@@ -166,12 +167,23 @@ def build(prefix):
     source = directory / "source"
     unpack(source_archive(), source)
     environment, options = None, ["-Dpulse=enabled", "-Dalsa=enabled"]
+    if MACOS:
+        # mpv only compiles this file for its Cocoa interface, although its Core Audio output uses it as well.
+        recipe, coreaudio = source / "meson.build", "sources += files('audio/out/ao_coreaudio.c',"
+        text = recipe.read_text()
+        if "'osdep/utils-mac.c', 'audio/out" not in text:
+            if coreaudio not in text:
+                raise RuntimeError("mpv's Core Audio sources changed; update scripts/build_mpv.py")
+            recipe.write_text(text.replace(coreaudio, "sources += files('osdep/utils-mac.c', 'audio/out/ao_coreaudio.c',"))
     if WINDOWS or MACOS:
         environment = build_libraries(prefix)
         options = ["-Dprefer_static=true", "-Dwasapi=enabled", "-Dwin32-threads=enabled", "-Dc_link_args=-static", "-Dcpp_link_args=-static"] if WINDOWS \
             else ["-Dprefer_static=true", "-Dcoreaudio=enabled"]
     meson(source, directory / "build", prefix, ["-Dauto_features=disabled", "-Dcplayer=false", "-Dlibmpv=true", "-Dgl=disabled", "-Dbuild-date=false",
                                                *options], environment)
+    if MACOS:
+        # Java resolves symbols when they are first used, so a missing one would only crash the player later. Python resolves all of them.
+        ctypes.CDLL(str(prefix / "lib/libmpv.2.dylib"))
     licenses = prefix / "share/licenses/mpv"
     licenses.mkdir(parents=True, exist_ok=True)
     for name in ["Copyright", "LICENSE.GPL", "LICENSE.LGPL"]:
