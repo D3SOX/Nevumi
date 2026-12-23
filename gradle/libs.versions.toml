@@ -23,7 +23,7 @@ dbus = "5.2.2"
 sshj = "0.50.0"
 bouncycastle = "1.87"
 camerax = "1.7.0"
-zxing = "3.5.4"
+zxing = "3.6.0"
 glance = "1.2.0"
 # The Baseline Profile Gradle plugin and Macrobenchmark share their version.
 benchmark = "1.5.0"
