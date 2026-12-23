@@ -86,7 +86,7 @@ internal fun SoundCloudFeedAccount(controller: MusicController, enabled: Boolean
             signIn.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
             if (signIn.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
             ActionButton(stringResource(if (signIn.signedIn) Res.string.sources_soundcloud_feed_sign_in_again else Res.string.sources_soundcloud_feed_sign_in),
-                AppIcon.CLOUD, enabled = enabled && signIn.progress == null, style = if (signIn.signedIn) ActionStyle.OUTLINED else ActionStyle.TONAL) {
+                AppIcon.CLOUD, enabled = enabled && !signIn.busy, style = if (signIn.signedIn) ActionStyle.OUTLINED else ActionStyle.TONAL) {
                 scope.launch { signIn.start(browser::openUri) }
             }
         }

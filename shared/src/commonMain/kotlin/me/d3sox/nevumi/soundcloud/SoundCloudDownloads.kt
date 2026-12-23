@@ -136,7 +136,16 @@ data class SoundCloudJob(
         SoundCloudJobState.LOST, SoundCloudJobState.CANCELLED)
     /** sc-gate-dl still has the failed job, so it can try another browser mode, another gate link or the SoundCloud stream. */
     val recoverable: Boolean get() = state == SoundCloudJobState.FAILED && remoteId != null && fileName == null
+
+    /**
+     * Whether [track] holds the very file this job saved. A music server that lists no file paths is searched by title and artist,
+     * which another song can share.
+     */
+    internal fun savedAs(track: Track): Boolean = destination == ScGateDestination.CLIENT ||
+        fileName != null && track.sources.any { it.kind == SourceKind.SERVER && it.filePath.isNamed(fileName) }
 }
+
+private fun String?.isNamed(fileName: String) = this != null && (this == fileName || endsWith("/$fileName"))
 
 /** Saves finished downloads on this device. */
 interface DeviceMusicFiles {
@@ -348,14 +357,18 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
     suspend fun checkCapabilities() { profile()?.let { if (!capabilitiesChecked) capabilities(it.baseUrl) } }
 
     /** Null when the listener's account is not signed in, or SoundCloud no longer accepts its sign-in, which the profile then says. */
-    suspend fun feed(cursor: String? = null): SoundCloudFeedPage? = try { client().feed(cursor) }
-        catch (rejected: ScGateException) {
+    suspend fun feed(cursor: String? = null): SoundCloudFeedPage? {
+        val client = client()
+        return try { client.feed(cursor) } catch (rejected: ScGateException) {
             if (rejected.status != 401 && rejected.status != 409) throw rejected
             profiles.withLock {
-                profile()?.copy(feed = false)?.let { store.put("soundcloud:profile", "soundcloud-settings", it); mutableProfile.value = it }
+                // Settings may have switched to another server meanwhile, whose sign-in this says nothing about.
+                profile()?.takeIf { it.baseUrl == client.baseUrl }?.copy(feed = false)
+                    ?.let { store.put("soundcloud:profile", "soundcloud-settings", it); mutableProfile.value = it }
             }
             null
         }
+    }
 
     /** Null without a server, or one too old to stream. */
     suspend fun streamUrl(trackUrl: String): String? =
@@ -651,7 +664,7 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
             val title = job.tags?.title ?: job.track.title
             val artist = job.tags?.artist ?: job.track.artist
             val (track, song) = job.serverSongId?.let { id -> catalogue.firstOrNull { (_, song) -> song.id == id } }
-                ?: catalogue.filter { (_, song) -> song.filePath?.let { it == name || it.endsWith("/$name") } == true }.indexed(replaceable)
+                ?: catalogue.filter { (_, song) -> song.filePath.isNamed(name) }.indexed(replaceable)
                 ?: catalogue.filter { (_, song) -> song.metadata.title.equals(title, ignoreCase = true) &&
                     song.metadata.artist.equals(artist, ignoreCase = true) }.indexed()
                 ?: throw IllegalStateException("The music server has not indexed the song yet. Retry in a moment.")
@@ -676,7 +689,7 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
         return MusicLibrary(store).tracks().flatMap { track ->
             val tagged = track.metadata.title.equals(title, ignoreCase = true) && track.metadata.artist.equals(artist, ignoreCase = true)
             track.sources.filter { source -> source.kind == SourceKind.SERVER && source.id.startsWith(prefix) &&
-                (tagged || fileName != null && source.filePath?.let { it == fileName || it.endsWith("/$fileName") } == true) }
+                (tagged || fileName != null && source.filePath.isNamed(fileName)) }
                 .map { it.id.removePrefix(prefix) }
         }.distinct()
     }

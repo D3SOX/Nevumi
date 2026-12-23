@@ -14,7 +14,6 @@ import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.TrackMetadata
 import me.d3sox.nevumi.library.TrackSource
-import me.d3sox.nevumi.library.inLibrary
 import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.notice_soundcloud_added
@@ -40,16 +39,17 @@ class SoundCloudController internal constructor(private val context: ControllerC
     private val mutableFeed = MutableStateFlow(SoundCloudFeed())
     val feed = mutableFeed.asStateFlow()
     private val feedLoads = Mutex()
+    private val streamed = StreamedSongs(context, library, artwork) { service().artwork(it) }
 
     init {
         soundCloud?.let { service -> context.scope.launch {
-            var account: Pair<String?, Boolean?>? = null
+            var shown: SoundCloudProfile? = null
             service.profile.collect { profile ->
+                // Another server has another feed, and a signed-out account none. This comes before the pages learn of the change,
+                // as they then load the feed again.
+                if (shown?.baseUrl != profile?.baseUrl || shown?.feed == true && profile?.feed != true) mutableFeed.value = SoundCloudFeed()
+                shown = profile
                 context.update { it.copy(soundCloud = profile) }
-                // Another server or account has another feed.
-                val current = profile?.baseUrl to profile?.feed
-                if (account != null && account != current) mutableFeed.value = SoundCloudFeed()
-                account = current
             }
         } }
         soundCloud?.let { service -> context.scope.launch {
@@ -75,10 +75,9 @@ class SoundCloudController internal constructor(private val context: ControllerC
         soundCloud?.let { service -> context.scope.launch {
             service.completed.collect { job ->
                 val trackId = job.trackId
-                // A song streamed before its download is a separate song, which the queue and Now Playing still hold.
-                // Linking it to the download moves those references to the saved song.
-                if (trackId != null) library.trackForSource(sourceId(job.track))?.takeIf { it.id != trackId && !it.inLibrary }
-                    ?.let { libraryController.linkTracks(trackId, it.id).join() }
+                // Nothing separates linked songs again, so one that may only share the download's tags keeps streaming on its own.
+                if (trackId != null && library.findTrack(trackId)?.let(job::savedAs) == true)
+                    streamed.linkTo(trackId, sourceId(job.track)) { libraryController.linkTracks(trackId, it).join() }
                 context.mutableNotices.tryEmit(if (trackId != null) ActionNotice(Res.string.notice_soundcloud_added, arguments = listOf(job.track.title),
                     play = { queueController.playTrack(trackId, listOf(trackId), 0, "SoundCloud") })
                     else ActionNotice(Res.string.notice_soundcloud_saved_outside, ActionDestination.SOUNDCLOUD_DOWNLOADS, arguments = listOf(job.track.title),
@@ -126,14 +125,18 @@ class SoundCloudController internal constructor(private val context: ControllerC
     /** Loads the page at [cursor]; [current] returns the feed when it needs no load any more once earlier loads finished. */
     private suspend fun loadFeed(cursor: String? = null, current: (SoundCloudFeed) -> SoundCloudFeed?) = feedLoads.withLock {
         if (current(mutableFeed.value) != null) return@withLock
-        mutableFeed.update { it.copy(loading = true, error = null) }
+        val server = service().profile.value?.baseUrl
+        // What a server sent or failed with before Settings switched to another one is not part of the new one's feed.
+        fun update(change: (SoundCloudFeed) -> SoundCloudFeed) =
+            mutableFeed.update { if (service().profile.value?.baseUrl == server) change(it) else it }
+        update { it.copy(loading = true, error = null) }
         try {
             reachProfile()
             service().checkCapabilities()
             // Without the listener's account there is no feed; the profile says so.
             if (service().profile.value?.feed != true) return@withLock
             val page = service().feed(cursor) ?: return@withLock
-            mutableFeed.update { feed ->
+            update { feed ->
                 // A song reposted again later would show twice.
                 val known = if (cursor == null) emptyList() else feed.items
                 val ids = known.mapTo(HashSet()) { it.track.id }
@@ -141,8 +144,8 @@ class SoundCloudController internal constructor(private val context: ControllerC
                     loadedAt = if (cursor == null) Clock.System.now().toEpochMilliseconds() else feed.loadedAt)
             }
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Exception) { mutableFeed.update { it.copy(error = failure.message ?: "The SoundCloud feed is unavailable") } }
-        finally { mutableFeed.update { it.copy(loading = false) } }
+        catch (failure: Exception) { update { it.copy(error = failure.message ?: "The SoundCloud feed is unavailable") } }
+        finally { update { it.copy(loading = false) } }
     }
 
     suspend fun feedLogin(): ScGateFeedLogin {
@@ -173,16 +176,17 @@ class SoundCloudController internal constructor(private val context: ControllerC
             catch (failure: Exception) { if (++failures >= 10) throw failure }
         }
         if (login.signedIn) {
-            // Another account may have signed in, whose feed replaces the one shown.
-            mutableFeed.value = SoundCloudFeed()
-            context.state.value.soundCloud?.let { service.capabilities(it.baseUrl) }
+            // Another account may have signed in, whose feed replaces the one shown. A load still running ends first, as its songs
+            // or its rejection belong to the earlier account.
+            feedLoads.withLock {
+                mutableFeed.value = SoundCloudFeed()
+                context.state.value.soundCloud?.let { service.capabilities(it.baseUrl) }
+            }
             // The page that asked for the sign-in may close now, which must not stop the feed from loading.
             context.scope.launch { refreshFeed(force = true) }
         }
         return login
     }
-
-    private val streamed = StreamedSongs(context, library, artwork) { service().artwork(it) }
 
     private fun SoundCloudTrack.streamed() = StreamedSong(TrackMetadata(title, artist, durationMs = durationMs, genres = listOfNotNull(genre)),
         TrackSource(sourceId(this), SourceKind.SOUNDCLOUD, url), artworkUrl)
@@ -196,15 +200,16 @@ class SoundCloudController internal constructor(private val context: ControllerC
             val songs = tracks.map { it.streamed() }
             val ids = streamed.import(songs)
             // The other covers follow while the first song plays.
-            streamed.saveArtwork(songs, ids, first = ids[index]) { queueController.playTrack(ids[index], ids, index, name, request = request).join() }
+            streamed.saveArtwork(songs, ids, first = ids[index]) { current ->
+                queueController.playTrack(current[index], current, index, name, request = request).join()
+            }
         }
     }
 
     fun enqueueSoundCloud(track: SoundCloudTrack, action: QueueAction) = context.action(serialized = false) {
         reachProfile()
         val songs = listOf(track.streamed())
-        val ids = streamed.import(songs)
-        streamed.saveArtwork(songs, ids) { queueController.enqueue(ids, action).join() }
+        streamed.saveArtwork(songs, streamed.import(songs)) { ids -> queueController.enqueue(ids, action).join() }
     }
 
     suspend fun searchSoundCloud(query: String, offset: Int = 0): SoundCloudPage {

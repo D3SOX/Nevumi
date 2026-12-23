@@ -32,7 +32,6 @@ import me.d3sox.nevumi.queue.QueueSection
 import me.d3sox.nevumi.queue.QueueSnapshot
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.TrackSource
-import me.d3sox.nevumi.library.soundCloudUrl
 import me.d3sox.nevumi.queue.QueueEntry
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.notice_paired_device
@@ -594,17 +593,24 @@ class PlaybackController internal constructor(private val context: ControllerCon
             status.sourceId == current.sourceId && status.error == null && track.sources.any { it.id == current.sourceId && it.kind != SourceKind.YOUTUBE } }
     }
 
+    /**
+     * Where each of [track]'s SoundCloud sources streams from, by source ID; linking songs can give one several. They stream
+     * through sc-gate-dl, so without a server that can there are none.
+     */
+    private suspend fun soundCloudStreams(track: Track): Map<String, String> = buildMap {
+        track.sources.filter { it.kind == SourceKind.SOUNDCLOUD }.forEach { source ->
+            try { soundCloud?.streamUrl(source.location)?.let { put(source.id, it) } }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* Another source may play instead. */ }
+        }
+    }
+
     private suspend fun resolve(track: Track, entry: QueueEntry, snapshot: QueueSnapshot, checkAllSources: Boolean, lookup: SourceLookup): PlayableTrack? {
         // Turning YouTube off in Settings also stops this device from streaming the YouTube songs still queued.
         val streams = youTube != null && context.state.value.preferences.youTube
-        // SoundCloud streams through sc-gate-dl, so its songs need a server that can.
-        val soundCloudStream = track.soundCloudUrl?.let { url ->
-            try { soundCloud?.streamUrl(url) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null }
-        }
+        val soundCloudStreams = soundCloudStreams(track)
         val sources = track.sources.filterNot { it.id in failedSources[entry.id].orEmpty() || it.kind == SourceKind.YOUTUBE && !streams ||
-            it.kind == SourceKind.SOUNDCLOUD && soundCloudStream == null }.map { source ->
+            it.kind == SourceKind.SOUNDCLOUD && it.id !in soundCloudStreams }.map { source ->
             if (source.kind.streams) source
             else source.copy(available = source.available && ((!checkAllSources && entry.id != snapshot.currentEntryId) || withContext(Dispatchers.IO) { sourceAccessible(source.location) }))
         }
@@ -613,7 +619,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
         fun SourceKind.onServer() = this == SourceKind.SERVER || this == SourceKind.RADIO || this == SourceKind.PODCAST
         fun streamed(source: TrackSource): String = when (source.kind) {
             SourceKind.YOUTUBE -> requireNotNull(youTube).playbackLocation(source.location)
-            SourceKind.SOUNDCLOUD -> requireNotNull(soundCloudStream)
+            SourceKind.SOUNDCLOUD -> soundCloudStreams.getValue(source.id)
             else -> source.location
         }
         val location = if (source.kind.onServer()) {

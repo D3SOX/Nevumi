@@ -14,6 +14,7 @@ import me.d3sox.nevumi.app.*
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.settings.TrackAction
+import me.d3sox.nevumi.soundcloud.SoundCloudTrack
 import me.d3sox.nevumi.youtube.YouTubeCollectionKind
 import me.d3sox.nevumi.youtube.YouTubeDestination
 import kotlinx.coroutines.CancellationException
@@ -118,7 +119,8 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     // One that only streams from SoundCloud is saved like a SoundCloud result.
     val soundCloudTrack = remember(track) { track.asSoundCloudTrack() }?.takeIf { state.soundCloud != null }
     val soundCloudOnly = soundCloudTrack != null && !track.inLibrary && !youTubeOnly
-    var soundCloudOptions by remember { mutableStateOf(false) }
+    // The song the download options opened for, which stays theirs when playback moves on.
+    var soundCloudOptions by remember { mutableStateOf<SoundCloudTrack?>(null) }
     fun inLibrary(matches: (Track) -> Boolean) = track.inLibrary || state.tracks.any { it.inLibrary && matches(it) }
     fun available(action: TrackAction): Boolean = when (action) {
         TrackAction.NONE, TrackAction.PLAY -> false
@@ -149,7 +151,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
             TrackAction.RATE -> rating = true
             TrackAction.ADD_TO_PLAYLIST -> playlistPicker = true
             TrackAction.DOWNLOAD -> if (youTubeOnly) controller.downloadFromYouTube(track.id, YouTubeDestination.DEVICE, state.preferences.youTubeReviewTags)
-                else if (soundCloudOnly) soundCloudOptions = true
+                else if (soundCloudOnly) soundCloudOptions = soundCloudTrack
                 else controller.downloadTracks(listOf(track.id))
             // A credit like "Go, Go" names one artist but can still be kept together, so the chooser opens for it too.
             TrackAction.GO_ARTIST -> if (artists.size == 1 && splitting.joinedNames(track.metadata).isEmpty()) navigate(LibraryTab.ARTISTS, artists.single()) else choosingArtist = true
@@ -167,7 +169,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     Box(if (rightClickMenu) Modifier.onSecondaryClick(openMenu) else Modifier) {
         content(::available, ::perform, openMenu, menu && artworkPlaced)
     }
-    if (soundCloudOptions) soundCloudTrack?.let { song -> SoundCloudDownloadSheet(song, state, controller) { soundCloudOptions = false } }
+    soundCloudOptions?.let { song -> SoundCloudDownloadSheet(song, state, controller) { soundCloudOptions = null } }
     if (menu) {
         val imageUnavailable = stringResource(Res.string.player_image_unavailable)
         val shareLink = rememberShareLink(controller, shareIds(controller, listOf(track)), track.metadata.title)

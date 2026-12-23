@@ -587,7 +587,10 @@ class SoundCloudDownloadsTest {
             }
             val job = withTimeout(10_000) { completed.await() }
             assertTrue(scanned)
-            assertNotNull(library.findTrack(assertNotNull(job.trackId))) to native
+            val added = assertNotNull(library.findTrack(assertNotNull(job.trackId)))
+            // A song found only by its tags may be another one, so it must not take over the references of the song streamed before.
+            assertEquals(native, job.savedAs(added))
+            added to native
         } finally { downloads.closeAndJoin(); http.close(); store.close(); directory.toFile().deleteRecursively() }
     }
 

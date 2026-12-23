@@ -1,11 +1,13 @@
 package me.d3sox.nevumi.app
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.d3sox.nevumi.artwork.ArtworkLibrary
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.TrackMetadata
 import me.d3sox.nevumi.library.TrackSource
+import me.d3sox.nevumi.library.inLibrary
 
 /** A song to stream from outside the library, such as from YouTube or SoundCloud. */
 internal class StreamedSong(val metadata: TrackMetadata, val source: TrackSource, val artworkUrl: String?)
@@ -16,6 +18,16 @@ internal class StreamedSong(val metadata: TrackMetadata, val source: TrackSource
  */
 internal class StreamedSongs(private val context: ControllerContext, private val library: MusicLibrary, private val artwork: ArtworkLibrary?,
     private val loadArtwork: suspend (url: String) -> ByteArray) {
+    // Songs reach the queue by ID, and a finished download removes one, so the two take turns.
+    private val handover = Mutex()
+
+    /**
+     * Passes the song streaming [sourceId] to [link], which merges it into its saved copy [trackId]. A song streamed before its
+     * download is a separate song, which the queue and Now Playing still hold, so linking moves those references to the saved one.
+     */
+    suspend fun linkTo(trackId: String, sourceId: String, link: suspend (streamedId: String) -> Unit) = handover.withLock {
+        library.trackForSource(sourceId)?.takeIf { it.id != trackId && !it.inLibrary }?.let { link(it.id) }
+    }
 
     /** The library songs that stream [songs], kept out of the library views; the same source always maps to the same song. */
     suspend fun import(songs: List<StreamedSong>): List<String> {
@@ -34,10 +46,14 @@ internal class StreamedSongs(private val context: ControllerContext, private val
     /**
      * Saves the covers of songs that have none yet; songs of one album share a cover, which is fetched once. The songs show their
      * covers as loading from before [publish] puts them on screen, such as in the queue, until each download ends. [first]'s
-     * cover is saved before [publish] runs.
+     * cover is saved before [publish] runs. [publish] gets the songs' current IDs, as a download that finished meanwhile
+     * replaced its song's.
      */
-    suspend fun saveArtwork(songs: List<StreamedSong>, ids: List<String>, first: String? = null, publish: suspend () -> Unit = {}) {
-        if (artwork == null) return publish()
+    suspend fun saveArtwork(songs: List<StreamedSong>, ids: List<String>, first: String? = null, publish: suspend (ids: List<String>) -> Unit) {
+        suspend fun publishCurrent() = handover.withLock {
+            publish(songs.zip(ids) { song, id -> library.trackForSource(song.source.id)?.id ?: id })
+        }
+        if (artwork == null) return publishCurrent()
         // Covers another action already downloads stay with it, so neither clears the other's loading state.
         val owned = linkedMapOf<String, String>()
         context.update { state ->
@@ -59,7 +75,7 @@ internal class StreamedSongs(private val context: ControllerContext, private val
         }
         try {
             first?.let { save(it) }
-            publish()
+            publishCurrent()
             owned.keys.toList().forEach { save(it) }
         } finally {
             context.update { it.copy(downloadingArtwork = it.downloadingArtwork - owned.keys) }
