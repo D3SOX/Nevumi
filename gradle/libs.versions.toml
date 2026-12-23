@@ -30,7 +30,7 @@ benchmark = "1.5.0"
 profileinstaller = "1.4.1"
 uiautomator = "2.4.1"
 # Macrobenchmark depends on 6.4.0, which has GHSA-9rm7-3qhh-h2mc.
-wire = "6.4.7"
+wire = "7.2.2"
 # JitPack builds this from a movable tag, so gradle/verification-metadata.xml pins its checksums. After a bump, regenerate them with
 # ./gradlew --write-verification-metadata sha256 :shared:dependencies --configuration desktopRuntimeClasspath
 newpipeExtractor = "v0.27.2"
