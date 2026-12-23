@@ -56,6 +56,7 @@ compose.desktop {
                 perUserInstall = true
                 upgradeUuid = "a1af0e24-b719-4028-98c4-77a469278dbc"
                 menu = true
+                menuGroup = "Nevumi"
                 dirChooser = true
             }
             macOS {

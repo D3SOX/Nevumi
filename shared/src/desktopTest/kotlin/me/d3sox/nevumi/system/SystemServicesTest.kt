@@ -1,17 +1,26 @@
 package me.d3sox.nevumi.system
 
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import me.d3sox.nevumi.library.FileSystemEditAccess
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.LocalFiles
 import me.d3sox.nevumi.library.WatchingLocalFiles
+import me.d3sox.nevumi.playback.MpvPlaybackEngine
+import me.d3sox.nevumi.playback.PlayableTrack
 import me.d3sox.nevumi.security.desktopCredentialVault
 import me.d3sox.nevumi.storage.openMusicStore
 import org.junit.Assume.assumeTrue
+import java.io.ByteArrayInputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.sound.sampled.AudioFileFormat
+import javax.sound.sampled.AudioFormat
+import javax.sound.sampled.AudioInputStream
+import javax.sound.sampled.AudioSystem
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,6 +64,28 @@ class SystemServicesTest {
     @Test fun theSystemReportsItsNetworkAndAccentColor() {
         assertTrue(SystemNative.network() in 0..3)
         assertTrue(SystemNative.accentColor() in 0..0xFFFFFF)
+    }
+
+    @Test fun thePlayingSongsFileCanBeReplacedRenamedAndDeleted() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-open-file")
+        try {
+            // Long enough that mpv has not read all of it.
+            val song = directory.resolve("song.wav").toFile()
+            val format = AudioFormat(48_000f, 16, 2, true, false)
+            AudioInputStream(ByteArrayInputStream(ByteArray(60 * 48_000 * 4)), format, 60L * 48_000).use { AudioSystem.write(it, AudioFileFormat.Type.WAVE, song) }
+            MpvPlaybackEngine("null").use { engine ->
+                engine.load(PlayableTrack("song", song.path))
+                withTimeout(10_000) { engine.status.first { it.playing && it.positionMs > 200 } }
+                val staged = directory.resolve("staged").toFile().apply { writeText("edited") }
+                FileSystemEditAccess.replace(song.path, staged)
+                assertEquals("edited", song.readText())
+                assertEquals(listOf("song.wav"), directory.toFile().list()?.toList())
+                FileSystemEditAccess.rename(song.path, "renamed.wav")
+                FileSystemEditAccess.delete(directory.resolve("renamed.wav").toString())
+                assertEquals(emptyList(), directory.toFile().list()?.toList())
+                assertTrue(engine.status.value.playing, "Playback must go on")
+            }
+        } finally { directory.toFile().deleteRecursively() }
     }
 
     @Test fun musicAddedMovedAndDeletedInNestedFoldersIsNoticed() = runBlocking {
