@@ -116,6 +116,11 @@ jobs:
         uses: ./.github/actions/apt-install
         with:
           packages: cmake ninja-build libsdl2-dev libgl1-mesa-dev
+      # CodeQL refuses to analyze Kotlin 2.5 until https://github.com/github/codeql/issues/23167 is fixed, so this job
+      # compiles with the last version it supports. Remove this step once a CodeQL release supports the app's version.
+      - name: Use a Kotlin version that CodeQL supports
+        if: matrix.language == 'java-kotlin'
+        run: sed -i 's/^kotlin = ".*"$/kotlin = "2.4.21"/' gradle/libs.versions.toml
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
