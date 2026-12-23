@@ -73,7 +73,7 @@ private class AwtTrayIcon(controller: MusicController, icon: BufferedImage, show
     private val next = item(Res.string.next_track) { controller.skip(1) }
     // AWT picks the size that fits the screen's scaling, and shrinks a single large icon coarsely.
     private val icons = SystemTray.getSystemTray().trayIconSize.width.let { size ->
-        BaseMultiResolutionImage(*listOf(size, size * 3 / 2, size * 2).map { scaledIcon(icon, it) }.toTypedArray())
+        BaseMultiResolutionImage(scaledIcon(icon, size), scaledIcon(icon, size * 3 / 2), scaledIcon(icon, size * 2))
     }
     private val tray = TrayIcon(icons, "Nevumi", PopupMenu().apply {
         add(toggle); add(previous); add(next); addSeparator(); add(item(Res.string.tray_show, show)); add(item(Res.string.tray_quit, quit))

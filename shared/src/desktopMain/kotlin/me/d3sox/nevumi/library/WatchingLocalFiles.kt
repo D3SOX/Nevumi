@@ -143,22 +143,23 @@ class WatchingLocalFiles(private val library: MusicLibrary, artwork: ArtworkLibr
         try {
             while (currentCoroutineContext().isActive) {
                 // A library folder on a disconnected drive is watched once it returns.
-                val roots = roots().map { Path.of(it) }.filter { Files.isDirectory(it) }
+                val chosen = roots().map { Path.of(it) }
+                val roots = chosen.filter { Files.isDirectory(it) }
                 if (roots != watched) {
                     watcher?.close()
                     watcher = if (roots.isEmpty()) null else folderTreeWatcher(roots)
                     // At startup the controller scans what changed while the app was closed. A folder added later may have changed before its
                     // watch existed, and one that was watched before while the watch was replaced.
                     if (started) pending.addAll(scanner.pendingRefreshLocations().map { Path.of(it) }.filter { it in roots })
-                    // A vanished library folder is scanned as it was, which marks its songs unavailable.
-                    if (started) pending.addAll(watched - roots.toSet())
+                    // A vanished library folder is scanned as it was, which marks its songs unavailable. One that was removed from the
+                    // library must not be, since a scan would add it again.
+                    pending.addAll(watched.filter { it in chosen && it !in roots })
                     watched = roots
                 }
                 started = true
-                if (watcher == null) { delay(1_000); continue }
                 val now = System.currentTimeMillis()
                 if (pending.isNotEmpty() && pendingSince == 0L) pendingSince = now
-                val changed = watcher.poll(if (pending.isEmpty()) 1_000 else 300)
+                val changed = watcher?.poll(if (pending.isEmpty()) 1_000 else 300) ?: emptyList<Path>().also { delay(1_000) }
                 if (changed.isEmpty() || pending.isNotEmpty() && now - pendingSince >= 1_000) {
                     val folders = foldersToScan(pending, watched)
                     pending.clear()

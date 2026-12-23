@@ -84,6 +84,7 @@ class SystemServicesTest {
             LocalFiles(library).scan(root.toString(), force = false) { }
             // Windows refuses this while something watches the folders inside.
             expectChange(root) { Files.move(root.resolve("Artist"), directory.resolve("Moved")) }
+            expectChange(root) { root.toFile().deleteRecursively() }
             collector.cancel()
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
