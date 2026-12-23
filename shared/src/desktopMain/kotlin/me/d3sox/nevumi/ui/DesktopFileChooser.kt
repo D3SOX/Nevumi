@@ -53,10 +53,6 @@ private object WindowsFileChooser : DesktopFileChooser {
     }
 }
 
-/** macOS keeps a name typed without an extension, which opening would not offer again. It only asked about replacing that exact name. */
-internal fun File.withExtension(types: FileTypes): File =
-    if (extension.lowercase() in types.extensions) this else File("$path.${types.extensions.first()}").takeUnless { it.exists() } ?: this
-
 /** AWT shows macOS's native panels. */
 private object MacFileChooser : DesktopFileChooser {
     override suspend fun choose(title: String, directory: Boolean, types: FileTypes?, saveName: String?): File? = withContext(Dispatchers.IO) {
@@ -65,15 +61,29 @@ private object MacFileChooser : DesktopFileChooser {
         EventQueue.invokeAndWait {
             if (directory) System.setProperty(FOLDERS, "true")
             try {
-                val dialog = FileDialog(Frame.getFrames().firstOrNull { it.isActive }, title, if (saveName == null) FileDialog.LOAD else FileDialog.SAVE)
-                if (saveName != null) dialog.file = saveName
-                else if (types != null) dialog.setFilenameFilter { _, name -> name.substringAfterLast('.').lowercase() in types.extensions }
-                dialog.isVisible = true
-                chosen = dialog.file?.let { File(dialog.directory, it) }?.let { if (saveName != null && types != null) it.withExtension(types) else it }
-                dialog.dispose()
+                chosen = if (saveName != null) chooseTarget(title, types, saveName) else show(title, FileDialog.LOAD) {
+                    if (types != null) setFilenameFilter { _, name -> name.substringAfterLast('.').lowercase() in types.extensions }
+                }
             } finally { System.clearProperty(FOLDERS) }
         }
         chosen
+    }
+
+    /**
+     * macOS keeps a name typed without an extension, which opening would not offer again. It only asked about replacing
+     * that exact name, so when the complete one exists, the panel opens again with it.
+     */
+    private fun chooseTarget(title: String, types: FileTypes?, name: String, folder: String? = null): File? {
+        val typed = show(title, FileDialog.SAVE) { file = name; directory = folder } ?: return null
+        if (types == null || typed.extension.lowercase() in types.extensions) return typed
+        val complete = File("$typed.${types.extensions.first()}")
+        return if (complete.exists()) chooseTarget(title, types, complete.name, complete.parent) else complete
+    }
+
+    private fun show(title: String, mode: Int, configure: FileDialog.() -> Unit): File? {
+        val dialog = FileDialog(Frame.getFrames().firstOrNull { it.isActive }, title, mode).apply(configure)
+        dialog.isVisible = true
+        return dialog.file?.let { File(dialog.directory, it) }.also { dialog.dispose() }
     }
 
     private const val FOLDERS = "apple.awt.fileDialogForDirectories"
