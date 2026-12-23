@@ -8,6 +8,10 @@ import org.jaudiotagger.audio.AudioFile
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.Tag
+import org.jaudiotagger.tag.id3.AbstractID3v2Frame
+import org.jaudiotagger.tag.id3.ID3v22Tag
+import org.jaudiotagger.tag.id3.ID3v23Tag
+import org.jaudiotagger.tag.id3.framebody.FrameBodyTCON
 import org.jaudiotagger.tag.wav.WavTag
 import me.d3sox.nevumi.artwork.ArtworkLibrary
 
@@ -16,6 +20,16 @@ val localMusicExtensions = setOf("mp3", "m4a", "wav", "flac")
 
 /** The tag a file's fields are read from, which in a WAV file with an ID3 tag is that tag rather than the INFO chunk. */
 val AudioFile.fieldTag: Tag? get() = tag.let { if (it is WavTag && it.isExistingId3Tag) it.getID3Tag() else it }
+
+/** How ID3v2.2 and 2.3 refer to a standard genre by its number, as in "(18)", "(18)Minimal" or "18", or to a remix or cover. */
+private val numberedGenre = Regex("""\((\d+|RX|CR)\).*|\d+|RX|CR""")
+
+/** Every genre of the tag. For ID3v2.2 and 2.3 the tag library drops all parentheses, so there it only resolves [numberedGenre]s. */
+private fun Tag.genres(): List<String> {
+    if (this !is ID3v22Tag && this !is ID3v23Tag) return getAll(FieldKey.GENRE)
+    val values = ((getFirstField(FieldKey.GENRE) as? AbstractID3v2Frame)?.body as? FrameBodyTCON)?.values.orEmpty()
+    return values.map { if (numberedGenre.matches(it)) FrameBodyTCON.convertID3v23GenreToGeneric(it) else it }
+}
 
 /**
  * Maps a parsed file's tags to track metadata; [name] titles a file without a title tag.
@@ -45,7 +59,7 @@ fun AudioFile.trackMetadata(name: String, folder: String, albumArtistFallback: B
         album = field(FieldKey.ALBUM),
         // Milliseconds rather than whole seconds, so a length is rounded once, wherever it is shown or compared.
         durationMs = (audioHeader.preciseTrackLength * 1_000).roundToLong(),
-        genres = tag?.getAll(FieldKey.GENRE).orEmpty().map { it.trimEnd('\u0000') }.filter { it.isNotBlank() },
+        genres = tag?.genres().orEmpty().map { it.trimEnd('\u0000') }.filter { it.isNotBlank() },
         albumArtist = field(FieldKey.ALBUM_ARTIST).ifBlank { if (albumArtistFallback) artist else "" },
         trackNumber = number.substringBefore('/').toIntOrNull() ?: 0,
         discNumber = field(FieldKey.DISC_NO).substringBefore('/').toIntOrNull() ?: 1,

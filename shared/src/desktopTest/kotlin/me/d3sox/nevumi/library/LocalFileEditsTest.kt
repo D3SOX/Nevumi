@@ -1122,6 +1122,29 @@ class LocalFileEditsTest {
     }
 
     @Test
+    fun id3v23GenresKeepTheirParenthesesAndResolveNumberedOnes() = runBlocking {
+        val directory = Files.createTempDirectory("id3v23-genres")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        try {
+            val library = MusicLibrary(store)
+            val edits = LocalFileEdits(store, library, directory.resolve("edits").toString())
+            for ((index, genre) in listOf("Techno (Peak Time / Driving)" to "Techno (Peak Time / Driving)", "(18)" to "Techno", "18" to "Techno").withIndex()) {
+                val audio = directory.resolve("song-$index.mp3")
+                val writer = ProcessBuilder("ffmpeg", "-hide_banner", "-loglevel", "error", "-i",
+                    Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.mp3").toString(),
+                    "-c", "copy", "-id3v2_version", "3", "-metadata", "genre=${genre.first}", audio.toString())
+                    .redirectError(ProcessBuilder.Redirect.INHERIT).start()
+                check(writer.waitFor() == 0)
+                val track = LocalFiles(library).scan(audio.toString()).single()
+                assertEquals(listOf(genre.second), track.metadata.genres)
+                // Editing another field writes the genres back.
+                edits.editTags(track.id, edits.readTags(track.id).copy(title = "Edited title"))
+                assertEquals(listOf(genre.second), LocalFiles(library).scan(audio.toString()).single().metadata.genres)
+            }
+        } finally { store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
     fun undoRefusesToOverwriteAFileThatAnotherApplicationChanged() = runBlocking {
         val directory = Files.createTempDirectory("local-tag-conflict")
         val store = openMusicStore(directory.resolve("library.db").toString())
