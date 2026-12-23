@@ -36,12 +36,20 @@ private class NativeVisualizerAudio : DesktopVisualizerAudio {
         }
         try {
             val samples = FloatArray(4_096)
+            val opened = System.nanoTime()
+            var heard = false
             while (running.get()) {
-                val count = SystemNative.readOwnAudio(handle, samples)
-                if (count > 0) VisualizerPcm.writeStereo(samples.copyOf(count))
+                val captured = samples.copyOf(SystemNative.readOwnAudio(handle, samples))
+                if (captured.isNotEmpty()) VisualizerPcm.writeStereo(captured)
+                // macOS does not report a denied permission. It delivers silence instead.
+                if (!heard && captured.any { it != 0f }) { heard = true; mutableNotice.value = null }
+                else if (!heard && DesktopSystem.current == DesktopSystem.MACOS && System.nanoTime() - opened > SILENCE_NANOS)
+                    mutableNotice.value = Res.string.sources_visualizer_unsupported_macos
             }
         } finally { SystemNative.closeOwnAudio(handle) }
     }
 
     override fun close() = running.set(false)
+
+    private companion object { const val SILENCE_NANOS = 5_000_000_000L }
 }

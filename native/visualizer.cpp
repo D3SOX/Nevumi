@@ -95,7 +95,8 @@ void openWindow(Visualizer& visualizer, int width, int height) {
 #endif
 #ifdef _WIN32
     glewExperimental = GL_TRUE;
-    if (glewInit() != GLEW_OK) throw std::runtime_error("MilkDrop requires OpenGL 3.3 or OpenGL ES 3.0");
+    // Without a proper graphics driver, SDL returns Windows' own OpenGL 1.1 context, where projectM would call missing functions.
+    if (glewInit() != GLEW_OK || !GLEW_VERSION_3_3) throw std::runtime_error("MilkDrop requires OpenGL 3.3 or OpenGL ES 3.0");
 #endif
 }
 

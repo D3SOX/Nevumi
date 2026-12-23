@@ -62,7 +62,14 @@ jobs:
           path: shared/build/native/mpv/prefix
           key: ${{ steps.mpv.outputs.cache-primary-key }}
       # The bundled FFmpeg cannot encode the songs the tests make. It comes after the build, which must not link against it.
-      - run: ${{ runner.os == 'Windows' && 'pacman -S --noconfirm mingw-w64-ucrt-x86_64-ffmpeg' || 'brew install --quiet ffmpeg' }}
+      - if: runner.os == 'macOS'
+        run: brew install --quiet ffmpeg
+      # Windows runners have no graphics driver, so Mesa draws the visualizer. Windows prefers a library beside the program.
+      - if: runner.os == 'Windows'
+        run: |
+          pacman -S --noconfirm mingw-w64-ucrt-x86_64-{ffmpeg,mesa}
+          cp /ucrt64/bin/opengl32.dll "$(cygpath "$JAVA_HOME_21_X64")/bin/"
+          echo "NEVUMI_TEST_OPENGL=$(cygpath -m /ucrt64/bin/opengl32.dll)" >> "$(cygpath "$GITHUB_ENV")"
       - run: ./gradlew --configure-on-demand :shared:desktopTest -PportableTests --console=plain
       - run: ./gradlew --configure-on-demand :desktopApp:${{ runner.os == 'Windows' && 'packageMsi' || 'createDistributable' }} --console=plain
       - run: python3 scripts/test-desktop-player.py

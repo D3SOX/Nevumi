@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 WINDOWS = sys.platform == "win32"
 IMAGE = ROOT / "desktopApp/build/compose/binaries/main/app" / ("Nevumi" if WINDOWS else "Nevumi.app")
 JAVA = Path(os.environ["JAVA_HOME"]) / "bin"
+# A software opengl32.dll for Windows machines without a graphics driver, such as hosted runners.
+OPENGL = os.environ.get("NEVUMI_TEST_OPENGL")
 
 
 def launcher(image):
@@ -104,12 +106,12 @@ class DesktopPlayerTest(unittest.TestCase):
         configuration = jars / "Nevumi.cfg"
         text = configuration.read_text().replace("app.mainclass=me.d3sox.nevumi.desktop.MainKt", f"app.mainclass={name}")
         configuration.write_text(text.replace("[Application]", "[Application]\napp.classpath=$APPDIR/probe.jar"))
+        if OPENGL:
+            shutil.copy(OPENGL, image)
         if not WINDOWS:
             subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(image)], check=True)
         return subprocess.run([str(launcher(image))], capture_output=True, text=True, errors="replace", timeout=120)
 
-    # Hosted Windows runners have no OpenGL 3.3, unless NEVUMI_TEST_OPENGL says that this machine does.
-    @unittest.skipIf(WINDOWS and not os.environ.get("NEVUMI_TEST_OPENGL"), "Needs OpenGL 3.3")
     def test_packaged_visualizer_renders_audio(self):
         result = self.run_probe("VisualizerProbe")
         self.assertIn("Packaged MilkDrop ready", result.stdout, result.stdout + result.stderr)
