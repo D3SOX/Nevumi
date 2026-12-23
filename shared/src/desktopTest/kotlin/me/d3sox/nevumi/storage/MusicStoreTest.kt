@@ -140,4 +140,24 @@ class MusicStoreTest {
             observer.cancel()
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
+
+    @Test
+    fun aLargeKindIsReadInPagesWithoutSkippingOrRepeatingRecords() = runBlocking {
+        val directory = Files.createTempDirectory("paged-records")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        suspend fun read(since: Long? = null) = buildList { store.forEach<Int>("listens", since) { add(it) } }
+        try {
+            store.transaction { for (number in 0 until 1_200) store.put("listen:$number", "listens", number) }
+            store.put("track:song", "tracks", -1)
+            assertEquals((0 until 1_200).toList(), read().sorted())
+            val revision = store.revision("listens")
+            assertEquals(emptyList(), read(revision))
+            store.transaction { for (number in 0 until 1_100) store.put("listen:$number", "listens", number + 5_000) }
+            assertEquals((5_000 until 6_100).toList(), read(revision))
+            // Changing records while reading them, as relinking songs does, reads each of them once.
+            var changed = 0
+            store.forEach<Int>("listens") { value -> changed++; store.put("listen:${if (value >= 5_000) value - 5_000 else value}", "listens", value + 10_000) }
+            assertEquals(1_200, changed)
+        } finally { store.close(); directory.toFile().deleteRecursively() }
+    }
 }
