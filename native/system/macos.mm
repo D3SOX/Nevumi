@@ -15,6 +15,16 @@
 #include <deque>
 #include <vector>
 
+/** macOS hides the notifications of the app in front unless it asks to show them. */
+@interface NevumiNotificationPresenter : NSObject <UNUserNotificationCenterDelegate>
+@end
+@implementation NevumiNotificationPresenter
+- (void)userNotificationCenter:(UNUserNotificationCenter*)center willPresentNotification:(UNNotification*)notification
+         withCompletionHandler:(void (^)(UNNotificationPresentationOptions))completionHandler {
+    completionHandler(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList);
+}
+@end
+
 namespace {
 NSString* text(JNIEnv* env, jstring value) {
     if (!value) return nil;
@@ -225,7 +235,9 @@ NEVUMI_SYSTEM(void, notify)(JNIEnv* env, jobject, jstring title, jstring message
         auto* content = [UNMutableNotificationContent new];
         content.title = text(env, title);
         content.body = text(env, message);
+        static NevumiNotificationPresenter* presenter = [NevumiNotificationPresenter new];
         auto* center = UNUserNotificationCenter.currentNotificationCenter;
+        center.delegate = presenter;
         [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert completionHandler:^(BOOL granted, NSError*) {
             if (granted) [center addNotificationRequest:[UNNotificationRequest requestWithIdentifier:NSUUID.UUID.UUIDString content:content trigger:nil]
                                   withCompletionHandler:nil];
