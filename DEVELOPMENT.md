@@ -25,7 +25,7 @@ Pull requests run the app suites when app, build, fixture or app-packaging input
 ./gradlew :androidApp:connectedDebugAndroidTest
 ```
 
-On Windows and macOS, add `-PportableTests` to run the desktop tests that need neither Linux services nor the server fixtures. `packages.yml` does that, checks the packaged app with `scripts/test-desktop-player.py` and packages it with `scripts/package-desktop.py`.
+On Windows and macOS, add `-PportableTests` to run the desktop tests that cover system differences and need neither Linux services nor the server fixtures. `packages.yml` does that, checks the packaged app with `scripts/test-desktop-player.py` and packages it with `scripts/package-desktop.py`.
 
 `native/system` holds the services that Windows and macOS only offer to native code, such as media controls, file dialogs and notifications. Linux reaches the same services over D-Bus.
 
