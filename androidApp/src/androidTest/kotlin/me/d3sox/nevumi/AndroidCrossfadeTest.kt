@@ -8,7 +8,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import me.d3sox.nevumi.playback.AndroidExoPlaybackEngine
 import me.d3sox.nevumi.playback.CrossfadePlaybackEngine
 import me.d3sox.nevumi.playback.PlayableTrack
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -74,11 +73,7 @@ class AndroidCrossfadeTest {
             assertEquals(1.0, middle.volume, 0.001)
             engine.pause()
             withTimeout(2_000) { engine.status.first { !it.playing && it.fadingOut?.playing == false } }
-            delay(150)
-            val paused = engine.status.value
-            delay(250)
-            assertEquals(paused.positionMs.toDouble(), engine.status.value.positionMs.toDouble(), 60.0)
-            assertEquals(requireNotNull(paused.fadingOut).positionMs.toDouble(), requireNotNull(engine.status.value.fadingOut).positionMs.toDouble(), 60.0)
+            engine.status.awaitPausedCrossfade()
             engine.play()
             withTimeout(6_000) { engine.status.first { it.entryId == "tone-1" && it.ended } }
             assertEquals(2, captures.size)

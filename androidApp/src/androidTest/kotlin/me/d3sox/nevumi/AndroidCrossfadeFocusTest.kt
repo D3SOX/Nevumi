@@ -9,7 +9,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.d3sox.nevumi.playback.AndroidPlaybackEngine
 import me.d3sox.nevumi.playback.PlayableTrack
 import me.d3sox.nevumi.playback.RepeatMode
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -44,14 +43,10 @@ class AndroidCrossfadeFocusTest {
                     val overlap = withTimeout(10_000) { engine.status.first { it.playing && it.positionMs >= 200 && it.fadingOut?.playing == true } }
                     instrumentation.runOnMainSync { assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(interruption)) }
                     withTimeout(3_000) { engine.status.first { !it.playing && it.fadingOut?.playing == false } }
-                    delay(150)
-                    val paused = engine.status.value
+                    val paused = engine.status.awaitPausedCrossfade()
                     assertTrue("A transient interruption lost the user's playback intent", paused.playWhenReady)
                     assertEquals(overlap.playbackId, paused.playbackId)
                     assertEquals(overlap.fadingOut?.playbackId, paused.fadingOut?.playbackId)
-                    delay(200)
-                    assertEquals(paused.positionMs.toDouble(), engine.status.value.positionMs.toDouble(), 75.0)
-                    assertEquals(requireNotNull(paused.fadingOut).positionMs.toDouble(), requireNotNull(engine.status.value.fadingOut).positionMs.toDouble(), 75.0)
                     instrumentation.runOnMainSync { audio.abandonAudioFocusRequest(interruption) }
                     val resumed = withTimeout(3_000) { engine.status.first { it.playing && it.fadingOut?.playing == true } }
                     assertEquals(overlap.playbackId, resumed.playbackId)
