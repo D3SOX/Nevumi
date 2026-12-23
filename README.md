@@ -55,7 +55,7 @@ These Android emulator screenshots use a fictional library.
 
 ## Platforms and servers
 
-Android requires Android 12 or newer. APKs include arm64 and x86_64 native libraries. Linux and Windows packages target x86_64. Windows requires Windows 10 or newer. macOS requires macOS 13 or newer, with separate packages for Apple silicon and Intel. MilkDrop needs OpenGL 3.3 on desktops or OpenGL ES 3.0 on Android.
+Android requires Android 12 or newer. APKs include arm64 and x86_64 native libraries. Linux and Windows packages target x86_64. Windows requires Windows 10 or newer. macOS packages require Apple silicon and macOS 13 or newer. MilkDrop needs OpenGL 3.3 on desktops or OpenGL ES 3.0 on Android.
 
 The client uses the Subsonic REST API with token authentication, starting at API 1.13.0. Library discovery supports empty-search enumeration, album pagination and directory browsing. Streaming, downloads, playlists, favorites, ratings and scrobbling work through that API. Navidrome's native API is only used for remote file editing over SFTP and for uploading playlist covers. It signs in with the account password instead of a token. Other servers keep playlist covers in the app. Internet radio, podcasts, share links and the bookmarks that keep episode positions use the same API on servers that offer them.
 
@@ -153,7 +153,7 @@ The files are not signed yet, so Windows may show "Windows protected your PC". C
 
 ### macOS
 
-Download the `.dmg` for your Mac from [GitHub Releases](https://github.com/D3SOX/Nevumi/releases): `arm64` for Apple silicon, `x86_64` for Intel. Open it and drag Nevumi to Applications.
+Nevumi needs a Mac with Apple silicon. Download the `.dmg` from [GitHub Releases](https://github.com/D3SOX/Nevumi/releases), open it and drag Nevumi to Applications.
 
 Nevumi is not notarized by Apple yet, so macOS blocks the first launch. Open **System Settings**, go to **Privacy & Security** and choose **Open Anyway**.
 
