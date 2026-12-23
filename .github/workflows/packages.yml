@@ -3,8 +3,6 @@ name: Windows and macOS packages
 on:
   workflow_call:
   workflow_dispatch:
-  push:
-    branches: [windows-macos-support]
 permissions:
   contents: read
 jobs:
