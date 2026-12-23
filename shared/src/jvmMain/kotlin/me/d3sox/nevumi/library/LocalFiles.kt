@@ -131,14 +131,21 @@ class LocalFiles(private val library: MusicLibrary, private val artwork: Artwork
             val sourceId = "local:${canonical.path}"
             val cached = previous[sourceId]
             val source = cached?.sources?.firstOrNull { it.id == sourceId }
-            if (!force && source?.available == true && source.modifiedAt == file.lastModified() &&
-                source.indexedSize > 0 && source.indexedSize == file.length() && source.indexFormat == LOCAL_INDEX_FORMAT &&
+            val unchanged = source?.available == true && source.modifiedAt == file.lastModified() &&
+                source.indexedSize > 0 && source.indexedSize == file.length()
+            val indexed = unchanged && source.indexFormat == LOCAL_INDEX_FORMAT &&
                 source.folderCoverModifiedAt == (folderCoverOf(canonical)?.lastModified() ?: 0) &&
-                (!source.hasArtwork || artwork == null || artwork.path(cached.id) != null)) {
+                (!source.hasArtwork || artwork == null || artwork.path(cached.id) != null)
+            if (!force && indexed) {
                 seen += sourceId
                 return@mapIndexedNotNull cached
             }
-            val audio = try { AudioFileIO.read(file) } catch (_: Exception) { return@mapIndexedNotNull null }
+            val audio = try { AudioFileIO.read(file) } catch (_: Exception) {
+                // An unchanged file was read before, so it may only be out of reach for a moment, and its song stays playable.
+                if (!unchanged) return@mapIndexedNotNull null
+                seen += sourceId
+                return@mapIndexedNotNull cached
+            }
             val metadata = audio.trackMetadata(file.nameWithoutExtension, canonical.parent.orEmpty())
             val folderCover = folderCoverOf(canonical)
             val cover = audio.fieldTag?.firstArtwork?.binaryData

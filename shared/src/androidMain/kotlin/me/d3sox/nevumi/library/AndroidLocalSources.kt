@@ -224,7 +224,8 @@ class AndroidLocalSources(private val context: Context, private val library: Mus
         library.setSourceAvailability(missing, false)
         if (wholeDevice) {
             library.rememberLocalRoot(location)
-            if (!unread) library.saveLocalIndexStamp(location, requireNotNull(stamp))
+            // No device has an empty stamp, so after an unread file the next start scans again, also when nothing else changed.
+            library.saveLocalIndexStamp(location, if (unread) "" else requireNotNull(stamp))
         }
         result
     }
