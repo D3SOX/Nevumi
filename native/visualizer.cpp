@@ -87,7 +87,12 @@ void openWindow(Visualizer& visualizer, int width, int height) {
         SDL_GL_MakeCurrent(visualizer.window, nullptr);
     });
     requireSdl(SDL_GL_MakeCurrent(visualizer.window, visualizer.context) == 0);
+#ifdef __APPLE__
+    // SDL would wait for a display link that stops while the window is covered. The player already limits the frame rate.
+    SDL_GL_SetSwapInterval(0);
+#else
     SDL_GL_SetSwapInterval(1);
+#endif
 #ifdef _WIN32
     glewExperimental = GL_TRUE;
     if (glewInit() != GLEW_OK) throw std::runtime_error("MilkDrop requires OpenGL 3.3 or OpenGL ES 3.0");

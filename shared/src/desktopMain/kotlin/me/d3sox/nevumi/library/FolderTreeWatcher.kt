@@ -3,6 +3,7 @@ package me.d3sox.nevumi.library
 import com.sun.nio.file.ExtendedWatchEventModifier
 import me.d3sox.nevumi.system.DesktopSystem
 import me.d3sox.nevumi.system.SystemNative
+import me.d3sox.nevumi.system.systemService
 import java.nio.file.FileSystems
 import java.nio.file.Path
 import java.nio.file.StandardWatchEventKinds.ENTRY_CREATE
@@ -19,7 +20,7 @@ internal interface FolderTreeWatcher : AutoCloseable {
 }
 
 internal fun folderTreeWatcher(roots: List<Path>): FolderTreeWatcher =
-    if (DesktopSystem.current == DesktopSystem.WINDOWS) WindowsFolderTreeWatcher(roots) else MacFolderTreeWatcher(roots)
+    if (DesktopSystem.current == DesktopSystem.WINDOWS) WindowsFolderTreeWatcher(roots) else systemService { MacFolderTreeWatcher(roots) }
 
 /** A watch per folder would keep Explorer from renaming or deleting any folder in the library. */
 private class WindowsFolderTreeWatcher(roots: List<Path>) : FolderTreeWatcher {

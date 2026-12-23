@@ -36,7 +36,6 @@ import org.freedesktop.dbus.messages.DBusSignal
 import org.freedesktop.dbus.types.UInt32
 import org.freedesktop.dbus.types.Variant
 import org.jetbrains.compose.resources.getString
-import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 
 /** An icon as StatusNotifierItem sends it: ARGB32 pixels in network byte order. */
@@ -275,15 +274,8 @@ class LinuxTrayIcon(private val controller: MusicController, icon: BufferedImage
         const val QUIT = 7
 
         fun pixmap(image: BufferedImage, size: Int): TrayPixmap {
-            val scaled = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
-            scaled.createGraphics().apply {
-                setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
-                setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
-                drawImage(image, 0, 0, size, size, null)
-                dispose()
-            }
             val data = java.nio.ByteBuffer.allocate(size * size * 4)
-            scaled.getRGB(0, 0, size, size, null, 0, size).forEach(data::putInt)
+            scaledIcon(image, size).getRGB(0, 0, size, size, null, 0, size).forEach(data::putInt)
             return TrayPixmap(size, size, data.array())
         }
     }

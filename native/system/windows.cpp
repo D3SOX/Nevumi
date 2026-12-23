@@ -7,7 +7,6 @@
 #include <unknwn.h>
 #include "jni_support.h"
 #include <audioclient.h>
-#include <audioclientactivationparams.h>
 #include <mmdeviceapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
@@ -33,6 +32,16 @@ using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Media;
 using namespace winrt::Windows::Networking::Connectivity;
 using namespace winrt::Windows::Storage;
+
+// MinGW lacks audioclientactivationparams.h, so these repeat the part of it that captures one process.
+enum AUDIOCLIENT_ACTIVATION_TYPE { AUDIOCLIENT_ACTIVATION_TYPE_DEFAULT, AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK };
+enum PROCESS_LOOPBACK_MODE { PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE, PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE };
+struct AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS { DWORD TargetProcessId; PROCESS_LOOPBACK_MODE ProcessLoopbackMode; };
+struct AUDIOCLIENT_ACTIVATION_PARAMS {
+    AUDIOCLIENT_ACTIVATION_TYPE ActivationType;
+    AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS ProcessLoopbackParams;
+};
+constexpr wchar_t VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK[] = L"VAD\\Process_Loopback";
 
 namespace {
 constexpr wchar_t appId[] = L"me.d3sox.nevumi";
@@ -188,7 +197,7 @@ public:
             activation.get(), operation.put()));
         if (WaitForSingleObject(activation->done.get(), 5'000) != WAIT_OBJECT_0) winrt::throw_hresult(HRESULT_FROM_WIN32(ERROR_TIMEOUT));
         HRESULT result = E_FAIL;
-        winrt::com_ptr<IUnknown> activated;
+        winrt::com_ptr<::IUnknown> activated;
         winrt::check_hresult(operation->GetActivateResult(&result, activated.put()));
         winrt::check_hresult(result);
         client = activated.as<IAudioClient>();

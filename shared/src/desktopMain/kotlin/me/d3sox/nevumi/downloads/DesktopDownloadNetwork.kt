@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.system.DesktopSystem
 import me.d3sox.nevumi.system.SystemNative
+import me.d3sox.nevumi.system.systemService
 
 /** Tells downloads whether this device is online and whether its connection is metered. */
 interface DesktopDownloadNetwork : AutoCloseable {
@@ -18,7 +19,7 @@ interface DesktopDownloadNetwork : AutoCloseable {
 }
 
 fun desktopDownloadNetwork(): DesktopDownloadNetwork =
-    if (DesktopSystem.current == DesktopSystem.LINUX) LinuxDownloadNetwork() else PolledDownloadNetwork()
+    if (DesktopSystem.current == DesktopSystem.LINUX) LinuxDownloadNetwork() else systemService { PolledDownloadNetwork() }
 
 /** Windows and macOS: asks the system every few seconds, which costs a local call. */
 private class PolledDownloadNetwork : DesktopDownloadNetwork {

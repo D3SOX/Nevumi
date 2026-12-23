@@ -3,6 +3,7 @@ package me.d3sox.nevumi.security
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.system.SystemNative
+import me.d3sox.nevumi.system.systemService
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -14,13 +15,13 @@ class WindowsVault(private val directory: File) : CredentialVault {
         directory.mkdirs()
         val staged = Files.createTempFile(directory.toPath(), "", ".part")
         try {
-            Files.write(staged, SystemNative.protect(secret.encodeToByteArray()))
+            Files.write(staged, systemService { SystemNative.protect(secret.encodeToByteArray()) })
             Files.move(staged, file(key).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } finally { Files.deleteIfExists(staged) }
         Unit
     }
     override suspend fun read(key: String): String? = withContext(Dispatchers.IO) {
-        file(key).takeIf { it.isFile }?.let { SystemNative.unprotect(it.readBytes()).decodeToString() }
+        file(key).takeIf { it.isFile }?.let { systemService { SystemNative.unprotect(it.readBytes()) }.decodeToString() }
     }
     override suspend fun delete(key: String) = withContext(Dispatchers.IO) { Files.deleteIfExists(file(key).toPath()); Unit }
 

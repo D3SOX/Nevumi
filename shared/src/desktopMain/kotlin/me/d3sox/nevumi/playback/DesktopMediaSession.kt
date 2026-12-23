@@ -14,10 +14,12 @@ import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.system.DesktopSystem
 import me.d3sox.nevumi.system.NativeMedia
 import me.d3sox.nevumi.system.SystemNative
+import me.d3sox.nevumi.system.systemService
 
 /** Shows playback in the system's media controls and obeys them. [raise] and [quit] let a Linux desktop show the window and quit Nevumi. */
 fun desktopMediaSession(controller: MusicController, raise: () -> Unit, quit: () -> Unit): AutoCloseable =
-    if (DesktopSystem.current == DesktopSystem.LINUX) LinuxMediaSession(controller, raise = raise, quit = quit) else NativeMediaSession(controller)
+    if (DesktopSystem.current == DesktopSystem.LINUX) LinuxMediaSession(controller, raise = raise, quit = quit)
+    else systemService { NativeMediaSession(controller) }
 
 /** The library can hold many thousands of songs, so the current one is looked up again only when either changes. */
 internal class CurrentTrack {

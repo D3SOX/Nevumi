@@ -34,6 +34,8 @@ import me.d3sox.nevumi.ui.MusicPlayerApp
 import me.d3sox.nevumi.ui.MusicPlayerStartup
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import java.awt.Desktop
+import java.awt.desktop.AppReopenedListener
 import java.io.File
 import me.d3sox.nevumi.downloads.OfflineMusic
 import me.d3sox.nevumi.downloads.desktopDownloadNetwork
@@ -184,6 +186,13 @@ private fun runApplication(arguments: Array<String>, crashLog: CrashLog) = appli
     // The desktop asks for these on D-Bus threads; the window state belongs to the UI thread.
     val showLater = { lifecycle.launch { show() }; Unit }
     val quitLater = { lifecycle.launch { quit() }; Unit }
+    if (DesktopSystem.current == DesktopSystem.MACOS) DisposableEffect(Unit) {
+        // Clicking the Dock icon brings a hidden window back, and Quit in the app menu must close the library first.
+        val reopened = AppReopenedListener { showLater() }
+        Desktop.getDesktop().addAppEventListener(reopened)
+        Desktop.getDesktop().setQuitHandler { _, _ -> quitLater() }
+        onDispose { Desktop.getDesktop().removeAppEventListener(reopened); Desktop.getDesktop().setQuitHandler(null) }
+    }
     startup = remember {
         // A blocked service must not keep the application's UI scope alive after the window closes.
         CoroutineScope(Dispatchers.IO).launch(start = CoroutineStart.LAZY) {

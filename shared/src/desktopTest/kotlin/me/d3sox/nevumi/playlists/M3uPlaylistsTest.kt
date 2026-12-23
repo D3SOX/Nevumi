@@ -29,6 +29,25 @@ class M3uPlaylistsTest {
     }
 
     @Test
+    fun windowsPathsMatchWithEitherSlashAsUrisAndRelativeToThePlaylist() = runBlocking {
+        val directory = Files.createTempDirectory("windows-m3u")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        try {
+            val library = MusicLibrary(store)
+            val song = library.importTrack(TrackMetadata("Night Walk"),
+                TrackSource("local:night", SourceKind.LOCAL, "C:\\Music\\Album A\\Night Walk.flac"))
+            val files = M3uPlaylists(library, Playlists(store))
+            val absolute = files.import("Absolute", "C:\\Music\\Album A\\Night Walk.flac\nC:/Music/Album A/Night Walk.flac\n" +
+                "file:///C:/Music/Album%20A/Night%20Walk.flac\nD:\\Music\\Album A\\Night Walk.flac\n")
+            assertEquals(listOf(song.id, song.id, song.id), absolute.playlist.trackIds)
+            assertEquals(listOf("D:\\Music\\Album A\\Night Walk.flac"), absolute.unresolved)
+            assertEquals(listOf(song.id, song.id), files.import("Relative", "Album A\\Night Walk.flac\nAlbum A/Night Walk.flac\n", "C:\\Music").playlist.trackIds)
+            assertEquals(listOf(song.id), files.import("Unknown folder", "Album A/Night Walk.flac\n").playlist.trackIds)
+            assertTrue("C:\\Music\\Album A\\Night Walk.flac" in files.exportTracks(listOf(song.id)).lines())
+        } finally { store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
     fun aDevicePlaylistCanReferToAFilePathWhilePlaybackKeepsItsMediaStoreUri() = runBlocking {
         val directory = Files.createTempDirectory("device-m3u")
         val store = openMusicStore(directory.resolve("library.db").toString())

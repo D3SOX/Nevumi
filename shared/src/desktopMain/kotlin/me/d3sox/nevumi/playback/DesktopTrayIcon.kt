@@ -23,10 +23,12 @@ import org.jetbrains.compose.resources.getString
 import java.awt.EventQueue
 import java.awt.MenuItem
 import java.awt.PopupMenu
+import java.awt.RenderingHints
 import java.awt.SystemTray
 import java.awt.TrayIcon
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
+import java.awt.image.BaseMultiResolutionImage
 import java.awt.image.BufferedImage
 
 /** An icon in the system tray that controls playback, shows the window and quits. */
@@ -50,6 +52,15 @@ internal fun trayToolTip(state: AppState): String {
     return listOf(track.metadata.title, track.metadata.artist).filter { it.isNotBlank() }.joinToString(" – ")
 }
 
+internal fun scaledIcon(image: BufferedImage, size: Int) = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB).also { scaled ->
+    scaled.createGraphics().apply {
+        setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+        setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
+        drawImage(image, 0, 0, size, size, null)
+        dispose()
+    }
+}
+
 /** Windows and macOS. AWT has no Wayland tray, so Linux registers its icon over D-Bus. */
 private class AwtTrayIcon(controller: MusicController, icon: BufferedImage, show: () -> Unit, quit: () -> Unit) : DesktopTrayIcon {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -60,7 +71,11 @@ private class AwtTrayIcon(controller: MusicController, icon: BufferedImage, show
     private val toggle = item(Res.string.play, controller::togglePlayback)
     private val previous = item(Res.string.previous_track) { controller.skip(-1) }
     private val next = item(Res.string.next_track) { controller.skip(1) }
-    private val tray = TrayIcon(icon, "Nevumi", PopupMenu().apply {
+    // AWT picks the size that fits the screen's scaling, and shrinks a single large icon coarsely.
+    private val icons = SystemTray.getSystemTray().trayIconSize.width.let { size ->
+        BaseMultiResolutionImage(*listOf(size, size * 3 / 2, size * 2).map { scaledIcon(icon, it) }.toTypedArray())
+    }
+    private val tray = TrayIcon(icons, "Nevumi", PopupMenu().apply {
         add(toggle); add(previous); add(next); addSeparator(); add(item(Res.string.tray_show, show)); add(item(Res.string.tray_quit, quit))
     }).apply {
         isImageAutoSize = true
