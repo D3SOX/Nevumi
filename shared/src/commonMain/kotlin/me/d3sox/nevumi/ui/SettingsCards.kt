@@ -256,7 +256,7 @@ private fun defaultChoiceIcon(value: Any?): AppIcon? = when (value) {
         SoundCloudDestination.DEVICE -> AppIcon.DEVICE
     }
     is SourceKind -> when (value) { SourceKind.LOCAL -> AppIcon.DEVICE; SourceKind.DOWNLOAD -> AppIcon.DOWNLOAD; SourceKind.SERVER -> AppIcon.CLOUD
-        SourceKind.YOUTUBE -> AppIcon.YOUTUBE; SourceKind.RADIO -> AppIcon.RADIO; SourceKind.PODCAST -> AppIcon.PODCAST }
+        SourceKind.YOUTUBE -> AppIcon.YOUTUBE; SourceKind.SOUNDCLOUD -> AppIcon.CLOUD; SourceKind.RADIO -> AppIcon.RADIO; SourceKind.PODCAST -> AppIcon.PODCAST }
     is me.d3sox.nevumi.history.ListeningPeriod -> if (value.days == null) AppIcon.HISTORY else AppIcon.YEAR
     else -> null
 }

@@ -198,7 +198,7 @@
     <string name="sources_sc_gate_disconnect_failed">Could not disconnect sc-gate-dl</string>
     <string name="sources_sc_gate_ready_library">sc-gate-dl is ready and can save to your music server</string>
     <string name="sources_sc_gate_ready">sc-gate-dl is ready</string>
-    <string name="sources_soundcloud_intro">Search SoundCloud and download songs through your sc-gate-dl server. It runs the searches, so this device does not contact SoundCloud.</string>
+    <string name="sources_soundcloud_intro">Search SoundCloud, play and download songs and see your feed through your sc-gate-dl server. It does all of that itself, so this device does not contact SoundCloud.</string>
     <string name="sources_soundcloud_library_destination">Can save songs to your music server’s library</string>
     <string name="sources_soundcloud_device_destination">Saves songs to this device. Set SC_GATE_DL_LIBRARY_DIR on the server to add them to your music server.</string>
     <string name="sources_test_connection">Test connection</string>
@@ -228,7 +228,7 @@
     <string name="sources_no_soundcloud_results">No SoundCloud results for “%1$s”</string>
     <string name="sources_show_more">Show more</string>
     <string name="sources_search_soundcloud_for">Search SoundCloud for “%1$s”</string>
-    <string name="sources_search_soundcloud_description">Find songs to download through sc-gate-dl</string>
+    <string name="sources_search_soundcloud_description">Find songs through sc-gate-dl</string>
     <string name="sources_close_download_options">Close download options</string>
     <string name="sources_check_tags_after_download">Edit the tags once the file is downloaded</string>
     <string name="sources_save_to_server_description">Add it to your library on %1$s</string>
@@ -236,6 +236,29 @@
     <string name="sources_save_to_server_keep_offline_description">Also download it to this device</string>
     <string name="sources_save_to_device_description">Add the file to your local music</string>
     <string name="sources_open_on_soundcloud">Open on SoundCloud</string>
+
+    <string name="sources_soundcloud_preview">30-second preview</string>
+
+    <!-- SoundCloudFeed -->
+    <string name="sources_soundcloud_feed">SoundCloud feed</string>
+    <string name="sources_soundcloud_feed_refresh">Refresh feed</string>
+    <string name="sources_soundcloud_feed_empty">Your SoundCloud feed is empty. Follow artists on SoundCloud to fill it.</string>
+    <string name="sources_soundcloud_feed_sign_in_hint">Sign in to SoundCloud to see your feed here.</string>
+    <string name="sources_soundcloud_feed_reposted">Reposted by %1$s</string>
+    <!-- How long ago a song was posted -->
+    <string name="sources_soundcloud_feed_now">Just now</string>
+    <string name="sources_soundcloud_feed_minutes">%1$d min ago</string>
+    <string name="sources_soundcloud_feed_hours">%1$d h ago</string>
+    <string name="sources_soundcloud_feed_days">%1$d d ago</string>
+    <string name="sources_soundcloud_feed_own_account">Your SoundCloud account</string>
+    <string name="sources_soundcloud_feed_account">Signed in as %1$s</string>
+    <string name="sources_soundcloud_feed_signed_in">Signed in</string>
+    <string name="sources_soundcloud_feed_signed_out">Sign in with the account you listen with, not the one sc-gate-dl uses for download gates. The sign-in stays on sc-gate-dl, which only reads your feed and streams with it.</string>
+    <string name="sources_soundcloud_feed_sign_in">Sign in with SoundCloud</string>
+    <string name="sources_soundcloud_feed_sign_in_again">Sign in again</string>
+    <string name="sources_soundcloud_feed_signing_in_viewer">Finish the sign-in in the browser view that opened. Close it when Firefox closes there.</string>
+    <string name="sources_soundcloud_feed_signing_in">Finish the sign-in in the browser on sc-gate-dl’s computer.</string>
+    <string name="sources_soundcloud_feed_sign_in_failed">The SoundCloud sign-in did not finish</string>
 
     <!-- SoundCloudJobs -->
     <string name="sources_soundcloud_download_description">SoundCloud download: %1$s</string>

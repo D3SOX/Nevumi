@@ -75,8 +75,8 @@ class YouTubeController internal constructor(private val context: ControllerCont
     }
 
 
-    /** Deletes the YouTube songs that nothing refers to any more, such as videos of a list that was queued once, with their covers. */
-    internal suspend fun removeUnusedTracks() = library.removeUnusedYouTubeTracks().forEach { artwork?.remove(it) }
+    /** Deletes the streamed songs that nothing refers to any more, such as videos of a list that was queued once, with their covers. */
+    internal suspend fun removeUnusedTracks() = library.removeUnusedStreamedTracks().forEach { artwork?.remove(it) }
 
     private fun source() = requireNotNull(source) { "YouTube is unavailable" }
     private fun downloads() = requireNotNull(downloads) { "YouTube downloads are unavailable" }
@@ -301,65 +301,17 @@ class YouTubeController internal constructor(private val context: ControllerCont
         context.update { it.copy(playlists = all) }
     }
 
-    /** The library songs that stream [tracks], kept out of the library views; the same video always maps to the same song. */
-    private suspend fun libraryTracks(tracks: List<YouTubeTrack>): List<String> {
-        val ids = tracks.map { track ->
-            val (title, artist) = track.suggestedTags()
-            val sourceId = "youtube:${track.videoId}"
-            // A video played before keeps its song, whose tags may be richer, such as after linking it to a local copy.
-            (library.trackForSource(sourceId) ?: library.importTrack(TrackMetadata(title, artist, durationMs = track.durationMs),
-                TrackSource(sourceId, SourceKind.YOUTUBE, track.videoId))).id
-        }
-        // The queue looks songs up in the app state, which the library's own update reaches only a moment later.
-        context.operations.withLock {
-            val all = library.tracks()
-            context.update { it.copy(tracks = all) }
-        }
-        return ids
+    private val streamed = StreamedSongs(context, library, artwork) { source().artwork(largeArtwork(it)) }
+
+    private fun YouTubeTrack.streamed(): StreamedSong {
+        val (title, artist) = suggestedTags()
+        return StreamedSong(TrackMetadata(title, artist, durationMs = durationMs), TrackSource("youtube:$videoId", SourceKind.YOUTUBE, videoId), artworkUrl)
     }
 
-    /**
-     * Saves the covers of songs that have none yet; songs of one album share a cover, which is fetched once. The songs show their
-     * covers as loading from before [publish] puts them on screen, such as in the queue, until each download ends. [first]'s
-     * cover is saved before [publish] runs.
-     */
-    private suspend fun saveArtwork(tracks: List<YouTubeTrack>, ids: List<String>, first: String? = null,
-        publish: suspend () -> Unit = {}) {
-        if (artwork == null) return publish()
-        // Covers another action already downloads stay with it, so neither clears the other's loading state.
-        val owned = linkedMapOf<String, String>()
-        context.update { state ->
-            owned.clear()
-            tracks.zip(ids).forEach { (track, id) ->
-                val url = track.artworkUrl
-                if (url != null && state.artwork[id] == null && id !in state.downloadingArtwork) owned[id] = url
-            }
-            state.copy(downloadingArtwork = state.downloadingArtwork + owned.keys)
-        }
-        val fetched = mutableMapOf<String, ByteArray?>()
-        suspend fun save(id: String) {
-            val url = owned[id] ?: return
-            val path = try {
-                fetched.getOrPut(url) {
-                    try { source().artwork(largeArtwork(url)) }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { null }
-                }?.let { bytes -> artwork.save(id, bytes); artwork.path(id) }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null /* The song plays without a cover. */ }
-            owned.remove(id)
-            // The cover and the end of its download land together, so the song never shows as missing one in between.
-            context.update { state -> state.copy(downloadingArtwork = state.downloadingArtwork - id,
-                artwork = path?.let { state.artwork + (id to it) } ?: state.artwork) }
-        }
-        try {
-            first?.let { save(it) }
-            publish()
-            owned.keys.toList().forEach { save(it) }
-        } finally {
-            context.update { it.copy(downloadingArtwork = it.downloadingArtwork - owned.keys) }
-        }
-    }
+    private suspend fun libraryTracks(tracks: List<YouTubeTrack>): List<String> = streamed.import(tracks.map { it.streamed() })
+
+    private suspend fun saveArtwork(tracks: List<YouTubeTrack>, ids: List<String>, first: String? = null, publish: suspend () -> Unit = {}) =
+        streamed.saveArtwork(tracks.map { it.streamed() }, ids, first, publish)
 
     fun downloadFromYouTube(track: YouTubeTrack, destination: YouTubeDestination, reviewTags: Boolean) =
         downloadFromYouTube(listOf(track), null, destination, reviewTags)

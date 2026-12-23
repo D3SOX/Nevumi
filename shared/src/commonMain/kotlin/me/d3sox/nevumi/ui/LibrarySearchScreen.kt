@@ -104,7 +104,7 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
     val splitting = rememberArtistSplitting(state.preferences)
     val index = rememberDerived("search-index", emptyList(), listOf(state.tracks, state.playlists, folders, splitting), initial = { null }) {
         val visible = state.tracks.filter { track -> track.inLibrary && track.sources.any { it.available } &&
-            (track.sources.any { it.kind != SourceKind.LOCAL && it.kind != SourceKind.YOUTUBE } || folders.allows(track)) }
+            (track.sources.any { it.kind != SourceKind.LOCAL && !it.kind.external } || folders.allows(track)) }
         LibrarySearchIndex(visible, state.playlists, splitting)
     }
     val results = remember(index, query) { index?.search(query) ?: LibrarySearchResults(emptyList(), emptyMap()) }

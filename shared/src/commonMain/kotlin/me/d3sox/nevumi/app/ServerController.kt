@@ -87,10 +87,10 @@ class ServerController internal constructor(private val context: ControllerConte
         reloadStreams()
     }
     /**
-     * Stream URLs depend on the music server route and its relay, so the loaded queue gets new ones when either changes.
+     * Stream URLs depend on the music server, sc-gate-dl and the relays to them, so the loaded queue gets new ones when one changes.
      * Failures go to the app state, because the route change they follow is already saved.
      */
-    private suspend fun reloadStreams() = context.operations.withLock {
+    internal suspend fun reloadStreams() = context.operations.withLock {
         try {
             if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(queue.snapshot()))
             loader.refresh()

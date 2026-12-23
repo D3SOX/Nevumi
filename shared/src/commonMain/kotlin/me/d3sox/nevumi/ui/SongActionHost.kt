@@ -44,6 +44,7 @@ import me.d3sox.nevumi.resources.player_undo_file_edit
 import me.d3sox.nevumi.resources.player_upload_to_server
 import me.d3sox.nevumi.resources.sources_go_to_youtube_music_album
 import me.d3sox.nevumi.resources.sources_go_to_youtube_music_artist
+import me.d3sox.nevumi.resources.sources_open_on_soundcloud
 import me.d3sox.nevumi.resources.sources_open_on_youtube
 import me.d3sox.nevumi.resources.sources_save_to_this_device
 import me.d3sox.nevumi.resources.sources_youtube_save_to_server
@@ -114,10 +115,14 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     fun enqueue(action: QueueAction): Boolean { controller.enqueue(track.id, action, queueOrigin ?: origin); return true }
     // A song that only streams from YouTube is saved like a YouTube result, and the library views leave it out.
     val youTubeOnly = youTubeVideoId != null && !track.inLibrary
+    // One that only streams from SoundCloud is saved like a SoundCloud result.
+    val soundCloudTrack = remember(track) { track.asSoundCloudTrack() }?.takeIf { state.soundCloud != null }
+    val soundCloudOnly = soundCloudTrack != null && !track.inLibrary && !youTubeOnly
+    var soundCloudOptions by remember { mutableStateOf(false) }
     fun inLibrary(matches: (Track) -> Boolean) = track.inLibrary || state.tracks.any { it.inLibrary && matches(it) }
     fun available(action: TrackAction): Boolean = when (action) {
         TrackAction.NONE, TrackAction.PLAY -> false
-        TrackAction.DOWNLOAD -> if (youTubeOnly) controller.youTubeDeviceDownloads
+        TrackAction.DOWNLOAD -> if (youTubeOnly) controller.youTubeDeviceDownloads else if (soundCloudOnly) true
             else track.sources.any { it.kind == SourceKind.SERVER || it.kind == SourceKind.LOCAL && it.available }
         TrackAction.GO_ARTIST -> artists.isNotEmpty()
         TrackAction.GO_ALBUM -> track.metadata.album.isNotBlank() && inLibrary { albumCollectionId(it.metadata) == albumCollectionId(track.metadata) }
@@ -144,6 +149,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
             TrackAction.RATE -> rating = true
             TrackAction.ADD_TO_PLAYLIST -> playlistPicker = true
             TrackAction.DOWNLOAD -> if (youTubeOnly) controller.downloadFromYouTube(track.id, YouTubeDestination.DEVICE, state.preferences.youTubeReviewTags)
+                else if (soundCloudOnly) soundCloudOptions = true
                 else controller.downloadTracks(listOf(track.id))
             // A credit like "Go, Go" names one artist but can still be kept together, so the chooser opens for it too.
             TrackAction.GO_ARTIST -> if (artists.size == 1 && splitting.joinedNames(track.metadata).isEmpty()) navigate(LibraryTab.ARTISTS, artists.single()) else choosingArtist = true
@@ -161,6 +167,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     Box(if (rightClickMenu) Modifier.onSecondaryClick(openMenu) else Modifier) {
         content(::available, ::perform, openMenu, menu && artworkPlaced)
     }
+    if (soundCloudOptions) soundCloudTrack?.let { song -> SoundCloudDownloadSheet(song, state, controller) { soundCloudOptions = false } }
     if (menu) {
         val imageUnavailable = stringResource(Res.string.player_image_unavailable)
         val shareLink = rememberShareLink(controller, shareIds(controller, listOf(track)), track.metadata.title)
@@ -203,6 +210,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
                     runCatching { browser.openUri("https://www.youtube.com/watch?v=$videoId") }
                 }
             }
+            soundCloudTrack?.let { song -> option(stringResource(Res.string.sources_open_on_soundcloud), AppIcon.OPEN_EXTERNAL) { runCatching { browser.openUri(song.url) } } }
             if (queueEntryId != null) {
                 option(stringResource(Res.string.player_remove_from_queue), AppIcon.REMOVE) { controller.removeQueueEntry(queueEntryId) }
                 val entry = state.queue.entries.firstOrNull { it.id == queueEntryId }

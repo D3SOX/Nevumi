@@ -35,7 +35,8 @@ internal fun HomeCustomization(initial: List<HomeSectionId>, controller: MusicCo
     val scroll = rememberLazyListState()
     // Sections of what the music server does not offer stay in the saved order but out of sight.
     val media by controller.serverMediaController.media.collectAsState()
-    val shown = sections.filter { it.offered(media) }
+    val appState by controller.state.collectAsState()
+    val shown = sections.filter { it.offered(media, appState.soundCloud) }
     fun neighbour(section: HomeSectionId, offset: Int) = shown.getOrNull(shown.indexOf(section) + offset)?.let(sections::indexOf) ?: -1
     fun move(from: Int, to: Int) {
         if (from in sections.indices && to in sections.indices) sections = sections.toMutableList().apply { add(to, removeAt(from)) }
@@ -89,10 +90,11 @@ internal fun HomeCustomization(initial: List<HomeSectionId>, controller: MusicCo
         dismissButton = { PageAction(stringResource(Res.string.cancel), AppIcon.CLOSE, secondary = true, onClick = dismiss) })
 }
 
-/** Whether Home can show this section: radio and podcasts only appear where the music server offers them. */
-internal fun HomeSectionId.offered(media: me.d3sox.nevumi.app.ServerMedia): Boolean = when (this) {
+/** Whether Home can show this section: radio and podcasts need a music server that offers them, and the SoundCloud feed an sc-gate-dl that does. */
+internal fun HomeSectionId.offered(media: me.d3sox.nevumi.app.ServerMedia, soundCloud: me.d3sox.nevumi.soundcloud.SoundCloudProfile?): Boolean = when (this) {
     HomeSectionId.RADIO -> media.radioAvailable
     HomeSectionId.PODCASTS -> media.podcastsAvailable
+    HomeSectionId.SOUNDCLOUD_FEED -> soundCloud?.feed != null
     else -> true
 }
 
@@ -107,4 +109,5 @@ private fun HomeSectionId.icon(): AppIcon = when (this) {
     HomeSectionId.NEW_RELEASES -> AppIcon.NEW_RELEASES
     HomeSectionId.RADIO -> AppIcon.RADIO
     HomeSectionId.PODCASTS -> AppIcon.PODCAST
+    HomeSectionId.SOUNDCLOUD_FEED -> AppIcon.CLOUD
 }

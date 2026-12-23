@@ -56,9 +56,14 @@ data class SoundCloudProfile(val baseUrl: String, val format: ScGateFormat = ScG
      */
     val browserViewer: Boolean = false,
     /** sc-gate-dl cannot sign in to SoundCloud, such as without Firefox, so gates that need an account fail. */
-    val signInWarning: String? = null) {
+    val signInWarning: String? = null,
+    /** sc-gate-dl can stream tracks, so songs play without downloading them. */
+    val streaming: Boolean = false,
+    /** Whether the listener's own account is signed in on sc-gate-dl, whose feed Home shows; null when sc-gate-dl is too old for that. */
+    val feed: Boolean? = null) {
     internal fun with(capabilities: ScGateCapabilities) = copy(libraryDestination = capabilities.libraryDestination,
         browserModes = capabilities.browserModes, browserViewer = capabilities.browserViewUrl != null, signInWarning = capabilities.signInWarning,
+        streaming = capabilities.streaming, feed = capabilities.feed,
         browser = browser?.takeIf { it in capabilities.browserModes })
 }
 
@@ -339,6 +344,28 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
 
     suspend fun artwork(url: String): ByteArray = client().artwork(url)
 
+    /** Learns once per launch what the connected server offers, which an update may have changed since the last check. */
+    suspend fun checkCapabilities() { profile()?.let { if (!capabilitiesChecked) capabilities(it.baseUrl) } }
+
+    /** Null when the listener's account is not signed in, or SoundCloud no longer accepts its sign-in, which the profile then says. */
+    suspend fun feed(cursor: String? = null): SoundCloudFeedPage? = try { client().feed(cursor) }
+        catch (rejected: ScGateException) {
+            if (rejected.status != 401 && rejected.status != 409) throw rejected
+            profiles.withLock {
+                profile()?.copy(feed = false)?.let { store.put("soundcloud:profile", "soundcloud-settings", it); mutableProfile.value = it }
+            }
+            null
+        }
+
+    /** Null without a server, or one too old to stream. */
+    suspend fun streamUrl(trackUrl: String): String? =
+        if (profile()?.streaming == true) client().streamUrl(trackUrl) else null
+
+    suspend fun feedLogin(): ScGateFeedLogin = client().feedLogin()
+    suspend fun signInToFeed() = client().signInToFeed()
+
+    private suspend fun profile(): SoundCloudProfile? = store.read("soundcloud:profile")
+
     /** Starts a download, or returns the one already running for the same song and destination. [reviewTags] defaults to the setting. */
     suspend fun download(track: SoundCloudTrack, destination: ScGateDestination, keepOffline: Boolean = false, reviewTags: Boolean? = null): SoundCloudJob {
         val profile = requireNotNull(store.read<SoundCloudProfile>("soundcloud:profile")) { "Set up SoundCloud downloads in Settings first" }
@@ -451,8 +478,15 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
     /** The address of sc-gate-dl's browser viewer for [id], through the tunnel when sc-gate-dl is reached through it. */
     suspend fun browserView(id: String): String {
         val job = job(id)
-        val viewer = requireNotNull(client(job).capabilities().browserViewUrl) { "Set BROWSER_VIEW_URL on sc-gate-dl to watch its browser" }
-        val host = Url(job.baseUrl).host.let { if (':' in it) "[$it]" else it }
+        return requireNotNull(browserView(client(job))) { "Set BROWSER_VIEW_URL on sc-gate-dl to watch its browser" }
+    }
+
+    /** The viewer of the connected server, such as for signing in there, or null when it has none. */
+    suspend fun browserView(): String? = browserView(client())
+
+    private suspend fun browserView(client: ScGateClient): String? {
+        val viewer = client.capabilities().browserViewUrl ?: return null
+        val host = Url(client.baseUrl).host.let { if (':' in it) "[$it]" else it }
         val address = Url(viewer.replace("{host}", host))
         val origin = "${address.protocol.name}://${address.hostWithPortIfSpecified}"
         val routed = route(origin)

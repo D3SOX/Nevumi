@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -27,12 +28,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
-import me.d3sox.nevumi.library.inLibrary
+import me.d3sox.nevumi.queue.QueueAction
+import me.d3sox.nevumi.settings.TrackAction
 import me.d3sox.nevumi.soundcloud.ScGateDestination
 import me.d3sox.nevumi.soundcloud.SoundCloudDestination
+import me.d3sox.nevumi.soundcloud.SoundCloudJob
+import me.d3sox.nevumi.soundcloud.SoundCloudPlayback
 import me.d3sox.nevumi.soundcloud.SoundCloudSource
 import me.d3sox.nevumi.soundcloud.SoundCloudTrack
 import me.d3sox.nevumi.resources.Res
+import me.d3sox.nevumi.resources.play
+import me.d3sox.nevumi.resources.sources_soundcloud_preview
+import me.d3sox.nevumi.resources.sources_youtube_options_for
 import me.d3sox.nevumi.resources.sources_check_tags_after_download
 import me.d3sox.nevumi.resources.sources_check_tags_before_saving
 import me.d3sox.nevumi.resources.sources_close_download_options
@@ -54,8 +61,6 @@ import me.d3sox.nevumi.resources.sources_show_more
 import me.d3sox.nevumi.resources.sources_soundcloud_search_failed
 import me.d3sox.nevumi.resources.sources_soundcloud_song_description
 import org.jetbrains.compose.resources.stringResource
-
-private fun songKey(artist: String, title: String) = "${artist.trim().lowercase()}\u0000${title.trim().lowercase()}"
 
 /** The results of one SoundCloud search. */
 internal class SoundCloudSearch(val query: String) : CachedSearch() {
@@ -97,8 +102,8 @@ internal fun SoundCloudSearchResults(query: String, state: AppState, controller:
     val nextOffset = search.nextOffset
     val error = search.error
     val loading = search.loading
-    val owned = remember(state.tracks) { state.tracks.filter { it.inLibrary }.map { songKey(it.metadata.artist, it.metadata.title) }.toSet() }
-    val jobs = remember(state.soundCloudJobs) { state.soundCloudJobs.groupBy { it.track.url } }
+    val owned = rememberOwnedSongs(state)
+    val jobs = rememberSoundCloudJobs(state)
     val profile = state.soundCloud
     fun pick(track: SoundCloudTrack) {
         val server = profile?.libraryDestination == true && state.server != null
@@ -111,29 +116,7 @@ internal fun SoundCloudSearchResults(query: String, state: AppState, controller:
     }
     LazyColumn(Modifier.fillMaxSize().testTag("soundcloud-results")) {
         items(results, key = { "soundcloud:${it.id}" }) { track ->
-            val job = jobs[track.url]?.firstOrNull()
-            val inLibrary = songKey(track.artist, track.title) in owned
-            val songDescription = stringResource(Res.string.sources_soundcloud_song_description, track.title, track.artist)
-            ListItem(modifier = Modifier.combinedClickable(onClick = { pick(track) }, onLongClick = { picked = track })
-                .semantics { contentDescription = songDescription },
-                headlineContent = { Text(track.title, maxLines = 2) },
-                supportingContent = {
-                    Column {
-                        Text(listOfNotNull(track.artist, track.durationMs.takeIf { it > 0 }?.let(::playbackTime), when (track.source) {
-                            SoundCloudSource.DOWNLOAD -> stringResource(Res.string.sources_free_download)
-                            SoundCloudSource.GATE -> stringResource(Res.string.sources_download_gate)
-                            SoundCloudSource.NONE -> null
-                        }).joinToString(" · "), maxLines = 1)
-                        if (job != null && !job.finished) Text(job.message, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-                    }
-                },
-                leadingContent = { SoundCloudCover(track, controller) },
-                trailingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (inLibrary) Text(stringResource(Res.string.sources_in_library), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        AppIconButton(AppIcon.DOWNLOAD, stringResource(Res.string.sources_download_options_for, track.title)) { picked = track }
-                    }
-                })
+            SoundCloudTrackRow(track, jobs[track.url], owned, controller, options = { picked = track }) { pick(track) }
         }
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
         error?.let { message ->
@@ -148,13 +131,49 @@ internal fun SoundCloudSearchResults(query: String, state: AppState, controller:
     picked?.let { track -> SoundCloudDownloadSheet(track, state, controller) { picked = null } }
 }
 
+/** The downloads of each SoundCloud track, newest first. */
+@Composable
+internal fun rememberSoundCloudJobs(state: AppState): Map<String, List<SoundCloudJob>> =
+    remember(state.soundCloudJobs) { state.soundCloudJobs.groupBy { it.track.url } }
+
+/** A SoundCloud song; [detail] adds a line, such as who reposted it. [click] runs on a tap and [options] opens [SoundCloudDownloadSheet]. */
+@Composable
+internal fun SoundCloudTrackRow(track: SoundCloudTrack, jobs: List<SoundCloudJob>?, owned: Set<String>, controller: MusicController,
+    detail: String? = null, optionsIcon: AppIcon = AppIcon.DOWNLOAD, options: () -> Unit, click: () -> Unit) {
+    val job = jobs?.firstOrNull()?.takeIf { !it.finished }
+    val songDescription = stringResource(Res.string.sources_soundcloud_song_description, track.title, track.artist)
+    ListItem(modifier = Modifier.combinedClickable(onClick = click, onLongClick = options).onSecondaryClick(options)
+        .semantics { contentDescription = songDescription },
+        headlineContent = { Text(track.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        supportingContent = {
+            Column {
+                Text(listOfNotNull(track.artist, track.durationMs.takeIf { it > 0 }?.let(::playbackTime), when (track.source) {
+                    SoundCloudSource.DOWNLOAD -> stringResource(Res.string.sources_free_download)
+                    SoundCloudSource.GATE -> stringResource(Res.string.sources_download_gate)
+                    SoundCloudSource.NONE -> null
+                }).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (detail != null) Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (job != null) Text(job.message, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+            }
+        },
+        leadingContent = { SoundCloudCover(track, controller, Modifier.size(48.dp)) },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (songKey(track.artist, track.title) in owned) Text(stringResource(Res.string.sources_in_library),
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AppIconButton(optionsIcon, stringResource(if (optionsIcon == AppIcon.DOWNLOAD) Res.string.sources_download_options_for
+                    else Res.string.sources_youtube_options_for, track.title), onClick = options)
+            }
+        })
+}
+
 // Covers of recent results, so scrolling back does not fetch them again.
 private val soundCloudCovers = mutableMapOf<String, ImageBitmap>()
 
 /** Loads the cover through sc-gate-dl, so this device never contacts SoundCloud. */
 @Composable
-private fun SoundCloudCover(track: SoundCloudTrack, controller: MusicController) {
-    // A 48 dp row needs no more than SoundCloud's 300 px variant.
+internal fun SoundCloudCover(track: SoundCloudTrack, controller: MusicController, modifier: Modifier) {
+    // A row or card needs no more than SoundCloud's 300 px variant.
     val url = track.artworkUrl?.replace("-t500x500.", "-t300x300.")
     fun cached() = url?.let(soundCloudCovers::get).let { ArtworkImage(it, it == null && url != null) }
     val artwork by produceState(cached(), url) {
@@ -162,7 +181,7 @@ private fun SoundCloudCover(track: SoundCloudTrack, controller: MusicController)
         if (url == null || value.image != null) return@produceState
         val fetched = try {
             val bytes = controller.soundCloudArtwork(url)
-            withContext(Dispatchers.Default) { decodeArtwork(bytes, 160) }
+            withContext(Dispatchers.Default) { decodeArtwork(bytes, 300) }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { null }
         fetched?.let { cover ->
@@ -171,7 +190,7 @@ private fun SoundCloudCover(track: SoundCloudTrack, controller: MusicController)
         }
         value = ArtworkImage(fetched, loading = false)
     }
-    Surface(Modifier.size(48.dp), color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
+    Surface(modifier, color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
         artwork.image?.let { Image(it, null, Modifier.fillMaxSize().testTag("soundcloud-cover"), contentScale = ContentScale.Crop) }
             ?: ArtworkPlaceholder(artwork.loading, AppIcon.CLOUD, null, Modifier.size(28.dp))
     }
@@ -189,6 +208,7 @@ internal fun SearchSoundCloudRow(query: String, open: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SoundCloudDownloadSheet(track: SoundCloudTrack, state: AppState, controller: MusicController, dismiss: () -> Unit) {
+    val soundCloud = controller.soundCloudController
     val browser = LocalUriHandler.current
     val server = state.soundCloud?.libraryDestination == true && state.server != null
     var reviewTags by remember { mutableStateOf(state.soundCloud?.reviewTags == true) }
@@ -203,6 +223,17 @@ internal fun SoundCloudDownloadSheet(track: SoundCloudTrack, state: AppState, co
                 Text(track.artist, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             AppIconButton(AppIcon.CLOSE, stringResource(Res.string.sources_close_download_options), onClick = dismiss)
+        }
+        if (state.soundCloud?.streaming == true && track.playback != SoundCloudPlayback.NONE) {
+            val preview: (@Composable () -> Unit)? = if (track.playback == SoundCloudPlayback.PREVIEW) ({ Text(stringResource(Res.string.sources_soundcloud_preview)) }) else null
+            ListItem(headlineContent = { Text(stringResource(Res.string.play)) }, supportingContent = preview, leadingContent = { Icon(AppIcon.PLAY.vector, null) },
+                modifier = Modifier.clickable { dismiss(); soundCloud.playSoundCloud(listOf(track), 0, "SoundCloud") })
+            listOf(TrackAction.PLAY_NEXT to QueueAction.PLAY_NEXT, TrackAction.PLAY_AFTER to QueueAction.PLAY_AFTER,
+                TrackAction.APPEND to QueueAction.APPEND).forEach { (action, queue) ->
+                ListItem(headlineContent = { Text(action.displayLabel()) }, leadingContent = { Icon(action.icon().vector, null) },
+                    modifier = Modifier.clickable { dismiss(); soundCloud.enqueueSoundCloud(track, queue) })
+            }
+            HorizontalDivider()
         }
         ListItem(headlineContent = { Text(stringResource(Res.string.sources_check_tags_before_saving)) }, supportingContent = { Text(stringResource(Res.string.sources_check_tags_after_download)) },
             leadingContent = { Icon(AppIcon.TAGS.vector, null) }, trailingContent = { Switch(reviewTags, null) },

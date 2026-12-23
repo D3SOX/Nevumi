@@ -88,6 +88,9 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
         if (page == RADIO_ORIGIN && !media.radioAvailable || (page == PODCASTS || page.startsWith(PODCAST_ORIGIN)) && !media.podcastsAvailable)
             selected = null
     }
+    // An sc-gate-dl updated since it was set up may offer the feed now. Loading it finds that out.
+    val feedShown = state.soundCloud != null && HomeSectionId.SOUNDCLOUD_FEED !in state.preferences.disabledHomeSections
+    LaunchedEffect(state.soundCloud?.baseUrl, state.soundCloud?.feed, feedShown) { if (feedShown) controller.soundCloudController.refreshFeed() }
     val navigate = LocalLibraryNavigate.current
     val homeQueues = remember(state.savedQueues) { state.savedQueues.filter { it.kind != me.d3sox.nevumi.queue.SavedQueueKind.RECOVERY } }
     val catalog = rememberDerived("home-catalog", emptyList(), listOf(tracks)) { tracks.associateBy { it.id } }
@@ -120,6 +123,7 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
         else if (mixId == PODCASTS || mixId?.startsWith(PODCAST_ORIGIN) == true) PodcastsPage(state, media, controller, { selected = null }) {
             mediaParent = PODCASTS; selected = PODCAST_ORIGIN + it
         }
+        else if (mixId == SOUNDCLOUD_FEED) SoundCloudFeedPage(state, controller) { selected = null }
         else if (mixId == RELEASES) ReleaseFeedPage(state, releases, releaseAlbums, controller, { selected = null }) { releaseOptions = it }
         else if (searchedRelease != null) ReleaseSearch(searchedRelease, search.startsWith(YOUTUBE_SEARCH), state, controller) { selected = searchParent }
         else if (mix != null) Column(Modifier.fillMaxSize()) {
@@ -157,14 +161,16 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
                 LinearProgressIndicator(Modifier.fillMaxWidth().testTag("home-loading"))
             }
             else if (feed.added.isEmpty()) item(key = "empty") {
+                // Songs streamed from outside the library, such as from the SoundCloud feed, are no music the filters hide.
+                val noMusic = state.tracks.none { it.inLibrary }
                 Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(AppIcon.LIBRARY.vector, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text(stringResource(when { state.tracks.isEmpty() -> Res.string.library_no_music_yet; tracks.isEmpty() -> Res.string.library_no_music_matches
+                        Text(stringResource(when { noMusic -> Res.string.library_no_music_yet; tracks.isEmpty() -> Res.string.library_no_music_matches
                             else -> Res.string.library_no_music_available }),
                             style = MaterialTheme.typography.titleLarge)
                         Text(stringResource(when {
-                            state.tracks.isEmpty() -> Res.string.library_no_music_yet_hint
+                            noMusic -> Res.string.library_no_music_yet_hint
                             tracks.isEmpty() -> Res.string.library_no_music_matches_hint
                             else -> Res.string.library_no_music_available_hint
                         }), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -235,11 +241,14 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
                     HomeSectionId.NEW_RELEASES -> if (controller.releasesController.available) item(key = "new-releases") {
                 HomeReleases(stringResource(section.label), state, releases, releaseAlbums, controller, { selected = RELEASES }) { releaseOptions = it }
             }
-                    HomeSectionId.RADIO -> if (section.offered(media)) item(key = "radio") {
+                    HomeSectionId.RADIO -> if (section.offered(media, state.soundCloud)) item(key = "radio") {
                 HomeRadio(stringResource(section.label), state, media, controller) { selected = RADIO_ORIGIN }
             }
-                    HomeSectionId.PODCASTS -> if (section.offered(media)) item(key = "podcasts") {
+                    HomeSectionId.PODCASTS -> if (section.offered(media, state.soundCloud)) item(key = "podcasts") {
                 HomePodcasts(stringResource(section.label), state, media, { selected = PODCASTS }) { mediaParent = null; selected = PODCAST_ORIGIN + it }
+            }
+                    HomeSectionId.SOUNDCLOUD_FEED -> if (section.offered(media, state.soundCloud)) item(key = "soundcloud-feed") {
+                HomeSoundCloudFeed(stringResource(section.label), state, controller) { selected = SOUNDCLOUD_FEED }
             }
                 }
             }
@@ -256,6 +265,7 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
 
 private const val RELEASES = "releases"
 private const val PODCASTS = "podcasts"
+private const val SOUNDCLOUD_FEED = "soundcloud-feed"
 private const val RELEASE_SEARCH = "release-search:"
 private const val YOUTUBE_SEARCH = "youtube:"
 

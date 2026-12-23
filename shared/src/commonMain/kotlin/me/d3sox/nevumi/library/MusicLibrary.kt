@@ -255,7 +255,7 @@ class MusicLibrary(private val store: MusicStore) {
         val counterpart = when (source.kind) {
             SourceKind.LOCAL -> SourceKind.SERVER
             SourceKind.SERVER -> SourceKind.LOCAL
-            SourceKind.DOWNLOAD, SourceKind.YOUTUBE, SourceKind.RADIO, SourceKind.PODCAST -> return null
+            SourceKind.DOWNLOAD, SourceKind.YOUTUBE, SourceKind.SOUNDCLOUD, SourceKind.RADIO, SourceKind.PODCAST -> return null
         }
         fun identified(value: TrackMetadata) = value.recordingId.matches(musicBrainzId) && value.releaseId.matches(musicBrainzId) &&
             value.trackNumber > 0 && value.discNumber > 0 && value.durationMs > 0
@@ -336,12 +336,12 @@ class MusicLibrary(private val store: MusicStore) {
         store.read<SourceOwner>("source-owner:$sourceId")?.let { findTrack(it.trackId) }
 
     /**
-     * Deletes the songs that only stream from YouTube, which the library views leave out, when no other record refers to them,
-     * and returns their IDs. Playing or queueing a YouTube list keeps a song for each of its videos, which would otherwise pile up.
+     * Deletes the songs that only stream from YouTube or SoundCloud, which the library views leave out, when no other record refers to them,
+     * and returns their IDs. Playing or queueing such a list keeps a song for each of its entries, which would otherwise pile up.
      * Any record naming a song keeps it, such as a queue, playlist, listen or download, so new kinds of reference need no change here.
      * Reading every record takes a moment in a large library while such songs pile up slowly, so this runs at most once a week.
      */
-    internal suspend fun removeUnusedYouTubeTracks(now: Long = Clock.System.now().toEpochMilliseconds()): Set<String> = store.transaction {
+    internal suspend fun removeUnusedStreamedTracks(now: Long = Clock.System.now().toEpochMilliseconds()): Set<String> = store.transaction {
         if (now - (store.read<Long>("youtube-cleanup") ?: 0) in 0..<7 * 24 * 3_600_000L) return@transaction emptySet()
         store.put("youtube-cleanup", "maintenance", now)
         // A favorite or rating is kept in the song itself. A play or a saved playlist imports its songs a moment before it refers to them,

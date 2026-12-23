@@ -1,0 +1,78 @@
+package me.d3sox.nevumi.app
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.withLock
+import me.d3sox.nevumi.artwork.ArtworkLibrary
+import me.d3sox.nevumi.library.MusicLibrary
+import me.d3sox.nevumi.library.TrackMetadata
+import me.d3sox.nevumi.library.TrackSource
+
+/** A song to stream from outside the library, such as from YouTube or SoundCloud. */
+internal class StreamedSong(val metadata: TrackMetadata, val source: TrackSource, val artworkUrl: String?)
+
+/**
+ * Turns streamed songs into tracks the queue can hold, and saves their covers. [loadArtwork] fetches a cover from where the
+ * songs come from.
+ */
+internal class StreamedSongs(private val context: ControllerContext, private val library: MusicLibrary, private val artwork: ArtworkLibrary?,
+    private val loadArtwork: suspend (url: String) -> ByteArray) {
+
+    /** The library songs that stream [songs], kept out of the library views; the same source always maps to the same song. */
+    suspend fun import(songs: List<StreamedSong>): List<String> {
+        val ids = songs.map { song ->
+            // A song played before keeps its tags, which may be richer, such as after linking it to a local copy.
+            (library.trackForSource(song.source.id) ?: library.importTrack(song.metadata, song.source)).id
+        }
+        // The queue looks songs up in the app state, which the library's own update reaches only a moment later.
+        context.operations.withLock {
+            val all = library.tracks()
+            context.update { it.copy(tracks = all) }
+        }
+        return ids
+    }
+
+    /**
+     * Saves the covers of songs that have none yet; songs of one album share a cover, which is fetched once. The songs show their
+     * covers as loading from before [publish] puts them on screen, such as in the queue, until each download ends. [first]'s
+     * cover is saved before [publish] runs.
+     */
+    suspend fun saveArtwork(songs: List<StreamedSong>, ids: List<String>, first: String? = null, publish: suspend () -> Unit = {}) {
+        if (artwork == null) return publish()
+        // Covers another action already downloads stay with it, so neither clears the other's loading state.
+        val owned = linkedMapOf<String, String>()
+        context.update { state ->
+            owned.clear()
+            songs.zip(ids).forEach { (song, id) ->
+                val url = song.artworkUrl
+                if (url != null && state.artwork[id] == null && id !in state.downloadingArtwork) owned[id] = url
+            }
+            state.copy(downloadingArtwork = state.downloadingArtwork + owned.keys)
+        }
+        val fetched = mutableMapOf<String, ByteArray?>()
+        suspend fun save(id: String) {
+            val url = owned[id] ?: return
+            val path = saveCover(artwork, id) { fetched.getOrPut(url) { cover(url) } }
+            owned.remove(id)
+            // The cover and the end of its download land together, so the song never shows as missing one in between.
+            context.update { state -> state.copy(downloadingArtwork = state.downloadingArtwork - id,
+                artwork = path?.let { state.artwork + (id to it) } ?: state.artwork) }
+        }
+        try {
+            first?.let { save(it) }
+            publish()
+            owned.keys.toList().forEach { save(it) }
+        } finally {
+            context.update { it.copy(downloadingArtwork = it.downloadingArtwork - owned.keys) }
+        }
+    }
+
+    private suspend fun cover(url: String): ByteArray? = try { loadArtwork(url) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { null }
+
+    /** Where the cover was saved, or null without one; the song then plays without a cover. */
+    private suspend fun saveCover(artwork: ArtworkLibrary, id: String, load: suspend () -> ByteArray?): String? = try {
+        load()?.let { bytes -> artwork.save(id, bytes); artwork.path(id) }
+    } catch (cancelled: CancellationException) { throw cancelled }
+    catch (_: Exception) { null }
+}

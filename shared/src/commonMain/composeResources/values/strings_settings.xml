@@ -32,7 +32,7 @@
     <string name="settings_downloads_cache_description">Offline music, network and source priority</string>
     <string name="settings_music_server_description">Navidrome and Subsonic</string>
     <string name="settings_tunnel_description">Reach your servers through Tailscale</string>
-    <string name="settings_soundcloud_description">Search and download songs through sc-gate-dl</string>
+    <string name="settings_soundcloud_description">Search, play and download songs and see your feed through sc-gate-dl</string>
     <string name="settings_listening_scrobbling_description">History, statistics and connected services</string>
     <string name="settings_paired_devices_description">Sync with your phone or computer</string>
     <string name="settings_files_recovery_description">Undo backups and server file editing</string>
@@ -347,7 +347,7 @@
     <string name="settings_keywords_soundcloud_browser">soundcloud sc-gate-dl headless visible window novnc xvfb</string>
     <string name="settings_keywords_soundcloud_review_tags">soundcloud tags metadata check edit title artist cover</string>
     <string name="settings_keywords_review_interrupted_edit">restore finish pending unfinished edit tags recovery</string>
-    <string name="settings_keywords_soundcloud">sc-gate-dl search download gate hypeddit server address format mp3 flac browser headless visible novnc tags metadata</string>
+    <string name="settings_keywords_soundcloud">sc-gate-dl search download feed stream sign in account gate hypeddit server address format mp3 flac browser headless visible novnc tags metadata</string>
     <string name="settings_keywords_paired_devices">sync phone desktop pairing</string>
     <string name="settings_keywords_saved_queues">restore delete playback</string>
     <string name="settings_keywords_about_nevumi">license agpl source code version github</string>
