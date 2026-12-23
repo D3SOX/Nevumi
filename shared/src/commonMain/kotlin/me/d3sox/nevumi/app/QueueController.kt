@@ -121,7 +121,8 @@ class QueueController internal constructor(private val context: ControllerContex
         context.update { it.copy(error = null) }
         playback.requirePlayable(trackIds.first())
         val revoked = playback.revokeIncomingPlayback()
-        persistPlaybackPosition()
+        // The player still holds the revoked queue, which can share its entries with this one after an earlier move.
+        if (revoked == null) persistPlaybackPosition()
         if (!queue.snapshot().interlude) playback.playingBeforeInterlude = revoked ?: engine.status.value.playRequested
         queue.startInterlude(trackIds, name)
         playback.loadSnapshot(queue.snapshot())

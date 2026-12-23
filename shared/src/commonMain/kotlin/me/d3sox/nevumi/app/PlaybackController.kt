@@ -433,9 +433,10 @@ class PlaybackController internal constructor(private val context: ControllerCon
     fun transferPlayback(deviceId: String): Job = context.action(serialized = false) {
         val devices = requireNotNull(pairedDevices) { "Device pairing is unavailable" }
         context.update { it.copy(error = null) }
-        val revision = transportIntent.value.revision
+        val revision: Long
         val transfer = context.operations.withLock {
             restoreAfterInterlude()
+            revision = transportIntent.value.revision
             capturePlayback(Uuid.random().toString()).also { require(it.queue.currentIndex >= 0) { "Choose a song first" } }
         }
         val skippedSongs: Int
@@ -509,7 +510,13 @@ class PlaybackController internal constructor(private val context: ControllerCon
 
     private suspend fun restoreTransferredPlayback(previous: PlaybackTransfer) {
         if (previous.queue.currentIndex >= 0) { pause().join(); applyTransferredPlayback(previous) }
-        else { queue.restore(previous.queue); unloadQueue(); context.update { it.copy(queue = previous.queue) } }
+        else {
+            queue.restore(previous.queue)
+            unloadQueue()
+            setSpeedOf(previous)
+            saveSpeedOf(previous)
+            context.update { it.copy(queue = previous.queue) }
+        }
     }
 
     /** Empties the player, so it does not go on with a song the queue no longer holds; the next play loads the queue again. */
@@ -541,7 +548,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
 
     /**
      * Like [discardIncomingPlayback], but puts the previous queue back into the store, unless this device already plays or changed
-     * the received one. The caller loads other music; returns whether the previous queue was playing, or null if it stays gone.
+     * the received one. The caller loads other music; returns whether the previous queue would play on, or null if it stays gone.
      */
     internal suspend fun revokeIncomingPlayback(): Boolean? {
         val incoming = incomingPlayback?.takeUnless { it.activated }
@@ -552,7 +559,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
         queue.restore(incoming.previous.queue)
         setSpeedOf(incoming.previous)
         saveSpeedOf(incoming.previous)
-        return incoming.previous.playWhenReady
+        return incoming.previous.playWhenReady && transportIntent.value.revision == incoming.revision
     }
 
     /** Applies the saved playback settings to the engine at startup. */
