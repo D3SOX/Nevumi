@@ -86,9 +86,9 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
                 ?: LinkedPlays(revision, tracks, lastFmListens(plays.flatMap { it.plays }.distinct(), tracks))
             val before = merged?.takeIf { it.linked === linked }
             if (before != null && before.recorded === recorded) return@withLock before.all
-            // The running listen changes all the time, but never its song or start, so the same plays stay new.
-            val new = before?.takeIf { it.recorded.size == recorded.size && it.recorded.firstOrNull()?.id == recorded.firstOrNull()?.id }?.new
-                ?: newListens(linked.listens, recorded)
+            // The running listen changes all the time, but never its song or start, so the same plays stay new until it is stopped early.
+            val new = before?.takeIf { it.recorded.size == recorded.size && it.recorded.firstOrNull()?.id == recorded.firstOrNull()?.id &&
+                it.recorded.count(Listen::mayBeScrobbled) == recorded.count(Listen::mayBeScrobbled) }?.new ?: newListens(linked.listens, recorded)
             val all = (recorded + new).newestFirst()
             if (!store.inTransaction()) { this.linked = linked; merged = Merged(linked, recorded, new, all) }
             all

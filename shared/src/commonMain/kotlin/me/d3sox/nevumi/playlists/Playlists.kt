@@ -228,7 +228,14 @@ class Playlists(private val store: MusicStore, private val clock: () -> Long = {
     suspend fun delete(id: String) = store.transaction {
         val playlist = requireNotNull(get(id)) { "Playlist is missing" }
         requireMetadataEditable(playlist)
-        if (playlist.server != null) store.put("playlist-removal:$id", "playlist-removals", PlaylistRemoval(playlist))
+        if (playlist.server != null) {
+            // A recap playlist keeps its ID when it is saved again, while the server may still have to delete the one before it.
+            store.read<PlaylistRemoval>("playlist-removal:$id")?.takeIf { it.playlist.server?.id != null }?.let { earlier ->
+                val own = Uuid.random().toString()
+                store.put("playlist-removal:$own", "playlist-removals", earlier.copy(playlist = earlier.playlist.copy(id = own)))
+            }
+            store.put("playlist-removal:$id", "playlist-removals", PlaylistRemoval(playlist))
+        }
         store.database.records().delete("playlist:$id")
     }
     /** Records that playback started from this playlist; a playlist deleted meanwhile is ignored. */

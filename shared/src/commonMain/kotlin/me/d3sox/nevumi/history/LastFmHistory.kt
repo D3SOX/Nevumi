@@ -54,8 +54,11 @@ class LastFmHistory(private val store: MusicStore, private val now: () -> Long,
         records.map { store.json.decodeFromString<LastFmIncluded>(it.value) }.map { LastFmHistoryStatus(it.profileId, it.plays, it.expected, it.pass != null || it.checkedAt == 0L, it.checkedAt, errors[it.profileId]) }
     }.distinctUntilChanged()
 
+    /** Adds the plays of [profileId], unless the user disconnected it meanwhile: connecting it again must not start an import by itself. */
     suspend fun include(profileId: String) {
-        store.transaction { if (included(profileId) == null) save(LastFmIncluded(profileId)) }
+        store.transaction {
+            if (store.read<ScrobblingProfile>("scrobbling-profile:$profileId") != null && included(profileId) == null) save(LastFmIncluded(profileId))
+        }
         wake.trySend(Unit)
     }
 

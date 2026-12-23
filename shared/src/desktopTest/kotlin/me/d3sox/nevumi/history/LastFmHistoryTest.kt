@@ -21,8 +21,10 @@ class LastFmHistoryTest {
     private fun withStore(test: suspend (MusicStore) -> Unit) = runBlocking {
         val directory = Files.createTempDirectory("lastfm-history")
         val store = openMusicStore(directory.resolve("library.db").toString())
-        try { test(store) } finally { store.close(); directory.toFile().deleteRecursively() }
+        try { connect(store, "fixture"); test(store) } finally { store.close(); directory.toFile().deleteRecursively() }
     }
+    private suspend fun connect(store: MusicStore, id: String) =
+        store.put("scrobbling-profile:$id", "scrobbling-profiles", ScrobblingProfile(id, ScrobblingService.LASTFM, id, "", enabledSince = 0))
 
     /** Last.fm as it pages: [size] plays at a time, newest first, that started from the first until before the second time. */
     private class Account(var plays: List<LastFmPlay>, private val size: Int = 2) {
@@ -96,11 +98,26 @@ class LastFmHistoryTest {
     }
 
     @Test
+    fun aPlaySoonAfterTheRunningSongAppearsOnceThatSongIsStoppedEarly() = withStore { store ->
+        val library = MusicLibrary(store)
+        val history = ListeningHistory(store, library)
+        val song = library.importTrack(TrackMetadata("Glass Harbour", "Mira Vale", durationMs = 240_000), TrackSource("own", SourceKind.LOCAL, "/own.flac"))
+        val stopped = recorded(song, start).copy(listenedMs = 1_000, playedMs = 1_000)
+        store.put("lastfm-plays:fixture:0", LASTFM_PLAYS, LastFmPlays("fixture", 0, listOf(LastFmPlay(start + 60, "Mira Vale", "Glass Harbour"))))
+        store.put("listen:${stopped.id}", "listens", stopped.copy(ended = false))
+        assertEquals(1, history.all().size)
+        store.put("listen:${stopped.id}", "listens", stopped)
+        assertEquals(2, history.all().size)
+    }
+
+    @Test
     fun anInterruptedImportGoesOnWhereItStoppedAndLaterChecksAddLatePlays() = withStore { store ->
         val account = Account((0L..6).map { LastFmPlay(start + it * 300, "Mira Vale", "Song $it") } + LastFmPlay(start + 900, "Echo", "Same second") + LastFmPlay(12, "Nova", "Unset clock"))
         var now = (start + 10_000) * 1_000
         val history = LastFmHistory(store, { now }) { _, from, until, page -> account.read(from, until, page) }
         suspend fun stored() = store.list<LastFmPlays>(LASTFM_PLAYS).flatMap { it.plays }.map { it.title }.sorted()
+        // The request to include an account can come after its disconnection.
+        history.include("disconnected")
         history.refresh()
         assertEquals(0, account.requests)
         history.include("fixture")
@@ -162,8 +179,7 @@ class LastFmHistoryTest {
         val history = LastFmHistory(store, { (start + 10_000) * 1_000 }) { profile, from, until, page ->
             if (profile == "a-hidden") throw ScrobbleException(ScrobbleFailure.REJECTED, "Hidden") else account.read(from, until, page)
         }
-        history.include("a-hidden")
-        history.include("b-open")
+        for (id in listOf("a-hidden", "b-open")) { connect(store, id); history.include(id) }
         assertFalse(history.refresh())
         assertEquals(mapOf("a-hidden" to "Hidden", "b-open" to null), history.observe().first().associate { it.profileId to it.error })
         assertEquals(listOf("b-open"), store.list<LastFmPlays>(LASTFM_PLAYS).map { it.profileId })
@@ -220,7 +236,6 @@ class LastFmHistoryTest {
             override suspend fun save(key: String, secret: String) = Unit
             override suspend fun delete(key: String) = Unit
         })
-        store.put("scrobbling-profile:fixture", "scrobbling-profiles", ScrobblingProfile("fixture", ScrobblingService.LASTFM, "fixture", "", enabledSince = 0))
         scrobbling.enqueueEligible()
         assertEquals(listOf("again"), scrobbling.submissions().map { it.playbackId })
         scrobbling.clearHistory(history)

@@ -25,6 +25,9 @@ val Listen.fromLastFm: Boolean get() = originDeviceId == LASTFM_ORIGIN
 /** How long a song from Last.fm is taken to be when the library does not have it. */
 private const val TYPICAL_SONG_MS = 210_000L
 
+/** Whether Nevumi scrobbles this recorded listen or still may. A song it stopped early it does not, so a play soon after is another one. */
+internal val Listen.mayBeScrobbled: Boolean get() = qualified || !ended
+
 /** What a scrobbler hears at least before it reports a song: half of it, or four minutes. */
 private fun leastHeard(durationMs: Long) = minOf(durationMs / 2, 240_000)
 
@@ -101,8 +104,7 @@ internal fun newListens(lastFm: List<Listen>, recorded: List<Listen>): List<List
     val seconds = recorded.groupBy({ it.startedAt / 1_000 }, { it.metadata })
     val starts = HashMap<String, MutableList<Long>>()
     fun names(listen: Listen) = listOf(listen.trackId, keys.of(listen.metadata.artist, listen.metadata.title))
-    // A song that Nevumi stopped early was not scrobbled, so a play soon after it is another one.
-    for (listen in recorded) if (listen.qualified || !listen.ended) for (name in names(listen)) starts.getOrPut(name) { mutableListOf() } += listen.startedAt
+    for (listen in recorded) if (listen.mayBeScrobbled) for (name in names(listen)) starts.getOrPut(name) { mutableListOf() } += listen.startedAt
     for (times in starts.values) times.sort()
     // Last.fm corrects some names, so in the very same second either the artist or the title is enough.
     fun corrected(a: TrackMetadata, b: TrackMetadata) = keys.of(a.artist, "") == keys.of(b.artist, "") || keys.of("", a.title) == keys.of("", b.title)

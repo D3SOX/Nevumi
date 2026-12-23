@@ -684,11 +684,20 @@ class NavidromeChangesTest {
         } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
     }
 
-    @Test
-    fun aRecapPlaylistSavedAgainAfterItsDeletionIsKeptWhenTheServersVersionChanged() = runBlocking {
-        val directory = Files.createTempDirectory("recap-deletion-conflict")
+    private class PublishedRecap(val client: NavidromeClient, val changes: NavidromeChanges, val playlists: Playlists,
+        val songs: List<String>, val name: String, val id: String) {
+        /** Runs with the path of each request that the server has answered, before the app gets the answer. */
+        var answered: suspend (String) -> Unit = {}
+    }
+
+    /** Runs [test] with a recap playlist of the first song that is on the server as [PublishedRecap.name]. */
+    private fun withPublishedRecap(test: suspend PublishedRecap.() -> Unit) = runBlocking {
+        val directory = Files.createTempDirectory("published-recap")
         val store = openMusicStore(directory.resolve("music.db").toString())
-        val http = HttpClient(OkHttp)
+        var recap: PublishedRecap? = null
+        val http = HttpClient(OkHttp) { engine { addInterceptor { chain ->
+            chain.proceed(chain.request()).also { runBlocking { recap?.answered(chain.request().url.encodedPath) } }
+        } } }
         val client = NavidromeClient(http, System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533", ServerCredentials("fixture", "fixture-password"))
         val name = "Recap ${Uuid.random()}"
         try {
@@ -699,19 +708,51 @@ class NavidromeChangesTest {
             val id = playlists.saveRecap(2026, name, "", songs.take(1)).id
             changes.publishPlaylist(id)
             changes.synchronize()
-            val remote = client.playlists().single { it.name == name }
-            playlists.delete(id)
-            client.savePlaylist("$name, edited elsewhere", listOf(client.songs().last().id), remote.id)
-            playlists.saveRecap(2026, "$name again", "", songs)
-            changes.synchronize()
-            val kept = assertNotNull(playlists.get(id))
-            assertEquals(listOf("$name again", songs, null), listOf(kept.name, kept.trackIds, kept.conflict))
-            changes.importPlaylists(client)
-            assertEquals(setOf("$name again", "$name, edited elsewhere"), playlists.all().map { it.name }.filter { it.startsWith(name) }.toSet())
+            PublishedRecap(client, changes, playlists, songs, name, id).also { recap = it }.test()
         } finally {
             client.playlists().filter { it.name.startsWith(name) }.forEach { client.deletePlaylist(it.id) }
             store.close(); http.close(); directory.toFile().deleteRecursively()
         }
+    }
+
+    @Test
+    fun aRecapPlaylistSavedAgainAfterItsDeletionIsKeptWhenTheServersVersionChanged() = withPublishedRecap {
+        val remote = client.playlists().single { it.name == name }
+        playlists.delete(id)
+        client.savePlaylist("$name, edited elsewhere", listOf(client.songs().last().id), remote.id)
+        playlists.saveRecap(2026, "$name again", "", songs)
+        changes.synchronize()
+        val kept = assertNotNull(playlists.get(id))
+        assertEquals(listOf("$name again", songs, null), listOf(kept.name, kept.trackIds, kept.conflict))
+        changes.importPlaylists(client)
+        assertEquals(setOf("$name again", "$name, edited elsewhere"), playlists.all().map { it.name }.filter { it.startsWith(name) }.toSet())
+    }
+
+    @Test
+    fun aRecapPlaylistSavedAgainWhileTheDeletedOneIsBeingUpdatedStaysOffTheServer() = withPublishedRecap {
+        playlists.saveRecap(2026, name, "", songs)
+        var replaced = false
+        answered = { path ->
+            if (!replaced && "createPlaylist" in path) {
+                replaced = true
+                playlists.delete(id)
+                playlists.saveRecap(2026, "$name again", "", songs.take(1))
+            }
+        }
+        repeat(2) { changes.synchronize() }
+        assertTrue(replaced)
+        assertNull(assertNotNull(playlists.get(id)).server)
+        assertTrue(client.playlists().none { it.name == "$name again" })
+    }
+
+    @Test
+    fun deletingARecapPlaylistAndTheOneThatReplacedItLeavesNeitherOnTheServer() = withPublishedRecap {
+        playlists.delete(id)
+        playlists.saveRecap(2026, "$name again", "", songs)
+        changes.publishPlaylist(id)
+        playlists.delete(id)
+        changes.synchronize()
+        assertEquals(emptyList(), client.playlists().map { it.name }.filter { it.startsWith(name) || it == "Nevumi pending $id" })
     }
 
     @Test
