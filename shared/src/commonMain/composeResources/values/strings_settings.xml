@@ -118,6 +118,9 @@
     <string name="settings_show_audio_info">Show audio info</string>
     <string name="settings_show_audio_info_description">Format, bitrate and sample rate in Now Playing</string>
     <string name="settings_audio_effects_description">Equalizer, headphone profiles and mono audio</string>
+    <string name="settings_automix_description">Blend songs on the beat like a DJ, except streams and songs without a steady beat</string>
+    <!-- Replaces the description of Automix while the listener changed the speed or the pitch of the music -->
+    <string name="settings_automix_speed_description">Blends songs again once playback speed and pitch match, as they do at their normal settings</string>
     <string name="settings_gapless_playback">Gapless playback</string>
     <string name="settings_gapless_playback_description">Play adjacent tracks without a break when crossfade is off.</string>
     <string name="settings_fade_play_pause">Fade on play and pause</string>
@@ -160,7 +163,7 @@
     <string name="settings_prepare_automatically_description">Prepare local and downloaded music in the background, starting with upcoming songs</string>
     <string name="settings_waveforms_prepared">%1$d of %2$d prepared</string>
     <string name="settings_waveforms_failed">%1$d could not be prepared</string>
-    <string name="settings_waveforms_cache_note">Prepared waveforms are cached and reused when you play a song or reopen Nevumi. Crossfades also use them to skip the silence between songs. Server tracks need to be downloaded first.</string>
+    <string name="settings_waveforms_cache_note">Prepared waveforms are cached and reused when you play a song or reopen Nevumi. Crossfades also use them to skip the silence between songs, and Automix to find the beat. Server tracks need to be downloaded first.</string>
     <string name="settings_pause_preparation">Pause preparation</string>
     <string name="settings_prepare_all_waveforms">Prepare all waveforms</string>
 
@@ -297,6 +300,7 @@
     <string name="settings_keywords_split_artists">separators featuring feat multiple artists delimiter semicolon</string>
     <string name="settings_keywords_playback_speed">tempo</string>
     <string name="settings_keywords_playback_pitch">semitones</string>
+    <string name="settings_keywords_automix">dj mix beat matching beatmatch bpm tempo key harmonic transition blend</string>
     <string name="settings_keywords_crossfade">transition seconds</string>
     <string name="settings_keywords_fade_play_pause">fade in out smooth soft volume ramp resume stop</string>
     <string name="settings_keywords_skip_silence">silent gaps quiet trim remove hidden track</string>

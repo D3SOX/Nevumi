@@ -102,7 +102,9 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
     val prepareWaveforms = state.preferences.precomputeWaveforms && state.libraryReady && !state.loading &&
         state.localScan == null &&
         state.downloads.values.none { it.status == me.d3sox.nevumi.downloads.DownloadStatus.DOWNLOADING }
-    LaunchedEffect(waveforms, waveformSources, prepareWaveforms) { waveforms.prepare(waveformSources, prepareWaveforms) }
+    LaunchedEffect(waveforms, waveformSources, prepareWaveforms, state.preferences.automix) {
+        waveforms.prepare(waveformSources, prepareWaveforms, rhythms = state.preferences.automix)
+    }
 
     val hasPlayer = state.playback.trackId != null || state.queue.currentTrackId != null
     val playerSheet = rememberSaveable(saver = AnchoredDraggableState.Saver<PlayerPanel>()) { AnchoredDraggableState(PlayerPanel.MINI) }

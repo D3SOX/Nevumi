@@ -9,9 +9,9 @@ import kotlin.math.sqrt
 @Serializable
 data class SoundEdges(val startMs: Long, val endMs: Long)
 
-/** What one decoding pass learns about a song: its waveform and where its sound starts and ends. */
+/** What one decoding pass learns about a song: its waveform, where its sound starts and ends, and its rhythm once Automix asked for it. */
 @Serializable
-data class AudioAnalysis(val peaks: List<Float>, val edges: SoundEdges? = null)
+data class AudioAnalysis(val peaks: List<Float>, val edges: SoundEdges? = null, val rhythm: SongRhythm? = null)
 
 /** Collects the energy of short windows while a decoder reads a song, to find where its sound starts and ends. */
 internal class SoundEnvelope {
@@ -66,4 +66,12 @@ fun soundEdgeLookup(library: MusicLibrary, waveforms: AudioWaveforms): suspend (
     val sourceId = track.sourceId ?: return@lookup null
     val source = library.findTrack(track.id)?.sources?.firstOrNull { it.id == sourceId } ?: return@lookup null
     waveforms.soundEdges(source)
+}
+
+/** Finds the rhythm of the library source a player holds, analyzing it first if needed. */
+fun songRhythmLookup(library: MusicLibrary, waveforms: AudioWaveforms): suspend (PlayableTrack) -> SongRhythm? = lookup@{ track ->
+    val sourceId = track.sourceId ?: return@lookup null
+    val song = library.findTrack(track.id) ?: return@lookup null
+    val source = song.sources.firstOrNull { it.id == sourceId } ?: return@lookup null
+    waveforms.rhythm(source, song.metadata.durationMs)
 }

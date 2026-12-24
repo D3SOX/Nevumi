@@ -47,6 +47,7 @@ import me.d3sox.nevumi.resources.audio_effects
 import me.d3sox.nevumi.resources.next_track
 import me.d3sox.nevumi.resources.player_album_artwork
 import me.d3sox.nevumi.resources.player_audio_output
+import me.d3sox.nevumi.resources.player_bpm
 import me.d3sox.nevumi.resources.player_elapsed_time
 import me.d3sox.nevumi.resources.player_mini_player_position
 import me.d3sox.nevumi.resources.player_playback_position
@@ -165,7 +166,7 @@ internal fun PlayerControls(state: AppState, controller: MusicController, curren
             AppIconButton(AppIcon.NEXT, stringResource(Res.string.next_track), Modifier.size(48.dp).then(motion.anchor(PlayerPanel.PLAYING, PlayerElement.NEXT, visible))) { controller.skip(1) }
             PlayerRepeatControl(state.queue, controller, onRepeatCount, Modifier.size(48.dp))
         }
-        PlayerToolbar(controller, state.playback.audioInfo?.takeIf { state.preferences.showAudioInfo }?.let(::audioInfoLabel),
+        PlayerToolbar(controller, state.playback.audioInfo?.takeIf { state.preferences.showAudioInfo }?.let { audioInfoLabel(it, state.playback) },
             onOutput, onVisualizer, onAudioEffects, onPlaybackSettings, onQueue)
         AppVolume(controller)
     }
@@ -223,13 +224,16 @@ internal fun playbackTime(milliseconds: Long): String {
     return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 }
 
-private fun audioInfoLabel(info: me.d3sox.nevumi.playback.AudioInfo) = buildList {
+@Composable
+private fun audioInfoLabel(info: me.d3sox.nevumi.playback.AudioInfo, playback: me.d3sox.nevumi.playback.PlaybackStatus) = buildList {
     add(info.format)
     info.bitrateBitsPerSecond?.takeIf { it > 0 }?.let { add("${(it / 1_000.0).roundToInt()} kb/s") }
     info.sampleRateHz?.takeIf { it > 0 }?.let { rate ->
         val fraction = (rate % 1_000).toString().padStart(3, '0').trimEnd('0')
         add("${rate / 1_000}${if (fraction.isEmpty()) "" else ".$fraction"} kHz")
     }
+    playback.bpm?.let { add(stringResource(Res.string.player_bpm, it.roundToInt())) }
+    playback.key?.let { add(it.toString()) }
 }.joinToString(" · ")
 
 @OptIn(ExperimentalMaterial3Api::class)

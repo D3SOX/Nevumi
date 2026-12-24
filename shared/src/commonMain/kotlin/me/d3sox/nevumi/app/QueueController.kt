@@ -15,6 +15,7 @@ import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.playback.PlaybackEngine
 import me.d3sox.nevumi.playback.RepeatMode
+import me.d3sox.nevumi.playback.SongRhythm
 import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.queue.QueueAction
@@ -22,6 +23,8 @@ import me.d3sox.nevumi.queue.QueueClear
 import me.d3sox.nevumi.queue.QueueOrigin
 import me.d3sox.nevumi.queue.QueueSection
 import me.d3sox.nevumi.queue.QueueSnapshot
+import me.d3sox.nevumi.queue.arranged
+import me.d3sox.nevumi.queue.mixOrder
 import me.d3sox.nevumi.queue.SavedQueueKind
 import me.d3sox.nevumi.queue.smartShuffleWeights
 import me.d3sox.nevumi.queue.weightedIndex
@@ -29,6 +32,10 @@ import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.notice_added_to_play_after
 import me.d3sox.nevumi.resources.notice_added_to_play_next
 import me.d3sox.nevumi.resources.notice_added_to_queue
+import me.d3sox.nevumi.resources.notice_mix_order
+import me.d3sox.nevumi.resources.notice_mix_order_one_left
+import me.d3sox.nevumi.resources.notice_mix_order_some_left
+import me.d3sox.nevumi.resources.notice_mix_order_unknown
 import me.d3sox.nevumi.resources.notice_moved_to_context
 import me.d3sox.nevumi.resources.notice_moved_to_up_next
 import me.d3sox.nevumi.resources.notice_queue_cleared
@@ -40,7 +47,9 @@ import kotlin.random.Random
 /** Keeps the queue and the saved queues: what plays next, shuffle and repeat, saved queues and the undo of queue changes. */
 class QueueController internal constructor(private val context: ControllerContext, private val playback: PlaybackController,
     private val library: MusicLibrary, private val queue: PlaybackQueue, private val engine: PlaybackEngine,
-    private val playlists: Playlists?, private val pairedDevices: PairedDevices?) {
+    private val playlists: Playlists?, private val pairedDevices: PairedDevices?,
+    /** What is known of a song's beat so far, without analyzing it. */
+    private val rhythm: suspend (Track) -> SongRhythm? = { null }) {
     init {
         context.scope.launch { queue.observeSaved().collect { context.operations.withLock {
             val saved = queue.saved()
@@ -202,6 +211,40 @@ class QueueController internal constructor(private val context: ControllerContex
         if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(snapshot))
         context.update { it.copy(queue = snapshot) }
     }
+    /** Orders what plays after Up next so each song mixes well into the next, by what is known of their beats so far. */
+    fun sortQueueForMixing() = context.action(serialized = false) {
+        val catalog = context.state.value.tracks.associateBy { it.id }
+        // Reading them takes a moment, in which the next song may start, so the queue is only locked afterwards.
+        val asked = queue.snapshot()
+        val rhythms = (asked.context.map { it.trackId } + listOfNotNull(asked.upNext.lastOrNull()?.trackId ?: asked.currentTrackId)).distinct()
+            .mapNotNull { id -> catalog[id]?.let { track -> rhythm(track)?.let { id to it } } }.toMap()
+        context.operations.withLock {
+            val now = queue.snapshot()
+            require(now.selectedSavedQueueId == asked.selectedSavedQueueId && asked.context.toSet().containsAll(now.context)) { "The queue changed meanwhile" }
+            arrangeForMixing(now, rhythms)
+        }
+    }
+    private suspend fun arrangeForMixing(before: QueueSnapshot, rhythms: Map<String, SongRhythm>) {
+        // The songs of Up next play first, so the order starts from the last of them.
+        val first = rhythms[before.upNext.lastOrNull()?.trackId ?: before.currentTrackId]
+        val unknown = before.context.count { rhythms[it.trackId]?.beats == null }
+        if (before.context.size - unknown < 2) return context.confirm(Res.string.notice_mix_order_unknown)
+        val order = mixOrder(first, before.context) { rhythms[it.trackId] }
+        val playable = if (playback.queueLoaded) playback.playableQueue(before.arranged(order)) else null
+        // Both take a while in a long queue. A song that started meanwhile is no longer one of those to sort.
+        val started = engine.status.value.entryId?.takeIf { id -> playable != null && before.context.any { it.id == id } }
+        if (started != null) { queue.select(started); return arrangeForMixing(queue.snapshot(), rhythms) }
+        queue.arrange(order)
+        playable?.let(engine::updateQueue)
+        val snapshot = queue.snapshot()
+        context.update { it.copy(queue = snapshot) }
+        val (message, arguments) = when (unknown) {
+            0 -> Res.string.notice_mix_order to emptyList()
+            1 -> Res.string.notice_mix_order_one_left to emptyList()
+            else -> Res.string.notice_mix_order_some_left to listOf(unknown)
+        }
+        context.confirm(message, undo = { restoreQueue(before) }, redo = { restoreQueue(snapshot) }, arguments = arguments)
+    }
     private suspend fun requestPlaybackConfirmation(title: String, confirmed: Boolean, play: () -> Job): Boolean {
         val snapshot = queue.stored()
         val manual = snapshot.upNext.isNotEmpty() || snapshot.entries.getOrNull(snapshot.currentIndex)?.section == QueueSection.MANUAL
@@ -318,6 +361,11 @@ class QueueController internal constructor(private val context: ControllerContex
         val live = if (inactiveSaved == null) active else requireNotNull(queue.saved().firstOrNull { it.id == inactiveSaved }) {
             "The saved queue was removed. This action cannot be undone."
         }.snapshot
+        // Every queue has entries of its own, so without a common one another queue took its place.
+        val known = before.entries.mapTo(mutableSetOf()) { it.id }
+        require(live.entries.isEmpty() || known.isEmpty() || live.entries.any { it.id in known }) {
+            "Another queue plays now. This action cannot be undone."
+        }
         val playing = live.entries.getOrNull(live.currentIndex)
         val entries = before.entries.toMutableList()
         var original = before.unshuffledEntryIds

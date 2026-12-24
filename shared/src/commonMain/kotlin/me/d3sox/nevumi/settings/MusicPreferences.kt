@@ -61,7 +61,7 @@ fun MusicSettings.forEngine(bitPerfectSupported: Boolean): MusicSettings = when 
     !bitPerfectOutput -> this
     !bitPerfectSupported -> copy(bitPerfectOutput = false)
     else -> copy(speed = 1.0, pitch = 1.0, audioEffects = AudioEffects(), crossfadeDurationMs = 0, replayGain = ReplayGain(),
-        fadePlayPause = false, skipSilence = false)
+        fadePlayPause = false, skipSilence = false, automix = false)
 }
 
 @Serializable
@@ -88,6 +88,8 @@ data class MusicSettings(
     val audioEffects: AudioEffects = AudioEffects(),
     val crossfadeDurationMs: Long = 0,
     val gaplessPlayback: Boolean = true,
+    /** Blends songs whose beats match into each other; other songs follow the crossfade and gapless settings. */
+    val automix: Boolean = false,
     val replayGain: ReplayGain = ReplayGain(),
     /** Pausing fades the music out before it stops, and playing fades it in; see [me.d3sox.nevumi.playback.PLAY_PAUSE_FADE_MS]. */
     val fadePlayPause: Boolean = false,
@@ -126,7 +128,7 @@ data class MusicSettings(
     val resumeOnHeadphones: Boolean = false,
     /**
      * Android 14+: sends each file's samples unchanged to a USB DAC whose bit-perfect mixer takes the song's format, after a 20 ms
-     * fade-in when playback starts or seeks; other songs play through Android's mixer. Speed, pitch, effects, crossfade, fades,
+     * fade-in when playback starts or seeks; other songs play through Android's mixer. Speed, pitch, effects, crossfade, Automix, fades,
      * skipping silence and ReplayGain stay off.
      */
     val bitPerfectOutput: Boolean = false,

@@ -10,7 +10,7 @@ data class WaveformPreparation(val total: Int = 0, val prepared: Int = 0, val fa
 /** Bounded low-priority decoders share their persistent cache with Now Playing. */
 class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idleDelayMs: Long = 1_000,
     private val parallelism: Int = waveformPreparationParallelism()) : AudioWaveforms, AutoCloseable {
-    private data class Work(val sources: List<Pair<TrackSource, Long>>, val allowed: Boolean)
+    private data class Work(val sources: List<Pair<TrackSource, Long>>, val allowed: Boolean, val rhythms: Boolean = false)
     private val work = MutableStateFlow(Work(emptyList(), false))
     private val foreground = MutableStateFlow(0)
     private class ManualRequest
@@ -30,18 +30,25 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
     private data class Decoding(val source: TrackSource, val result: CompletableDeferred<List<Float>>)
     private val decoding = MutableStateFlow<Map<TrackSource, Decoding>>(emptyMap())
     private var lastManualRequest: ManualRequest? = null
+    /** Whether [completed] counts songs whose rhythm is known too. */
+    private var withRhythms = false
     private val worker = scope.launch {
         // Moving the queue's songs to the front only reorders the work, which the running workers pick up without a restart.
-        val members = work.distinctUntilChanged { old, new -> old.allowed == new.allowed &&
+        val members = work.distinctUntilChanged { old, new -> old.allowed == new.allowed && old.rhythms == new.rhythms &&
             old.sources.size == new.sources.size && old.sources.toSet() == new.sources.toSet() }
         combine(members, foreground, requested, paused) { pending, requests, manual, stopped ->
             Triple(pending, requests == 0 && !stopped && (pending.allowed || manual != null), manual)
         }.collectLatest { (pending, allowed, manual) ->
             if (manual != null && manual !== lastManualRequest) { failed.clear(); lastManualRequest = manual }
+            if (withRhythms != pending.rhythms) {
+                withRhythms = pending.rhythms
+                completed.clear(); uncached.clear(); failed.clear()
+            }
             // Check disk once per pass, then update counts in constant time as workers finish.
             for ((source, _) in pending.sources) {
                 if (source in completed || source in uncached) continue
-                if (reader.cached(source)?.isNotEmpty() == true) completed += source else uncached += source
+                if (reader.cached(source)?.isNotEmpty() == true && (!pending.rhythms || reader.rhythm(source) != null)) completed += source
+                else uncached += source
             }
             var preparedCount = pending.sources.count { it.first in completed }
             var failedCount = pending.sources.count { it.first in failed }
@@ -81,7 +88,7 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
                                 decoding.value = decoding.value + (source to request)
                                 publish(true)
                                 try {
-                                    val result = try { reader.load(source, duration) }
+                                    val result = try { decode(source, duration, pending.rhythms) }
                                     catch (cancelled: CancellationException) { throw cancelled }
                                     catch (_: Exception) { emptyList() }
                                     uncached -= source
@@ -102,11 +109,20 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
             if (requested.value === manual) requested.value = null
         }
     }
-    fun prepare(sources: List<Pair<TrackSource, Long>>, allowed: Boolean) { work.value = Work(sources.distinctBy { it.first }, allowed) }
+    /** Prepares [sources] in their order, with their [rhythms] when Automix needs them. */
+    fun prepare(sources: List<Pair<TrackSource, Long>>, allowed: Boolean, rhythms: Boolean = false) {
+        work.value = Work(sources.distinctBy { it.first }, allowed, rhythms)
+    }
+    private suspend fun decode(source: TrackSource, durationMs: Long, rhythm: Boolean): List<Float> {
+        // Finding the rhythm saves the waveform with it, so only without one does the song have to be read again.
+        if (rhythm) reader.rhythm(source, durationMs)
+        return reader.load(source, durationMs)
+    }
     fun prepareAll() { paused.value = false; requested.value = ManualRequest() }
     fun pause() { paused.value = true; requested.value = null }
     override suspend fun cached(source: TrackSource) = reader.cached(source)
     override suspend fun soundEdges(source: TrackSource) = reader.soundEdges(source)
+    override suspend fun rhythm(source: TrackSource, durationMs: Long?) = reader.rhythm(source, durationMs)
     override suspend fun load(source: TrackSource, durationMs: Long): List<Float> {
         reader.cached(source)?.let { return it }
         decoding.value[source]?.let { request ->
@@ -120,8 +136,10 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
                 // Let collectLatest cancel every native decoder before giving playback priority.
                 decoding.first { it.isEmpty() }
             }
-            reader.load(source, durationMs).also { points ->
-                if (points.isNotEmpty()) withContext(coordinator) { uncached -= source; completed += source }
+            val rhythm = work.value.rhythms
+            decode(source, durationMs, rhythm).also { points ->
+                // Automix may have been turned on meanwhile, and then the rhythm is still missing.
+                if (points.isNotEmpty()) withContext(coordinator) { if (rhythm || !withRhythms) { uncached -= source; completed += source } }
             }
         } finally {
             if (registered) withContext(NonCancellable + coordinator) { foreground.update { it - 1 } }

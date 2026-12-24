@@ -149,6 +149,7 @@ class LibraryController internal constructor(private val context: ControllerCont
         if (playing.pitch != played.pitch) engine.setPitch(playing.pitch)
         if (playing.audioEffects != played.audioEffects) engine.setAudioEffects(playing.audioEffects)
         if (playing.crossfadeDurationMs != played.crossfadeDurationMs) engine.setCrossfadeDuration(playing.crossfadeDurationMs)
+        if (playing.automix != played.automix) engine.setAutomix(playing.automix)
         if (settings.gaplessPlayback != previous.gaplessPlayback) engine.setGaplessPlayback(settings.gaplessPlayback)
         if (playing.replayGain != played.replayGain) engine.setReplayGain(playing.replayGain)
         if (playing.fadePlayPause != played.fadePlayPause) engine.setPlayPauseFade(playing.fadePlayPause)

@@ -25,7 +25,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.uuid.Uuid
+import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.time.TimeSource
 
 internal interface LibCLocale : Library {
     fun setlocale(category: Int, locale: String): String?
@@ -105,6 +107,8 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
     private var closed = false
     private var tracks = emptyList<PlayableTrack>()
     private var pausedSeekPosition: Long? = null
+    /** The paused position mpv already went to, see [cue]. */
+    private var cuedPosition: Long? = null
     private data class PendingLoad(val nativeEntryId: Long, val positionMs: Long, val play: Boolean, val entryId: String)
     private data class FailedLoad(val track: PlayableTrack, val error: String, val positionMs: Long, val durationMs: Long)
     private var pendingLoad: PendingLoad? = null
@@ -122,6 +126,13 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
     private var repeatedEntryId: String? = null
     private var audioEffects = AudioEffects()
     private var skipSilence = false
+    private var speed = 1.0
+    private var pitch = 1.0
+    private var tempo = 1.0
+    /** Whether the chain holds the filter that sets the levels while two songs are mixed. */
+    private var mixFilter = false
+    /** What that filter was last told. mpv builds it anew for every file and after every seek, and then nothing is known. */
+    private var filterGains: MixGains? = null
 
     init {
         try {
@@ -236,6 +247,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         failedLoad = null
         bufferedRepeatId = null
         pausedSeekPosition = null
+        cuedPosition = null
         seekAfterLoad = null
         checked(native.mpv_set_property_string(handle, "pause", "yes"))
         checked(native.mpv_set_property_string(handle, "playlist-start", startIndex.toString()))
@@ -254,10 +266,21 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         playWhenReady = true
         pendingLoad = pendingLoad?.copy(play = true)
         if (pendingLoad == null) {
-            pausedSeekPosition?.let(::resumeAt) ?: checked(native.mpv_set_property_string(handle, "pause", "no"))
+            pausedSeekPosition?.takeIf { it != cuedPosition }?.let(::resumeAt) ?: checked(native.mpv_set_property_string(handle, "pause", "no"))
+            cuedPosition = null
         }
         mutableStatus.update { it.copy(playWhenReady = true) }
     }
+    override fun cue() = synchronized(lock) {
+        check(!closed)
+        val position = pausedSeekPosition.takeIf { loaded() && flagProperty("pause") }
+        // Seeking takes mpv a moment, so it happens now instead of when the song has to start.
+        if (position != null) {
+            command("seek", (position / 1_000.0).toString(), "absolute+exact")
+            cuedPosition = position
+        }
+    }
+    private fun loaded() = !closed && pendingLoad == null && !loadingFile
     override fun updateQueue(tracks: List<PlayableTrack>) = synchronized(lock) {
         check(!closed)
         // An emptied queue never finishes loading its song, and waiting for it or keeping its failure would go on reporting that song.
@@ -345,12 +368,50 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
     override fun setSpeed(speed: Double) = synchronized(lock) {
         check(!closed)
         require(speed in 0.5..2.0) { "Playback speed must be between 0.5 and 2" }
-        checked(native.mpv_set_property_string(handle, "speed", speed.toString()))
+        this.speed = speed
+        applyTempo()
     }
     override fun setPitch(pitch: Double) = synchronized(lock) {
         check(!closed)
         require(pitch in 0.5..2.0) { "Playback pitch must be between 0.5 and 2" }
-        checked(native.mpv_set_property_string(handle, "pitch", pitch.toString()))
+        this.pitch = pitch
+        applyTempo()
+    }
+    override fun setTempo(factor: Double) = synchronized(lock) {
+        check(!closed)
+        if (tempo != factor) { tempo = factor; applyTempo() }
+    }
+    // mpv resamples when speed and pitch change together, which keeps every beat in place. Between two separate commands it
+    // would stretch the audio for a moment, which moves beats by up to 20 ms.
+    private fun applyTempo() = checked(native.mpv_command_string(handle, "no-osd set speed ${speed * tempo}; no-osd set pitch ${pitch * tempo}"))
+    override fun setFade(level: Double) = synchronized(lock) {
+        check(!closed)
+        // The volume property follows a cube, so two songs fading through it would leave a hole in the middle.
+        checked(native.mpv_set_property_string(handle, "volume-gain", (20 * log10(level.coerceIn(SILENT_LEVEL, 1.0))).toString()))
+    }
+    override fun setAutomix(enabled: Boolean) = synchronized(lock) {
+        check(!closed)
+        if (mixFilter != enabled) { mixFilter = enabled; applyAudioFilters() }
+    }
+    override fun setMix(level: Double, bass: Double) = synchronized(lock) {
+        check(!closed)
+        val gains = MixGains(level, bass)
+        if (!mixFilter || gains == filterGains) return@synchronized
+        // Unlike a new chain, commands reach a filter without interrupting the audio. Before its first audio it refuses them, so the
+        // next call tries again.
+        val steps = listOf(Triple("bass", "gain", "${gains.bassDb}"), Triple("treble", "gain", "${gains.restDb}"), Triple("volume", "volume", gliding(gains.volume)))
+        filterGains = gains.takeIf { steps.all { (filter, option, value) ->
+            native.mpv_command(handle, StringArray(arrayOf("af-command", "nevumi-mix", option, value, filter), MPV_ENCODING)) >= 0
+        } }
+    }
+    /** A volume that moves to [target] in inaudible steps, one for each small piece of audio, however late the commands arrive. */
+    private fun gliding(target: Double) = "if(isnan(volume),$target,volume+clip($target-volume,-0.005,0.005))"
+    override suspend fun position(): PlaybackPosition? = synchronized(lock) {
+        if (!loaded() || flagProperty("pause")) return null
+        val before = TimeSource.Monotonic.markNow()
+        val seconds = doublePropertyOrNull("audio-pts") ?: return null
+        // The read took place somewhere between the two marks.
+        PlaybackPosition(seconds * 1_000 + before.elapsedNow().inWholeMicroseconds / 2_000.0 * speed * tempo, TimeSource.Monotonic.markNow(), speed * tempo)
     }
     override fun setAudioLevelEnabled(enabled: Boolean) = synchronized(lock) {
         if (!closed && audioLevelEnabled != enabled) {
@@ -403,8 +464,14 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         }
         val chain = buildList {
             if (filters.isNotEmpty()) add("lavfi=[${filters.joinToString(",")}]")
+            // Floating point first, so a song at full scale has room for what the shelves do to its peaks. The volume glides in small
+            // pieces of audio, which are too short to measure the loudness of. As long as neither the text nor the format it gets changes,
+            // mpv keeps the filter with its levels when the effects before it change during a mix.
+            if (mixFilter) add("format=floatp,@nevumi-mix:lavfi=[asetnsamples=n=64:p=0,bass=f=$MIX_BASS_HZ:t=q:w=$MIX_BASS_Q:g=0," +
+                "treble=f=$MIX_BASS_HZ:t=q:w=$MIX_BASS_Q:g=0,volume='${gliding(1.0)}':eval=frame,asetnsamples=n=1024:p=0]")
             if (audioLevelEnabled) add("@nevumi-level:astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level")
         }.joinToString(",")
+        filterGains = null
         checked(native.mpv_set_property_string(handle, "af", chain))
     }
     override fun setRepeat(mode: RepeatMode, playCount: Int?) = synchronized(lock) {
@@ -476,7 +543,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                         pendingLoad = null
                     } }
                 }
-                21 -> if (!flagProperty("seeking")) explicitSeek = false
+                21 -> { filterGains = null; if (!flagProperty("seeking")) explicitSeek = false }
             }
         }
     }
@@ -506,3 +573,6 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         }
     }
 }
+
+/** 80 dB below full level: silent, and within the 96 dB mpv allows. */
+private const val SILENT_LEVEL = 0.000_1

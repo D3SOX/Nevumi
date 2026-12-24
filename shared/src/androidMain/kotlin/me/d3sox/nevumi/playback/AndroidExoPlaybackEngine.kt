@@ -20,11 +20,15 @@ import androidx.media3.common.Player
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlin.coroutines.resume
+import kotlin.time.TimeSource
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.*
 
@@ -39,6 +43,16 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
     private val main = Handler(Looper.getMainLooper())
     private val effects = AtomicReference(AudioEffects())
     private val replayGain = AtomicReference(ReplayGain())
+    /** The levels of the song and of its bass in a mix. */
+    @Volatile private var mix = 1.0 to 1.0
+    private val clock = OutputClock()
+    @Volatile private var automix = false
+    override fun setAutomix(enabled: Boolean) { automix = enabled }
+    private var volume = 1.0
+    private var fade = 1.0
+    private var speed = 1.0
+    private var pitch = 1.0
+    private var tempo = 1.0
     private val mutableStatus = MutableStateFlow(PlaybackStatus())
     override val status = mutableStatus.asStateFlow()
     private val mutableAudioLevel = MutableStateFlow(0f)
@@ -96,7 +110,8 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
     private var bitPerfect = false
 
     private fun createPlayer() = ExoPlayer.Builder(appContext,
-        NevumiAudioRenderersFactory(appContext, outputMonitor, effects::get, meter, replayGain::get, bitPerfect))
+        NevumiAudioRenderersFactory(appContext, outputMonitor, effects::get, meter, replayGain::get, { mix }, bitPerfect, clock = clock, exactPositions = { automix }),
+        DefaultMediaSourceFactory(appContext, ExactMp3Extractors(DefaultDataSource.Factory(appContext)) { automix }))
         .setLoadControl(localFileLoadControl())
         .setAudioAttributes(AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .setUsage(C.USAGE_MEDIA).build(), false).build().also { created ->
@@ -204,7 +219,7 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
             durationMs = player.duration.takeUnless { it == C.TIME_UNSET || item?.mediaMetadata?.extras?.getBoolean("live") == true } ?: 0,
             ended = player.playbackState == Player.STATE_ENDED, error = player.playerError?.errorCodeName,
             entryId = item?.mediaId, sourceId = item?.mediaMetadata?.extras?.getString("sourceId"),
-            volume = player.volume.toDouble(), speed = player.playbackParameters.speed.toDouble(),
+            volume = volume, speed = player.playbackParameters.speed.toDouble(),
             pitch = player.playbackParameters.pitch.toDouble(), playWhenReady = player.playWhenReady,
             repeatMode = repeatMode, repeatPlays = repeatPlays, playbackId = playbackId, audioEffects = effects.get(), audioInfo = info,
             streamTitle = streamTitle)
@@ -269,15 +284,41 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
     override fun seek(positionMs: Long) = command { seekTo(positionMs.coerceAtLeast(0)) }
     override fun setVolume(volume: Double) {
         require(volume.isFinite())
-        command { this.volume = volume.coerceIn(0.0, 1.0).toFloat() }
+        command { this@AndroidExoPlaybackEngine.volume = volume.coerceIn(0.0, 1.0); applyVolume() }
     }
+    override fun setFade(level: Double) = command { fade = level.coerceIn(0.0, 1.0); applyVolume() }
+    private fun ExoPlayer.applyVolume() { volume = (this@AndroidExoPlaybackEngine.volume * fade).toFloat() }
+    override fun setMix(level: Double, bass: Double) { mix = level to bass }
     override fun setSpeed(speed: Double) {
         require(speed in 0.5..2.0)
-        command { playbackParameters = PlaybackParameters(speed.toFloat(), playbackParameters.pitch) }
+        command { this@AndroidExoPlaybackEngine.speed = speed; applyTempo() }
     }
     override fun setPitch(pitch: Double) {
         require(pitch in 0.5..2.0)
-        command { playbackParameters = PlaybackParameters(playbackParameters.speed, pitch.toFloat()) }
+        command { this@AndroidExoPlaybackEngine.pitch = pitch; applyTempo() }
+    }
+    override fun setTempo(factor: Double) = command { tempo = factor; applyTempo() }
+    override val startLatencyMs get() = 60L
+    /** What the audio track has buffered still plays at the old tempo. */
+    override val latencyMs get() = 700L
+    // Media3 only resamples while speed and pitch are the same, which keeps every beat in place.
+    private fun ExoPlayer.applyTempo() {
+        val parameters = PlaybackParameters((speed * tempo).toFloat(), (pitch * tempo).toFloat())
+        if (playbackParameters != parameters) playbackParameters = parameters
+    }
+    override suspend fun position(): PlaybackPosition? {
+        val (looper, rate) = withContext(Dispatchers.Main.immediate) {
+            player?.takeIf { it.isPlaying && !closed }?.let { it.playbackLooper to it.playbackParameters.speed.toDouble() }
+        } ?: return null
+        // A player released meanwhile never answers.
+        return withTimeoutOrNull(200) {
+            suspendCancellableCoroutine { answer ->
+                Handler(looper).post {
+                    val position = clock.read?.invoke()
+                    answer.resume(position?.let { PlaybackPosition(it / 1_000.0, TimeSource.Monotonic.markNow(), rate) })
+                }
+            }
+        }
     }
     override suspend fun setAudioEffects(effects: AudioEffects) {
         effects.validate()

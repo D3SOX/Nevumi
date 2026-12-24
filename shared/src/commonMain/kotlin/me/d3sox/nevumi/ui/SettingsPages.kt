@@ -13,6 +13,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.history.ScrobblingService
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.playback.ReplayGainMode
+import me.d3sox.nevumi.playback.speedKeepsBeat
 import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.settings.ColorMode
 import me.d3sox.nevumi.settings.MusicSettings
@@ -184,6 +185,10 @@ internal fun PlaybackSettings(settings: MusicSettings, controller: MusicControll
     }
 }
 
+@Composable
+internal fun automixDescription(settings: MusicSettings) = stringResource(
+    if (speedKeepsBeat(settings.speed, settings.pitch)) Res.string.settings_automix_description else Res.string.settings_automix_speed_description)
+
 /** Playback's Sound section. Bit-perfect output plays files unchanged, so while it is on, the settings that change the sound wait ([sound] is false). */
 @Composable
 private fun PlaybackSoundSection(settings: MusicSettings, controller: MusicController, sound: Boolean, open: (SettingsPage) -> Unit) {
@@ -198,6 +203,9 @@ private fun PlaybackSoundSection(settings: MusicSettings, controller: MusicContr
                 else -> if (semitones > 0) pluralStringResource(Res.plurals.settings_semitones_up, semitones, semitones)
                     else pluralStringResource(Res.plurals.settings_semitones_down, -semitones, -semitones)
             } }) { controller.setPitch(2.0.pow(it.roundToInt() / 12.0)) }
+        SettingsToggle(SettingDefs.automix, automixDescription(settings), settings.automix, enabled = sound) {
+            enabled -> controller.updatePreferences { it.copy(automix = enabled) }
+        }
         SettingsSlider(SettingDefs.crossfade, settings.crossfadeDurationMs / 1_000f, 0f..12f, 11, enabled = sound,
             format = { value -> when (val seconds = value.roundToInt()) { 0 -> stringResource(Res.string.off); else -> pluralStringResource(Res.plurals.settings_seconds, seconds, seconds) } }) {
             controller.updatePreferences { preferences -> preferences.copy(crossfadeDurationMs = it.roundToInt() * 1_000L) }

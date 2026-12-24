@@ -203,6 +203,13 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
             unshuffledEntryIds = current.unshuffledEntryIds ?: current.entries.map { it.id }, albumShuffled = true))
     }
 
+    /** Puts what plays after Up next into the order of [arranged], which turning shuffle off undoes like a shuffle. */
+    suspend fun arrange(arranged: List<QueueEntry>) = store.transaction {
+        val current = snapshot()
+        require(arranged.size == current.context.size && arranged.toSet() == current.context.toSet()) { "The queue changed meanwhile" }
+        write(current.arranged(arranged))
+    }
+
     suspend fun save(name: String, select: Boolean = false, kind: SavedQueueKind = SavedQueueKind.LIVE): SavedQueue = store.transaction {
         require(name.isNotBlank()) { "Enter a queue name" }
         require(kind != SavedQueueKind.RECOVERY && (!select || kind == SavedQueueKind.LIVE)) { "Only live queues can save edits automatically" }
@@ -416,6 +423,10 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
             repeatPlays = if (finishedRepeat) null else current.repeatPlays), captureEdits = false)
     }
 }
+
+/** This queue with what plays after Up next in the order of [context]. */
+internal fun QueueSnapshot.arranged(context: List<QueueEntry>) = copy(entries = entries.take((currentIndex + 1).coerceAtLeast(0)) + upNext + context,
+    unshuffledEntryIds = unshuffledEntryIds ?: entries.map { it.id }, albumShuffled = false)
 
 private fun QueueSnapshot.recoveryContents(): List<Any?> {
     val indices = entries.withIndex().associate { it.value.id to it.index }

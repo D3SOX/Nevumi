@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
+import kotlin.time.TimeMark
 
 @Serializable
 enum class RepeatMode { OFF, ONE, ALL }
@@ -31,11 +32,22 @@ data class PlaybackStatus(
     val audioInfo: AudioInfo? = null,
     /** The title a live stream announces for what it plays now, such as an internet radio station's ICY title. */
     val streamTitle: String? = null,
+    /** The current song's tempo and key, while Automix is on and knows them. */
+    val bpm: Double? = null,
+    val key: MusicalKey? = null,
 )
 
-/** [live] marks an endless stream, such as internet radio, whose engines report no length even where they estimate one. */
+/**
+ * [live] marks an endless stream, such as internet radio, whose engines report no length even where they estimate one.
+ * [continuesAlbum] marks a song that follows the one before it in the queue on their album too.
+ */
 data class PlayableTrack(val id: String, val location: String, val title: String = "", val artist: String = "",
-    val entryId: String = id, val sourceId: String? = null, val live: Boolean = false)
+    val entryId: String = id, val sourceId: String? = null, val live: Boolean = false, val continuesAlbum: Boolean = false)
+
+/** Where a decoder was in its song at [at], as heard, while it moves on by [rate] milliseconds each millisecond. */
+class PlaybackPosition(private val positionMs: Double, private val at: TimeMark, private val rate: Double) {
+    fun now(): Double = positionMs + at.elapsedNow().inWholeMicroseconds / 1_000.0 * rate
+}
 
 /** How long pausing fades out and playing fades in when [PlaybackEngine.setPlayPauseFade] is on. */
 const val PLAY_PAUSE_FADE_MS = 250L
@@ -59,6 +71,22 @@ interface PlaybackEngine : AutoCloseable {
     suspend fun setAudioEffects(effects: AudioEffects)
     fun setCrossfadeDuration(milliseconds: Long) { require(milliseconds == 0L) { "This decoder does not support crossfade" } }
     fun setGaplessPlayback(enabled: Boolean) {}
+    /** Blends songs whose beats can be matched into each other like a DJ; other songs play as they would without it. */
+    fun setAutomix(enabled: Boolean) {}
+    /** The exact position while the decoder plays, or null while it is paused, buffering or loading. */
+    suspend fun position(): PlaybackPosition? = null
+    /** Gets a paused decoder ready, so that [play] is heard at once. */
+    fun cue() {}
+    /** How long it usually takes from [play] on a decoder made ready by [cue] until it is heard. */
+    val startLatencyMs: Long get() = 10
+    /** How long it takes until a [setTempo] or [setMix] is heard, as what is buffered plays first. */
+    val latencyMs: Long get() = 250
+    /** Plays [factor] times as fast and as high as the chosen speed and pitch, like a record on a turntable. */
+    fun setTempo(factor: Double) {}
+    /** Lowers the volume to [level] at once for a crossfade, apart from the listener's volume. */
+    fun setFade(level: Double) {}
+    /** Plays the song at [level] and its bass at the level [bass]. Only works with [setAutomix] on, as it may need a filter. */
+    fun setMix(level: Double, bass: Double) {}
     fun setReplayGain(replayGain: ReplayGain) {}
     /** Whether [setBitPerfectOutput] can reach a bit-perfect output on this device. */
     val supportsBitPerfectOutput: Boolean get() = false

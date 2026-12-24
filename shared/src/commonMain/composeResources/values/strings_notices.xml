@@ -21,6 +21,10 @@
     <string name="notice_queue_cleared">Queue cleared</string>
     <string name="notice_moved_to_up_next">Moved to Up next</string>
     <string name="notice_moved_to_context">Moved to context</string>
+    <string name="notice_mix_order">Sorted by tempo and key</string>
+    <string name="notice_mix_order_one_left">Sorted by tempo and key. 1 song without a known beat is at the end.</string>
+    <string name="notice_mix_order_some_left">Sorted by tempo and key. %1$d songs without a known beat are at the end.</string>
+    <string name="notice_mix_order_unknown">Nevumi does not know the beat of these songs yet. Download server songs, then prepare all waveforms in the settings.</string>
     <string name="notice_added_to_play_next">Added to play next</string>
     <string name="notice_added_to_play_after">Added to play after</string>
     <string name="notice_added_to_queue">Added to queue</string>

@@ -84,6 +84,7 @@ import me.d3sox.nevumi.resources.player_reorder
 import me.d3sox.nevumi.resources.player_scroll_queue
 import me.d3sox.nevumi.resources.player_show_all
 import me.d3sox.nevumi.resources.player_show_less
+import me.d3sox.nevumi.resources.player_sort_for_mixing
 import me.d3sox.nevumi.resources.player_this_song
 import me.d3sox.nevumi.resources.player_time_remaining
 import me.d3sox.nevumi.resources.player_track_options
@@ -320,15 +321,19 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                             ReorderableItem(reorderable, row.key, enabled = row.section != null) { _ ->
                             // A nonzero layout target keeps reordering stable while the heading is hidden.
                             if (row.label.isEmpty()) Spacer(Modifier.fillMaxWidth().height(1.dp).testTag(row.key))
-                            else Row(Modifier.fillMaxWidth().testTag(row.key).padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(row.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                            else {
+                            val sortable = row.section == QueueSection.CONTEXT && state.preferences.automix && state.queue.context.size > 1
+                            Row(Modifier.fillMaxWidth().testTag(row.key).padding(horizontal = 24.dp, vertical = if (sortable) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(row.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                                    maxLines = if (sortable) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                                 if (row.key == "queue:previous" && (queueList.expandedHistory || state.queue.currentIndex > state.preferences.previousQueueTrackLimit)) {
                                     TextButton(onClick = { queueList.expandedHistory = !queueList.expandedHistory }) {
                                         Text(if (queueList.expandedHistory) stringResource(Res.string.player_show_less) else stringResource(Res.string.player_show_all, state.queue.currentIndex))
                                     }
                                 }
                                 if (row.section == QueueSection.MANUAL) ManualQueueTime(controller)
-
+                                if (sortable) TextButton(onClick = { controller.sortQueueForMixing() }) { Text(stringResource(Res.string.player_sort_for_mixing)) }
+                            }
                             }
                             }
                             return@itemsIndexed

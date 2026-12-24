@@ -62,6 +62,14 @@ class ActionUndoTest {
             assertEquals(original.currentEntryId, queue.saved().first { it.id == evening.id }.snapshot.currentEntryId)
             assertEquals(700L, queue.saved().first { it.id == evening.id }.snapshot.positionMs)
             assertNull(player.state.value.error)
+            // A queue started since then is not replaced either when neither is saved.
+            player.detachSavedQueue().join()
+            val appended = notice { player.enqueue(songs[0].id, me.d3sox.nevumi.queue.QueueAction.APPEND) }
+            player.playTrack(songs[1].id, listOf(songs[1].id, songs[2].id), 0).join(); player.pause().join()
+            val started = queue.snapshot().entries
+            assertNotNull(appended.undo)().join()
+            assertEquals(started, queue.snapshot().entries)
+            assertTrue(player.state.value.error != null)
         } finally { player.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
     }
 

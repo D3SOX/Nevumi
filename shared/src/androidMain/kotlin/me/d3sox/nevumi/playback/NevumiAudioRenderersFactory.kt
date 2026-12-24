@@ -2,21 +2,31 @@ package me.d3sox.nevumi.playback
 
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import androidx.media3.common.Format
 import androidx.media3.common.Metadata
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.AudioProcessorChain
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioOutputProvider
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.extractor.metadata.id3.InternalFrame
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 
 private val flatEffects = AudioEffects()
 private val noReplayGain = ReplayGain()
@@ -24,17 +34,37 @@ private val noReplayGain = ReplayGain()
 @UnstableApi
 class NevumiAudioRenderersFactory(context: Context, private val outputMonitor: AudioProcessor? = null,
     private val effects: () -> AudioEffects = { flatEffects }, private val energyMonitor: AudioProcessor? = null,
-    private val replayGain: () -> ReplayGain = { noReplayGain }, private val bitPerfect: Boolean = false,
-    private val bitPerfectOutput: (Context) -> AudioOutputProvider = ::usbBitPerfectOutput) : DefaultRenderersFactory(context) {
+    private val replayGain: () -> ReplayGain = { noReplayGain }, private val mix: () -> Pair<Double, Double> = { 1.0 to 1.0 }, private val bitPerfect: Boolean = false,
+    private val bitPerfectOutput: (Context) -> AudioOutputProvider = ::usbBitPerfectOutput,
+    private val clock: OutputClock = OutputClock(), private val exactPositions: () -> Boolean = { false }) : DefaultRenderersFactory(context) {
+    override fun buildAudioRenderers(context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean, audioSink: AudioSink, eventHandler: Handler, eventListener: AudioRendererEventListener, out: ArrayList<Renderer>) {
+        // Automix gives every song and every seek a new decoder. One that is only flushed no longer leaves out the silence an encoder put
+        // before the song, and an Opus decoder then leaves out 80 ms of sound, so the position would not be what is heard.
+        out += object : MediaCodecAudioRenderer(context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, audioSink) {
+            override fun shouldReleaseCodecInsteadOfFlushing() = super.shouldReleaseCodecInsteadOfFlushing() || exactPositions()
+            override fun canReuseCodec(codecInfo: MediaCodecInfo, oldFormat: Format, newFormat: Format, isAdaptiveFormatChange: Boolean): DecoderReuseEvaluation =
+                if (exactPositions()) DecoderReuseEvaluation(codecInfo.name, oldFormat, newFormat, DecoderReuseEvaluation.REUSE_RESULT_NO,
+                    DecoderReuseEvaluation.DISCARD_REASON_APP_OVERRIDE)
+                else super.canReuseCodec(codecInfo, oldFormat, newFormat, isAdaptiveFormatChange)
+        }
+    }
+
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParameters: Boolean): AudioSink {
         // The renderer configures the sink when a track's first decoded audio arrives, after the previous track's audio
         // has passed the effects processor, so the gain switches exactly at the track boundary.
         val tags = AtomicReference<ReplayGainTags?>()
-        val effectsProcessor = EffectsAudioProcessor(effects) { replayGain().gainDb(tags.get()) }
+        val effectsProcessor = EffectsAudioProcessor(effects, { replayGain().gainDb(tags.get()) }, mix)
         val processing = DefaultAudioSink.DefaultAudioProcessorChain(*listOfNotNull(effectsProcessor, energyMonitor).toTypedArray())
         val visualizer = VisualizerAudioProcessor()
+        val tempoSteps = TempoStepProcessor()
         val chain = object : AudioProcessorChain by processing {
-            override fun getAudioProcessors(): Array<AudioProcessor> = processing.audioProcessors + listOfNotNull(outputMonitor, visualizer)
+            override fun getAudioProcessors(): Array<AudioProcessor> = processing.audioProcessors + listOfNotNull(tempoSteps, outputMonitor, visualizer)
+            override fun applyPlaybackParameters(playbackParameters: PlaybackParameters): PlaybackParameters {
+                // Media3 does not resample for less than this.
+                tempoSteps.resampling = maxOf(abs(playbackParameters.speed - 1), abs(playbackParameters.pitch - 1)) >= 0.0001f
+                return processing.applyPlaybackParameters(playbackParameters)
+            }
         }
         // Float output asks decoders for float samples, which skip the processors: 24-bit songs keep every bit. 16-bit PCM still passes
         // the chain, so bit-perfect output leaves the app's processors out. Nothing changes the samples except the 20 ms fade-in
@@ -48,24 +78,44 @@ class NevumiAudioRenderersFactory(context: Context, private val outputMonitor: A
         }.setEnableAudioOutputPlaybackParameters(false).build()
         val watchdog = PlaybackStallWatchdog(context)
         return object : ForwardingAudioSink(sink) {
+            private var streamOffsetUs = 0L
+            init { clock.read = { super.getCurrentPositionUs(false).takeIf { it != AudioSink.CURRENT_POSITION_NOT_SET }?.minus(streamOffsetUs) } }
+            override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) { streamOffsetUs = outputStreamOffsetUs; super.setOutputStreamOffsetUs(outputStreamOffsetUs) }
             override fun configure(config: AudioSink.AudioSinkConfig) {
                 tags.set(config.format.metadata?.replayGainTags())
+                paddingUs = config.format.encoderDelay.coerceAtLeast(0) * 1_000_000L / config.format.sampleRate.coerceAtLeast(1)
+                firstTimeUs = null
                 super.configure(config)
             }
+            /** The silence an encoder put before the song, which the sink cuts from its first buffers. */
+            private var paddingUs = 0L
+            private var firstTimeUs: Long? = null
             override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
                 watchdog.offered()
-                return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+                // Without a change of tempo the sink counts what it played, which leaves the padding out. Each change starts the count
+                // from the time of the next buffer, though, and that time includes the padding.
+                val first = firstTimeUs ?: presentationTimeUs.also { firstTimeUs = it }
+                val timeUs = if (presentationTimeUs == first) first else presentationTimeUs - paddingUs
+                return super.handleBuffer(buffer, timeUs, encodedAccessUnitCount)
             }
             // The thread offers nothing once the song's last audio is written, until a seek flushes the output.
             private var playing = false
             override fun play() { super.play(); playing = true; watchdog.playing() }
             override fun playToEndOfStream() { watchdog.stopped(); super.playToEndOfStream() }
-            override fun flush() { super.flush(); if (playing) watchdog.playing() }
+            override fun flush() { super.flush(); paddingUs = 0; firstTimeUs = null; if (playing) watchdog.playing() }
             override fun pause() { playing = false; watchdog.stopped(); super.pause() }
             override fun reset() { playing = false; watchdog.stopped(); super.reset() }
             override fun release() { playing = false; watchdog.stopped(); super.release() }
         }
     }
+}
+
+/**
+ * Reads the song's position in microseconds from the audio output. Media3 itself only updates the player's position a few times
+ * a second, which is too coarse to match beats. Only the playback thread may [read] it.
+ */
+class OutputClock {
+    @Volatile internal var read: (() -> Long?)? = null
 }
 
 @UnstableApi

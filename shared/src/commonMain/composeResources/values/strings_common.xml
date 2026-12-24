@@ -96,6 +96,8 @@
     <string name="quick_action">Quick action</string>
     <string name="show_options_buttons">Show options buttons</string>
     <string name="statistics_grouping">Statistics grouping</string>
+    <!-- Blends songs into each other on the beat, like a DJ. A product name, which most languages keep. -->
+    <string name="automix">Automix</string>
     <string name="crossfade">Crossfade</string>
     <string name="source_priority">Source priority</string>
     <string name="playback_cache">Playback cache</string>

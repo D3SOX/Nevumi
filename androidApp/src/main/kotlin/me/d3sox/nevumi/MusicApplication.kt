@@ -131,7 +131,7 @@ class MusicApplication : Application() {
             lyrics = me.d3sox.nevumi.lyrics.LyricsSources(store, me.d3sox.nevumi.lyrics.FileLyrics { contentResolver.openInputStream(Uri.parse(it)) },
                 connection::client, listOf(me.d3sox.nevumi.lyrics.LrcLibClient(http, version), me.d3sox.nevumi.lyrics.NetEaseClient(http, version))),
             releases = me.d3sox.nevumi.releases.ArtistReleases(store, me.d3sox.nevumi.releases.MusicBrainzClient(http, version)),
-            releaseNotifier = AndroidReleaseNotifier(this))
+            releaseNotifier = AndroidReleaseNotifier(this), waveforms = me.d3sox.nevumi.playback.AndroidAudioWaveforms(this))
         widgetUpdates = NowPlayingWidgetUpdates(this, controller).apply { resume() }
         HeadphoneResume(this, controller).start()
         ZeroVolumePause(this, controller).start()

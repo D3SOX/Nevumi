@@ -16,11 +16,9 @@ import okio.Path.Companion.toPath
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.uuid.Uuid
 
-class CachedAudioWaveforms(private val directory: String, private val decode: suspend (String, Long) -> AudioAnalysis) : AudioWaveforms {
+/** Keeps what [decode] learned about each song on disk. It gets a location, the length and whether to analyze the rhythm too. */
+class CachedAudioWaveforms(private val directory: String, private val decode: suspend (String, Long, Boolean) -> AudioAnalysis) : AudioWaveforms {
     private val lock = Mutex()
-    // Loads of one source share a lock, dropped once no load holds or awaits it so the registry stays bounded.
-    private class SourceLock { val mutex = Mutex(); var users = 0 }
-    private val sourceLocks = mutableMapOf<String, SourceLock>()
     private val memory = linkedMapOf<String, AudioAnalysis>()
     private suspend fun remembered(key: String): AudioAnalysis? = lock.withLock {
         memory.remove(key)?.also { memory[key] = it }
@@ -33,34 +31,38 @@ class CachedAudioWaveforms(private val directory: String, private val decode: su
     private fun key(source: TrackSource) = "${source.id}|${source.location}|${source.modifiedAt}|${source.indexedSize}".encodeUtf8().sha256().hex()
     override suspend fun cached(source: TrackSource): List<Float>? = analysis(source)?.peaks
     override suspend fun soundEdges(source: TrackSource): SoundEdges? = analysis(source)?.edges
-    private suspend fun analysis(source: TrackSource): AudioAnalysis? {
+    override suspend fun rhythm(source: TrackSource, durationMs: Long?): SongRhythm? = analysis(source, rhythm = true)?.rhythm
+        ?: durationMs?.let { analyze(source, it, rhythm = true)?.rhythm }
+    private suspend fun analysis(source: TrackSource, rhythm: Boolean = false): AudioAnalysis? {
         if (source.kind.streams || !source.available) return null
         val key = key(source)
-        remembered(key)?.let { return it }
+        remembered(key)?.takeIf { !rhythm || it.rhythm != null }?.let { return it }
         // Atomic cache writes allow readers to bypass an unrelated long-running decoder.
-        return withContext(Dispatchers.IO) { readCached(key) }
+        return withContext(Dispatchers.IO) { readCached(key, rhythm) }
     }
-    private suspend fun readCached(key: String): AudioAnalysis? {
-        remembered(key)?.let { return it }
+    /** Reads the saved result, also when the remembered one lacks the [rhythm], as another instance may have added it to the file. */
+    private suspend fun readCached(key: String, rhythm: Boolean): AudioAnalysis? {
+        remembered(key)?.takeIf { !rhythm || it.rhythm != null }?.let { return it }
         val path = directory.toPath() / "$key.json"
         val saved = runCatching { Json.decodeFromString<AudioAnalysis>(FileSystem.SYSTEM.read(path) { readUtf8() }) }.getOrNull()
-        return saved?.takeIf(::valid)?.also { analysis -> remember(key, analysis) }
+        return saved?.takeIf { it.valid() }?.also { analysis -> remember(key, analysis) }
     }
-    private fun valid(analysis: AudioAnalysis) = analysis.peaks.size == 128 && analysis.peaks.all { it.isFinite() && it in 0f..1f } &&
-        analysis.edges.let { it == null || it.startMs in 0 until it.endMs }
-    override suspend fun load(source: TrackSource, durationMs: Long): List<Float> {
-        if (source.kind.streams || !source.available || durationMs <= 0) return emptyList()
+    override suspend fun load(source: TrackSource, durationMs: Long): List<Float> = analyze(source, durationMs, rhythm = false)?.peaks.orEmpty()
+
+    /** Decodes [source] unless a prepared result already has what is asked for; results without a [rhythm] are replaced. */
+    private suspend fun analyze(source: TrackSource, durationMs: Long, rhythm: Boolean): AudioAnalysis? {
+        if (source.kind.streams || !source.available || durationMs <= 0) return null
         val dispatcher = currentCoroutineContext()[WaveformPreparationContext]?.dispatcher ?: Dispatchers.IO
         val key = key(source)
-        val sourceLock = lock.withLock { sourceLocks.getOrPut(key) { SourceLock() }.apply { users++ } }
-        return try { sourceLock.mutex.withLock { withContext(dispatcher) {
+        val sourceLock = SourceLocks.enter("$directory/$key")
+        return try { sourceLock.withLock { withContext(dispatcher) {
             val fs = FileSystem.SYSTEM
             val root = directory.toPath()
             val path = root / "$key.json"
             try {
-                readCached(key)?.let { return@withContext it.peaks }
-                val analysis = decode(source.location, durationMs)
-                require(valid(analysis))
+                readCached(key, rhythm)?.takeIf { !rhythm || it.rhythm != null }?.let { return@withContext it }
+                val analysis = decode(source.location, durationMs, rhythm)
+                require(analysis.valid())
                 fs.createDirectories(root)
                 val temporary = root / "${Uuid.random()}.part"
                 try {
@@ -70,11 +72,26 @@ class CachedAudioWaveforms(private val directory: String, private val decode: su
                     // Versions before sound edges kept only the waveform, which this analysis replaces.
                     fs.delete(root / "$key.rms.json", mustExist = false)
                 } finally { fs.delete(temporary, mustExist = false) }
-                analysis.peaks
+                analysis
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { emptyList() }
-        } } } finally {
-            withContext(NonCancellable) { lock.withLock { if (--sourceLock.users == 0) sourceLocks.remove(key) } }
-        }
+            catch (_: Exception) { null }
+        } } } finally { withContext(NonCancellable) { SourceLocks.leave("$directory/$key") } }
     }
+}
+
+private fun AudioAnalysis.valid(): Boolean {
+    val validEdges = edges == null || edges.startMs in 0 until edges.endMs
+    return peaks.size == 128 && peaks.all { it.isFinite() && it in 0f..1f } && validEdges && rhythm?.beats?.valid() != false
+}
+
+/**
+ * Loads of one source share a lock, dropped once no load holds or awaits it so the registry stays bounded. The player and the
+ * waveform view read the same files through their own instances, so the locks are shared between them.
+ */
+private object SourceLocks {
+    private class Entry { val mutex = Mutex(); var users = 0 }
+    private val lock = Mutex()
+    private val entries = mutableMapOf<String, Entry>()
+    suspend fun enter(key: String): Mutex = lock.withLock { entries.getOrPut(key) { Entry() }.apply { users++ }.mutex }
+    suspend fun leave(key: String) = lock.withLock { entries[key]?.let { if (--it.users == 0) entries.remove(key) } }
 }

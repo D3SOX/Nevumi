@@ -22,7 +22,9 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
 
     override suspend fun soundEdges(source: TrackSource) = cached.soundEdges(source)
 
-    private suspend fun decode(location: String, durationMs: Long): AudioAnalysis {
+    override suspend fun rhythm(source: TrackSource, durationMs: Long?) = cached.rhythm(source, durationMs)
+
+    private suspend fun decode(location: String, durationMs: Long, rhythm: Boolean): AudioAnalysis {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -35,9 +37,12 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
             val envelope = SoundEnvelope()
             var samples = 0L
             var pcmSamples = ShortArray(32_768)
+            var analyzer: RhythmAnalyzer? = null
+            var mono = FloatArray(16_384)
             fun accumulate(buffer: ByteBuffer, timestampUs: Long) {
                 val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                 val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                val listener = if (rhythm) analyzer ?: RhythmAnalyzer(rate).also { analyzer = it } else null
                 val encoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) format.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
                 buffer.order(ByteOrder.LITTLE_ENDIAN)
                 val bytes = when (encoding) {
@@ -51,6 +56,16 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
                     val sampleCount = pcm.remaining()
                     if (pcmSamples.size < sampleCount) pcmSamples = ShortArray(sampleCount)
                     pcm.get(pcmSamples, 0, sampleCount)
+                    if (listener != null) {
+                        val frames = sampleCount / channels
+                        if (mono.size < frames) mono = FloatArray(frames)
+                        for (index in 0 until frames) {
+                            var sum = 0
+                            for (channel in 0 until channels) sum += pcmSamples[index * channels + channel]
+                            mono[index] = sum / (32_768f * channels)
+                        }
+                        listener.add(mono, frames)
+                    }
                     var cursor = 0
                     val totalFrames = (durationMs * rate / 1_000).coerceAtLeast(1)
                     var frame = timestampUs * rate / 1_000_000
@@ -74,7 +89,9 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
                     return
                 }
                 var frame = 0L
+                val single = FloatArray(1)
                 while (buffer.remaining() >= channels * bytes) {
+                    var sum = 0f
                     val time = timestampUs + frame++ * 1_000_000 / rate
                     val band = (time * 128 / (durationMs * 1_000)).coerceIn(0, 127).toInt()
                     val window = time / (SOUND_WINDOW_MS * 1_000)
@@ -93,8 +110,10 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
                             energy[band] += value.toDouble() * value; counts[band]++
                             envelope.add(window, value.toDouble() * value, 1)
                         }
+                        sum += value
                         samples++
                     }
+                    if (listener != null) { single[0] = sum / channels; listener.add(single) }
                 }
             }
             val mime = requireNotNull(format.getString(MediaFormat.KEY_MIME))
@@ -168,7 +187,7 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
             }
             check(samples > 0)
             return AudioAnalysis(energy.indices.map { sqrt(energy[it] / counts[it].coerceAtLeast(1)).toFloat().coerceIn(0f, 1f) },
-                envelope.edges())
+                envelope.edges(), analyzer?.finish())
         } finally {
             codec?.let { runCatching { it.stop() }; it.release() }
             extractor.release()

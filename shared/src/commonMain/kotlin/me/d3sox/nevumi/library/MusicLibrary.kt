@@ -38,7 +38,12 @@ data class TrackMetadata(
     val releaseId: String = "",
     /** Each credited artist, when the tags or the server list several separately; [artist] stays the text to show. */
     val artists: List<String> = emptyList(),
-)
+) {
+    /** Whether this song comes right after [previous] on the same album. */
+    fun follows(previous: TrackMetadata): Boolean = album.isNotBlank() && album == previous.album && albumArtist == previous.albumArtist &&
+        trackNumber > 0 && previous.trackNumber > 0 &&
+        (if (discNumber == previous.discNumber) trackNumber == previous.trackNumber + 1 else discNumber == previous.discNumber + 1 && trackNumber == 1)
+}
 
 @Serializable
 data class Track(val id: String, val metadata: TrackMetadata, val sources: List<TrackSource>, val favorite: Boolean = false,
