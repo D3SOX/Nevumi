@@ -225,11 +225,10 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
     }
 
     suspend fun profiles(): List<ScrobblingProfile> = store.list("scrobbling-profiles")
-    suspend fun submissions(): List<ScrobbleSubmission> = decoding.withLock { journal.update(store.database.records().list("scrobble-submissions")).all }
+    suspend fun submissions(): List<ScrobbleSubmission> = decoding.withLock { journal.read(store, "scrobble-submissions") }
     fun observe() = combine(store.database.records().observe("scrobbling-profiles").distinctUntilChanged(),
-        store.database.records().observe("scrobble-submissions").distinctUntilChanged(), error, serviceHistory.observe()) { profiles, submissions, error, history ->
-        ScrobblingStatus(profiles.map { store.json.decodeFromString<ScrobblingProfile>(it.value) },
-            decoding.withLock { journal.update(submissions).all }, error, history)
+        store.database.records().observeRevision("scrobble-submissions").distinctUntilChanged(), error, serviceHistory.observe()) { profiles, _, error, history ->
+        ScrobblingStatus(profiles.map { store.json.decodeFromString<ScrobblingProfile>(it.value) }, submissions(), error, history)
     }.distinctUntilChanged()
 
     suspend fun setEnabled(id: String, enabled: Boolean) = sending.withLock {
