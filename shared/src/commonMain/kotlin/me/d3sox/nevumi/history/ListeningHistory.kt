@@ -78,6 +78,7 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
         val revision = store.revision("listens")
         if (loaded && revision == loadedRevision) return@withLock sorted
         sorted = decoded.read(store, "listens").newestFirst()
+        if (sorted.isEmpty()) { sharedSongs.clear(); sharedIds.clear() }
         loadedRevision = revision
         // A transaction may roll back after this read, so its result is checked against the store again outside it.
         loaded = !store.inTransaction()
@@ -179,9 +180,7 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
             for (snapshot in received) store.put("sync:received:${snapshot.deviceId}", "sync-received", snapshot.copy(listens = emptyList()))
             store.database.records().deleteKind("listens")
         }
-        // First, as waiting for the lock can be canceled, and a listen still running would then be saved again.
         sessions.clear()
-        decoding.withLock { sharedSongs.clear(); sharedIds.clear() }
     }
     fun observe(): Flow<List<Listen>> = combine(store.database.records().observeRevision("listens").distinctUntilChanged(),
         store.database.records().observeRevision(SERVICE_PLAYS).distinctUntilChanged()) { _, _ -> }.map { loadAll() }
