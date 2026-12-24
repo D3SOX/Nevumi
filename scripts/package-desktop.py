@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parent.parent
 BINARIES = ROOT / "desktopApp/build/compose/binaries/main"
@@ -34,7 +35,13 @@ def package_macos(output: Path, version: str):
         subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
         (volume / "Applications").symlink_to("/Applications")
         image = output / f"nevumi-{version}-macos-{platform.machine()}.dmg"
-        subprocess.run(["hdiutil", "create", "-volname", "Nevumi", "-srcfolder", str(volume), "-format", "ULFO", "-ov", str(image)], check=True)
+        command = ["hdiutil", "create", "-volname", "Nevumi", "-srcfolder", str(volume), "-format", "ULFO", "-ov", str(image)]
+        # Other processes on the runner can hold the new image for a moment, which fails with "Resource busy".
+        for _ in range(4):
+            if subprocess.run(command).returncode == 0:
+                return
+            time.sleep(10)
+        subprocess.run(command, check=True)
 
 
 def package(output: Path, version: str):
