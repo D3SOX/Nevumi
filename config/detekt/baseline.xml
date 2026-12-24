@@ -80,7 +80,6 @@
     <ID>CyclomaticComplexMethod:AppSettings.kt$@Composable private fun SettingsOverview(state: AppState, controller: MusicController, selected: SettingsPage?, open: (SettingsPage) -&gt; Unit, back: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:AppSettings.kt$@Composable private fun SettingsPageContent(page: SettingsPage, state: AppState, controller: MusicController, onAddMusic: (() -&gt; Unit)?, folderPicker: FolderPicker, showInSongs: (String) -&gt; Unit, open: (SettingsPage) -&gt; Unit, back: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:AppShortcuts.kt$AppShortcuts$fun onKeyEvent(event: KeyEvent): Boolean</ID>
-    <ID>CyclomaticComplexMethod:ArtistCredits.kt$ArtistSplitting$private fun pieces(text: String, pattern: Regex?): List&lt;IntRange&gt;</ID>
     <ID>CyclomaticComplexMethod:ArtistDiscovery.kt$@OptIn(ExperimentalLayoutApi::class) @Composable internal fun ArtistDiscovery(artist: String, tab: LibraryTab, state: AppState, controller: MusicController)</ID>
     <ID>CyclomaticComplexMethod:ArtistImport.kt$@Composable internal fun ArtistImportDialog(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:ArtistReleases.kt$ArtistReleases$suspend fun refresh(artists: List&lt;FollowedArtist&gt;? = null): ReleaseUpdate</ID>
