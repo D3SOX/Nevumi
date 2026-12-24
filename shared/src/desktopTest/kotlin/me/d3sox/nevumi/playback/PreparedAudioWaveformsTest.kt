@@ -7,6 +7,21 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class PreparedAudioWaveformsTest {
+    @Test fun aSongWhoseRhythmCannotBeFoundStillGetsItsWaveform() = runBlocking {
+        val directory = Files.createTempDirectory("waveform-without-rhythm")
+        val source = TrackSource("song", SourceKind.LOCAL, "/song.flac")
+        val reader = CachedAudioWaveforms(directory.toString()) { _, _, rhythm ->
+            check(!rhythm) { "The analysis failed" }
+            AudioAnalysis(List(128) { .5f })
+        }
+        val prepared = PreparedAudioWaveforms(reader, idleDelayMs = 20)
+        try {
+            prepared.prepare(listOf(source to 1_000L), allowed = true, rhythms = true)
+            withTimeout(2_000) { while (prepared.cached(source) == null) delay(10) }
+            assertEquals(128, prepared.load(source, 1_000).size)
+        } finally { prepared.close(); directory.toFile().deleteRecursively() }
+    }
+
     @Test fun foregroundWaveformsPreemptASynchronousBackgroundDecoder() = runBlocking {
         val directory = Files.createTempDirectory("waveform-blocking-decoder")
         val started = CompletableDeferred<Unit>()

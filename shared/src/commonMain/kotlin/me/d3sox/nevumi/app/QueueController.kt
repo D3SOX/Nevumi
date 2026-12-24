@@ -23,6 +23,7 @@ import me.d3sox.nevumi.queue.QueueClear
 import me.d3sox.nevumi.queue.QueueOrigin
 import me.d3sox.nevumi.queue.QueueSection
 import me.d3sox.nevumi.queue.QueueSnapshot
+import me.d3sox.nevumi.queue.arranged
 import me.d3sox.nevumi.queue.mixOrder
 import me.d3sox.nevumi.queue.SavedQueueKind
 import me.d3sox.nevumi.queue.smartShuffleWeights
@@ -214,24 +215,29 @@ class QueueController internal constructor(private val context: ControllerContex
     fun sortQueueForMixing() = context.action(serialized = false) {
         val catalog = context.state.value.tracks.associateBy { it.id }
         // Reading them takes a moment, in which the next song may start, so the queue is only locked afterwards.
-        val rhythms = queue.snapshot().run { (context.map { it.trackId } + listOfNotNull(upNext.lastOrNull()?.trackId ?: currentTrackId)).distinct() }
+        val asked = queue.snapshot()
+        val rhythms = (asked.context.map { it.trackId } + listOfNotNull(asked.upNext.lastOrNull()?.trackId ?: asked.currentTrackId)).distinct()
             .mapNotNull { id -> catalog[id]?.let { track -> rhythm(track)?.let { id to it } } }.toMap()
-        context.operations.withLock { arrangeForMixing(rhythms) }
+        context.operations.withLock {
+            val now = queue.snapshot()
+            require(now.selectedSavedQueueId == asked.selectedSavedQueueId && asked.context.toSet().containsAll(now.context)) { "The queue changed meanwhile" }
+            arrangeForMixing(now, rhythms)
+        }
     }
-    private suspend fun arrangeForMixing(rhythms: Map<String, SongRhythm>) {
-        val before = queue.snapshot()
+    private suspend fun arrangeForMixing(before: QueueSnapshot, rhythms: Map<String, SongRhythm>) {
         // The songs of Up next play first, so the order starts from the last of them.
         val first = rhythms[before.upNext.lastOrNull()?.trackId ?: before.currentTrackId]
         val unknown = before.context.count { rhythms[it.trackId]?.beats == null }
         if (before.context.size - unknown < 2) return context.confirm(Res.string.notice_mix_order_unknown)
         val order = mixOrder(first, before.context) { rhythms[it.trackId] }
-        // Finding the order takes a while in a long queue. A song that started meanwhile is no longer one of those to sort.
-        val started = engine.status.value.entryId?.takeIf { id -> playback.queueLoaded && before.context.any { it.id == id } }
-        if (started != null) { queue.select(started); return arrangeForMixing(rhythms) }
+        val playable = if (playback.queueLoaded) playback.playableQueue(before.arranged(order)) else null
+        // Both take a while in a long queue. A song that started meanwhile is no longer one of those to sort.
+        val started = engine.status.value.entryId?.takeIf { id -> playable != null && before.context.any { it.id == id } }
+        if (started != null) { queue.select(started); return arrangeForMixing(queue.snapshot(), rhythms) }
         queue.arrange(order)
+        playable?.let(engine::updateQueue)
         val snapshot = queue.snapshot()
         context.update { it.copy(queue = snapshot) }
-        if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(snapshot))
         val (message, arguments) = when (unknown) {
             0 -> Res.string.notice_mix_order to emptyList()
             1 -> Res.string.notice_mix_order_one_left to emptyList()
@@ -355,6 +361,11 @@ class QueueController internal constructor(private val context: ControllerContex
         val live = if (inactiveSaved == null) active else requireNotNull(queue.saved().firstOrNull { it.id == inactiveSaved }) {
             "The saved queue was removed. This action cannot be undone."
         }.snapshot
+        // Every queue has entries of its own, so without a common one another queue took its place.
+        val known = before.entries.mapTo(mutableSetOf()) { it.id }
+        require(live.entries.isEmpty() || known.isEmpty() || live.entries.any { it.id in known }) {
+            "Another queue plays now. This action cannot be undone."
+        }
         val playing = live.entries.getOrNull(live.currentIndex)
         val entries = before.entries.toMutableList()
         var original = before.unshuffledEntryIds

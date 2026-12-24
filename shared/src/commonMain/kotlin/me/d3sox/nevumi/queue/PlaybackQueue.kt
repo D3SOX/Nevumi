@@ -207,8 +207,7 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
     suspend fun arrange(arranged: List<QueueEntry>) = store.transaction {
         val current = snapshot()
         require(arranged.size == current.context.size && arranged.toSet() == current.context.toSet()) { "The queue changed meanwhile" }
-        write(current.copy(entries = current.entries.take((current.currentIndex + 1).coerceAtLeast(0)) + current.upNext + arranged,
-            unshuffledEntryIds = current.unshuffledEntryIds ?: current.entries.map { it.id }, albumShuffled = false))
+        write(current.arranged(arranged))
     }
 
     suspend fun save(name: String, select: Boolean = false, kind: SavedQueueKind = SavedQueueKind.LIVE): SavedQueue = store.transaction {
@@ -424,6 +423,10 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
             repeatPlays = if (finishedRepeat) null else current.repeatPlays), captureEdits = false)
     }
 }
+
+/** This queue with what plays after Up next in the order of [context]. */
+internal fun QueueSnapshot.arranged(context: List<QueueEntry>) = copy(entries = entries.take((currentIndex + 1).coerceAtLeast(0)) + upNext + context,
+    unshuffledEntryIds = unshuffledEntryIds ?: entries.map { it.id }, albumShuffled = false)
 
 private fun QueueSnapshot.recoveryContents(): List<Any?> {
     val indices = entries.withIndex().associate { it.value.id to it.index }

@@ -114,9 +114,9 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
         work.value = Work(sources.distinctBy { it.first }, allowed, rhythms)
     }
     private suspend fun decode(source: TrackSource, durationMs: Long, rhythm: Boolean): List<Float> {
-        if (!rhythm) return reader.load(source, durationMs)
-        // Finding the rhythm saves the waveform with it.
-        return if (reader.rhythm(source, durationMs) != null) reader.cached(source).orEmpty() else emptyList()
+        // Finding the rhythm saves the waveform with it, so only without one does the song have to be read again.
+        if (rhythm) reader.rhythm(source, durationMs)
+        return reader.load(source, durationMs)
     }
     fun prepareAll() { paused.value = false; requested.value = ManualRequest() }
     fun pause() { paused.value = true; requested.value = null }
