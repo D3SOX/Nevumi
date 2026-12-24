@@ -17,7 +17,7 @@ android {
         applicationId = "me.d3sox.nevumi"
         minSdk = 31
         targetSdk = 37
-        versionCode = 44
+        versionCode = 45
         versionName = providers.gradleProperty("appVersion").get()
         manifestPlaceholders["appLabel"] = "Nevumi"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
