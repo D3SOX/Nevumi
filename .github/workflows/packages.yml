@@ -25,8 +25,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          # Adoptium's API is offline since 2026-12-24. Other runners come with its JDKs, but macOS has to download them.
-          distribution: ${{ runner.os == 'macOS' && 'zulu' || 'temurin' }}
+          distribution: temurin
           java-version: |
             25
             21
