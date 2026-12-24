@@ -31,7 +31,7 @@ internal actual fun rememberBackupFiles(): BackupFiles {
     DisposableEffect(Unit) { onDispose { opening?.cancel(); saving?.cancel() } }
     return remember(resolver, open, save) {
         object : BackupFiles {
-            override suspend fun open(): Source? {
+            override suspend fun <T : Any> open(read: suspend (Source) -> T): T? {
                 val answer = CompletableDeferred<Uri?>()
                 try {
                     val busy = getString(Res.string.backup_error_picker_open)
@@ -42,7 +42,7 @@ internal actual fun rememberBackupFiles(): BackupFiles {
                     }
                     val uri = answer.await() ?: return null
                     val unreadable = getString(Res.string.backup_error_unreadable)
-                    return withContext(Dispatchers.IO) { requireNotNull(resolver.openInputStream(uri)) { unreadable }.source() }
+                    return withContext(Dispatchers.IO) { requireNotNull(resolver.openInputStream(uri)) { unreadable }.source().use { read(it) } }
                 } finally { withContext(NonCancellable + Dispatchers.Main) { if (opening === answer) opening = null } }
             }
 

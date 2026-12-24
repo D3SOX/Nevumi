@@ -26,7 +26,7 @@ class BackupControllerTest {
     private class MemoryFiles(var text: String? = null) : BackupFiles {
         var savedName: String? = null
         var saveResult = true
-        override suspend fun open() = text?.let(::backupSource)
+        override suspend fun <T : Any> open(read: suspend (Source) -> T) = text?.let { read(backupSource(it)) }
         override suspend fun save(name: String, write: suspend (BufferedSink) -> Unit): Boolean {
             savedName = name
             text = Buffer().also { write(it) }.readUtf8()
@@ -53,7 +53,7 @@ class BackupControllerTest {
             player.backupController.export(files).join()
             assertEquals(1_000L, player.backupController.lastExportedAt.first())
             val failing = object : BackupFiles {
-                override suspend fun open(): Source? = null
+                override suspend fun <T : Any> open(read: suspend (Source) -> T): T? = null
                 override suspend fun save(name: String, write: suspend (BufferedSink) -> Unit): Boolean = throw java.io.IOException("Disk full")
             }
             player.backupController.export(failing).join()

@@ -20,8 +20,10 @@ class DesktopBackupFiles(address: String? = null) : BackupFiles {
     private val chooser = desktopFileChooser(address)
     private suspend fun types() = FileTypes(getString(Res.string.backup_file_type), "json")
 
-    override suspend fun open(): Source? =
-        chooser.choose(getString(Res.string.backup_restore), types = types())?.let { file -> withContext(Dispatchers.IO) { file.source() } }
+    override suspend fun <T : Any> open(read: suspend (Source) -> T): T? =
+        chooser.choose(getString(Res.string.backup_restore), types = types())?.let { file ->
+            withContext(Dispatchers.IO) { file.source().use { read(it) } }
+        }
 
     override suspend fun save(name: String, write: suspend (BufferedSink) -> Unit): Boolean =
         chooser.save(getString(Res.string.backup_export), types(), name, write)

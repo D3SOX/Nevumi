@@ -11,6 +11,7 @@ import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.encoding.CompositeDecoder
 import kotlinx.serialization.encoding.Decoder
@@ -403,7 +404,10 @@ private class ListenReader(private val onListen: (Listen) -> Unit) : KSerializer
         while (true) {
             val index = decodeElementIndex(descriptor)
             if (index == CompositeDecoder.DECODE_DONE) break
-            onListen(decodeSerializableElement(descriptor, index, Listen.serializer()))
+            val listen = decodeSerializableElement(descriptor, index, Listen.serializer())
+            // Found while opening the file, because a restore saves the listens after most other data.
+            if (!listen.hasValidTimes) throw SerializationException("Invalid listening history")
+            onListen(listen)
         }
         emptyList()
     }

@@ -37,7 +37,7 @@ class BackupSettingsUiTest {
             preferences = MusicPreferences(store), backup = MusicBackup(store, library))
         val files = object : BackupFiles {
             var saved: String? = null
-            override suspend fun open(): Source? = null
+            override suspend fun <T : Any> open(read: suspend (Source) -> T): T? = null
             override suspend fun save(name: String, write: suspend (BufferedSink) -> Unit): Boolean {
                 saved = Buffer().also { write(it) }.readUtf8()
                 return true
@@ -86,9 +86,9 @@ class BackupSettingsUiTest {
         val files = object : BackupFiles {
             var opened = 0
             // The second backup only names a song this library lacks, in a playlist that is already here.
-            override suspend fun open() = backupSource(if (++opened <= 2)
+            override suspend fun <T : Any> open(read: suspend (Source) -> T) = read(backupSource(if (++opened <= 2)
                 """{"format":"nevumi-backup","version":1,"createdAt":0,"settings":{"speed":1.5},"playlists":[{"name":"Road"},{"name":"Gone","trackKeys":["missing"]}]}"""
-            else """{"format":"nevumi-backup","version":1,"createdAt":0,"playlists":[{"name":"Road","trackKeys":["missing"]}]}""")
+            else """{"format":"nevumi-backup","version":1,"createdAt":0,"playlists":[{"name":"Road","trackKeys":["missing"]}]}"""))
             override suspend fun save(name: String, write: suspend (BufferedSink) -> Unit) = false
         }
         try {

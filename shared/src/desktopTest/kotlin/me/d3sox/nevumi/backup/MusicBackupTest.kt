@@ -502,7 +502,8 @@ class MusicBackupTest {
         for (text in listOf("not json", "[]", """{"version":1,"createdAt":0}""", """{"format":"nevumi-backup","version":"one"}""",
             """{"format":"nevumi-backup","version":1,"createdAt":0,"playlists":"Road"}""",
             // A damaged listen also rejects the playlist before it.
-            """{"format":"nevumi-backup","version":1,"createdAt":0,"playlists":[{"name":"Road"}],"listens":[{"id":"listen-1"}]}"""))
+            """{"format":"nevumi-backup","version":1,"createdAt":0,"playlists":[{"name":"Road"}],"listens":[{"id":"listen-1"}]}""",
+            """{"format":"nevumi-backup","version":1,"createdAt":0,"playlists":[{"name":"Road"}],"listens":[{"id":"listen-1","trackId":"a","playbackId":"b","startedAt":-1,"metadata":{"title":"Song"}}]}"""))
             assertNull(assertFailsWith<BackupFormatException>(text) { target.backup.restore(text) }.version)
         assertEquals(emptyList(), target.playlists.all())
     }

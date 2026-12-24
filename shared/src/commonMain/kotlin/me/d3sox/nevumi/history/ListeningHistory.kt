@@ -31,6 +31,7 @@ data class Listen(val id: String, val trackId: String, val playbackId: String, v
      *  shared snapshots keep the wire format that previous versions accept. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val importedAt: Long? = null) {
     val qualified: Boolean get() = playedMs >= (if (durationMs > 0) minOf(durationMs / 2, 240_000) else 240_000).coerceAtLeast(1)
+    internal val hasValidTimes: Boolean get() = listenedMs >= 0 && playedMs >= 0 && durationMs >= 0 && startedAt >= 0
 }
 
 data class ListeningStatistics(val playCount: Int, val listenedMs: Long, val lastPlayedAt: Long)
@@ -155,7 +156,7 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
     suspend fun import(listens: Flow<Listen>): Int = recording.withLock {
         store.transaction {
             listens.count { listen ->
-                require(listen.listenedMs >= 0 && listen.playedMs >= 0 && listen.durationMs >= 0 && listen.startedAt >= 0) { "Invalid listening history" }
+                require(listen.hasValidTimes) { "Invalid listening history" }
                 (store.database.records().read("listen:${listen.id}") == null).also { missing -> if (missing) store.put("listen:${listen.id}", "listens", listen) }
             }
         }

@@ -404,7 +404,7 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
                 }
             }
             for (listen in sharedListens) matched[listen.trackId]?.let { localId ->
-                require(listen.listenedMs >= 0 && listen.playedMs >= 0 && listen.durationMs >= 0 && listen.startedAt >= 0) {
+                require(listen.hasValidTimes) {
                     "Invalid listening history"
                 }
                 val previous = store.read<Listen>("listen:${listen.id}")
