@@ -134,8 +134,8 @@
     <ID>CyclomaticComplexMethod:Mp4Defragmenter.kt$Mp4Defragmenter$fun defragment(input: File, output: File)</ID>
     <ID>CyclomaticComplexMethod:Mp4Defragmenter.kt$Mp4Defragmenter$private fun fragmentRuns(file: RandomAccessFile, moof: Box, trexDuration: Int, trexSize: Int): List&lt;Run&gt;</ID>
     <ID>CyclomaticComplexMethod:MpvPlaybackEngine.kt$MpvPlaybackEngine$private fun drainEvents()</ID>
-    <ID>CyclomaticComplexMethod:MusicBackup.kt$MusicBackup$suspend fun export(appVersion: String = "", sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet()): String</ID>
-    <ID>CyclomaticComplexMethod:MusicBackup.kt$MusicBackup$suspend fun restore(text: String, sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet()): RestoreSummary</ID>
+    <ID>CyclomaticComplexMethod:MusicBackup.kt$MusicBackup$suspend fun export(sink: BufferedSink, appVersion: String = "", sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet())</ID>
+    <ID>CyclomaticComplexMethod:MusicBackup.kt$MusicBackup$suspend fun restore(file: BackupFile, sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet()): RestoreSummary</ID>
     <ID>CyclomaticComplexMethod:MusicLibrary.kt$MusicLibrary$internal suspend fun sameFileCopies(): List&lt;Pair&lt;String, String&gt;&gt;</ID>
     <ID>CyclomaticComplexMethod:MusicLibrary.kt$MusicLibrary$private suspend fun matchingTrack(metadata: TrackMetadata, source: TrackSource): Track?</ID>
     <ID>CyclomaticComplexMethod:MusicLibrary.kt$fun filterTracks(tracks: List&lt;Track&gt;, query: LibraryQuery, statistics: Map&lt;String, ListeningStatistics&gt; = emptyMap(), now: Long = Clock.System.now().toEpochMilliseconds(), playlisted: Set&lt;String&gt; = emptySet()): List&lt;Track&gt;</ID>
@@ -304,7 +304,7 @@
     <ID>LongMethod:MilkDropVisualizer.desktop.kt$@Composable internal actual fun MilkDropVisualizer(state: AppState, controller: MusicController, close: () -&gt; Unit)</ID>
     <ID>LongMethod:MilkDropVisualizer.kt$@Composable @OptIn(ExperimentalResourceApi::class) private fun MilkDropPresetPicker(presets: List&lt;MilkDropPresetInfo&gt;, selected: Int, settings: MilkDropSettings, change: ((MilkDropSettings) -&gt; MilkDropSettings) -&gt; Unit, select: (Int) -&gt; Unit, close: () -&gt; Unit)</ID>
     <ID>LongMethod:MusicApplication.kt$MusicApplication$@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class) override fun onCreate()</ID>
-    <ID>LongMethod:MusicBackup.kt$MusicBackup$suspend fun restore(text: String, sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet()): RestoreSummary</ID>
+    <ID>LongMethod:MusicBackup.kt$MusicBackup$suspend fun restore(file: BackupFile, sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet()): RestoreSummary</ID>
     <ID>LongMethod:MusicPlayerApp.kt$@Composable private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -&gt; Unit)?, artworkPicker: ArtworkPicker?, playlistFiles: PlaylistFiles?, equalizerFiles: EqualizerFiles?, folderPicker: FolderPicker?, audioWaveforms: me.d3sox.nevumi.playback.AudioWaveforms?, backupFiles: BackupFiles?, shortcuts: AppShortcuts?, paneWidth: androidx.compose.ui.unit.Dp)</ID>
     <ID>LongMethod:NavidromeChanges.kt$NavidromeChanges$private suspend fun importPlaylistsWaiting(connection: NavidromeClient, changedOnly: Boolean, onProgress: (ServerRefreshProgress) -&gt; Unit = {}, skipped: SkippedItems = SkippedItems()): Boolean</ID>
     <ID>LongMethod:NavidromeChanges.kt$NavidromeChanges$suspend fun synchronize()</ID>
@@ -373,7 +373,7 @@
     <ID>NestedBlockDepth:LocalFileEdits.kt$LocalFileEdits$override suspend fun editTags(trackIds: List&lt;String&gt;, changes: TagChanges): List&lt;LocalFileEdit&gt;</ID>
     <ID>NestedBlockDepth:Mp4Defragmenter.kt$Mp4Defragmenter$fun defragment(input: File, output: File)</ID>
     <ID>NestedBlockDepth:MpvPlaybackEngine.kt$MpvPlaybackEngine$private fun drainEvents()</ID>
-    <ID>NestedBlockDepth:MusicBackup.kt$MusicBackup$suspend fun restore(text: String, sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet()): RestoreSummary</ID>
+    <ID>NestedBlockDepth:MusicBackup.kt$MusicBackup$suspend fun restore(file: BackupFile, sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet()): RestoreSummary</ID>
     <ID>NestedBlockDepth:NavidromeChanges.kt$NavidromeChanges$private suspend fun importPlaylistsWaiting(connection: NavidromeClient, changedOnly: Boolean, onProgress: (ServerRefreshProgress) -&gt; Unit = {}, skipped: SkippedItems = SkippedItems()): Boolean</ID>
     <ID>NestedBlockDepth:OfflineMusic.kt$OfflineMusic$private suspend fun pass(): PassResult</ID>
     <ID>NestedBlockDepth:PlaylistDownloads.kt$PlaylistDownloads$suspend fun synchronize(excluded: Set&lt;String&gt; = emptySet()): Boolean</ID>
@@ -403,7 +403,6 @@
     <ID>SwallowedException:YouTubeDownloads.kt$YouTubeDownloads$cancelled: CancellationException</ID>
     <ID>ThrowingExceptionFromFinally:AndroidBackgroundDownloadsTest.kt$AndroidBackgroundDownloadsTest$throw error</ID>
     <ID>ThrowsCount:Main.kt$private suspend fun openPlayer(arguments: Array&lt;String&gt;, raise: () -&gt; Unit, quit: () -&gt; Unit): DesktopPlayer</ID>
-    <ID>ThrowsCount:MusicBackup.kt$MusicBackup$private fun decode(text: String): BackupDocument</ID>
     <ID>ThrowsCount:NavidromeChanges.kt$NavidromeChanges$suspend fun attempt(block: suspend () -&gt; Unit)</ID>
     <ID>ThrowsCount:Scrobbling.kt$Scrobbling$private suspend fun sendNavidrome(client: NavidromeClient, songId: String, startedAt: Long, submission: Boolean = true)</ID>
     <ID>ThrowsCount:ServerController.kt$ServerController$private suspend fun importServer(client: NavidromeClient): ServerRefreshProgress</ID>

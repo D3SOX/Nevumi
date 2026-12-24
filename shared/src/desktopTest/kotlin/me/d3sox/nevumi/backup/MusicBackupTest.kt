@@ -500,9 +500,28 @@ class MusicBackupTest {
             target.backup.restore("""{"format":"nevumi-backup","version":2,"createdAt":0,"somethingNew":true}""")
         }.version)
         for (text in listOf("not json", "[]", """{"version":1,"createdAt":0}""", """{"format":"nevumi-backup","version":"one"}""",
-            """{"format":"nevumi-backup","version":1,"createdAt":0,"playlists":"Road"}"""))
+            """{"format":"nevumi-backup","version":1,"createdAt":0,"playlists":"Road"}""",
+            // A damaged listen also rejects the playlist before it.
+            """{"format":"nevumi-backup","version":1,"createdAt":0,"playlists":[{"name":"Road"}],"listens":[{"id":"listen-1"}]}""",
+            """{"format":"nevumi-backup","version":1,"createdAt":0,"playlists":[{"name":"Road"}],"listens":[{"id":"listen-1","trackId":"a","playbackId":"b","startedAt":-1,"metadata":{"title":"Song"}}]}"""))
             assertNull(assertFailsWith<BackupFormatException>(text) { target.backup.restore(text) }.version)
         assertEquals(emptyList(), target.playlists.all())
+    }
+
+    @Test
+    fun aLongHistoryIsRestoredWhereverTheFileListsIt() = devices { source, target ->
+        source.fill()
+        target.sameSongs()
+        val northernId = source.id(northern.title)
+        source.history.import(List(1_000) { Listen("long-$it", northernId, "long-play-$it", 30_000L + it, northern, 150_000, 150_000, 200_000, ended = true) })
+        val document = Json.parseToJsonElement(source.backup.export(sections = setOf(BackupSection.LISTENING_HISTORY))).jsonObject
+        // The songs the listens refer to follow them here.
+        val text = JsonObject(linkedMapOf("listens" to document.getValue("listens")) + (document - "listens")).toString()
+        assertEquals(setOf(BackupSection.LISTENING_HISTORY), target.backup.sections(text))
+        val summary = target.backup.restore(text)
+        assertEquals(listOf(1_001, 1), listOf(summary.listens, summary.unmatchedTracks))
+        assertEquals(source.history.all().filter { it.trackId == northernId }.map { it.id to it.startedAt }, target.history.all().map { it.id to it.startedAt })
+        assertEquals(0, target.backup.restore(text).listens)
     }
 
     @Test

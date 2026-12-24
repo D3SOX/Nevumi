@@ -1,6 +1,8 @@
 package me.d3sox.nevumi.sync
 
 import me.d3sox.nevumi.playlists.recapOf
+import me.d3sox.nevumi.history.Listen
+import me.d3sox.nevumi.history.ListeningHistory
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.storage.openMusicStore
@@ -10,6 +12,7 @@ import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.assertNotEquals
@@ -714,6 +717,23 @@ class LibrarySyncTest {
             assertTrue(sync.snapshot().listens.all { it.importedAt == null }, "Import times stay on this device")
             val wire = Json { encodeDefaults = true }.encodeToString(sync.snapshot())
             assertFalse(wire.contains("importedAt"), "Shared snapshots keep the wire format previous versions accept")
+        } finally { store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun aHistoryTooLongForOneMessageIsRefusedInsteadOfFillingTheMemory() = runBlocking {
+        val directory = Files.createTempDirectory("sync-long-history")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        try {
+            val library = MusicLibrary(store)
+            // The limit counts bytes, and each of these characters takes three.
+            val metadata = TrackMetadata("曲".repeat(350_000))
+            val track = library.importTrack(TrackMetadata("Song"), TrackSource("server:fixture:1", SourceKind.SERVER, "1")).id
+            ListeningHistory(store, library).import(List(34) { Listen("listen-$it", track, "play-$it", 1_000L + it, metadata, ended = true) })
+            val sync = LibrarySync(store, library)
+            assertFailsWith<SyncTransferTooLarge> { sync.snapshot() }
+            // Listens the other device already has do not count.
+            assertEquals(listOf("listen-33"), sync.snapshot(listensSince = 1_033).listens.map { it.id })
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
 }

@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.backup
 
+import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 import me.d3sox.nevumi.history.Listen
 import me.d3sox.nevumi.history.ScrobblingProfile
@@ -14,11 +15,30 @@ import me.d3sox.nevumi.queue.SavedQueueKind
 import me.d3sox.nevumi.settings.MusicSettings
 import me.d3sox.nevumi.sftp.SftpConfiguration
 import me.d3sox.nevumi.soundcloud.SoundCloudProfile
+import okio.Buffer
+import okio.GzipSink
+import okio.GzipSource
+import okio.Sink
+import okio.Source
 
 internal const val BACKUP_FORMAT = "nevumi-backup"
 internal const val BACKUP_VERSION = 1
 
 enum class BackupSection { SETTINGS, PLAYLISTS, SAVED_QUEUES, FAVORITES, RATINGS, LISTENING_HISTORY, SERVICE_PROFILES, EQUALIZER_PROFILES, DOWNLOADS }
+
+/**
+ * A backup file's content. It is read more than once, and the file itself could change or disappear in between, so the app works on this
+ * copy. It is compressed, because years of listening history do not fit in memory as text.
+ */
+class BackupFile internal constructor() {
+    private val compressed = Buffer()
+
+    /** Takes the content, which is complete once the sink is closed. */
+    internal fun sink(): Sink = GzipSink(compressed)
+
+    /** Starts reading the content from the beginning. */
+    internal fun source(): Source = GzipSource(compressed.copy())
+}
 
 /**
  * Everything a backup file holds. Songs are listed once in [tracks] under a key that only has meaning inside the file;
@@ -37,8 +57,8 @@ data class BackupDocument(
     val tracks: Map<String, BackupTrack> = emptyMap(),
     val playlists: List<BackupPlaylist> = emptyList(),
     val savedQueues: List<BackupSavedQueue> = emptyList(),
-    /** Listens whose track ID is a key of [tracks]. */
-    val listens: List<Listen> = emptyList(),
+    /** Listens whose track ID is a key of [tracks]. Contextual, so that reading a file can take them one at a time instead of as a list. */
+    @Contextual val listens: List<Listen> = emptyList(),
     val scrobblingProfiles: List<ScrobblingProfile> = emptyList(),
     val server: ServerProfile? = null,
     val sftpProfiles: List<SftpConfiguration> = emptyList(),
@@ -104,7 +124,7 @@ fun BackupDocument.sections(): Set<BackupSection> = buildSet {
     if (tracks.values.any { it.downloaded } || playlists.any { it.autoDownload }) add(BackupSection.DOWNLOADS)
 }
 
-/** This backup without the data of the sections it leaves out, as if it had been exported with only [sections]. */
+/** This backup without the data of the sections it leaves out, as if it had been exported with only [sections]. A restore reads its listens separately. */
 internal fun BackupDocument.only(sections: Set<BackupSection>): BackupDocument {
     val downloads = BackupSection.DOWNLOADS in sections
     val profiles = BackupSection.SERVICE_PROFILES in sections
@@ -115,7 +135,6 @@ internal fun BackupDocument.only(sections: Set<BackupSection>): BackupDocument {
             rating = if (BackupSection.RATINGS in sections) track.rating else 0, downloaded = track.downloaded && downloads) },
         playlists = if (BackupSection.PLAYLISTS in sections) playlists.map { it.copy(autoDownload = it.autoDownload && downloads) } else emptyList(),
         savedQueues = savedQueues.takeIf { BackupSection.SAVED_QUEUES in sections }.orEmpty(),
-        listens = listens.takeIf { BackupSection.LISTENING_HISTORY in sections }.orEmpty(),
         scrobblingProfiles = scrobblingProfiles.takeIf { profiles }.orEmpty(), server = server.takeIf { profiles },
         sftpProfiles = sftpProfiles.takeIf { profiles }.orEmpty(), soundCloud = soundCloud.takeIf { profiles },
         equalizerProfiles = equalizerProfiles.takeIf { BackupSection.EQUALIZER_PROFILES in sections }.orEmpty())

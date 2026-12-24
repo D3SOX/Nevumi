@@ -2,11 +2,15 @@ package me.d3sox.nevumi.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import okio.BufferedSink
+import okio.Source
 
-/** Picks backup files: [open] returns the chosen file's text, or null when nothing was chosen. */
+/** Picks backup files, which are read and written as streams because years of listening history do not fit in memory as text. */
 interface BackupFiles {
-    suspend fun open(): String?
-    suspend fun save(name: String, text: String): Boolean
+    /** What [read] makes of the chosen file's content, or null when nothing was chosen. */
+    suspend fun <T : Any> open(read: suspend (Source) -> T): T?
+    /** Saves what [write] writes to the chosen file, which is only replaced once it is complete; false when nothing was chosen. */
+    suspend fun save(name: String, write: suspend (BufferedSink) -> Unit): Boolean
 }
 
 internal val LocalBackupFiles = staticCompositionLocalOf<BackupFiles> { error("Backup files are unavailable") }

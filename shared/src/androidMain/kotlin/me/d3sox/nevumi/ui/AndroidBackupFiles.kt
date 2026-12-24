@@ -9,10 +9,16 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import me.d3sox.nevumi.backup.BackupFile
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.backup_error_picker_open
 import me.d3sox.nevumi.resources.backup_error_unreadable
 import me.d3sox.nevumi.resources.backup_error_unwritable
+import okio.BufferedSink
+import okio.Source
+import okio.buffer
+import okio.sink
+import okio.source
 import org.jetbrains.compose.resources.getString
 
 @Composable
@@ -25,7 +31,7 @@ internal actual fun rememberBackupFiles(): BackupFiles {
     DisposableEffect(Unit) { onDispose { opening?.cancel(); saving?.cancel() } }
     return remember(resolver, open, save) {
         object : BackupFiles {
-            override suspend fun open(): String? {
+            override suspend fun <T : Any> open(read: suspend (Source) -> T): T? {
                 val answer = CompletableDeferred<Uri?>()
                 try {
                     val busy = getString(Res.string.backup_error_picker_open)
@@ -36,15 +42,16 @@ internal actual fun rememberBackupFiles(): BackupFiles {
                     }
                     val uri = answer.await() ?: return null
                     val unreadable = getString(Res.string.backup_error_unreadable)
-                    return withContext(Dispatchers.IO) {
-                        requireNotNull(resolver.openInputStream(uri)) { unreadable }.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    }
+                    return withContext(Dispatchers.IO) { requireNotNull(resolver.openInputStream(uri)) { unreadable }.source().use { read(it) } }
                 } finally { withContext(NonCancellable + Dispatchers.Main) { if (opening === answer) opening = null } }
             }
 
-            override suspend fun save(name: String, text: String): Boolean {
+            override suspend fun save(name: String, write: suspend (BufferedSink) -> Unit): Boolean {
                 val answer = CompletableDeferred<Uri?>()
+                // Written in full before the picker opens, so an export that fails cannot leave a broken file behind.
+                val complete = BackupFile()
                 try {
+                    withContext(Dispatchers.IO) { complete.sink().buffer().use { write(it) } }
                     val busy = getString(Res.string.backup_error_picker_open)
                     withContext(Dispatchers.Main) {
                         check(opening == null && saving == null) { busy }
@@ -54,7 +61,9 @@ internal actual fun rememberBackupFiles(): BackupFiles {
                     val uri = answer.await() ?: return false
                     val unwritable = getString(Res.string.backup_error_unwritable)
                     withContext(Dispatchers.IO) {
-                        requireNotNull(resolver.openOutputStream(uri, "wt")) { unwritable }.bufferedWriter(Charsets.UTF_8).use { it.write(text) }
+                        requireNotNull(resolver.openOutputStream(uri, "wt")) { unwritable }.sink().buffer().use { output ->
+                            complete.source().use(output::writeAll)
+                        }
                     }
                     return true
                 } finally { withContext(NonCancellable + Dispatchers.Main) { if (saving === answer) saving = null } }

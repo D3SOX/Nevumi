@@ -45,6 +45,7 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.coroutines)
             implementation(libs.serialization.json)
+            implementation(libs.serialization.json.okio)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)

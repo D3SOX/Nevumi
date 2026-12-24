@@ -87,12 +87,13 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
     private val nowPlayingRetryAt = mutableMapOf<String, Long>()
     private val mutableError = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = mutableError
-    // The history and the journal grow for years; decode only the records that changed since the previous pass.
+    // The journal grows for years; decode only the records that changed since the previous pass.
     private val decoding = Mutex()
-    private val listens = me.d3sox.nevumi.storage.decodedRecords<Listen>(store.json)
     private val journal = me.d3sox.nevumi.storage.decodedRecords<ScrobbleSubmission>(store.json)
     private var eligibilityRules: Any? = null
     private var examined: List<Any?>? = null
+    /** The revision of the history that the previous pass read up to. */
+    private var examinedListens: Long? = null
     /** Listens whose song had no source on a Navidrome profile's server yet; a later library refresh can link them. */
     private var unlinked = emptyList<Listen>()
     /** Takes over the plays that connected Last.fm and ListenBrainz accounts have from other apps and devices. */
@@ -292,16 +293,21 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
         if (profiles.isEmpty()) { eligibilityRules = null; examined = null; return@withLock }
         // The worker wakes every 30 seconds; without new listens, rules or (for deferred listens) library changes
         // the previous pass already found everything, so the history is not read again.
-        val pass = listOf(rules, store.database.records().revision("listens"),
+        val revision = store.database.records().revision("listens")
+        val pass = listOf(rules, revision,
             if (unlinked.isEmpty()) null else store.database.records().revision("tracks"))
         if (pass == examined && rules == eligibilityRules) return@withLock
         examined = null
-        val update = decoding.withLock { listens.read(store, "listens") }
+        // Only the few listens that can be scrobbled are kept, because years of history do not fit in memory a second time.
+        val eligible = LinkedHashMap<String, Listen>()
+        fun consider(listen: Listen) {
+            if (listen.qualifiesForScrobbling(settings) && listen.originDeviceId == null && profiles.any { listen.startedAt >= it.enabledSince })
+                eligible[listen.id] = listen
+        }
+        store.forEach("listens", since = examinedListens.takeIf { rules == eligibilityRules }, action = ::consider)
         // Deferred listens are taken from the current records, so a cleared or edited listen is not scrobbled as it was.
-        val stored = if (unlinked.isEmpty()) emptyMap() else update.all.associateBy { it.id }
-        val candidates = ((if (rules != eligibilityRules) update.all else update.changed) + unlinked.mapNotNull { stored[it.id] })
-            .distinctBy { it.id }
-            .filter { it.qualifiesForScrobbling(settings) && it.originDeviceId == null }
+        for (listen in unlinked) store.read<Listen>("listen:${listen.id}")?.let(::consider)
+        val candidates = eligible.values
         eligibilityRules = null
         val receipts = store.database.records().keys("scrobble-submissions").toHashSet()
         val catalogue = if (candidates.size > 20 && profiles.any { it.service == ScrobblingService.NAVIDROME })
@@ -321,6 +327,7 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
             }
         }
         eligibilityRules = rules
+        examinedListens = revision
         unlinked = skipped.values.toList()
         examined = if (unlinked.isEmpty()) pass.take(2) + listOf(null) else pass
     }

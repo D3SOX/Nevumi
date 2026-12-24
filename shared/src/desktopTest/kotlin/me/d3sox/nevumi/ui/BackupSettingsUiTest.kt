@@ -6,6 +6,7 @@ import kotlinx.coroutines.runBlocking
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.backup.MusicBackup
 import me.d3sox.nevumi.backup.BackupDocument
+import me.d3sox.nevumi.backup.backupSource
 import kotlinx.serialization.json.Json
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
@@ -13,6 +14,9 @@ import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.storage.openMusicStore
+import okio.Buffer
+import okio.BufferedSink
+import okio.Source
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,8 +37,11 @@ class BackupSettingsUiTest {
             preferences = MusicPreferences(store), backup = MusicBackup(store, library))
         val files = object : BackupFiles {
             var saved: String? = null
-            override suspend fun open(): String? = null
-            override suspend fun save(name: String, text: String): Boolean { saved = text; return true }
+            override suspend fun <T : Any> open(read: suspend (Source) -> T): T? = null
+            override suspend fun save(name: String, write: suspend (BufferedSink) -> Unit): Boolean {
+                saved = Buffer().also { write(it) }.readUtf8()
+                return true
+            }
         }
         try {
             runComposeUiTest {
@@ -79,10 +86,10 @@ class BackupSettingsUiTest {
         val files = object : BackupFiles {
             var opened = 0
             // The second backup only names a song this library lacks, in a playlist that is already here.
-            override suspend fun open(): String = if (++opened <= 2)
+            override suspend fun <T : Any> open(read: suspend (Source) -> T) = read(backupSource(if (++opened <= 2)
                 """{"format":"nevumi-backup","version":1,"createdAt":0,"settings":{"speed":1.5},"playlists":[{"name":"Road"},{"name":"Gone","trackKeys":["missing"]}]}"""
-            else """{"format":"nevumi-backup","version":1,"createdAt":0,"playlists":[{"name":"Road","trackKeys":["missing"]}]}"""
-            override suspend fun save(name: String, text: String) = false
+            else """{"format":"nevumi-backup","version":1,"createdAt":0,"playlists":[{"name":"Road","trackKeys":["missing"]}]}"""))
+            override suspend fun save(name: String, write: suspend (BufferedSink) -> Unit) = false
         }
         try {
             runComposeUiTest {
