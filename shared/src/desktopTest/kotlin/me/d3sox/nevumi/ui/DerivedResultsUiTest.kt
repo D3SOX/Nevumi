@@ -9,7 +9,9 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import java.awt.EventQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -40,6 +42,36 @@ class DerivedResultsUiTest {
                 release.countDown()
                 waitUntil(timeoutMillis = 3_000) { onAllNodesWithText("Ready 1").fetchSemanticsNodes().isNotEmpty() }
                 onNodeWithText("Ready 0").assertDoesNotExist()
+            }
+        } finally { release.countDown() }
+    }
+
+    @Test
+    fun changesFasterThanTheCalculationNeitherPileUpNorKeepItLoading() {
+        val library = mutableIntStateOf(0)
+        val running = AtomicInteger()
+        val most = AtomicInteger()
+        val firstStarted = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        try {
+            runComposeUiTest {
+                setContent {
+                    val size = library.intValue
+                    val value = rememberDerived("feed", emptyList(), listOf(size), initial = { "Loading" }) {
+                        most.accumulateAndGet(running.incrementAndGet(), ::maxOf)
+                        firstStarted.countDown()
+                        try { check(release.await(10, TimeUnit.SECONDS)) } finally { running.decrementAndGet() }
+                        "Songs $size"
+                    }
+                    Text(value)
+                }
+                assertTrue(firstStarted.await(3, TimeUnit.SECONDS))
+                // A scan changes the library many times while the first calculation still runs.
+                for (size in 1..5) { runOnIdle { library.intValue = size }; waitForIdle() }
+                assertEquals(1, running.get(), "Changes wait for the running calculation")
+                release.countDown()
+                waitUntil(timeoutMillis = 3_000) { onAllNodesWithText("Songs 5").fetchSemanticsNodes().isNotEmpty() }
+                assertEquals(1, most.get())
             }
         } finally { release.countDown() }
     }

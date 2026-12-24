@@ -3,11 +3,15 @@ package me.d3sox.nevumi.library
 import me.d3sox.nevumi.storage.MusicStore
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.measureTimedValue
 import okio.ByteString.Companion.encodeUtf8
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.sync.withLock
 import kotlin.uuid.Uuid
 import kotlin.math.abs
@@ -182,9 +186,15 @@ class MusicLibrary(private val store: MusicStore) {
         return LocalFolderRules(settings?.includeFolders.orEmpty(), settings?.excludeFolders.orEmpty())
     }
 
-    /** The library after each change to a track, at most ten times a second while a scan writes continuously. */
-    @OptIn(kotlinx.coroutines.FlowPreview::class)
-    fun observe(): Flow<List<Track>> = store.database.records().observeRevision("tracks").distinctUntilChanged().sample(100).map { loadTracks() }
+    /**
+     * The library after each change to a track, at most ten times a second while a scan writes continuously. A large library, which
+     * takes longer to read and sort than a song takes to scan, comes less often, so that most of the time is left for the scan.
+     */
+    fun observe(): Flow<List<Track>> = store.database.records().observeRevision("tracks").distinctUntilChanged().conflate().transform {
+        val (tracks, cost) = measureTimedValue { loadTracks() }
+        emit(tracks)
+        delay(maxOf(100.milliseconds, cost * 4))
+    }
 
     internal suspend fun rememberLocalRoot(location: String) {
         store.put("library-root:${location.encodeUtf8().sha256().hex()}", "library-roots", LibraryRoot(location))

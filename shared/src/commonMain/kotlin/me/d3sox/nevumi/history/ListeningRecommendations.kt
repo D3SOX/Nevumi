@@ -17,10 +17,11 @@ fun listeningRecommendations(listens: List<Listen>, tracks: List<Track>, limit: 
     val artists = linkedMapOf<String, Preference>()
     val genres = linkedMapOf<String, Preference>()
     val qualified = listens.filter { it.qualified && it.startedAt <= now }
-    for (event in qualified) {
-        for (artist in splitting.names(event.metadata)) artists.getOrPut(artist.lowercase()) { Preference(artist) }.plays++
-        for (genre in joinSplitGenres(event.metadata.genres).map(String::trim).filter(String::isNotEmpty).distinctBy { it.lowercase() })
-            genres.getOrPut(genre.lowercase()) { Preference(genre) }.plays++
+    // Years of listens repeat the same songs, so each song's tags are only split once.
+    for ((metadata, plays) in qualified.groupingBy { it.metadata }.eachCount()) {
+        for (artist in splitting.names(metadata)) artists.getOrPut(artist.lowercase()) { Preference(artist) }.plays += plays
+        for (genre in joinSplitGenres(metadata.genres).map(String::trim).filter(String::isNotEmpty).distinctBy { it.lowercase() })
+            genres.getOrPut(genre.lowercase()) { Preference(genre) }.plays += plays
     }
     val statistics = listeningStatistics(qualified)
     data class Candidate(val recommendation: ListeningRecommendation, val affinity: Int, val plays: Int)
