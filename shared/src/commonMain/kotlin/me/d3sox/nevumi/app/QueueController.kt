@@ -224,7 +224,11 @@ class QueueController internal constructor(private val context: ControllerContex
         val first = rhythms[before.upNext.lastOrNull()?.trackId ?: before.currentTrackId]
         val unknown = before.context.count { rhythms[it.trackId]?.beats == null }
         if (before.context.size - unknown < 2) return context.confirm(Res.string.notice_mix_order_unknown)
-        queue.arrange(mixOrder(first, before.context) { rhythms[it.trackId] })
+        val order = mixOrder(first, before.context) { rhythms[it.trackId] }
+        // Finding the order takes a while in a long queue. A song that started meanwhile is no longer one of those to sort.
+        val started = engine.status.value.entryId?.takeIf { id -> playback.queueLoaded && before.context.any { it.id == id } }
+        if (started != null) { queue.select(started); return arrangeForMixing(rhythms) }
+        queue.arrange(order)
         val snapshot = queue.snapshot()
         context.update { it.copy(queue = snapshot) }
         if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(snapshot))
