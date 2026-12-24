@@ -241,4 +241,32 @@ class ListeningHistoryTest {
             assertEquals(10_000, restored.statistics().getValue(track.id).listenedMs)
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
+
+    @Test
+    fun yearsOfListensHoldTheTagsOfASongOnceAndFollowOnlyCommittedChanges() = runBlocking {
+        val directory = Files.createTempDirectory("shared-listening-history")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        try {
+            fun listen(id: String, startedAt: Long) = Listen(id, "song", id, startedAt, TrackMetadata("Song", "Artist", genres = listOf("House")))
+            suspend fun put(listen: Listen) = store.put("listen:${listen.id}", "listens", listen)
+            val history = ListeningHistory(store, MusicLibrary(store))
+            put(listen("first", 1)); put(listen("second", 2))
+            val events = history.all()
+            assertSame(events[0].metadata, events[1].metadata, "Every listen would otherwise fill the memory with its own copy")
+            assertSame(events[0].trackId, events[1].trackId)
+            put(listen("third", 3))
+            assertSame(events[0].metadata, history.all().first().metadata)
+            assertFails {
+                store.transaction {
+                    put(listen("undone", 4)); store.database.records().delete("listen:first")
+                    assertEquals(listOf("undone", "third", "second"), history.all().map { it.id })
+                    error("Roll back")
+                }
+            }
+            assertEquals(listOf("third", "second", "first"), history.all().map { it.id })
+            store.database.records().delete("listen:second")
+            put(listen("fourth", 4))
+            assertEquals(listOf("fourth", "third", "first"), history.all().map { it.id })
+        } finally { store.close(); directory.toFile().deleteRecursively() }
+    }
 }

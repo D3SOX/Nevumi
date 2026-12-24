@@ -58,7 +58,12 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
     private val recording = Mutex()
     // Only the running listen changes between reads; keep the decoded history and decode changed records.
     private val decoding = Mutex()
-    private val decoded = me.d3sox.nevumi.storage.decodedRecords<Listen>(store.json)
+    private val decoded = me.d3sox.nevumi.storage.decodedRecords<Listen>(store.json) { it.shared() }
+    private val sharedSongs = HashMap<TrackMetadata, TrackMetadata>()
+    private val sharedIds = HashMap<String, String>()
+    /** Years of listens repeat the same songs. Tags and IDs of their own for each would take most of the memory Android allows. */
+    private fun Listen.shared() = copy(trackId = sharedIds.getOrPut(trackId) { trackId }, playbackId = if (playbackId == id) id else playbackId,
+        metadata = sharedSongs.getOrPut(metadata) { metadata })
     private var loadedRevision: Long? = null
     private var loaded = false
     private var sorted = emptyList<Listen>()
@@ -72,7 +77,7 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
     private suspend fun load(): List<Listen> = decoding.withLock {
         val revision = store.revision("listens")
         if (loaded && revision == loadedRevision) return@withLock sorted
-        sorted = decoded.read(store, "listens").all.newestFirst()
+        sorted = decoded.read(store, "listens").newestFirst()
         loadedRevision = revision
         // A transaction may roll back after this read, so its result is checked against the store again outside it.
         loaded = !store.inTransaction()
@@ -83,7 +88,7 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
         val recorded = load()
         return decoding.withLock {
             val revision = store.revision(SERVICE_PLAYS)
-            val plays = servicePlays.read(store, SERVICE_PLAYS).all
+            val plays = servicePlays.read(store, SERVICE_PLAYS)
             if (plays.isEmpty()) { linked = null; merged = null; return@withLock recorded }
             val tracks = library.tracks()
             val linked = linked?.takeIf { it.revision == revision && sameSongs(it.tracks, tracks) }

@@ -16,7 +16,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.delete
 import io.ktor.client.request.forms.MultiPartFormDataContent
 import io.ktor.client.request.forms.formData
-import io.ktor.client.request.forms.submitForm
+import io.ktor.client.request.forms.prepareForm
 import io.ktor.http.Parameters
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.request.HttpRequestBuilder
@@ -56,6 +56,9 @@ private const val LONG_REQUEST_PARAMETERS = 50
 
 /** Reads that change nothing on the server, so repeating one is safe; a library refresh depends on them. */
 private val CATALOGUE_READS = setOf("search3", "getAlbum", "getAlbumList2", "getIndexes", "getMusicDirectory", "getPlaylists", "getPlaylist")
+
+/** Requests that answer with a list of songs which can be as long as the library; see [readSongList]. */
+private val SONG_LISTS = setOf("getPlaylist", "createPlaylist", "getPlayQueue")
 
 internal const val CONCURRENT_REQUESTS = 6
 
@@ -272,14 +275,14 @@ class NavidromeClient(
         val access = listOf("u" to credentials.username, "t" to passwordToken(credentials.password, salt), "s" to salt,
             "v" to "1.13.0", "c" to "Nevumi", "f" to "json")
         // Access stays in the URL, so a server that ignores the form still answers in JSON, with error 10 for the missing fields.
-        val response = client().let { http ->
-            if (form) http.submitForm(address, Parameters.build { parameters.forEach { (key, value) -> append(key, value) } }) {
-                access.forEach { (key, value) -> url.parameters.append(key, value) }
-            }
-            else http.get(address) { (access + parameters).forEach { (key, value) -> url.parameters.append(key, value) } }
-        }
-        checkResponse(response)
-        val envelope = Json.parseToJsonElement(response.bodyAsText()).jsonObject.getValue("subsonic-response").jsonObject
+        val http = client()
+        val statement = if (form) http.prepareForm(address, Parameters.build { parameters.forEach { (key, value) -> append(key, value) } }) {
+            access.forEach { (key, value) -> url.parameters.append(key, value) }
+        } else http.prepareGet(address) { (access + parameters).forEach { (key, value) -> url.parameters.append(key, value) } }
+        val envelope = statement.execute { response ->
+            checkResponse(response)
+            if (endpoint in SONG_LISTS) readSongList(response) else Json.parseToJsonElement(response.bodyAsText()).jsonObject
+        }.getValue("subsonic-response").jsonObject
         if (envelope["status"]?.jsonPrimitive?.content != "ok") {
             val error = envelope["error"]?.jsonObject
             throw NavidromeException(error?.get("code")?.jsonPrimitive?.intOrNull ?: 0)

@@ -143,12 +143,15 @@ class MusicStore internal constructor(internal val database: MusicDatabase) {
      * Reads every record of [kind] in pages, or only those written after its revision was [since]. For a large kind such as the
      * listening history, whose [list] would fill the memory.
      */
-    internal suspend inline fun <reified T> forEach(kind: String, since: Long? = null, action: (T) -> Unit) {
+    internal suspend inline fun <reified T> forEach(kind: String, since: Long? = null, action: (T) -> Unit) =
+        forEachRecord(kind, since) { action(json.decodeFromString<T>(it.value)) }
+    /** Like [forEach], without decoding the records. */
+    internal suspend inline fun forEachRecord(kind: String, since: Long? = null, action: (StoredRecord) -> Unit) {
         var last: StoredRecord? = null
         do {
             val page = if (since == null) database.records().page(kind, last?.key.orEmpty(), 500)
                 else database.records().changedPage(kind, last?.changed ?: since, 500)
-            for (record in page) action(json.decodeFromString<T>(record.value))
+            for (record in page) action(record)
             last = page.lastOrNull()
         } while (last != null)
     }
