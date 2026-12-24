@@ -179,8 +179,9 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
             for (snapshot in received) store.put("sync:received:${snapshot.deviceId}", "sync-received", snapshot.copy(listens = emptyList()))
             store.database.records().deleteKind("listens")
         }
-        decoding.withLock { sharedSongs.clear(); sharedIds.clear() }
+        // First, as waiting for the lock can be canceled, and a listen still running would then be saved again.
         sessions.clear()
+        decoding.withLock { sharedSongs.clear(); sharedIds.clear() }
     }
     fun observe(): Flow<List<Listen>> = combine(store.database.records().observeRevision("listens").distinctUntilChanged(),
         store.database.records().observeRevision(SERVICE_PLAYS).distinctUntilChanged()) { _, _ -> }.map { loadAll() }
