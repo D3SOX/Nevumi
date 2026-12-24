@@ -256,11 +256,12 @@ class ListeningHistoryTest {
             assertSame(events[0].trackId, events[1].trackId)
             put(listen("third", 3))
             assertSame(events[0].metadata, history.all().first().metadata)
-            assertFails {
+            class RolledBack : Exception()
+            assertFailsWith<RolledBack> {
                 store.transaction {
                     put(listen("undone", 4)); store.database.records().delete("listen:first")
                     assertEquals(listOf("undone", "third", "second"), history.all().map { it.id })
-                    error("Roll back")
+                    throw RolledBack()
                 }
             }
             assertEquals(listOf("third", "second", "first"), history.all().map { it.id })

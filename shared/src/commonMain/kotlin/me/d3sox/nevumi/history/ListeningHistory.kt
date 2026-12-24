@@ -179,6 +179,7 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
             for (snapshot in received) store.put("sync:received:${snapshot.deviceId}", "sync-received", snapshot.copy(listens = emptyList()))
             store.database.records().deleteKind("listens")
         }
+        decoding.withLock { sharedSongs.clear(); sharedIds.clear() }
         sessions.clear()
     }
     fun observe(): Flow<List<Listen>> = combine(store.database.records().observeRevision("listens").distinctUntilChanged(),
