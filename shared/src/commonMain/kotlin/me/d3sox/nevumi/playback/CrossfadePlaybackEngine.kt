@@ -53,7 +53,7 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
     private var gapless = true
     private var automix = false
     /** Speed and pitch chosen apart from each other blur the beat too much to match it, and bit-perfect output cannot change the tempo. */
-    private val mixes get() = automix && !bitPerfect && abs(speed - pitch) < 0.001
+    private val mixes get() = automix && !bitPerfect && speedKeepsBeat(speed, pitch)
     private var mix: BeatMix? = null
     /** How much faster than chosen the current song plays, to match another song's beat or on its way back from it. */
     private var tempo = 1.0
@@ -483,8 +483,9 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
                 // During a pause's fade-out, ending the crossfade would raise the incoming song to the full volume; it ends after the pause.
                 if (!pausePending && (fadeElapsedMs >= fadeDurationMs || outgoing?.status?.value?.ended == true)) cancelFade()
             } else if (loadingEntry == null) approachNext(playing, current)
-        } else if (joining() != null) {
-            // The current song cannot go on, and the queue decides whether another source or the next song follows.
+        } else if (outgoing != null || joining() != null) {
+            // The current song cannot go on, and the queue decides whether another source or the next song follows. The other song of
+            // the fade would play on under it until then.
             cancelFade()
         }
         if (mix?.joined != true && active.status.value.playing) glide(active, elapsed)
@@ -737,6 +738,9 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
         }
     }
 }
+
+/** Whether speed and pitch change together, as on a turntable. A pitch in semitones never matches a speed exactly. */
+internal fun speedKeepsBeat(speed: Double, pitch: Double) = abs(speed - pitch) < 0.001
 
 /** How long after a command the worker keeps the fast cadence. */
 private const val COMMAND_CADENCE_MS = 500L

@@ -5,6 +5,9 @@ import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import me.d3sox.nevumi.playback.AndroidExoPlaybackEngine
+import me.d3sox.nevumi.playback.AudioEffects
+import me.d3sox.nevumi.playback.EqualizerBand
+import me.d3sox.nevumi.playback.EqualizerKind
 import me.d3sox.nevumi.playback.PlayableTrack
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -45,7 +48,7 @@ class AndroidAutomixOutputTest {
                 // A seek may begin a frame earlier or later than a start there. A decoder that is only flushed plays half a frame more:
                 // the silence that the encoder put before the song.
                 val frames = (firstClickMs(file, startMs, seek = true) - clickMs) / FRAME_MS
-                assertEquals("A seek to $startMs ms plays something else than a start there", round(frames), frames, 0.05)
+                assertEquals("A seek to $startMs ms plays something else than a start there", round(frames).coerceIn(-1.0, 1.0), frames, 0.05)
             }
         } finally { file.delete() }
     }
@@ -55,6 +58,8 @@ class AndroidAutomixOutputTest {
         val file = File(context.cacheDir, "bass.wav").apply { writeBass(this, seconds = 8) }
         try {
             val sound = play(file) { engine, parts ->
+                // Filters that start over with each change would click as well.
+                engine.setAudioEffects(AudioEffects(enabled = true, bands = listOf(EqualizerBand(100.0, -6.0, kind = EqualizerKind.LOW_SHELF))))
                 parts.await(0.3)
                 for (step in 1..10) {
                     val before = parts.size
@@ -97,8 +102,9 @@ class AndroidAutomixOutputTest {
             engine.setAutomix(true)
             engine.load(PlayableTrack(file.name, file.toURI().toString()), startMs)
             test(engine, parts)
-        } finally { engine.close() }
-        return parts.map { part ->
+        } finally { instrumentation.runOnMainSync { engine.close() } }
+        // Closing begins one more part, which stays empty.
+        return parts.filter { it.size() > 0 }.map { part ->
             val pcm = ByteBuffer.wrap(part.toByteArray()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
             ShortArray(pcm.remaining()).also(pcm::get)
         }

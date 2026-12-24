@@ -211,15 +211,19 @@ class QueueController internal constructor(private val context: ControllerContex
         context.update { it.copy(queue = snapshot) }
     }
     /** Orders what plays after Up next so each song mixes well into the next, by what is known of their beats so far. */
-    fun sortQueueForMixing() = context.action {
-        val before = queue.snapshot()
+    fun sortQueueForMixing() = context.action(serialized = false) {
         val catalog = context.state.value.tracks.associateBy { it.id }
-        val rhythms = (before.context.map { it.trackId } + listOfNotNull((before.upNext.lastOrNull()?.trackId ?: before.currentTrackId))).distinct()
+        // Reading them takes a moment, in which the next song may start, so the queue is only locked afterwards.
+        val rhythms = queue.snapshot().run { (context.map { it.trackId } + listOfNotNull(upNext.lastOrNull()?.trackId ?: currentTrackId)).distinct() }
             .mapNotNull { id -> catalog[id]?.let { track -> rhythm(track)?.let { id to it } } }.toMap()
+        context.operations.withLock { arrangeForMixing(rhythms) }
+    }
+    private suspend fun arrangeForMixing(rhythms: Map<String, SongRhythm>) {
+        val before = queue.snapshot()
         // The songs of Up next play first, so the order starts from the last of them.
         val first = rhythms[before.upNext.lastOrNull()?.trackId ?: before.currentTrackId]
         val unknown = before.context.count { rhythms[it.trackId]?.beats == null }
-        if (before.context.size - unknown < 2) { context.confirm(Res.string.notice_mix_order_unknown); return@action }
+        if (before.context.size - unknown < 2) return context.confirm(Res.string.notice_mix_order_unknown)
         queue.arrange(mixOrder(first, before.context) { rhythms[it.trackId] })
         val snapshot = queue.snapshot()
         context.update { it.copy(queue = snapshot) }

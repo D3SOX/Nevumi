@@ -3,6 +3,7 @@ package me.d3sox.nevumi.playback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -25,14 +26,21 @@ internal class SongLookup<T : Any>(private val scope: CoroutineScope, private va
         val answer = answers[track]
         val due = answer == null || answer.value == null && answer.askAgain.hasPassedNow()
         if (due && track !in running) running[track] = scope.launch {
+            val self = coroutineContext.job
             val answered = withTimeoutOrNull(timeout) {
                 val found = try { find(track) }
                     catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { null }
                 Answer(found, TimeSource.Monotonic.markNow() + retry)
             }
-            // What took too long would again, so it waits much longer.
-            onWorker { if (running.remove(track) != null) answers[track] = answered ?: Answer(null, TimeSource.Monotonic.markNow() + timeout * 10) }
+            onWorker {
+                // A dropped lookup may still get here while a newer one for the same song runs.
+                if (running[track] === self) {
+                    running -= track
+                    // What took too long would again, so it waits much longer.
+                    answers[track] = answered ?: Answer(null, TimeSource.Monotonic.markNow() + timeout * 10)
+                }
+            }
         }
         return answer?.value
     }

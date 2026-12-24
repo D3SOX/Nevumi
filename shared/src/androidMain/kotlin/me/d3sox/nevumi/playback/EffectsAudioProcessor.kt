@@ -16,6 +16,7 @@ internal class EffectsAudioProcessor(private val effects: () -> AudioEffects, pr
     private var processor: AudioFrameProcessor? = null
     private var mixer: MixFilter? = null
     private var format = AudioFormat.NOT_SET
+    private var drained = false
     private var frame = DoubleArray(0)
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
@@ -26,14 +27,19 @@ internal class EffectsAudioProcessor(private val effects: () -> AudioEffects, pr
     }
 
     override fun onFlush() {
-        // A change of tempo flushes the processors in the middle of a song, where filters that start over would click.
-        if (format == inputAudioFormat) return
+        // A change of tempo flushes the processors in the middle of a song, where filters that start over would click. Unlike a seek,
+        // it lets them finish what they have first.
+        val continues = drained && format == inputAudioFormat
+        drained = false
+        if (continues) return
         format = inputAudioFormat
         applied = null
         processor = null
         mixer = null
         frame = DoubleArray(inputAudioFormat.channelCount.coerceAtLeast(0))
     }
+
+    override fun onQueueEndOfStream() { drained = true }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val settings = effects() to replayGainDb()

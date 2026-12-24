@@ -465,8 +465,9 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         val chain = buildList {
             if (filters.isNotEmpty()) add("lavfi=[${filters.joinToString(",")}]")
             // Floating point first, so a song at full scale has room for what the shelves do to its peaks. The volume glides in small
-            // pieces of audio, which are too short to measure the loudness of.
-            if (mixFilter) add("@nevumi-mix:lavfi=[aformat=sample_fmts=fltp,asetnsamples=n=64:p=0,bass=f=$MIX_BASS_HZ:t=q:w=$MIX_BASS_Q:g=0," +
+            // pieces of audio, which are too short to measure the loudness of. As long as neither the text nor the format it gets changes,
+            // mpv keeps the filter with its levels when the effects before it change during a mix.
+            if (mixFilter) add("format=floatp,@nevumi-mix:lavfi=[asetnsamples=n=64:p=0,bass=f=$MIX_BASS_HZ:t=q:w=$MIX_BASS_Q:g=0," +
                 "treble=f=$MIX_BASS_HZ:t=q:w=$MIX_BASS_Q:g=0,volume='${gliding(1.0)}':eval=frame,asetnsamples=n=1024:p=0]")
             if (audioLevelEnabled) add("@nevumi-level:astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level")
         }.joinToString(",")

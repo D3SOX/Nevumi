@@ -13,6 +13,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.history.ScrobblingService
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.playback.ReplayGainMode
+import me.d3sox.nevumi.playback.speedKeepsBeat
 import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.settings.ColorMode
 import me.d3sox.nevumi.settings.MusicSettings
@@ -186,7 +187,7 @@ internal fun PlaybackSettings(settings: MusicSettings, controller: MusicControll
 
 @Composable
 internal fun automixDescription(settings: MusicSettings) = stringResource(
-    if (settings.speed == settings.pitch) Res.string.settings_automix_description else Res.string.settings_automix_speed_description)
+    if (speedKeepsBeat(settings.speed, settings.pitch)) Res.string.settings_automix_description else Res.string.settings_automix_speed_description)
 
 /** Playback's Sound section. Bit-perfect output plays files unchanged, so while it is on, the settings that change the sound wait ([sound] is false). */
 @Composable

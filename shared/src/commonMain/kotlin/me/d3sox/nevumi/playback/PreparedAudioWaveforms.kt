@@ -136,8 +136,10 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
                 // Let collectLatest cancel every native decoder before giving playback priority.
                 decoding.first { it.isEmpty() }
             }
-            decode(source, durationMs, work.value.rhythms).also { points ->
-                if (points.isNotEmpty()) withContext(coordinator) { uncached -= source; completed += source }
+            val rhythm = work.value.rhythms
+            decode(source, durationMs, rhythm).also { points ->
+                // Automix may have been turned on meanwhile, and then the rhythm is still missing.
+                if (points.isNotEmpty()) withContext(coordinator) { if (rhythm || !withRhythms) { uncached -= source; completed += source } }
             }
         } finally {
             if (registered) withContext(NonCancellable + coordinator) { foreground.update { it - 1 } }

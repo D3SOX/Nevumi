@@ -466,6 +466,13 @@ class CrossfadeQueueTest {
             withTimeout(3_000) { status.first { it.entryId == "song-0" && it.error != null } }
             withTimeout(3_000) { while (players.any { it.status.value.playing }) delay(25) }
         }
+        // Nor does the previous one, once the next song is the current one.
+        inAMix { _, players ->
+            awaitTakeover()
+            players.last().breakDown()
+            withTimeout(3_000) { status.first { it.entryId == "song-1" && it.error != null } }
+            withTimeout(3_000) { while (players.any { it.status.value.playing }) delay(25) }
+        }
     }
 
     @Test fun seekingToTheEndOfASongPlaysTheNextOneWithAutomix() = runBlocking {

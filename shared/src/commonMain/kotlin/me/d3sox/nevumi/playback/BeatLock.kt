@@ -33,7 +33,8 @@ internal class BeatLock(private val latencyMs: Double, startedAtMs: Double) {
         if (bend != 0.0) {
             // The latest part of the correction is not heard yet, so it ends before the measurements show that it is enough.
             val left = middle(errors.takeLast(3)) * sign(-bend) - abs(bend) * minOf(nowMs - bentAtMs, latencyMs)
-            if (left > 0) return 1 + bend
+            // What was fast enough while nobody heard it is too fast now, so the rest is measured and corrected again.
+            if (left > 0 && (!audible || abs(bend) <= AUDIBLE_BEND)) return 1 + bend
             bend = 0.0
             measureFromMs = nowMs + latencyMs + SETTLE_MS
             errors.clear()
@@ -44,7 +45,7 @@ internal class BeatLock(private val latencyMs: Double, startedAtMs: Double) {
         val error = middle(errors)
         if (firstErrorMs == null) firstErrorMs = error
         if (abs(error) <= if (locked) LOOSE_MS else TIGHT_MS) { locked = true; return 1.0 }
-        bend = -sign(error) * (abs(error) / 500).coerceIn(0.002, if (audible) 0.04 else 0.25)
+        bend = -sign(error) * (abs(error) / 500).coerceIn(0.002, if (audible) AUDIBLE_BEND else 0.25)
         bentAtMs = nowMs
         return 1 + bend
     }
@@ -53,6 +54,7 @@ internal class BeatLock(private val latencyMs: Double, startedAtMs: Double) {
 
     private companion object {
         const val SAMPLES = 7
+        const val AUDIBLE_BEND = 0.04
         /** Two drums this close sound as one. */
         const val TIGHT_MS = 3.0
         /** Once together, the songs are left alone until they are this far apart, so readings that vary do not move them. */
