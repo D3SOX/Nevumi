@@ -420,10 +420,9 @@ class PlaylistMembershipUiTest {
                 onAllNodes(isDialog()).assertCountEquals(0)
                 waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("track-row:${songs[0].id}").fetchSemanticsNodes().isNotEmpty() }
                 onNodeWithTag("track-row:${songs[0].id}").assertIsDisplayed()
-                // An open playlist that also holds the song leaves the jump to the playlist chosen.
-                goToPlaylist(songs[39])
-                onNode(hasText("Short mix") and hasAnyAncestor(isDialog())).performClick()
-                waitUntil(timeoutMillis = 3_000) { onAllNodesWithText("Long mix").fetchSemanticsNodes().isEmpty() }
+                // An open playlist that also holds the song leaves the jump to the playlist chosen, which was last at its top.
+                openLibraryPage("Playlists"); onNodeWithText("Short mix").performClick()
+                onNodeWithTag("track-row:${songs[39].id}").assertIsDisplayed()
                 goToPlaylist(songs[39])
                 onNode(hasText("Long mix") and hasAnyAncestor(isDialog())).performClick()
                 waitUntil(timeoutMillis = 3_000) { onAllNodesWithText("Short mix").fetchSemanticsNodes().isEmpty() }
