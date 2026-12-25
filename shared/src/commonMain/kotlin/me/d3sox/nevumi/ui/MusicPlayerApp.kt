@@ -134,9 +134,9 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
     var page by guardedPage(rememberSaveable { mutableStateOf(AppPage.LIBRARY) }, settingsLock)
     var downloadsFocus by remember { mutableStateOf<DownloadsFocus?>(null) }
     // Saved so a request after the activity is recreated does not reuse a revision the restored page already applied.
-    var downloadsRevision by rememberSaveable { mutableIntStateOf(0) }
+    var requestRevision by rememberSaveable { mutableIntStateOf(0) }
     fun openLibrary(tab: me.d3sox.nevumi.library.LibraryTab, collectionId: String?, trackId: String? = null) {
-        libraryDestination = LibraryDestination(tab, collectionId, (libraryDestination?.revision ?: 0) + 1, trackId)
+        libraryDestination = LibraryDestination(tab, collectionId, ++requestRevision, trackId)
         page = AppPage.LIBRARY
         scope.launch { playerSheet.animateTo(PlayerPanel.MINI, spring()) }
     }
@@ -187,7 +187,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                         ActionDestination.YOUTUBE_DOWNLOADS -> DownloadGroup.YOUTUBE
                         else -> DownloadGroup.SONGS
                     }
-                    downloadsFocus = DownloadsFocus(group, ++downloadsRevision)
+                    downloadsFocus = DownloadsFocus(group, ++requestRevision)
                     page = AppPage.DOWNLOADS
                 }
             }

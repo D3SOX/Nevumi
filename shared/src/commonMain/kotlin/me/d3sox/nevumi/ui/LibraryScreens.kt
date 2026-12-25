@@ -391,7 +391,8 @@ internal fun SongList(tracks: List<me.d3sox.nevumi.library.Track>, controller: M
             "$occurrence:$id"
         }
     }
-    val focus = LocalLibraryFocus.current
+    // Another collection that holds the song stays open until the requested one replaces it, so it leaves the request alone.
+    val focus = LocalLibraryFocus.current?.takeIf { it.collectionId == origin.collectionId }
     val focusHandled = LocalLibraryFocusHandled.current
     var appliedFocus by rememberSaveable(LocalLibraryScrollKey.current, playlistId, contextName) { mutableIntStateOf(-1) }
     LaunchedEffect(focus, active, ids) {
