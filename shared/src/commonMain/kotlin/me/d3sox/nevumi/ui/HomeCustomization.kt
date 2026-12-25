@@ -72,7 +72,7 @@ internal fun HomeCustomization(initial: List<HomeSectionId>, controller: MusicCo
                                 AppIconButton(AppIcon.DOWN, stringResource(Res.string.settings_move_section_down, sectionLabel), enabled = shown.last() != section) {
                                     move(sections.indexOf(section), neighbour(section, 1))
                                 }
-                                Box(Modifier.size(48.dp).draggableHandle().testTag("home-reorder:${section.name}")
+                                Box(Modifier.size(48.dp).holdDrag().draggableHandle().testTag("home-reorder:${section.name}")
                                     .semantics { contentDescription = reorderDescription }, contentAlignment = Alignment.Center) {
                                     Icon(AppIcon.DRAG.vector, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }

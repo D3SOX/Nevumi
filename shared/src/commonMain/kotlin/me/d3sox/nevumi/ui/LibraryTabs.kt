@@ -146,7 +146,7 @@ internal fun LibraryTabsEditor(initial: List<LibraryTab>, initialBottomNavigatio
                                             })
                                     }
                                     if (tab in tabs) {
-                                        Box(Modifier.size(48.dp).draggableHandle(dragGestureDetector = boundary,
+                                        Box(Modifier.size(48.dp).holdDrag().draggableHandle(dragGestureDetector = boundary,
                                             onDragStarted = { draggingTab = tab }, onDragStopped = { draggingTab = null }).semantics {
                                             contentDescription = reorderDescription
                                             customActions = listOf(CustomAccessibilityAction(moveUp) { move(tab, -1) },

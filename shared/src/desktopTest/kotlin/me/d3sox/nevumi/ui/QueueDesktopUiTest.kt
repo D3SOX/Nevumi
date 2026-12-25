@@ -216,6 +216,19 @@ class QueueDesktopUiTest {
         waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.entries.none { it.id == removed } }
     }
 
+    @Test fun restingTheFingerWhileReorderingASongDoesNotScrollTheQueue() = withPlayer { controller, tracks ->
+        val row = onNodeWithTag("queue-entry:${controller.state.value.queue.entries[2].id}")
+        val before = row.fetchSemanticsNode().boundsInRoot.top
+        onNodeWithContentDescription("Reorder: ${tracks[4].metadata.title}", useUnmergedTree = true)
+            .performTouchInput { down(center); repeat(2) { moveBy(androidx.compose.ui.geometry.Offset(0f, -35f)) } }
+        waitForIdle()
+        // Compose lets the list take over a drag when events without movement stay unconsumed.
+        repeat(3) { onRoot().performTouchInput { move() }; waitForIdle() }
+        assertEquals(before, row.fetchSemanticsNode().boundsInRoot.top)
+        onRoot().performTouchInput { up() }
+        waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.entries[3].trackId == tracks[4].id }
+    }
+
     @Test fun anEmptyManualQueueHasNoHeadingOrRemainingTime()= withPlayer { controller, tracks ->
         onNodeWithText("Up next").assertDoesNotExist()
         onNodeWithContentDescription("Manual queue time remaining").assertDoesNotExist()

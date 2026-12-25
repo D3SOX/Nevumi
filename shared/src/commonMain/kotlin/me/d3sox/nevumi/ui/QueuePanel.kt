@@ -393,7 +393,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                                                 waitForUpOrCancellation()
                                             }
                                         }
-                                        .draggableHandle(enabled = !queueList.committingDrag,
+                                        .holdDrag().draggableHandle(enabled = !queueList.committingDrag,
                                             dragGestureDetector = boundary,
                                             onDragStarted = { queueList.draggingEntry = entry.id },
                                             onDragStopped = { finishDrag(entry.id, boundary.atBoundary) }),

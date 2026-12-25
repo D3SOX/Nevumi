@@ -71,7 +71,7 @@ internal fun MiniPlayerCarousel(state: AppState, controller: MusicController, cu
             } finally { preview = null; settling = false }
         }
     }
-    Row(Modifier.fillMaxSize().padding(bottom = 12.dp).pointerInput(controller) {
+    Row(Modifier.fillMaxSize().padding(bottom = 12.dp).holdDrag().pointerInput(controller) {
         detectHorizontalDragGestures(onDragStart = { if (!settling) preview = neighbors() },
             onHorizontalDrag = { change, amount ->
                 change.consume()
