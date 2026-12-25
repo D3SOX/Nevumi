@@ -15,7 +15,7 @@
     <img src="https://nevumi.app/badges/archlinux-light.svg" alt="Add Nevumi&#x27;s Arch Linux repository" width="158" height="52"></picture></a>
 </p>
 
-Nevumi is a music player for Android, Linux, Windows and macOS, built with Kotlin and Compose. It plays local files and music from Navidrome and other Subsonic-compatible servers.
+Nevumi is a music player for Android, Linux, Windows and macOS, built with Kotlin and Compose. It plays local files and music from Navidrome and other Subsonic-compatible servers. It can also stream and download songs from YouTube Music, and from SoundCloud through your own [sc-gate-dl](https://github.com/D3SOX/sc-gate-dl) server.
 
 I started it because I couldn't find a music player with all the features I wanted. Namida came closest, but I didn't like its license. Nevumi is an independent implementation with a Material You interface.
 
