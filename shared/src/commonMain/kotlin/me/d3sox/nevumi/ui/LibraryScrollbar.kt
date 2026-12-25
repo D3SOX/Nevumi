@@ -112,7 +112,7 @@ private fun BoxScope.FastScrollbar(count: Int, first: Int, visible: Int, scrolla
             stateDescription = describe(position.coerceIn(0, size - 1))
             progressBarRangeInfo = ProgressBarRangeInfo(position.toFloat(), 0f..(size - 1).toFloat())
             setProgress { value -> scope.launch { scroll(value.roundToInt().coerceIn(0, size - 1)) }; true }
-        }.pointerInput(count) { detectTapGestures { move(it.y) } }.pointerInput(count) {
+        }.pointerInput(count) { detectTapGestures { move(it.y) } }.holdDrag().pointerInput(count) {
             detectVerticalDragGestures(onDragStart = { move(it.y); dragging = true },
                 onDragEnd = { dragging = false }, onDragCancel = { dragging = false },
                 onVerticalDrag = { change, _ -> change.consume(); move(change.position.y) })

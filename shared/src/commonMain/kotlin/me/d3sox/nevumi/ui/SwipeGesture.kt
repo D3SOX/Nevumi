@@ -43,7 +43,7 @@ internal suspend fun AwaitPointerEventScope.awaitHorizontalSwipeStart(pointer: P
 
 /** Horizontal swipe that leaves vertical and diagonal drags to the enclosing scrollable. */
 internal fun Modifier.horizontalSwipe(vararg keys: Any?, onStart: () -> Unit = {}, onDrag: (Float) -> Unit,
-    onEnd: (released: Boolean) -> Unit): Modifier = pointerInput(*keys) {
+    onEnd: (released: Boolean) -> Unit): Modifier = holdDrag().pointerInput(*keys) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val (start, overSlop) = awaitHorizontalSwipeStart(down.id) ?: return@awaitEachGesture

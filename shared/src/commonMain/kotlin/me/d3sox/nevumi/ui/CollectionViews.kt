@@ -181,7 +181,7 @@ internal fun CollectionBrowser(entries: List<CollectionItem>, tab: LibraryTab, s
                 contentDescription = reorderDescription
                 customActions = listOf(CustomAccessibilityAction(moveUp) { moveBy(-1) }, CustomAccessibilityAction(moveDown) { moveBy(1) })
             }
-            .draggableHandle(onDragStopped = { dragged?.let(::saveOrder) }),
+            .holdDrag().draggableHandle(onDragStopped = { dragged?.let(::saveOrder) }),
             contentAlignment = Alignment.Center) { Icon(AppIcon.DRAG.vector, null) }
     }
     val navigationActive = LocalNavigationActive.current

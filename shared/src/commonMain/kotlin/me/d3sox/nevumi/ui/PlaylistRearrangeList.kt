@@ -60,7 +60,7 @@ internal fun PlaylistRearrangeList(playlist: Playlist, state: AppState, controll
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.padding(start = 8.dp).size(48.dp).testTag("playlist-reorder:${row.key}")
                         .semantics { contentDescription = reorderDescription }
-                        .draggableHandle(enabled = !committing, onDragStarted = { from = index; dragging = true },
+                        .holdDrag().draggableHandle(enabled = !committing, onDragStarted = { from = index; dragging = true },
                             onDragStopped = {
                                 val destination = rows.indexOfFirst { it.key == row.key }
                                 committing = true; dragging = false
