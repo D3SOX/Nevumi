@@ -53,6 +53,20 @@ ANDROID_SERIAL=emulator-5554 ./gradlew :baselineprofile:connectedBenchmarkReleas
 
 It seeds the same songs. Emulator timings vary with the host's load, so compare runs from one session.
 
+### Development builds
+
+The APK from `:androidApp:assembleDevelopment` installs next to a release as **Nevumi dev** and is signed with the public key in `packaging/development.keystore`. Desktop development packages replace Nevumi and use the same local data directory.
+
+### Third-party sources
+
+Download the exact sources of projectM, its evaluator, SDL2, mpv, FFmpeg and the other libraries built into the Windows and macOS packages, together with Nevumi's projectM patch:
+
+```sh
+python3 scripts/package-native-sources.py --output .test-environment/release-sources
+```
+
+The URLs and checksums are pinned in [native/CMakeLists.txt](native/CMakeLists.txt) and [scripts/build_mpv.py](scripts/build_mpv.py). `python3 scripts/package-milkdrop-presets.py` rebuilds the bundled preset library from archives with pinned checksums.
+
 ## Release setup
 
 `development.yml` builds a development prerelease from `master` every night when app or build inputs changed since the current development prerelease, or on a manual workflow run. Each development run uses its own `development-<run ID>` tag and removes older development prereleases. Assets upload to a draft before publication, so development releases work with GitHub release immutability. Dependency submission runs when Gradle manifests or configuration change. `release.yml` publishes tagged releases, including alphas, as regular GitHub releases after acceptance tests pass. It attaches the signed Arch and F-Droid repositories as `nevumi-repositories.tar.gz` and then runs `website.yml`. `website.yml` also runs on pushes to `master` that change the landing page. It deploys the page together with the repositories from the newest release, so a website change doesn't need a new release. A release tag such as `v0.1.0` must match both platform versions, and Android's `versionCode` must be higher than in the previous release tag.
