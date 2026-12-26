@@ -9,7 +9,7 @@ serialization = "1.13.0"
 ktor = "3.6.3"
 room = "2.8.5"
 ksp = "2.3.16"
-media3 = "1.11.1"
+media3 = "1.11.2"
 sqlite = "2.7.1"
 okio = "3.18.2"
 jna = "5.19.1"
@@ -73,6 +73,7 @@ camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = 
 camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3" }
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 android-test-runner = { module = "androidx.test:runner", version.ref = "androidTest" }
 android-test-core = { module = "androidx.test:core", version.ref = "androidTest" }
