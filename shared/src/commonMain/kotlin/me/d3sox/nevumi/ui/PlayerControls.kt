@@ -24,9 +24,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
@@ -189,22 +190,23 @@ internal fun PlayerToolbar(controller: MusicController, audioInfo: String?, onOu
         LyricsButton(controller)
         AppIconButton(AppIcon.QUEUE, stringResource(Res.string.queue), onClick = onQueue)
     }
-    val info: @Composable (Modifier) -> Unit = { textModifier ->
-        if (audioInfo != null) Text(audioInfo, style = style,
+    val info: @Composable (Int, Modifier) -> Unit = { width, textModifier ->
+        if (audioInfo != null) Text(measurer.wrapAudioInfo(audioInfo, style, width), style = style,
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = textModifier.testTag("playing-audio-info"))
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val groupWidth = 48.dp * 3
-        val infoWidth = with(density) { (maxWidth - groupWidth * 2 - 16.dp).roundToPx() }
-        val inline = audioInfo != null && infoWidth > 0 && !measurer.measure(audioInfo, style,
-            maxLines = 2, constraints = Constraints(maxWidth = infoWidth)).hasVisualOverflow
+        val fullWidth = constraints.maxWidth
+        val infoWidth = with(density) { fullWidth - groupWidth.roundToPx() * 2 - 8.dp.roundToPx() * 2 }
+        // The tempo and key can arrive while a song plays, so the place of the info depends on the space alone.
+        val inline = audioInfo != null && measurer.lineWidth(LONG_AUDIO_INFO, style) <= infoWidth
         val actionsPerRow = if (maxWidth < groupWidth * 2) 3 else 6
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (inline) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.width(groupWidth)) { leftButtons() }
-                    info(Modifier.weight(1f).padding(horizontal = 8.dp))
+                    info(infoWidth, Modifier.weight(1f).padding(horizontal = 8.dp))
                     Row(Modifier.width(groupWidth), horizontalArrangement = Arrangement.End) { rightButtons() }
                 }
             } else {
@@ -214,10 +216,19 @@ internal fun PlayerToolbar(controller: MusicController, audioInfo: String?, onOu
                     rightButtons()
                 }
             }
-            if (!inline) info(Modifier.fillMaxWidth())
+            if (!inline) info(fullWidth, Modifier.fillMaxWidth())
         }
     }
 }
+
+private const val LONG_AUDIO_INFO = "FLAC · 1411 kb/s · 44.1 kHz · 188 BPM · G♯m"
+
+private fun TextMeasurer.lineWidth(text: String, style: TextStyle) = measure(text, style, softWrap = false).size.width
+
+/** Breaks [info] that doesn't fit [width] between two details, never inside one, into the narrowest two lines. */
+private fun TextMeasurer.wrapAudioInfo(info: String, style: TextStyle, width: Int): String =
+    if (lineWidth(info, style) <= width) info
+    else Regex(" · ").findAll(info).map { info.replaceRange(it.range, "\n") }.minByOrNull { lineWidth(it, style) } ?: info
 
 internal fun playbackTime(milliseconds: Long): String {
     val seconds = milliseconds.coerceAtLeast(0) / 1_000
