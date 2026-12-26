@@ -8,9 +8,9 @@
         <item quantity="one">%1$d of %2$d song</item>
         <item quantity="other">%1$d of %2$d songs</item>
     </plurals>
-    <plurals name="server_songs">
-        <item quantity="one">%1$d server song</item>
-        <item quantity="other">%1$d server songs</item>
+    <plurals name="library_bulk_server_copies_unchanged">
+        <item quantity="one">Nevumi can't write to the server copy of %1$d song. Its tags will replace this edit in Nevumi at the next server refresh.</item>
+        <item quantity="other">Nevumi can't write to the server copies of %1$d songs. Their tags will replace this edit in Nevumi at the next server refresh.</item>
     </plurals>
     <plurals name="matching_songs">
         <item quantity="one">%1$d matching song</item>

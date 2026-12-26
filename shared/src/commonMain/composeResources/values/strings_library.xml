@@ -218,6 +218,7 @@
     <!-- A song count, e.g. "Edit 3 songs" -->
     <string name="library_edit_count">Edit %1$s</string>
     <string name="library_bulk_tag_hint">Only checked fields will change. Original files are kept for undo.</string>
+    <string name="library_bulk_all_copies">Songs that are also on your server change in both places.</string>
     <string name="library_change_title">Change title</string>
     <string name="library_change_artist">Change artist</string>
     <string name="library_change_album">Change album</string>
@@ -231,6 +232,8 @@
     <string name="library_save_changes">Save changes</string>
     <string name="library_save_tags_description">Save tags to the music file. Nevumi keeps the original so you can undo this edit.</string>
     <string name="library_save_server_tags_description">Save tags to the server music file. Nevumi keeps the original so you can undo this edit.</string>
+    <string name="library_save_all_tags_description">Save tags to the files on this device and your server. Nevumi keeps the originals so you can undo this edit.</string>
+    <string name="library_server_copy_unchanged">Nevumi can't write to the copy on your server. Its tags will replace this edit in Nevumi at the next server refresh.</string>
     <string name="library_year_hint">1–9999, or leave empty to remove the year</string>
     <string name="library_genres_hint">Separate genres with a semicolon</string>
     <!-- A setting name, e.g. "Decrease Crossfade" -->

@@ -32,7 +32,7 @@ I started it because I couldn't find a music player with all the features I want
 
 - **Local files.** Nevumi plays MP3, M4A, FLAC and WAV files and lists a song under each artist it credits. You can hide short files such as ringtones.
 - **Playlists.** Create regular and smart playlists, import and export M3U files, sort playlists into folders and sync them with your music server.
-- **Tag editing.** Edit tags and artwork of local files, or of your Navidrome files over SFTP, and look up metadata on MusicBrainz.
+- **Tag editing.** Edit tags and artwork of local files and of your Navidrome files over SFTP. If a song is in both places, Nevumi changes both copies. Look up metadata on MusicBrainz.
 - **New releases.** Follow artists to see their releases on Home and get notified about new ones.
 
 ### Playback

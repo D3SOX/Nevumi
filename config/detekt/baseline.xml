@@ -88,7 +88,7 @@
     <ID>CyclomaticComplexMethod:AutoEqScreen.kt$@Composable internal fun AutoEqScreen(profiles: AutoEqProfiles, controller: MusicController, dismiss: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:BackupDocument.kt$fun BackupDocument.sections(): Set&lt;BackupSection&gt;</ID>
     <ID>CyclomaticComplexMethod:BitPerfectAudioOutput.kt$UsbBitPerfectMixers$override fun route(config: OutputConfig?): Int?</ID>
-    <ID>CyclomaticComplexMethod:BulkTagEditor.kt$@Composable internal fun BulkTagEditor(tracks: List&lt;Track&gt;, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:BulkTagEditor.kt$@Composable internal fun BulkTagEditor(tracks: List&lt;Track&gt;, controller: MusicController, dismiss: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:CollectionActionHost.kt$@Composable internal fun CollectionActionHost(entry: CollectionItem, tab: LibraryTab, state: AppState, controller: MusicController, open: () -&gt; Unit, content: @Composable (openMenu: () -&gt; Unit) -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:CollectionViews.kt$@Composable internal fun CollectionBrowser(entries: List&lt;CollectionItem&gt;, tab: LibraryTab, state: AppState, controller: MusicController, modifier: Modifier = Modifier, total: Int = entries.size, rearranging: Boolean = false, finishRearranging: () -&gt; Unit = {}, open: (String) -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine$private suspend fun tick()</ID>
@@ -111,7 +111,7 @@
     <ID>CyclomaticComplexMethod:LinuxMediaSession.kt$LinuxMediaSession$override fun GetAll(interfaceName: String): Map&lt;String, Variant&lt;*&gt;&gt;</ID>
     <ID>CyclomaticComplexMethod:ListeningHistory.kt$ListeningHistory$suspend fun record(playback: PlaybackStatus, enabled: Boolean = true, scrobbling: MusicSettings? = null)</ID>
     <ID>CyclomaticComplexMethod:ListeningHistoryScreens.kt$@Composable internal fun ListeningStatisticsScreen(state: AppState, controller: MusicController, tracks: List&lt;Track&gt;, backEnabled: Boolean = true)</ID>
-    <ID>CyclomaticComplexMethod:LocalFileEdits.kt$LocalFileEdits$override suspend fun editTags(trackIds: List&lt;String&gt;, changes: TagChanges): List&lt;LocalFileEdit&gt;</ID>
+    <ID>CyclomaticComplexMethod:LocalFileEdits.kt$LocalFileEdits$override suspend fun editTags(trackIds: List&lt;String&gt;, changes: TagChanges, group: String): List&lt;LocalFileEdit&gt;</ID>
     <ID>CyclomaticComplexMethod:LocalFileEdits.kt$LocalFileEdits$override suspend fun restoreOriginal(editId: String)</ID>
     <ID>CyclomaticComplexMethod:LocalFileEdits.kt$LocalFileEdits$override suspend fun trimHistory(maxAgeMs: Long, maxBytes: Long)</ID>
     <ID>CyclomaticComplexMethod:LocalFileEdits.kt$LocalFileEdits$private suspend fun recoverRename(edit: LocalFileEdit)</ID>
@@ -193,7 +193,7 @@
     <ID>CyclomaticComplexMethod:SoundCloudSearch.kt$@Composable internal fun SoundCloudSearchResults(query: String, state: AppState, controller: MusicController, searches: RecentSearches&lt;String, SoundCloudSearch&gt; = remember { RecentSearches(::SoundCloudSearch) })</ID>
     <ID>CyclomaticComplexMethod:SoundCloudSettings.kt$@Composable internal fun SoundCloudSettings(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:SoundCloudTags.kt$@Composable internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -&gt; Unit)</ID>
-    <ID>CyclomaticComplexMethod:TagEditor.kt$@Composable internal fun TagEditor(track: Track, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:TagEditor.kt$@Composable internal fun TagEditor(track: Track, controller: MusicController, dismiss: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:TagLayout.kt$TagLayout.Companion$fun of(name: String, size: Long, read: (Long, Int) -&gt; ByteArray): TagLayout</ID>
     <ID>CyclomaticComplexMethod:TrackActionDialog.kt$@Composable internal fun TrackActionDialog(title: String, artist: String, artwork: @Composable (maxDimension: Int) -&gt; Unit, options: List&lt;TrackOption&gt;, dismiss: () -&gt; Unit, artworkOrigin: Rect? = null, artworkCornerRadius: Dp = 16.dp, onArtworkPlaced: () -&gt; Unit = {}, fileOptions: List&lt;TrackOption&gt;? = null, onFileActions: () -&gt; Unit = {})</ID>
     <ID>CyclomaticComplexMethod:TrackActions.kt$internal fun TrackAction.icon(favorite: Boolean = false, rating: Int = 0, inPlaylist: Boolean = false, availableOffline: Boolean = false)</ID>
@@ -325,7 +325,7 @@
     <ID>LongMethod:SoundCloudJobs.kt$@Composable internal fun SoundCloudJobItem(job: SoundCloudJob, controller: MusicController, viewer: Boolean, librarySong: String? = null, showInSongs: (String) -&gt; Unit = {}, retryModes: List&lt;ScGateBrowser&gt; = emptyList(), checkTags: () -&gt; Unit)</ID>
     <ID>LongMethod:SoundCloudSettings.kt$@Composable internal fun SoundCloudSettings(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
     <ID>LongMethod:SoundCloudTags.kt$@Composable internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -&gt; Unit)</ID>
-    <ID>LongMethod:TagEditor.kt$@Composable internal fun TagEditor(track: Track, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:TagEditor.kt$@Composable internal fun TagEditor(track: Track, controller: MusicController, dismiss: () -&gt; Unit)</ID>
     <ID>LongMethod:TrackActionDialog.kt$@Composable internal fun TrackActionDialog(title: String, artist: String, artwork: @Composable (maxDimension: Int) -&gt; Unit, options: List&lt;TrackOption&gt;, dismiss: () -&gt; Unit, artworkOrigin: Rect? = null, artworkCornerRadius: Dp = 16.dp, onArtworkPlaced: () -&gt; Unit = {}, fileOptions: List&lt;TrackOption&gt;? = null, onFileActions: () -&gt; Unit = {})</ID>
     <ID>LongMethod:TrackRow.kt$@Composable internal fun TrackRow(track: Track, controller: MusicController, contextTrackIds: List&lt;String&gt;? = null, contextIndex: Int? = null, playlistId: String? = null, selectionMode: Boolean = false, selected: Boolean = false, onSelect: (() -&gt; Unit)? = null, statistics: ListeningStatistics? = null, extraInfo: String? = null, contextName: String = "Library", playlistPosition: Int? = null, shuffleContext: Boolean = false)</ID>
     <ID>LongMethod:TunnelSettings.kt$@Composable internal fun TunnelSettings(controller: MusicController, dismiss: () -&gt; Unit)</ID>
@@ -368,7 +368,7 @@
     <ID>NestedBlockDepth:AndroidFileEdits.kt$AndroidFileEditAccess$override suspend fun replace(location: String, staged: File, originalHash: String?)</ID>
     <ID>NestedBlockDepth:ArtworkPreview.kt$internal actual fun artworkPreview(bytes: ByteArray): ByteArray</ID>
     <ID>NestedBlockDepth:FfmpegAudioWaveforms.kt$FfmpegAudioWaveforms$private suspend fun decode(location: String, durationMs: Long, rhythm: Boolean): AudioAnalysis</ID>
-    <ID>NestedBlockDepth:LocalFileEdits.kt$LocalFileEdits$override suspend fun editTags(trackIds: List&lt;String&gt;, changes: TagChanges): List&lt;LocalFileEdit&gt;</ID>
+    <ID>NestedBlockDepth:LocalFileEdits.kt$LocalFileEdits$override suspend fun editTags(trackIds: List&lt;String&gt;, changes: TagChanges, group: String): List&lt;LocalFileEdit&gt;</ID>
     <ID>NestedBlockDepth:Mp4Defragmenter.kt$Mp4Defragmenter$fun defragment(input: File, output: File)</ID>
     <ID>NestedBlockDepth:MpvPlaybackEngine.kt$MpvPlaybackEngine$private fun drainEvents()</ID>
     <ID>NestedBlockDepth:MusicBackup.kt$MusicBackup$suspend fun restore(file: BackupFile, sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet()): RestoreSummary</ID>

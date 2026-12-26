@@ -330,7 +330,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
         }
     }
 
-    override suspend fun editTags(trackId: String, metadata: TrackMetadata): LocalFileEdit = applyFresh(prepareTags(trackId, metadata))
+    override suspend fun editTags(trackId: String, metadata: TrackMetadata, group: String): LocalFileEdit = applyFresh(prepareTags(trackId, metadata, group))
 
     override suspend fun rename(trackId: String, name: String): LocalFileEdit = edits.withLock { withContext(Dispatchers.IO) {
         require(name.isNotBlank() && name != "." && name != ".." && name.none { it == '/' || it == '\\' || it == '\u0000' }) { "Choose a file name without folders" }
@@ -398,14 +398,14 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
         }
     }
 
-    override suspend fun editTags(trackIds: List<String>, changes: TagChanges): List<LocalFileEdit> {
+    override suspend fun editTags(trackIds: List<String>, changes: TagChanges, group: String): List<LocalFileEdit> {
         val completed = mutableListOf<LocalFileEdit>()
-        val failures = mutableListOf<String>()
+        val failures = mutableMapOf<String, String>()
         for (id in trackIds.distinct()) {
             val track = library.findTrack(id)
             try {
                 requireNotNull(track) { "Track is missing" }
-                completed += applyFresh(prepare(id) { tag ->
+                completed += applyFresh(prepare(id, group) { tag ->
                     changes.title?.let { tag.setField(FieldKey.TITLE, it) }
                     changes.artist?.let { tag.replaceArtist(it) }
                     changes.album?.let { tag.setFieldOrDelete(FieldKey.ALBUM, it) }
@@ -426,14 +426,14 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
                 val name = track?.sources?.firstOrNull { it.kind == SourceKind.LOCAL }?.location
                     ?.let { location -> try { files.name(location) } catch (_: Exception) { null } }
                     ?: track?.metadata?.title?.takeIf { it.isNotBlank() } ?: id
-                failures += "$name: ${error.message ?: "Edit failed"}"
+                failures[id] = "$name: ${error.message ?: "Edit failed"}"
             }
         }
-        if (failures.isNotEmpty()) throw IOException("${completed.size} songs saved. ${failures.size} edits failed:\n${failures.joinToString("\n")}")
+        if (failures.isNotEmpty()) throw BulkEditException(completed.size, failures)
         return completed
     }
 
-    override suspend fun replaceArtwork(trackId: String, original: ByteArray): LocalFileEdit {
+    override suspend fun replaceArtwork(trackId: String, original: ByteArray, group: String): LocalFileEdit {
         val bytes = me.d3sox.nevumi.artwork.artworkPreview(original)
         val mime = ImageFormats.getMimeTypeForBinarySignature(bytes)
         require(mime in setOf("image/png", "image/jpeg")) { "Choose a PNG or JPEG image" }
@@ -446,10 +446,10 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
             binaryData = bytes; mimeType = mime; pictureType = 3
             this.width = width; this.height = height
         }
-        return applyFresh(prepare(trackId) { tag -> tag.deleteArtworkField(); tag.setField(artwork) })
+        return applyFresh(prepare(trackId, group) { tag -> tag.deleteArtworkField(); tag.setField(artwork) })
     }
 
-    suspend fun prepareTags(trackId: String, metadata: TrackMetadata): LocalFileEdit = prepare(trackId) { tag ->
+    suspend fun prepareTags(trackId: String, metadata: TrackMetadata, group: String = ""): LocalFileEdit = prepare(trackId, group) { tag ->
         tag.setField(FieldKey.TITLE, metadata.title)
         tag.replaceArtist(metadata.artist)
         tag.setFieldOrDelete(FieldKey.ALBUM, metadata.album)
@@ -476,7 +476,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
 
     private fun Tag.setFieldOrDelete(key: FieldKey, value: String) = if (value.isEmpty()) deleteField(key) else setField(key, value)
 
-    private suspend fun prepare(trackId: String, change: (Tag) -> Unit): LocalFileEdit = edits.withLock {
+    private suspend fun prepare(trackId: String, group: String, change: (Tag) -> Unit): LocalFileEdit = edits.withLock {
         withContext(Dispatchers.IO) {
             val track = requireNotNull(library.findTrack(trackId)) { "Track is missing" }
             val source = editableSource(track)
@@ -504,7 +504,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
                 if (containerTag is WavTag) containerTag.syncToInfoFromId3Overwrite()
                 audio.commit()
                 AudioFileIO.read(staged.toFile())
-                val result = LocalFileEdit(id, trackId, location, backup.path, files.contentHash(backup, location), files.contentHash(staged.toFile(), location), staged.toString(), now(), sourceId = source.id, providerId = files.providerId)
+                val result = LocalFileEdit(id, trackId, location, backup.path, files.contentHash(backup, location), files.contentHash(staged.toFile(), location), staged.toString(), now(), sourceId = source.id, providerId = files.providerId, group = group)
                 store.put("file-edit:$id", "file-edits", result)
                 prepared = true
                 result

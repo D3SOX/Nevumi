@@ -167,7 +167,6 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     val seeks = context.seeks
     val notices = context.notices
     val fileEditingAvailable: Boolean get() = fileEditController.fileEditingAvailable
-    val localFileEditingAvailable: Boolean get() = fileEditController.localFileEditingAvailable
     val serverPlaylistPublishingAvailable: Boolean get() = playlistController.serverPlaylistPublishingAvailable
     val serverFilesAvailable: Boolean get() = serverController.serverFilesAvailable
     val scrobblingAvailable: Boolean get() = historyController.scrobblingAvailable
@@ -245,14 +244,15 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     fun announceHiddenSong() = context.confirm(Res.string.notice_song_hidden_by_filters)
 
     // File editing
-    fun canEditServerTrack(track: Track) = fileEditController.canEditServerTrack(track)
+    fun editableCopies(track: Track): Set<FileEditTarget> = fileEditController.editableCopies(track)
+    fun hasReadOnlyServerCopy(track: Track) = fileEditController.hasReadOnlyServerCopy(track)
     fun prepareServerFileEdit(track: Track) = fileEditController.prepareServerFileEdit(track)
     suspend fun musicFileName(trackId: String, target: FileEditTarget = FileEditTarget.LOCAL) = fileEditController.musicFileName(trackId, target)
-    suspend fun fileTags(trackId: String, target: FileEditTarget = FileEditTarget.LOCAL): TrackMetadata = fileEditController.fileTags(trackId, target)
-    fun editTags(trackId: String, metadata: TrackMetadata, target: FileEditTarget = FileEditTarget.LOCAL) = fileEditController.editTags(trackId, metadata, target)
-    fun editTags(trackIds: List<String>, changes: TagChanges, target: FileEditTarget = FileEditTarget.LOCAL) = fileEditController.editTags(trackIds, changes, target)
+    suspend fun fileTags(trackId: String): TrackMetadata = fileEditController.fileTags(trackId)
+    fun editTags(trackId: String, metadata: TrackMetadata) = fileEditController.editTags(trackId, metadata)
+    fun editTags(trackIds: List<String>, changes: TagChanges) = fileEditController.editTags(trackIds, changes)
     fun undoFileEdit(editId: String) = fileEditController.undoFileEdit(editId)
-    fun replaceArtwork(trackId: String, bytes: ByteArray, target: FileEditTarget = FileEditTarget.LOCAL) = fileEditController.replaceArtwork(trackId, bytes, target)
+    fun replaceArtwork(trackId: String, bytes: ByteArray) = fileEditController.replaceArtwork(trackId, bytes)
     fun renameFile(trackId: String, name: String, target: FileEditTarget = FileEditTarget.LOCAL) = fileEditController.renameFile(trackId, name, target)
     fun deleteFile(trackId: String, target: FileEditTarget = FileEditTarget.LOCAL) = fileEditController.deleteFile(trackId, target)
     fun restoreOriginalFile(editId: String) = fileEditController.restoreOriginalFile(editId)
