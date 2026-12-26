@@ -138,12 +138,14 @@ class SoundCloudFeedUiTest {
                 // The sign-in runs in sc-gate-dl's browser, and the feed follows it without another tap.
                 waitFor(hasContentDescription("SoundCloud song: Night Drive by Artist 1"))
                 assertEquals(listOf("http://127.0.0.1:6080/vnc.html"), opened)
-                onNodeWithText("5 h ago · Reposted by Friend", useUnmergedTree = true).assertIsDisplayed()
+                onNodeWithText("5 h ago · Reposted by Friend").assertIsDisplayed()
                 // The second page loads on its own, without repeating a song.
                 waitFor(hasContentDescription("SoundCloud song: Harbor Lights by Artist 4"))
                 assertEquals(listOf(null, "c2"), server.cursors.toList())
                 onAllNodesWithContentDescription("SoundCloud song: Night Drive by Artist 1").assertCountEquals(1)
-                waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("soundcloud-cover", useUnmergedTree = true).fetchSemanticsNodes().size == 4 }
+                waitUntil(timeoutMillis = 5_000) {
+                    onAllNodes(hasTestTag("soundcloud-cover") and hasAnyAncestor(hasTestTag("soundcloud-feed")), useUnmergedTree = true).fetchSemanticsNodes().size == 4
+                }
                 snapshot("soundcloud-feed")
 
                 // A song SoundCloud does not stream can still be downloaded.

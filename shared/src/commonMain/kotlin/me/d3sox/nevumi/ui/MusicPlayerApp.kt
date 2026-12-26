@@ -142,11 +142,15 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
     }
     // A YouTube Music page picked outside search, such as the playing song's artist or album, opens above the search page.
     var youTubePage by remember { mutableStateOf<me.d3sox.nevumi.youtube.YouTubeCollection?>(null) }
-    fun openYouTubePage(collection: me.d3sox.nevumi.youtube.YouTubeCollection) {
-        youTubePage = collection
+    var keepLibrary by remember { mutableStateOf(true) }
+    LaunchedEffect(page) { if (page == AppPage.LIBRARY) keepLibrary = true }
+    fun openSearch() {
+        // The launcher, or a lookup that took a while, can open search over a dialog in the library, which must not stay on top of it.
+        if (page == AppPage.LIBRARY) keepLibrary = false
         page = AppPage.SEARCH
         scope.launch { playerSheet.animateTo(PlayerPanel.MINI, spring()) }
     }
+    fun openYouTubePage(collection: me.d3sox.nevumi.youtube.YouTubeCollection) { youTubePage = collection; openSearch() }
     // The year in review covers the whole app, including the system bars, so it is no page of its own.
     var recapYear by rememberSaveable { mutableStateOf<Int?>(null) }
     val openYouTubeLinkedPage = rememberYouTubeLinkedPageOpener(controller, ::openYouTubePage)
@@ -218,17 +222,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         var savedQueueRequest by rememberSaveable { mutableIntStateOf(0) }
         fun openSavedQueues(id: String?) { savedQueue = id; savedQueueRequest++; page = AppPage.SAVED_QUEUES }
         var searchFocus by remember { mutableIntStateOf(0) }
-        var keepLibrary by remember { mutableStateOf(true) }
-        LaunchedEffect(page) { if (page == AppPage.LIBRARY) keepLibrary = true }
-        LaunchedEffect(shortcuts) {
-            shortcuts?.searches?.collect {
-                recapYear = null
-                // The launcher can open search over a dialog in the library, which must not stay on top of it.
-                if (page == AppPage.LIBRARY) keepLibrary = false
-                page = AppPage.SEARCH; searchFocus++
-                scope.launch { playerSheet.animateTo(PlayerPanel.MINI, spring()) }
-            }
-        }
+        LaunchedEffect(shortcuts) { shortcuts?.searches?.collect { recapYear = null; openSearch(); searchFocus++ } }
         MusicDropTarget(controller) {
         Surface(Modifier.fillMaxSize().testTag("app-window").then(if (recapYear != null) Modifier.clearAndSetSemantics {} else Modifier)) {
             TrackMenuHost {

@@ -117,8 +117,9 @@ internal fun YouTubePageHost(state: AppState, controller: MusicController, botto
     val focus = LocalFocusManager.current
     // The search field below would otherwise keep taking typed keys.
     val open: (YouTubeCollection) -> Unit = { collection -> focus.clearFocus(); pages = pages + OpenedYouTubePage(collection, pages.size) }
-    val openLinked = rememberYouTubeLinkedPageOpener(controller, open)
     val active = LocalNavigationActive.current
+    // A lookup that ends behind another page is dropped, or it would take the focus from that page.
+    val openLinked = rememberYouTubeLinkedPageOpener(controller) { if (active) open(it) }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(if (pages.isEmpty()) Modifier else Modifier.clearAndSetSemantics {})) {
             CompositionLocalProvider(LocalOpenYouTubePage provides open, LocalOpenYouTubeLinkedPage provides openLinked,

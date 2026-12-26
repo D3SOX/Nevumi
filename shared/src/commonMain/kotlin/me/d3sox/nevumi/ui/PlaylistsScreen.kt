@@ -241,8 +241,9 @@ internal fun PlaylistsScreen(state: AppState, controller: MusicController, backE
                     it.kind == SourceKind.SERVER && it.id.startsWith("server:${server.serverId}:")
                 } == true }
             val editable = playlist.rule == null && playlist.server?.readOnly != true && playlist.youTube == null
-            // A followed YouTube Music playlist catches up with YouTube Music each time it opens.
-            LaunchedEffect(playlist.id) { if (playlist.youTube != null) controller.refreshYouTubePlaylist(playlist.id) }
+            // A followed YouTube Music playlist catches up with YouTube Music each time it opens or comes back into view.
+            val shownPage = LocalNavigationActive.current
+            LaunchedEffect(playlist.id, shownPage) { if (shownPage && playlist.youTube != null) controller.refreshYouTubePlaylist(playlist.id) }
             val header: @Composable () -> Unit = {
                     PlaylistHero(playlist, state, controller, ordered.map { it.value.id }, edit = { renaming = true }, delete = {
                         // Removing a followed playlist offers to undo it instead of asking first; YouTube Music keeps it either way.
@@ -293,7 +294,8 @@ internal fun PlaylistsScreen(state: AppState, controller: MusicController, backE
         }
     }
     }
-    imported?.let { result ->
+    // An import can end behind another page, which its result must not cover.
+    if (LocalNavigationActive.current) imported?.let { result ->
         AlertDialog(onDismissRequest = { imported = null }, title = { Text(stringResource(Res.string.library_playlist_imported)) }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(Res.string.library_added_to, countLabel(result.playlist.trackIds.size, Res.plurals.songs), result.playlist.name))

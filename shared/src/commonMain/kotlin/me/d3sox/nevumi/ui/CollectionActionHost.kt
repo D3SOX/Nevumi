@@ -177,6 +177,7 @@ internal fun CollectionActionHost(entry: CollectionItem, tab: LibraryTab, state:
         text = { Text(stringResource(Res.string.library_choose_version_named, playlist.name)) },
         confirmButton = { TextButton(onClick = { controller.resolvePlaylistConflict(playlist.id, true); resolving = false }) { Text(stringResource(Res.string.library_keep_this_device)) } },
         dismissButton = { TextButton(onClick = { controller.resolvePlaylistConflict(playlist.id, false); resolving = false }) { Text(stringResource(Res.string.library_use_server)) } })
-    error?.let { message -> AlertDialog(onDismissRequest = { error = null }, title = { Text(stringResource(Res.string.library_playlist_export)) }, text = { Text(message) },
+    // An export can fail behind another page, which the message must not cover.
+    if (LocalNavigationActive.current) error?.let { message -> AlertDialog(onDismissRequest = { error = null }, title = { Text(stringResource(Res.string.library_playlist_export)) }, text = { Text(message) },
         confirmButton = { TextButton(onClick = { error = null }) { Text(stringResource(Res.string.done)) } }) }
 }

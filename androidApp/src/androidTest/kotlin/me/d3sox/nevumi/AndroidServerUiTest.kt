@@ -46,7 +46,7 @@ class AndroidServerUiTest {
                     (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
                         .hideSoftInputFromWindow(activity.window.decorView.windowToken, 0)
                 }
-                compose.onNodeWithTag("track-row:${track.id}", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+                compose.onNodeWithTag("track-row:${track.id}").performScrollTo().assertIsDisplayed()
             }
         } finally {
             val context = InstrumentationRegistry.getInstrumentation().targetContext

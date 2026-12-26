@@ -320,6 +320,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     if (renaming) FileRename(track, controller, fileTarget) { renaming = false }
     if (deleting) FileDelete(track, controller, fileTarget) { deleting = false }
     if (uploading) ServerUploadDialog(track, controller) { uploading = false }
-    artworkError?.let { error -> AlertDialog(onDismissRequest = { artworkError = null }, title = { Text(stringResource(Res.string.player_artwork_not_changed)) },
+    // The change can fail behind another page, which the message must not cover.
+    if (LocalNavigationActive.current) artworkError?.let { error -> AlertDialog(onDismissRequest = { artworkError = null }, title = { Text(stringResource(Res.string.player_artwork_not_changed)) },
         text = { Text(error) }, confirmButton = { TextButton(onClick = { artworkError = null }) { Text(stringResource(Res.string.done)) } }) }
 }
