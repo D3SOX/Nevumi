@@ -15,6 +15,8 @@ okio = "3.18.2"
 jna = "5.19.1"
 jaudiotagger = "3.0.1"
 activity = "1.13.0"
+# Compose depends on 1.1, which crashes when a back gesture reaches a menu that has just closed.
+navigationevent = "1.2.0"
 androidTest = "1.7.0"
 androidJunit = "1.3.0"
 androidOrchestrator = "1.6.1"
@@ -65,6 +67,7 @@ bouncycastle-pkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = 
 newpipe-extractor = { module = "com.github.TeamNewPipe:NewPipeExtractor", version.ref = "newpipeExtractor" }
 jaudiotagger = { module = "net.jthink:jaudiotagger", version.ref = "jaudiotagger" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+navigationevent = { module = "androidx.navigationevent:navigationevent", version.ref = "navigationevent" }
 camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }

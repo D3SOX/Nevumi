@@ -113,6 +113,9 @@ dependencies {
     implementation(libs.ktor.client.okhttp)
     implementation(libs.coroutines)
     implementation(libs.profileinstaller)
+    constraints {
+        implementation(libs.navigationevent)
+    }
     baselineProfile(project(":baselineprofile"))
     androidTestImplementation(libs.android.test.runner)
     androidTestImplementation(libs.android.test.core)
