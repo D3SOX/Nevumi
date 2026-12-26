@@ -4,6 +4,7 @@ import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.storage.MusicStore
 import me.d3sox.nevumi.navidrome.NavidromeClient
 import me.d3sox.nevumi.navidrome.NavidromeChanges
+import me.d3sox.nevumi.navidrome.NavidromeException
 import me.d3sox.nevumi.navidrome.NavidromeRequestException
 import me.d3sox.nevumi.navidrome.ServerSong
 import me.d3sox.nevumi.navidrome.serverUnavailable
@@ -122,6 +123,7 @@ private class SftpFileEditAccess(val remote: SftpFiles, profile: SftpProfile, pr
     override fun scanLocation(location: String) = normalize(location)
     override fun unreachable(failure: Exception) = when (failure) {
         is NavidromeRequestException -> failure.serverUnavailable
+        is NavidromeException -> failure.code in setOf(40, 41, 50)
         is SftpFailure -> failure.kind != SftpFailure.Kind.FILE_OPERATION && failure.kind != SftpFailure.Kind.CONFLICT
         else -> false
     }

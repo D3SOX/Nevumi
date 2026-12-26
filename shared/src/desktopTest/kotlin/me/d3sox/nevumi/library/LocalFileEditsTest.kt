@@ -1249,6 +1249,18 @@ class LocalFileEditsTest {
     }
 
     @Test
+    fun aRepeatedRescanDoesNotAddAFolderThatTookTheFilesPlace() = withUnreliableScans { directory ->
+        val audio = Files.copy(fixture("fixture.flac"), directory.resolve("song.flac"))
+        val track = import(audio)
+        withoutRescan { edits.editTags(track.id, track.metadata.copy(title = "Edited")) }
+        Files.delete(audio)
+        Files.copy(fixture("fixture.mp3"), Files.createDirectory(audio).resolve("unrelated.mp3"))
+        restart()
+        assertEquals(emptyList(), library.localRoots())
+        assertEquals(listOf(track.id), library.tracks().map { it.id })
+    }
+
+    @Test
     fun undoRefusesToOverwriteAFileThatAnotherApplicationChanged() = runBlocking {
         val directory = Files.createTempDirectory("local-tag-conflict")
         val store = openMusicStore(directory.resolve("library.db").toString())

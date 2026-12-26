@@ -44,10 +44,9 @@ class FileEditController internal constructor(private val context: ControllerCon
     }
     private fun fileEditor(target: FileEditTarget): MusicFileEdits = requireNotNull(
         if (target == FileEditTarget.SERVER) serverFiles else fileEdits) { "File editing is unavailable" }
-    private fun journalEditor(editId: String): MusicFileEdits {
-        val edit = requireNotNull(context.state.value.fileEdits.firstOrNull { it.id == editId }) { "File edit is missing" }
-        return fileEditor(if (onServer(edit)) FileEditTarget.SERVER else FileEditTarget.LOCAL)
-    }
+    private fun journalEditor(edit: LocalFileEdit): MusicFileEdits = fileEditor(if (onServer(edit)) FileEditTarget.SERVER else FileEditTarget.LOCAL)
+    private fun List<LocalFileEdit>.edit(id: String) = requireNotNull(firstOrNull { it.id == id }) { "File edit is missing" }
+    private fun journalEditor(editId: String): MusicFileEdits = journalEditor(context.state.value.fileEdits.edit(editId))
     suspend fun musicFileName(trackId: String, target: FileEditTarget = FileEditTarget.LOCAL) = fileEditor(target).fileName(trackId)
     private fun editableCopies(trackId: String) = context.state.value.tracks.firstOrNull { it.id == trackId }?.let(::editableCopies).orEmpty()
     /** The tags an edit of [trackId] starts from. The server's win where its copies differ, as they do at every server refresh. */
@@ -110,15 +109,18 @@ class FileEditController internal constructor(private val context: ControllerCon
     fun undoFileEdit(editId: String) = context.action(serialized = false) {
         context.update { it.copy(error = null) }
         try {
-            val chosen = requireNotNull(context.state.value.fileEdits.firstOrNull { it.id == editId }) { "File edit is missing" }
+            lateinit var chosen: LocalFileEdit
             var failure: Exception? = null
             var serverRestored = false
-            library.editingCopies(setOf(chosen.trackId)) {
-                for (edit in savedTogether(chosen)) {
-                    try { journalEditor(edit.id).undo(edit.id) } catch (error: Exception) {
+            library.editingCopies(setOf(context.state.value.fileEdits.edit(editId).trackId)) {
+                // The undo limits can have removed edits since the app last read them, but not from here on.
+                val edits = fileEdits?.history().orEmpty() + serverFiles?.history().orEmpty()
+                chosen = edits.edit(editId)
+                for (edit in savedTogether(chosen, edits)) {
+                    try { journalEditor(edit).undo(edit.id) } catch (error: Exception) {
                         rethrowCancellation(error)
                         // Once the file is restored, only its rescan failed, and the song's other copy still has to follow.
-                        if (journalEditor(edit.id).history().none { it.id == edit.id && it.undone })
+                        if (journalEditor(edit).history().none { it.id == edit.id && it.undone })
                             throw if (serverRestored) IOException((error.message ?: "Undo failed") + RESTORED_ON_SERVER, error) else error
                         failure = failure ?: error
                     }
@@ -133,8 +135,8 @@ class FileEditController internal constructor(private val context: ControllerCon
         } finally { context.operations.withLock { loader.refresh() } }
     }
     /** [chosen] and the edits of the song's other copies from the same save, the server's first. A server that is no longer connected is left out. */
-    private fun savedTogether(chosen: LocalFileEdit): List<LocalFileEdit> =
-        if (chosen.group.isEmpty()) listOf(chosen) else context.state.value.fileEdits.filter {
+    private fun savedTogether(chosen: LocalFileEdit, edits: List<LocalFileEdit>): List<LocalFileEdit> =
+        if (chosen.group.isEmpty()) listOf(chosen) else edits.filter {
             it.id == chosen.id || it.group == chosen.group && it.trackId == chosen.trackId && it.applied && !it.undone && reachable(it)
         }.sortedBy { !onServer(it) }
     fun editTags(trackIds: List<String>, changes: TagChanges) = context.action(serialized = false) {

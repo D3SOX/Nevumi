@@ -109,13 +109,17 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
                 try { files.purge(edit.trashPath) }
                 catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { purging = false; continue }
             }
-            Files.deleteIfExists(File(edit.backupPath).toPath())
-            if (edit.stagedPath.isNotBlank()) Files.deleteIfExists(File(edit.stagedPath).toPath())
-            store.transaction {
+            val removed = store.transaction {
+                // An undo can have started after the edits to remove were chosen, and it needs the ones it found. A purged file is gone anyway.
+                if (edit.trashPath.isBlank() && library.isEditingCopies(edit.trackId)) return@transaction false
                 if (!edit.undone) for (other in saves[edit.group to edit.trackId].orEmpty()) store.read<LocalFileEdit>("file-edit:${other.id}")
                     ?.let { store.put("file-edit:${it.id}", "file-edits", it.copy(otherBackupRemoved = true)) }
                 store.database.records().delete("file-edit:${edit.id}")
+                true
             }
+            if (!removed) continue
+            Files.deleteIfExists(File(edit.backupPath).toPath())
+            if (edit.stagedPath.isNotBlank()) Files.deleteIfExists(File(edit.stagedPath).toPath())
         }
         val referenced = records.map { File(it.backupPath).canonicalPath }.toSet()
         for (file in backups.listFiles().orEmpty()) {

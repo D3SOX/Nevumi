@@ -112,7 +112,8 @@ object FileSystemEditAccess : FileEditAccess {
         try { view.setGroup(attributes.group()) } catch (_: IOException) {}
         try { view.setOwner(attributes.owner()) } catch (_: IOException) {}
     }
-    override fun scanLocation(location: String) = normalize(location)
+    // Scanning a folder, such as one that took the file's place since the edit, would add it to the library.
+    override fun scanLocation(location: String) = normalize(location).also { check(!File(it).isDirectory) { "The music file is missing" } }
     override fun renamedLocation(location: String, name: String) = requireNotNull(file(location).parentFile).resolve(name).path
     override suspend fun rename(location: String, name: String) {
         Files.move(file(location).toPath(), File(renamedLocation(location, name)).toPath())

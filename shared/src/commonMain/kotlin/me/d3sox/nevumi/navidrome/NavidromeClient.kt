@@ -358,7 +358,7 @@ class NavidromeClient(
             setBody(buildJsonObject { put("username", credentials.username); put("password", credentials.password) }.toString())
         }
         if (login.status.value == 401) throw NavidromeException(40)
-        if (login.status.value !in 200..299) throw NavidromeRequestException("Navidrome file access failed: HTTP ${login.status.value}")
+        if (login.status.value !in 200..299) throw NavidromeRequestException("Navidrome file access failed: HTTP ${login.status.value}", login.status.value)
         return Json.parseToJsonElement(login.bodyAsText()).jsonObject.getValue("token").jsonPrimitive.content.also { nativeToken = it }
     }
 
@@ -415,7 +415,7 @@ class NavidromeClient(
                     when (response.status.value) {
                         404 -> ""
                         in 200..299 -> response.bodyAsText()
-                        else -> throw NavidromeRequestException("Navidrome file access failed: HTTP ${response.status.value}")
+                        else -> throw NavidromeRequestException("Navidrome file access failed: HTTP ${response.status.value}", response.status.value)
                     }
                 }
                 // Navidrome keeps a deleted file's song, marked missing, until its library is cleaned up.

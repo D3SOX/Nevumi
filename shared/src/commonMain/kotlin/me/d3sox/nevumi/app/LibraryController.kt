@@ -98,12 +98,12 @@ class LibraryController internal constructor(private val context: ControllerCont
     }
     // Local files that were also uploaded to the server become one song, so they are not downloaded a second time.
     suspend fun linkSameFiles() {
-        // Download jobs, scans and server refreshes all ask; an unchanged library has no new copies to link. A song skipped
-        // for a running download or file edit changes when that finishes, which lets the next call try it again.
+        // Download jobs, scans and server refreshes all ask; an unchanged library has no new copies to link.
         val revision = library.revision()
         if (revision == linkedRevision) return
         val pairs = library.sameFileCopies()
         if (pairs.isEmpty()) { linkedRevision = revision; return }
+        var skipped = false
         // Batches rewrite queues, playlists and history once per hundred songs, and holding the lock per batch keeps playback responsive.
         for (batch in pairs.chunked(100)) context.operations.withLock {
             suspend fun link() {
@@ -115,6 +115,7 @@ class LibraryController internal constructor(private val context: ControllerCont
                 // file edit is skipped and linked on a later pass.
                 val keep = batch.map { (serverId, localId) -> localId to serverId }
                 val linked = (fileEdits?.linkTracks(keep) ?: library.linkTracks(keep)).associateBy { it.id }
+                if (linked.size < batch.size) skipped = true
                 for ((serverId, localId) in batch) {
                     val track = linked[localId] ?: continue
                     val server = servers[serverId] ?: continue
@@ -130,7 +131,8 @@ class LibraryController internal constructor(private val context: ControllerCont
         }
         context.operations.withLock { loader.refresh() }
         // The revision examined above: linking changes it, so the next call looks once more, which also covers songs imported meanwhile.
-        linkedRevision = revision
+        // A download or file edit that kept songs from being linked can end without another change, so the next call tries those again.
+        linkedRevision = revision.takeUnless { skipped }
     }
     @kotlin.concurrent.Volatile private var linkedRevision: Long? = null
     fun updatePreferences(change: (MusicSettings) -> MusicSettings) = context.action {

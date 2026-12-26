@@ -5,6 +5,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.api.createClientPlugin
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -233,11 +234,16 @@ class SongCopyEditsTest {
     fun undoLimitsLeaveTheEditsOfASongAloneWhileItIsSavedOrUndone() = withSongOnBothSides { controller, trackId, local ->
         val metadata = runBlocking { controller.fileTags(trackId) }
         // The local edit asks for the time after the server's half is done, when nothing else keeps its record.
-        localTime = { runBlocking { serverEdits.trimHistory(0, 0) }; System.currentTimeMillis() }
+        var trims = 0
+        localTime = { runBlocking { serverEdits.trimHistory(0, 0) }; trims++; System.currentTimeMillis() }
+        // With this folder the local edit gets as far as replacing the file.
+        Files.createDirectory(local.resolveSibling(".nevumi-edits"))
         local.parent.toFile().setWritable(false)
+        var saves = 0
         for (save in listOf({ controller.editTags(trackId, metadata.copy(title = "Only for a moment")) },
             { controller.editTags(listOf(trackId), TagChanges(title = "Only for a moment")) })) {
             runBlocking { save().join() }
+            assertEquals(++saves, trims)
             assertEquals(false, controller.state.value.error.isNullOrBlank())
             for (file in listOf(server, local)) assertEquals(-1L, Files.mismatch(original("flac"), file))
         }
@@ -248,6 +254,32 @@ class SongCopyEditsTest {
         runBlocking { controller.undoFileEdit(controller.undoableEdit(controller.state.value.tracks.single { it.id == trackId })!!.id).join() }
         assertEquals(null, controller.state.value.error)
         for (file in listOf(server, local)) assertEquals(-1L, Files.mismatch(original("flac"), file))
+    }
+
+    @Test
+    fun undoGoesByTheBackupsThatAreLeftWhenItStarts() = withSongOnBothSides { controller, trackId, local ->
+        fun save() = runBlocking { controller.editTags(trackId, controller.fileTags(trackId).copy(title = "In both places")).join() }
+        fun undo() = controller.undoFileEdit(controller.undoableEdit(controller.state.value.tracks.single { it.id == trackId })!!.id)
+        save()
+        // Trimming asks for the time once it knows which edits it may remove.
+        lateinit var undo: Job
+        localTime = {
+            localTime = System::currentTimeMillis
+            undo = undo()
+            runBlocking { withTimeout(10_000) { while (title(server) != "Northern Light") delay(20) } }
+            System.currentTimeMillis()
+        }
+        runBlocking { localEdits.trimHistory(0, 0); undo.join() }
+        assertEquals(null, controller.state.value.error)
+        for (file in listOf(server, local)) assertEquals(-1L, Files.mismatch(original("flac"), file))
+
+        save()
+        runBlocking { localEdits.trimHistory(0, 0); undo().join() }
+        assertEquals("File edit is missing", controller.state.value.error)
+        for (file in listOf(server, local)) assertEquals("In both places", title(file))
+        runBlocking { undo().join() }
+        assertContains(controller.state.value.error.orEmpty(), "Only the file on your server was restored.")
+        assertEquals("Northern Light", title(server))
     }
 
     @Test

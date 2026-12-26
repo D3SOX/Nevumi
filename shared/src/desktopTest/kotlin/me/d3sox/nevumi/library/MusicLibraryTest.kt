@@ -1,5 +1,8 @@
 package me.d3sox.nevumi.library
 
+import me.d3sox.nevumi.app.MusicController
+import me.d3sox.nevumi.playback.MpvPlaybackEngine
+import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.storage.openMusicStore
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
@@ -225,6 +228,24 @@ class MusicLibraryTest {
             assertEquals(true, server.favorite)
             assertEquals(setOf(localSource, serverSource), library.tracks().single().sources.toSet())
         } finally { store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun copiesThatWereBusyWithAnEditAreLinkedByTheNextPass() = runBlocking {
+        val directory = Files.createTempDirectory("busy-file-copies")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val library = MusicLibrary(store)
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"))
+        try {
+            val (local, server) = listOf(SourceKind.LOCAL, SourceKind.SERVER).map { kind ->
+                library.importTrack(TrackMetadata("Northern Light", "Fixture Artist", durationMs = 180_000),
+                    TrackSource("${kind.name}:song", kind, "song.mp3", indexedSize = 1_000)).id
+            }
+            library.editingCopies(setOf(local)) { controller.linkSameFiles() }
+            assertEquals(setOf(local, server), library.tracks().map { it.id }.toSet())
+            controller.linkSameFiles()
+            assertEquals(listOf(local), library.tracks().map { it.id })
+        } finally { controller.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
     }
 
     @Test
