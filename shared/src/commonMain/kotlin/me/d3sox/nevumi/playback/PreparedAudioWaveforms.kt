@@ -106,7 +106,8 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
                     }
                 }
             } finally { publish(false) }
-            if (requested.value === manual) requested.value = null
+            // A request made right after the start may meet the still empty list, and has to wait for the songs that follow.
+            if (pending.sources.isNotEmpty() || work.value.sources.isEmpty()) requested.compareAndSet(manual, null)
         }
     }
     /** Prepares [sources] in their order, with their [rhythms] when Automix needs them. */

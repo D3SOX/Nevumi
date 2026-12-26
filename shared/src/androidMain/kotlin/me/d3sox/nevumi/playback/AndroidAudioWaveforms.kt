@@ -16,7 +16,12 @@ import kotlin.math.sqrt
 internal actual fun waveformPreparationParallelism(): Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 2)
 
 class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
-    private val cached = CachedAudioWaveforms(context.filesDir.resolve("waveforms").path, ::decode)
+    private val cached = CachedAudioWaveforms(context.filesDir.resolve("waveforms").path) { location, durationMs, rhythm ->
+        // Only the rhythm needs the sound itself.
+        val measured = if (rhythm) null else context.contentResolver.openInputStream(uri(location))?.use { mp3Loudness(it, durationMs) }
+        measured ?: decode(location, durationMs, rhythm)
+    }
+    private fun uri(location: String) = Uri.parse(location).let { if (it.scheme == null) Uri.fromFile(java.io.File(location)) else it }
     override suspend fun load(source: TrackSource, durationMs: Long) = cached.load(source, durationMs)
     override suspend fun cached(source: TrackSource) = cached.cached(source)
 
@@ -28,7 +33,7 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
-            extractor.setDataSource(context, Uri.parse(location).let { if (it.scheme == null) Uri.fromFile(java.io.File(location)) else it }, null)
+            extractor.setDataSource(context, uri(location), null)
             val track = (0 until extractor.trackCount).first { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
             var format = extractor.getTrackFormat(track)
             extractor.selectTrack(track)

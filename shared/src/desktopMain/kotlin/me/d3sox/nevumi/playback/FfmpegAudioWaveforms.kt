@@ -14,7 +14,11 @@ internal actual fun waveformPreparationParallelism(): Int = (Runtime.getRuntime(
 
 /** Waveforms, sound edges and rhythms cached in the user's cache directory, shared by the waveform view, crossfades and Automix. */
 class FfmpegAudioWaveforms(directory: String = File(cacheDirectory(), "waveforms").path) : AudioWaveforms {
-    private val cached = CachedAudioWaveforms(directory, ::decode)
+    private val cached = CachedAudioWaveforms(directory) { location, durationMs, rhythm ->
+        // Only the rhythm needs the sound itself.
+        val measured = if (rhythm) null else File(location).takeIf { it.isFile }?.inputStream()?.use { mp3Loudness(it, durationMs) }
+        measured ?: decode(location, durationMs, rhythm)
+    }
     override suspend fun load(source: TrackSource, durationMs: Long) = cached.load(source, durationMs)
     override suspend fun cached(source: TrackSource) = cached.cached(source)
     override suspend fun soundEdges(source: TrackSource) = cached.soundEdges(source)
