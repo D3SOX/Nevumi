@@ -37,7 +37,7 @@ internal suspend fun mp3Loudness(file: InputStream, durationMs: Long): AudioAnal
         } else granules.skip(input.bytes, input.start, header)
         samples += FRAME_SAMPLES
     }
-    return curve.finish(gapMs = (step - 1) * FRAME_SAMPLES * 1_000 / rate)
+    return curve.finish()
 }
 
 private const val FRAME_SAMPLES = 1_152
@@ -322,12 +322,16 @@ private class LoudnessCurve(private val durationMs: Long) {
     private var read = 0
     private var unreadable = 0
     private var endMs = 0L
+    private var lastReadMs = 0L
+    /** The longest time between two pieces that could be read, outside the start and the end where all are. */
+    private var widestGapMs = 0L
 
     /** Adds the summed [squares] of [count] samples that play from [positionMs] on, or null when they cannot be read. */
     fun add(positionMs: Long, squares: Double?, count: Long) {
         endMs = positionMs
         if (squares == null) { unreadable++; return }
-        read++
+        if (read++ > 0) widestGapMs = maxOf(widestGapMs, positionMs - lastReadMs)
+        lastReadMs = positionMs
         val bar = (positionMs * 128 / durationMs).coerceIn(0, 127).toInt()
         energy[bar] += squares
         counts[bar] += count
@@ -335,16 +339,16 @@ private class LoudnessCurve(private val durationMs: Long) {
     }
 
     /**
-     * The result, or null when too much of the song is damaged or missing. Up to [gapMs] lie unread between two frames outside
-     * the start and the end. Sound may begin or stop in there, so edges found there move outwards to never cut it.
+     * The result, or null when too much of the song is damaged or missing. Sound may begin or stop in a gap between two pieces,
+     * so edges outside the start and the end move outwards to never cut it.
      */
-    fun finish(gapMs: Long): AudioAnalysis? {
+    fun finish(): AudioAnalysis? {
         if (endMs < durationMs * 9 / 10 || unreadable * 10 >= read) return null
         return AudioAnalysis(energy.indices.map { sqrt(energy[it] / counts[it].coerceAtLeast(1)).toFloat().coerceIn(0f, 1f) },
             envelope.edges()?.let { edges ->
                 val lastMs = durationMs - EDGE_MS
-                SoundEdges(if (edges.startMs > EDGE_MS) (edges.startMs - gapMs).coerceAtLeast(EDGE_MS) else edges.startMs,
-                    if (edges.endMs < lastMs) (edges.endMs + gapMs).coerceAtMost(lastMs) else edges.endMs)
+                SoundEdges(if (edges.startMs > EDGE_MS) (edges.startMs - widestGapMs).coerceAtLeast(EDGE_MS) else edges.startMs,
+                    if (edges.endMs < lastMs) (edges.endMs + widestGapMs).coerceAtMost(lastMs) else edges.endMs)
             })
     }
 }
