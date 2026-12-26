@@ -338,7 +338,14 @@ Builds:
     gradle:
       - yes
 
+  - versionName: 0.34.0
+    versionCode: 47
+    commit: v0.34.0
+    subdir: androidApp
+    gradle:
+      - yes
+
 AutoUpdateMode: Version v%v
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
-CurrentVersion: 0.33.4
-CurrentVersionCode: 46
+CurrentVersion: 0.34.0
+CurrentVersionCode: 47
