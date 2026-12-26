@@ -251,6 +251,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     suspend fun fileTags(trackId: String): TrackMetadata = fileEditController.fileTags(trackId)
     fun editTags(trackId: String, metadata: TrackMetadata) = fileEditController.editTags(trackId, metadata)
     fun editTags(trackIds: List<String>, changes: TagChanges) = fileEditController.editTags(trackIds, changes)
+    fun undoableEdit(track: Track) = fileEditController.undoableEdit(track)
     fun undoFileEdit(editId: String) = fileEditController.undoFileEdit(editId)
     fun replaceArtwork(trackId: String, bytes: ByteArray) = fileEditController.replaceArtwork(trackId, bytes)
     fun renameFile(trackId: String, name: String, target: FileEditTarget = FileEditTarget.LOCAL) = fileEditController.renameFile(trackId, name, target)

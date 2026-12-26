@@ -8,6 +8,7 @@ import io.ktor.client.plugins.api.createClientPlugin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import me.d3sox.nevumi.app.FileEditTarget
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.LocalFileEdits
 import me.d3sox.nevumi.library.LocalFiles
@@ -46,8 +47,9 @@ class SongCopyEditsTest {
     private val root = Path.of(System.getProperty("nevumi.testRoot"))
     private val album = root.resolve(".test-environment/sftp-music/Fixture Artist/Fixture Album")
     private val server = album.resolve("01 Northern Light.flac")
-    /** Stops the server from rescanning after a file was written. */
-    private var failScan = false
+    /** Runs when the server is asked to rescan after a file was written. */
+    private var onScan: () -> Unit = {}
+    private val secrets = mutableMapOf<String, String>()
     private fun original(extension: String) = root.resolve("androidApp/src/androidTest/assets/fixture.$extension")
     private fun title(file: Path) = AudioFileIO.read(file.toFile()).tag.getFirst(FieldKey.TITLE)
     private fun album(file: Path) = AudioFileIO.read(file.toFile()).tag.getFirst(FieldKey.ALBUM)
@@ -60,10 +62,9 @@ class SongCopyEditsTest {
         val store = openMusicStore(directory.resolve("library.db").toString())
         val http = HttpClient(OkHttp) {
             install(createClientPlugin("FixtureScanFailure") {
-                onRequest { request, _ -> if (failScan && request.url.build().encodedPath.endsWith("/rest/startScan.view")) throw IOException("Fixture disconnected") }
+                onRequest { request, _ -> if (request.url.build().encodedPath.endsWith("/rest/startScan.view")) onScan() }
             })
         }
-        val secrets = mutableMapOf<String, String>()
         val vault = object : CredentialVault {
             override suspend fun save(key: String, secret: String) { secrets[key] = secret }
             override suspend fun read(key: String) = secrets[key]
@@ -89,7 +90,7 @@ class SongCopyEditsTest {
             assertEquals(setOf(SourceKind.LOCAL, SourceKind.SERVER), controller.state.value.tracks.single { it.id == trackId }.sources.map { it.kind }.toSet())
             test(controller, trackId, local)
         } finally {
-            failScan = false
+            onScan = {}
             Files.setPosixFilePermissions(album, permissions)
             local.parent.toFile().setWritable(true)
             runBlocking { controller.closeAndJoin() }
@@ -156,20 +157,70 @@ class SongCopyEditsTest {
     }
 
     @Test
+    fun aServerEditThatCannotBeTakenBackIsReportedAndCanBeUndone() = withSongOnBothSides { controller, trackId, local ->
+        val metadata = runBlocking { controller.fileTags(trackId) }
+        val permissions = Files.getPosixFilePermissions(album)
+        onScan = { Files.setPosixFilePermissions(album, permissions - PosixFilePermission.OWNER_WRITE) }
+        local.parent.toFile().setWritable(false)
+        for (save in listOf({ controller.editTags(trackId, metadata.copy(title = "Only on the server")) },
+            { controller.editTags(listOf(trackId), TagChanges(title = "Only on the server")) })) {
+            runBlocking { save().join() }
+            assertContains(controller.state.value.error.orEmpty(), "the file on your server kept the change")
+            assertEquals("Only on the server", title(server))
+            assertEquals(-1L, Files.mismatch(original("flac"), local))
+            Files.setPosixFilePermissions(album, permissions)
+            val undo = controller.undoableEdit(controller.state.value.tracks.single { it.id == trackId })!!
+            runBlocking { controller.undoFileEdit(undo.id).join() }
+            assertEquals(-1L, Files.mismatch(original("flac"), server))
+            Files.setPosixFilePermissions(album, permissions)
+        }
+    }
+
+    @Test
+    fun undoSaysWhenTheStorageLimitRemovedTheBackupOfOneCopy() = withSongOnBothSides { controller, trackId, local ->
+        // The local backups are whole files and the server's only tags, so just the older local one is over the limit.
+        controller.updatePreferences { it.copy(undoBackupBytes = Files.size(local) * 3 / 2) }
+        runBlocking {
+            withTimeout(5_000) { while (controller.state.value.preferences.undoBackupBytes != Files.size(original("flac")) * 3 / 2) delay(20) }
+            for (title in listOf("First", "Second")) controller.editTags(trackId, controller.fileTags(trackId).copy(title = title)).join()
+            fun undo() = controller.undoFileEdit(controller.undoableEdit(controller.state.value.tracks.single { it.id == trackId })!!.id)
+            undo().join()
+            assertEquals(null, controller.state.value.error)
+            for (file in listOf(server, local)) assertEquals("First", title(file))
+            undo().join()
+        }
+        assertContains(controller.state.value.error.orEmpty(), "Only the file on your server was restored.")
+        assertEquals("Northern Light", title(server))
+        assertEquals("First", title(local))
+    }
+
+    @Test
     fun theLocalFileFollowsAServerFileThatWasWrittenButNotRescanned() = withSongOnBothSides { controller, trackId, local ->
         val copies = listOf(server, local)
         val metadata = runBlocking { controller.fileTags(trackId) }
-        failScan = true
+        onScan = { throw IOException("Fixture disconnected") }
         runBlocking { controller.editTags(trackId, metadata.copy(title = "Not rescanned")).join() }
         assertEquals(false, controller.state.value.error.isNullOrBlank())
         for (file in copies) assertEquals("Not rescanned", title(file))
         runBlocking { controller.editTags(listOf(trackId), TagChanges(album = "Not rescanned either")).join() }
         assertContains(controller.state.value.error.orEmpty(), "0 songs saved. 1 edits failed")
         for (file in copies) assertEquals("Not rescanned either", album(file))
-        failScan = false
-        repeat(2) { runBlocking { controller.undoFileEdit(controller.state.value.fileEdits.last { it.applied && !it.undone }.id).join() } }
+        fun undo() = runBlocking { controller.undoFileEdit(controller.state.value.fileEdits.last { it.applied && !it.undone }.id).join() }
+        undo()
+        assertContains(controller.state.value.error.orEmpty(), "Could not complete the music server request")
+        for (file in copies) assertEquals("Fixture Album", album(file))
+        onScan = {}
+        undo()
         assertEquals(null, controller.state.value.error)
         for (file in copies) assertEquals(-1L, Files.mismatch(original("flac"), file))
+        assertEquals(true, controller.state.value.fileEdits.all { it.undone })
+
+        runBlocking { controller.deleteFile(trackId, FileEditTarget.SERVER).join() }
+        assertEquals(false, Files.exists(server))
+        onScan = { throw IOException("Fixture disconnected") }
+        undo()
+        assertEquals(-1L, Files.mismatch(original("flac"), server))
+        assertEquals(true, controller.state.value.fileEdits.all { it.undone })
     }
 
     @Test
@@ -201,17 +252,29 @@ class SongCopyEditsTest {
         runBlocking { controller.undoFileEdit(edit.id).join() }
         for (file in copies) assertEquals("Fixture Album", album(file))
         for (file in others) assertEquals("Not everywhere", album(file))
+
+        // Without its credentials the server's songs fail, but not the one that is only on this device.
+        secrets.keys.removeAll { it.startsWith("sftp:") }
+        runBlocking { controller.editTags(songs, TagChanges(album = "Without the server")).join() }
+        assertContains(controller.state.value.error.orEmpty(), "1 songs saved. 3 edits failed")
+        assertContains(controller.state.value.error.orEmpty(), "Northern Light: Unlock your credential store")
+        assertEquals("Without the server", album(deviceOnly))
+        for (file in copies) assertEquals("Fixture Album", album(file))
     }
 
     @Test
     fun withoutSftpEditsAndUndoChangeOnlyTheLocalFileAndAServerRefreshBringsItsTagsBack() = withSongOnBothSides { controller, trackId, local ->
         fun shownTitle() = controller.state.value.tracks.single { it.id == trackId }.metadata.title
         runBlocking {
-            controller.editTags(trackId, controller.fileTags(trackId).copy(title = "In both places")).join()
+            for (title in listOf("In both places before", "In both places"))
+                controller.editTags(trackId, controller.fileTags(trackId).copy(title = title)).join()
             controller.disconnectServerFiles()
-            controller.undoFileEdit(controller.state.value.fileEdits.last { it.applied }.id).join()
-            assertEquals(null, controller.state.value.error)
-            assertEquals("Northern Light", title(local))
+            // The server's half of the newer save stays, and must not keep the older one from being undone here.
+            for (title in listOf("In both places before", "Northern Light")) {
+                controller.undoFileEdit(controller.undoableEdit(controller.state.value.tracks.single { it.id == trackId })!!.id).join()
+                assertEquals(null, controller.state.value.error)
+                assertEquals(title, title(local))
+            }
             assertEquals("In both places", title(server))
             controller.editTags(trackId, controller.fileTags(trackId).copy(title = "Only on this device")).join()
             assertEquals(null, controller.state.value.error)

@@ -99,7 +99,6 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     fun openPlaylist(id: String, trackId: String) = navigateToSong(me.d3sox.nevumi.queue.QueueOrigin(LibraryTab.PLAYLISTS, id), trackId)
     val origin = LocalLibraryOrigin.current
     var rating by remember { mutableStateOf(false) }
-    val lastEdit = state.fileEdits.lastOrNull { it.trackId == track.id && it.applied && !it.undone }
     var artworkError by remember { mutableStateOf<String?>(null) }
     val artworkPicker = LocalArtworkPicker.current
     val scope = rememberCoroutineScope()
@@ -250,7 +249,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
             }
             if (state.sftp != null && state.sftp?.serverId == state.server?.serverId && track.sources.any { it.kind == SourceKind.LOCAL && it.available })
                 option(stringResource(Res.string.player_upload_to_server), AppIcon.CLOUD) { uploading = true }
-            lastEdit?.let { edit -> option(stringResource(Res.string.player_undo_file_edit), AppIcon.UNDO) { controller.undoFileEdit(edit.id) } }
+            controller.undoableEdit(track)?.let { edit -> option(stringResource(Res.string.player_undo_file_edit), AppIcon.UNDO) { controller.undoFileEdit(edit.id) } }
         }
         val artworkDescription = stringResource(Res.string.player_song_menu_artwork, track.metadata.title)
         TrackActionDialog(track.metadata.title, track.metadata.artist, { maxDimension ->

@@ -153,8 +153,8 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
     private suspend fun untrash(edit: LocalFileEdit) {
         files.untrash(edit.trashPath, edit.sourcePath)
         files.relocate(library, edit.trackId, edit.sourceId, edit.sourcePath, edit.sourcePath)
-        localSources.scan(files.scanLocation(edit.sourcePath), force = true)
         store.put("file-edit:${edit.id}", "file-edits", edit.copy(undone = true, writing = false, needsRecovery = false, recoveryHash = null))
+        localSources.scan(files.scanLocation(edit.sourcePath), force = true)
     }
 
     /**
@@ -303,8 +303,8 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
                     files.reserveMove(library, edit.trackId, location)
                 }
                 files.relocate(library, edit.trackId, edit.sourceId, edit.sourcePath, restored)
-                localSources.scan(files.scanLocation(restored), force = true)
                 store.put("file-edit:$editId", "file-edits", edit.copy(destinationPath = restored, undone = true, writing = false))
+                localSources.scan(files.scanLocation(restored), force = true)
                 return@withContext
             }
             if (edit.operation == FileEditOperation.RENAME) {
@@ -324,8 +324,9 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
                 Files.copy(backup.toPath(), staged, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
                 store.put("file-edit:$editId", "file-edits", edit.copy(writing = true))
                 replaceSafely(edit.sourcePath, staged.toFile(), previous, edit.editedHash, edit.partial)
-                localSources.scan(files.scanLocation(edit.sourcePath), force = true)
+                // Recorded before the scan, which a server can fail: a second undo would refuse the restored file as changed.
                 store.put("file-edit:$editId", "file-edits", edit.copy(undone = true, writing = false, needsRecovery = false, recoveryHash = null))
+                localSources.scan(files.scanLocation(edit.sourcePath), force = true)
             } finally { Files.deleteIfExists(staged); Files.deleteIfExists(previous.toPath()) }
         }
     }
@@ -361,9 +362,9 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
         val location = if (undone) edit.sourcePath else edit.destinationPath
         val sourceId = if (undone) files.movedSourceId(edit.sourceId, edit.destinationPath) else edit.sourceId
         files.relocate(library, edit.trackId, sourceId, if (undone) edit.destinationPath else edit.sourcePath, location)
-        localSources.scan(files.scanLocation(location), force = true)
         val completed = edit.copy(applied = true, undone = undone, writing = false, needsRecovery = false, recoveryHash = null)
         store.put("file-edit:${edit.id}", "file-edits", completed)
+        localSources.scan(files.scanLocation(location), force = true)
         return completed
     }
 
