@@ -5,6 +5,7 @@ import kotlinx.coroutines.sync.withLock
 import me.d3sox.nevumi.library.BulkEditException
 import me.d3sox.nevumi.library.LocalFileEdit
 import me.d3sox.nevumi.library.MusicFileEdits
+import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.TagChanges
 import me.d3sox.nevumi.library.Track
@@ -21,7 +22,7 @@ private const val RESTORED_ON_SERVER = " (the file on your server was already re
 
 /** Edits music files on disk or on the SFTP server: tags, covers, names and deletion, with the undo journal behind them. */
 class FileEditController internal constructor(private val context: ControllerContext, private val loader: AppStateLoader,
-    private val fileEdits: MusicFileEdits?, private val serverFiles: ServerFiles?, private val preferences: MusicPreferences?) {
+    private val library: MusicLibrary, private val fileEdits: MusicFileEdits?, private val serverFiles: ServerFiles?, private val preferences: MusicPreferences?) {
     val fileEditingAvailable: Boolean get() = fileEdits != null || serverFiles != null
     private fun canEditServerTrack(track: Track): Boolean {
         val configuration = context.state.value.sftp ?: return false
@@ -58,21 +59,23 @@ class FileEditController internal constructor(private val context: ControllerCon
     private fun editCopies(trackId: String, edit: suspend MusicFileEdits.(group: String) -> LocalFileEdit) = context.action(serialized = false) {
         context.update { it.copy(error = null) }
         try {
-            val copies = editableCopies(trackId)
-            val group = Uuid.random().toString()
-            var failure: Exception? = null
-            if (FileEditTarget.SERVER in copies) try { fileEditor(FileEditTarget.SERVER).edit(group) } catch (error: Exception) {
-                rethrowCancellation(error)
-                if (written(FileEditTarget.SERVER, group).isEmpty()) throw error
-                failure = error
+            library.editingCopies(setOf(trackId)) {
+                val copies = editableCopies(trackId)
+                val group = Uuid.random().toString()
+                var failure: Exception? = null
+                if (FileEditTarget.SERVER in copies) try { fileEditor(FileEditTarget.SERVER).edit(group) } catch (error: Exception) {
+                    rethrowCancellation(error)
+                    if (written(FileEditTarget.SERVER, group).isEmpty()) throw error
+                    failure = error
+                }
+                // The local editor also names the problem of a song without a writable copy.
+                if (FileEditTarget.SERVER !in copies || FileEditTarget.LOCAL in copies) try { fileEditor(FileEditTarget.LOCAL).edit(group) } catch (error: Exception) {
+                    rethrowCancellation(error)
+                    val left = if (written(FileEditTarget.LOCAL, group).isEmpty()) revertOnServer(group, setOf(trackId))[trackId] else null
+                    throw if (left == null) error else IOException((error.message ?: "Edit failed") + left, error)
+                }
+                failure?.let { throw it }
             }
-            // The local editor also names the problem of a song without a writable copy.
-            if (FileEditTarget.SERVER !in copies || FileEditTarget.LOCAL in copies) try { fileEditor(FileEditTarget.LOCAL).edit(group) } catch (error: Exception) {
-                rethrowCancellation(error)
-                val left = if (written(FileEditTarget.LOCAL, group).isEmpty()) revertOnServer(group, setOf(trackId))[trackId] else null
-                throw if (left == null) error else IOException((error.message ?: "Edit failed") + left, error)
-            }
-            failure?.let { throw it }
             trimFileHistory()
         } finally { context.operations.withLock { loader.refresh() } }
     }
@@ -110,15 +113,17 @@ class FileEditController internal constructor(private val context: ControllerCon
             val chosen = requireNotNull(context.state.value.fileEdits.firstOrNull { it.id == editId }) { "File edit is missing" }
             var failure: Exception? = null
             var serverRestored = false
-            for (edit in savedTogether(chosen)) {
-                try { journalEditor(edit.id).undo(edit.id) } catch (error: Exception) {
-                    rethrowCancellation(error)
-                    // Once the file is restored, only its rescan failed, and the song's other copy still has to follow.
-                    if (journalEditor(edit.id).history().none { it.id == edit.id && it.undone })
-                        throw if (serverRestored) IOException((error.message ?: "Undo failed") + RESTORED_ON_SERVER, error) else error
-                    failure = failure ?: error
+            library.editingCopies(setOf(chosen.trackId)) {
+                for (edit in savedTogether(chosen)) {
+                    try { journalEditor(edit.id).undo(edit.id) } catch (error: Exception) {
+                        rethrowCancellation(error)
+                        // Once the file is restored, only its rescan failed, and the song's other copy still has to follow.
+                        if (journalEditor(edit.id).history().none { it.id == edit.id && it.undone })
+                            throw if (serverRestored) IOException((error.message ?: "Undo failed") + RESTORED_ON_SERVER, error) else error
+                        failure = failure ?: error
+                    }
+                    if (onServer(edit)) serverRestored = true
                 }
-                if (onServer(edit)) serverRestored = true
             }
             failure?.let { throw it }
             trimFileHistory()
@@ -135,16 +140,18 @@ class FileEditController internal constructor(private val context: ControllerCon
     fun editTags(trackIds: List<String>, changes: TagChanges) = context.action(serialized = false) {
         context.update { it.copy(error = null) }
         try {
-            val tracks = context.state.value.tracks.associateBy { it.id }
-            val copies = trackIds.associateWith { id -> tracks[id]?.let(::editableCopies).orEmpty() }
-            val group = Uuid.random().toString()
-            val serverFailures = editEach(FileEditTarget.SERVER, copies.filterValues { FileEditTarget.SERVER in it }.keys, changes, group)
-            val onServer = written(FileEditTarget.SERVER, group).mapTo(HashSet()) { it.trackId }
-            val deviceFailures = editEach(FileEditTarget.LOCAL,
-                copies.filter { (id, targets) -> FileEditTarget.SERVER !in targets || FileEditTarget.LOCAL in targets && id in onServer }.keys, changes, group)
-            val left = revertOnServer(group, deviceFailures.keys - written(FileEditTarget.LOCAL, group).mapTo(HashSet()) { it.trackId })
-            val failures = serverFailures + deviceFailures.mapValues { (id, message) -> message + left[id].orEmpty() }
-            if (failures.isNotEmpty()) throw BulkEditException(copies.size - failures.size, failures)
+            library.editingCopies(trackIds.toSet()) {
+                val tracks = context.state.value.tracks.associateBy { it.id }
+                val copies = trackIds.associateWith { id -> tracks[id]?.let(::editableCopies).orEmpty() }
+                val group = Uuid.random().toString()
+                val serverFailures = editEach(FileEditTarget.SERVER, copies.filterValues { FileEditTarget.SERVER in it }.keys, changes, group)
+                val onServer = written(FileEditTarget.SERVER, group).mapTo(HashSet()) { it.trackId }
+                val deviceFailures = editEach(FileEditTarget.LOCAL,
+                    copies.filter { (id, targets) -> FileEditTarget.SERVER !in targets || FileEditTarget.LOCAL in targets && id in onServer }.keys, changes, group)
+                val left = revertOnServer(group, deviceFailures.keys - written(FileEditTarget.LOCAL, group).mapTo(HashSet()) { it.trackId })
+                val failures = serverFailures + deviceFailures.mapValues { (id, message) -> message + left[id].orEmpty() }
+                if (failures.isNotEmpty()) throw BulkEditException(copies.size - failures.size, failures)
+            }
             trimFileHistory()
         }
         finally { context.operations.withLock { loader.refresh() } }

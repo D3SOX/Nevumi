@@ -1148,11 +1148,13 @@ class LocalFileEditsTest {
     /** Local edits whose rescans can be made to fail, as a server's can. */
     private class UnreliableScans(store: me.d3sox.nevumi.storage.MusicStore, val library: MusicLibrary, directory: Path) {
         var failing = false
+        /** The file whose scan fails although the others work. */
+        var unreadable: Path? = null
         var scans = 0
         private val files = LocalFiles(library)
         val edits = LocalFileEdits(store, library, directory.resolve("edits").toString(), localSources = object : LocalSources by files {
             override suspend fun scan(location: String, force: Boolean, onProgress: suspend (LocalScanProgress) -> Unit): List<Track> {
-                if (failing) throw java.io.IOException("Rescan failed")
+                if (failing || location == unreadable?.toString()) throw java.io.IOException("Rescan failed")
                 scans++
                 return files.scan(location, force, onProgress)
             }
@@ -1233,6 +1235,17 @@ class LocalFileEditsTest {
         restart()
         assertEquals("Interrupted", library.findTrack(other.id)!!.metadata.title)
         assertEquals("Northern Light", library.findTrack(track.id)!!.metadata.title)
+    }
+
+    @Test
+    fun aFileThatCannotBeRescannedDoesNotHoldUpTheRescansOfOthers() = withUnreliableScans { directory ->
+        val files = listOf("fixture.flac", "fixture.mp3").map { Files.copy(fixture(it), directory.resolve(it)) }
+        val tracks = files.map { import(it) }
+        for (track in tracks) withoutRescan { edits.editTags(track.id, track.metadata.copy(title = "Edited")) }
+        unreadable = files.first()
+        restart()
+        assertEquals(listOf(files.first().toString(), ""), edits.history().map { it.pendingScan })
+        assertEquals("Edited", library.findTrack(tracks.last().id)!!.metadata.title)
     }
 
     @Test

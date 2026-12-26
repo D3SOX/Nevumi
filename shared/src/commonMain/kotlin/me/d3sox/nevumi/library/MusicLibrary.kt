@@ -8,10 +8,12 @@ import kotlin.time.measureTimedValue
 import okio.ByteString.Companion.encodeUtf8
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.withLock
 import kotlin.uuid.Uuid
 import kotlin.math.abs
@@ -385,6 +387,21 @@ class MusicLibrary(private val store: MusicStore) {
         unused.mapTo(HashSet()) { it.id }
     }
 
+    private val copyEdits = MutableStateFlow(emptyList<Set<String>>())
+    /**
+     * Runs [block], which edits the copies of [trackIds] one after another. When a later copy fails it has to find the edits of the
+     * earlier ones, so until it ends these songs can't be linked, which could change their ID, and the undo limits leave their edits alone.
+     */
+    internal suspend fun <T> editingCopies(trackIds: Set<String>, block: suspend () -> T): T {
+        copyEdits.update { it.plusElement(trackIds) }
+        try {
+            // Links that didn't see these songs above finish first.
+            store.transaction { }
+            return block()
+        } finally { copyEdits.update { it.minusElement(trackIds) } }
+    }
+    internal fun isEditingCopies(trackId: String): Boolean = copyEdits.value.any { trackId in it }
+
     suspend fun linkTracks(keepId: String, otherId: String): Track = store.transaction {
         require(keepId != otherId) { "Choose another song to link" }
         // A station or episode linked into a song would make that song live or an episode, hiding seeking and library controls.
@@ -434,7 +451,7 @@ class MusicLibrary(private val store: MusicStore) {
         val keep = requireNotNull(findTrack(keepId)) { "Track is missing" }
         val other = requireNotNull(findTrack(otherId)) { "Track is missing" }
         val fileEdits = edits.filter { it.trackId == keepId || it.trackId == otherId }
-        check(fileEdits.none { it.writing }) { "Finish or recover the file edit before linking these songs" }
+        check(!isEditingCopies(keepId) && !isEditingCopies(otherId) && fileEdits.none { it.writing }) { "Finish or recover the file edit before linking these songs" }
         val downloaded = remapDownloadedTrack(store, otherId, keepId)
         val sources = (keep.sources + other.sources).distinctBy { it.id }
         val linked = keep.copy(sources = sources.filterNot { it.kind == SourceKind.DOWNLOAD } +

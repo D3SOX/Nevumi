@@ -87,7 +87,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
     override suspend fun trimHistory(maxAgeMs: Long, maxBytes: Long) = edits.withLock { withContext(Dispatchers.IO) {
         require(maxAgeMs >= 0 && maxBytes >= 0) { "Undo retention limits cannot be negative" }
         val records = history()
-        val removable = records.filter { !it.writing && !it.needsRecovery && (it.applied || it.undone) }
+        val removable = records.filter { !it.writing && !it.needsRecovery && (it.applied || it.undone) && !library.isEditingCopies(it.trackId) }
         val expired = removable.filter { it.createdAt < now() - maxAgeMs }.toMutableSet()
         val newest = removable.lastOrNull { !it.undone && it !in expired }?.id
         fun size(edit: LocalFileEdit) = files.storedSize(File(edit.backupPath), edit.originalHash) +
@@ -138,8 +138,8 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
 
     override suspend fun repeatScans() = edits.withLock {
         for (edit in history()) if (edit.pendingScan.isNotEmpty())
-            // One failure leaves the other scans for the next time too, so an unreachable server costs one timeout rather than one each.
-            try { scan(edit) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { break }
+            // An unreachable server leaves the other scans for the next time too, so it costs one timeout rather than one each.
+            try { scan(edit) } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { if (files.unreachable(failure)) break }
     }
 
     private suspend fun recoverContent(edit: LocalFileEdit) {

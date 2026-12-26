@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import me.d3sox.nevumi.app.FileEditTarget
 import me.d3sox.nevumi.app.MusicController
+import me.d3sox.nevumi.artwork.ArtworkLibrary
 import me.d3sox.nevumi.library.LocalFileEdits
 import me.d3sox.nevumi.library.LocalFiles
 import me.d3sox.nevumi.library.MusicLibrary
@@ -52,6 +53,8 @@ class SongCopyEditsTest {
     private val secrets = mutableMapOf<String, String>()
     /** Starts the app on the library that the last one left behind. */
     private lateinit var start: () -> MusicController
+    private lateinit var localEdits: LocalFileEdits
+    private lateinit var serverEdits: SftpConnection
     /** The clock that dates the local edits. */
     private var localTime: () -> Long = System::currentTimeMillis
     private val profile by lazy { SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), root.resolve(".test-environment/sftp-music").toString(),
@@ -78,7 +81,10 @@ class SongCopyEditsTest {
         }
         val library = MusicLibrary(store)
         val navidrome = NavidromeConnection(store, http, vault)
-        val files = SftpConnection(store, library, navidrome::client, vault, directory.resolve("server-edits").toString())
+        val files = SftpConnection(store, library, navidrome::client, vault, directory.resolve("server-edits").toString(),
+            artwork = ArtworkLibrary(directory.resolve("artwork").toString()))
+        localEdits = LocalFileEdits(store, library, directory.resolve("local-edits").toString(), now = { localTime() })
+        serverEdits = files
         val trackId = runBlocking {
             val track = LocalFiles(library).scan(local.toString()).single()
             navidrome.connect("http://127.0.0.1:14536", ServerCredentials("fixture", "fixture-password"))
@@ -88,7 +94,7 @@ class SongCopyEditsTest {
         }
         start = {
             MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), navidrome, LocalFiles(library),
-                fileEdits = LocalFileEdits(store, library, directory.resolve("local-edits").toString(), now = { localTime() }), serverFiles = files,
+                fileEdits = localEdits, serverFiles = files,
                 preferences = MusicPreferences(store).withOptionsButtons())
         }
         val controller = start()
@@ -204,6 +210,68 @@ class SongCopyEditsTest {
         val restarted = start()
         try { runBlocking { withTimeout(20_000) { while (!restarted.state.value.started || shownTitle(restarted) != "Northern Light") delay(20) } } }
         finally { runBlocking { restarted.closeAndJoin() } }
+    }
+
+    @Test
+    fun aSongCannotBeLinkedToAnotherBetweenTheTwoHalvesOfItsSave() = withSongOnBothSides { controller, trackId, local ->
+        val other = controller.state.value.tracks.single { it.metadata.title == "Night Walk" }.id
+        var refusal: String? = null
+        onScan = {
+            onScan = {}
+            runBlocking { controller.linkTracks(other, trackId).join() }
+            refusal = controller.state.value.error
+        }
+        runBlocking { controller.editTags(trackId, controller.fileTags(trackId).copy(title = "In both places")).join() }
+        assertEquals("Finish or recover the file edit before linking these songs", refusal)
+        for (file in listOf(server, local)) assertEquals("In both places", title(file))
+        runBlocking { controller.linkTracks(other, trackId).join() }
+        assertEquals(null, controller.state.value.error)
+        assertEquals(emptyList(), controller.state.value.tracks.filter { it.id == trackId })
+    }
+
+    @Test
+    fun undoLimitsLeaveTheEditsOfASongAloneWhileItIsSavedOrUndone() = withSongOnBothSides { controller, trackId, local ->
+        val metadata = runBlocking { controller.fileTags(trackId) }
+        // The local edit asks for the time after the server's half is done, when nothing else keeps its record.
+        localTime = { runBlocking { serverEdits.trimHistory(0, 0) }; System.currentTimeMillis() }
+        local.parent.toFile().setWritable(false)
+        for (save in listOf({ controller.editTags(trackId, metadata.copy(title = "Only for a moment")) },
+            { controller.editTags(listOf(trackId), TagChanges(title = "Only for a moment")) })) {
+            runBlocking { save().join() }
+            assertEquals(false, controller.state.value.error.isNullOrBlank())
+            for (file in listOf(server, local)) assertEquals(-1L, Files.mismatch(original("flac"), file))
+        }
+        localTime = System::currentTimeMillis
+        local.parent.toFile().setWritable(true)
+        runBlocking { controller.editTags(trackId, metadata.copy(title = "In both places")).join() }
+        onScan = { runBlocking { localEdits.trimHistory(0, 0) } }
+        runBlocking { controller.undoFileEdit(controller.undoableEdit(controller.state.value.tracks.single { it.id == trackId })!!.id).join() }
+        assertEquals(null, controller.state.value.error)
+        for (file in listOf(server, local)) assertEquals(-1L, Files.mismatch(original("flac"), file))
+    }
+
+    @Test
+    fun onlyAnUnreachableServerHoldsUpTheRescansOfOtherSongs() = withSongOnBothSides { controller, trackId, _ ->
+        val other = controller.state.value.tracks.single { it.metadata.title == "Night Walk" }.id
+        var scans = 0
+        onScan = { scans++; throw IOException("Fixture disconnected") }
+        fun pending() = runBlocking { serverEdits.history().filter { it.pendingScan.isNotEmpty() }.map { it.trackId } }
+        for (id in listOf(trackId, other)) runBlocking { controller.editTags(id, controller.fileTags(id).copy(title = "Edited")).join() }
+        assertEquals(listOf(trackId, other), pending())
+        scans = 0
+        runBlocking { serverEdits.repeatScans() }
+        assertEquals(1, scans)
+        assertEquals(listOf(trackId, other), pending())
+
+        // Navidrome finishes both scans, but the first song's file can't be opened to read its artwork.
+        onScan = { scans++ }
+        val permissions = Files.getPosixFilePermissions(server)
+        Files.setPosixFilePermissions(server, emptySet())
+        try { runBlocking { serverEdits.repeatScans() } } finally { Files.setPosixFilePermissions(server, permissions) }
+        assertEquals(3, scans)
+        assertEquals(listOf(trackId), pending())
+        runBlocking { serverEdits.repeatScans() }
+        assertEquals(emptyList(), pending())
     }
 
     @Test

@@ -140,7 +140,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     private val loader = AppStateLoader(context, library, queue, preferences, navidrome, playlists, fileEdits, serverFiles, listeningHistory, artwork)
     val playbackController = PlaybackController(context, library, queue, engine, navidrome, sourceAccessible, preferences, offline,
         listeningHistory, scrobbling, pairedDevices, youTube, soundCloud)
-    val fileEditController = FileEditController(context, loader, fileEdits, serverFiles, preferences)
+    val fileEditController = FileEditController(context, loader, library, fileEdits, serverFiles, preferences)
     val libraryController = LibraryController(context, loader, playbackController, fileEditController, library, queue, engine, localSources,
         offline, preferences, artwork, serverChanges, fileEdits, listeningHistory)
     val queueController = QueueController(context, playbackController, library, queue, engine, playlists, pairedDevices) { track ->
