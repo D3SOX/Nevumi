@@ -189,6 +189,8 @@ class PlayerDetailsUiTest {
                 }
                 bounds("Lyrics")
                 assertInfo(inline = true)
+                runOnIdle { audioInfo = "DSD_LSBF_PLA · 11290 kb/s · 352.8 kHz · 188 BPM · G♯m" }
+                assertInfo(inline = false)
                 onNodeWithContentDescription("Audio effects").performClick()
                 runOnIdle { assertEquals(1, effectsOpened); width = 320.dp }
                 assertInfo(inline = false)

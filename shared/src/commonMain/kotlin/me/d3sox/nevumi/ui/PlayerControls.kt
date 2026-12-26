@@ -199,8 +199,8 @@ internal fun PlayerToolbar(controller: MusicController, audioInfo: String?, onOu
         val groupWidth = 48.dp * 3
         val fullWidth = constraints.maxWidth
         val infoWidth = with(density) { fullWidth - groupWidth.roundToPx() * 2 - 8.dp.roundToPx() * 2 }
-        // The tempo and key can arrive while a song plays, so the place of the info depends on the space alone.
-        val inline = audioInfo != null && measurer.lineWidth(LONG_AUDIO_INFO, style) <= infoWidth
+        // The tempo and key can arrive while a song plays, so this reserves space for them. Rare codecs can still be longer.
+        val inline = audioInfo != null && maxOf(measurer.lineWidth(LONG_AUDIO_INFO, style), measurer.lineWidth(audioInfo, style)) <= infoWidth
         val actionsPerRow = if (maxWidth < groupWidth * 2) 3 else 6
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (inline) {
@@ -221,7 +221,7 @@ internal fun PlayerToolbar(controller: MusicController, audioInfo: String?, onOu
     }
 }
 
-private const val LONG_AUDIO_INFO = "FLAC · 1411 kb/s · 44.1 kHz · 188 BPM · G♯m"
+private const val LONG_AUDIO_INFO = "FLAC · 9216 kb/s · 176.4 kHz · 188 BPM · G♯m"
 
 private fun TextMeasurer.lineWidth(text: String, style: TextStyle) = measure(text, style, softWrap = false).size.width
 
