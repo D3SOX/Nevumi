@@ -408,7 +408,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         // The cover stands still where the beats cannot be measured, while the song has to play on.
         beats = if (enabled) runCatching { MpvBeats() }.getOrNull() else null
         try { applyAudioFilters() } catch (_: Exception) { beats?.close(); beats = null; applyAudioFilters() }
-        previous?.close()
+        finally { previous?.close() }
         mutableAudioLevel.value = 0f
         val current = beats ?: return
         scope.launch { followBeats(current) }

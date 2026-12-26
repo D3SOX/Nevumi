@@ -35,15 +35,22 @@ internal class BeatMeter {
     /** The beat at [positionMs], slightly early to make up for how long the cover takes to follow. Earlier ones are forgotten. */
     @Synchronized fun at(positionMs: Double): Float {
         val position = positionMs + LEAD_MS
-        // Positions start over in the next song and after a repeat, so the oldest match is the one that is heard.
-        val index = beats.indices.firstOrNull {
-            val start = beats[it].positionMs
-            val next = beats.getOrNull(it + 1)?.positionMs
-            position - start in 0.0..200.0 && (next == null || next > position || next < start)
-        } ?: return 0f
+        // mpv already counts up to zero in the next song or repeat while the end of the song before it is still heard.
+        val index = heardAt(position) ?: (if (position < 0) songEnd()?.let { heardAt(it + position) } else null) ?: return 0f
         repeat(index) { beats.removeFirst() }
         return beats.first().strength
     }
+
+    /** Positions start over in the next song and after a repeat, so the oldest match is the one that is heard. */
+    private fun heardAt(position: Double) = beats.indices.firstOrNull {
+        val start = beats[it].positionMs
+        val next = beats.getOrNull(it + 1)?.positionMs
+        position - start in 0.0..200.0 && (next == null || next > position || next < start)
+    }
+
+    /** Where the oldest song ends, once the one after it is measured too. */
+    private fun songEnd() = beats.asSequence().zipWithNext().firstOrNull { (beat, next) -> next.positionMs < beat.positionMs }
+        ?.let { (last) -> last.positionMs + BEAT_WINDOW_MS }
 
     @Synchronized fun clear() {
         beats.clear()

@@ -67,6 +67,8 @@ class AudioLevelPlaybackTest {
         play(0..1_000, kick = 500)
         assertTrue(meter.at(1_700.0) < .1f)
         assertTrue(meter.at(1_850.0) > .7f)
+        // From here on, mpv tells how long it takes until the next song is heard.
+        assertTrue(meter.at(-170.0) > .7f)
         assertTrue(meter.at(300.0) < .1f)
         assertTrue(meter.at(450.0) > .7f)
         assertEquals(0f, meter.at(5_000.0))

@@ -69,11 +69,12 @@ class AndroidAudioLevelUiTest {
                 shell("dumpsys gfxinfo ${app.packageName} reset")
                 var largest = 0f
                 // The second song follows without a gap, so its beats are measured while the first one still plays.
-                compose.waitUntil(30_000) {
-                    largest = maxOf(largest, width())
-                    app.controller.state.value.playback.run { trackId == tracks.last().id && positionMs > 6_000 }
-                }
-                counting.cancel()
+                try {
+                    compose.waitUntil(30_000) {
+                        largest = maxOf(largest, width())
+                        app.controller.state.value.playback.run { trackId == tracks.last().id && positionMs > 6_000 }
+                    }
+                } finally { counting.cancel() }
                 File(app.filesDir, "native-test-output/pulse-framestats.txt").apply {
                     parentFile?.mkdirs(); writeText(shell("dumpsys gfxinfo ${app.packageName} framestats"))
                 }
