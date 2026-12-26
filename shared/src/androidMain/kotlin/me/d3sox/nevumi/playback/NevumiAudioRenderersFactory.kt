@@ -33,7 +33,7 @@ private val noReplayGain = ReplayGain()
 
 @UnstableApi
 class NevumiAudioRenderersFactory(context: Context, private val outputMonitor: AudioProcessor? = null,
-    private val effects: () -> AudioEffects = { flatEffects }, private val energyMonitor: AudioProcessor? = null,
+    private val effects: () -> AudioEffects = { flatEffects }, private val energyMonitor: AudioLevelProcessor? = null,
     private val replayGain: () -> ReplayGain = { noReplayGain }, private val mix: () -> Pair<Double, Double> = { 1.0 to 1.0 }, private val bitPerfect: Boolean = false,
     private val bitPerfectOutput: (Context) -> AudioOutputProvider = ::usbBitPerfectOutput,
     private val clock: OutputClock = OutputClock(), private val exactPositions: () -> Boolean = { false }) : DefaultRenderersFactory(context) {
@@ -79,7 +79,10 @@ class NevumiAudioRenderersFactory(context: Context, private val outputMonitor: A
         val watchdog = PlaybackStallWatchdog(context)
         return object : ForwardingAudioSink(sink) {
             private var streamOffsetUs = 0L
-            init { clock.read = { super.getCurrentPositionUs(false).takeIf { it != AudioSink.CURRENT_POSITION_NOT_SET }?.minus(streamOffsetUs) } }
+            init {
+                clock.readOutput = { super.getCurrentPositionUs(false).takeIf { it != AudioSink.CURRENT_POSITION_NOT_SET } }
+                clock.read = { clock.readOutput?.invoke()?.minus(streamOffsetUs) }
+            }
             override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) { streamOffsetUs = outputStreamOffsetUs; super.setOutputStreamOffsetUs(outputStreamOffsetUs) }
             override fun configure(config: AudioSink.AudioSinkConfig) {
                 tags.set(config.format.metadata?.replayGainTags())
@@ -96,6 +99,7 @@ class NevumiAudioRenderersFactory(context: Context, private val outputMonitor: A
                 // from the time of the next buffer, though, and that time includes the padding.
                 val first = firstTimeUs ?: presentationTimeUs.also { firstTimeUs = it }
                 val timeUs = if (presentationTimeUs == first) first else presentationTimeUs - paddingUs
+                energyMonitor?.startBuffer(timeUs)
                 return super.handleBuffer(buffer, timeUs, encodedAccessUnitCount)
             }
             // The thread offers nothing once the song's last audio is written, until a seek flushes the output.
@@ -116,6 +120,8 @@ class NevumiAudioRenderersFactory(context: Context, private val outputMonitor: A
  */
 class OutputClock {
     @Volatile internal var read: (() -> Long?)? = null
+    /** The same on the output's own timeline, which goes on from song to song. */
+    @Volatile internal var readOutput: (() -> Long?)? = null
 }
 
 @UnstableApi

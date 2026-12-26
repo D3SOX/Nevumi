@@ -9,10 +9,8 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.spring
 import me.d3sox.nevumi.playback.PlaybackEngine
-import kotlin.math.sqrt
 
 @Composable
 internal fun PulsingArtwork(engine: PlaybackEngine, enabled: Boolean, expansion: Float, content: @Composable BoxScope.() -> Unit) {
@@ -22,9 +20,8 @@ internal fun PulsingArtwork(engine: PlaybackEngine, enabled: Boolean, expansion:
         engine.setAudioLevelEnabled(active)
         onDispose { engine.setAudioLevelEnabled(false) }
     }
-    val energy by engine.audioLevel.collectAsState()
-    val target = if (active) 1f + .075f * sqrt(energy.coerceIn(0f, 1f)) else 1f
-    val scale = animateFloatAsState(target, tween(durationMillis = 100, easing = LinearEasing),
+    val beat by engine.audioLevel.collectAsState()
+    val scale = animateFloatAsState(if (active) 1f + .1f * beat.coerceIn(0f, 1f) else 1f, spring(stiffness = 3_000f), visibilityThreshold = .0005f,
         label = "Audio artwork pulse")
     // Only the compositing layer observes frame updates; artwork and its blur stay cached.
     Box(Modifier.fillMaxSize().graphicsLayer {

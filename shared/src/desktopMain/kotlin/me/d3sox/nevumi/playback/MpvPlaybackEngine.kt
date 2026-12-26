@@ -21,12 +21,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlin.uuid.Uuid
 import kotlin.math.log10
-import kotlin.math.pow
 import kotlin.time.TimeSource
 
 internal interface LibCLocale : Library {
@@ -103,7 +99,8 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
     override val status = mutableStatus.asStateFlow()
     private val mutableAudioLevel = MutableStateFlow(0f)
     override val audioLevel = mutableAudioLevel.asStateFlow()
-    private var audioLevelEnabled = false
+    /** Receives the beats while they are asked for. */
+    private var beats: MpvBeats? = null
     private var closed = false
     private var tracks = emptyList<PlayableTrack>()
     private var pausedSeekPosition: Long? = null
@@ -192,14 +189,6 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                             } else if (completedRepeat && repeatPlays == 1)
                                 checked(native.mpv_set_property_string(handle, "loop-file", "no"))
                         }
-                        mutableAudioLevel.value = if (audioLevelEnabled && failure == null && !idle && !paused && !atEnd) {
-                            // libmpv 0.37 crashes when querying a nested filter metadata key.
-                            val decibels = stringProperty("af-metadata/nevumi-level")?.let { metadata ->
-                                Json.parseToJsonElement(metadata).jsonObject["lavfi.astats.Overall.RMS_level"]
-                                    ?.jsonPrimitive?.content?.toDoubleOrNull()
-                            }
-                            if (decibels?.isFinite() == true) 10.0.pow(decibels / 20).toFloat().coerceIn(0f, 1f) else 0f
-                        } else 0f
                         mutableStatus.value = PlaybackStatus(currentTrack?.id,
                             // mpv stays unpaused while it opens a stream, starts or seeks it, or refills its cache. Like ExoPlayer's isPlaying, that is not playing.
                             playing = failure == null && !idle && !paused && !atEnd && !loadingFile &&
@@ -253,6 +242,8 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         checked(native.mpv_set_property_string(handle, "playlist-start", startIndex.toString()))
         val playlist = tracks.joinToString("\n", prefix = "memory://#EXTM3U\n", postfix = "\n") { mpvLocation(it.location) }
         command("loadlist", playlist, "replace")
+        // What was measured ahead in the song before is no longer heard.
+        beats?.meter?.clear()
         pendingLoad = PendingLoad(longProperty("playlist/$startIndex/id"), positionMs.coerceAtLeast(0), play, tracks[startIndex].entryId)
         if (repeatPlays != null) repeatedEntryId = selected.entryId
         mutableStatus.value = PlaybackStatus(selected.id, positionMs = positionMs.coerceAtLeast(0), entryId = selected.entryId,
@@ -413,11 +404,25 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         // The read took place somewhere between the two marks.
         PlaybackPosition(seconds * 1_000 + before.elapsedNow().inWholeMicroseconds / 2_000.0 * speed * tempo, TimeSource.Monotonic.markNow(), speed * tempo)
     }
-    override fun setAudioLevelEnabled(enabled: Boolean) = synchronized(lock) {
-        if (!closed && audioLevelEnabled != enabled) {
-            audioLevelEnabled = enabled
-            mutableAudioLevel.value = 0f
-            applyAudioFilters()
+    override fun setAudioLevelEnabled(enabled: Boolean): Unit = synchronized(lock) {
+        if (closed || enabled == (beats != null)) return
+        mutableAudioLevel.value = 0f
+        val previous = beats
+        // The cover stands still where the beats cannot be measured, while the song has to play on.
+        beats = if (enabled) runCatching { MpvBeats() }.getOrNull() else null
+        try { applyAudioFilters() } catch (_: Exception) { beats?.close(); beats = null; applyAudioFilters() }
+        finally { previous?.close() }
+        val current = beats ?: return
+        scope.launch { followBeats(current) }
+    }
+    private suspend fun followBeats(current: MpvBeats) {
+        while (true) {
+            synchronized(lock) {
+                if (closed || beats !== current) return
+                val position = if (mutableStatus.value.playing) doublePropertyOrNull("audio-pts") else null
+                mutableAudioLevel.value = position?.let { current.meter.at(it * 1_000) } ?: 0f
+            }
+            delay(16)
         }
     }
     override suspend fun setAudioEffects(effects: AudioEffects) = synchronized(lock) {
@@ -469,7 +474,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
             // mpv keeps the filter with its levels when the effects before it change during a mix.
             if (mixFilter) add("format=floatp,@nevumi-mix:lavfi=[asetnsamples=n=64:p=0,bass=f=$MIX_BASS_HZ:t=q:w=$MIX_BASS_Q:g=0," +
                 "treble=f=$MIX_BASS_HZ:t=q:w=$MIX_BASS_Q:g=0,volume='${gliding(1.0)}':eval=frame,asetnsamples=n=1024:p=0]")
-            if (audioLevelEnabled) add("@nevumi-level:astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level")
+            beats?.let { add("@nevumi-level:lavfi=[${it.filter}]") }
         }.joinToString(",")
         filterGains = null
         checked(native.mpv_set_property_string(handle, "af", chain))
@@ -570,6 +575,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
             closed = true
             scope.cancel()
             native.mpv_terminate_destroy(handle)
+            beats?.close()
         }
     }
 }
