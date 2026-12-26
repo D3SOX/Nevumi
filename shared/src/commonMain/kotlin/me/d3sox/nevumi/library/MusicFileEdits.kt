@@ -30,7 +30,9 @@ data class LocalFileEdit(val id: String, val trackId: String, val sourcePath: St
     /** Shared by every edit of one save, so that undo reverts all copies of a song together. */
     val group: String = "",
     /** The undo storage limit removed the backup of the song's other copy in [group], so undo restores only this one. */
-    val otherBackupRemoved: Boolean = false)
+    val otherBackupRemoved: Boolean = false,
+    /** The location that still has to be scanned after the edit or its undo, because the scan failed or the app was closed. */
+    val pendingScan: String = "")
 
 /** Some songs of a bulk edit failed; [failures] holds what went wrong by song ID. */
 class BulkEditException(saved: Int, val failures: Map<String, String>) :
@@ -44,7 +46,10 @@ interface MusicFileEdits {
     suspend fun linkTracks(pairs: List<Pair<String, String>>): List<Track>
     suspend fun history(): List<LocalFileEdit>
     suspend fun trimHistory(maxAgeMs: Long, maxBytes: Long)
+    /** Settles the file changes that a crash interrupted. Their scans are left to [repeatScans], so they can't hold up the other files. */
     suspend fun recover()
+    /** Scans the files of settled edits whose scan is outstanding. One that fails again waits for the next time. */
+    suspend fun repeatScans()
     suspend fun apply(editId: String): LocalFileEdit
     suspend fun discard(editId: String)
     suspend fun editTags(trackId: String, metadata: TrackMetadata, group: String = ""): LocalFileEdit

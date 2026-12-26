@@ -199,8 +199,9 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
             context.update { it.copy(loading = it.serverRefresh?.running == true, error = recoveryError ?: it.error, started = true) }
             serverQueueController.start()
             releasesController.start()
-            // Expired deletions remove their trashed files from the server, which can wait for the network, so this follows startup.
+            // Outstanding scans and removing the trashed files of expired deletions can wait for the server, so they follow startup.
             try {
+                fileEditController.repeatScans()
                 fileEditController.trimFileHistory()
                 loader.refreshDetails(loading = false)
             } catch (error: Exception) {

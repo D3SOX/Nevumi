@@ -16,6 +16,8 @@ import okio.IOException
 import kotlin.uuid.Uuid
 
 private const val KEPT_ON_SERVER = " (the file on your server kept the change; use Undo file edit to revert it)"
+private const val NOT_RESCANNED = " (the file on your server was restored, but your server can still show the changed tags until its next rescan)"
+private const val RESTORED_ON_SERVER = " (the file on your server was already restored)"
 
 /** Edits music files on disk or on the SFTP server: tags, covers, names and deletion, with the undo journal behind them. */
 class FileEditController internal constructor(private val context: ControllerContext, private val loader: AppStateLoader,
@@ -67,9 +69,8 @@ class FileEditController internal constructor(private val context: ControllerCon
             // The local editor also names the problem of a song without a writable copy.
             if (FileEditTarget.SERVER !in copies || FileEditTarget.LOCAL in copies) try { fileEditor(FileEditTarget.LOCAL).edit(group) } catch (error: Exception) {
                 rethrowCancellation(error)
-                if (written(FileEditTarget.LOCAL, group).isEmpty() && revertOnServer(group, setOf(trackId)).isNotEmpty())
-                    throw IOException((error.message ?: "Edit failed") + KEPT_ON_SERVER, error)
-                throw error
+                val left = if (written(FileEditTarget.LOCAL, group).isEmpty()) revertOnServer(group, setOf(trackId))[trackId] else null
+                throw if (left == null) error else IOException((error.message ?: "Edit failed") + left, error)
             }
             failure?.let { throw it }
             trimFileHistory()
@@ -82,13 +83,14 @@ class FileEditController internal constructor(private val context: ControllerCon
     private suspend fun written(target: FileEditTarget, group: String): List<LocalFileEdit> =
         (if (target == FileEditTarget.SERVER) serverFiles else fileEdits)?.history().orEmpty().filter { it.group == group && it.applied && !it.undone }
     /**
-     * Takes back the server's half of a save that failed on this device and returns the songs where that failed too. Their edit stays
-     * in the song's menu to undo.
+     * Takes back the server's half of a save that failed on this device and returns what to add to the error of songs where that left
+     * something behind: an edit that failed to revert stays in the song's menu to undo, and an outstanding rescan follows at the next start.
      */
-    private suspend fun revertOnServer(group: String, trackIds: Set<String>): Set<String> {
+    private suspend fun revertOnServer(group: String, trackIds: Set<String>): Map<String, String> {
         for (edit in written(FileEditTarget.SERVER, group)) if (edit.trackId in trackIds)
             try { fileEditor(FileEditTarget.SERVER).undo(edit.id) } catch (error: Exception) { rethrowCancellation(error) }
-        return written(FileEditTarget.SERVER, group).mapTo(HashSet()) { it.trackId }.apply { retainAll(trackIds) }
+        return serverFiles?.history().orEmpty().filter { it.group == group && it.trackId in trackIds && it.applied && (!it.undone || it.pendingScan.isNotEmpty()) }
+            .associate { it.trackId to if (it.undone) NOT_RESCANNED else KEPT_ON_SERVER }
     }
     private fun onServer(edit: LocalFileEdit) = edit.providerId.startsWith("sftp:")
     /** Whether the file of [edit] can be reached, which takes the SFTP connection that wrote it. */
@@ -105,28 +107,31 @@ class FileEditController internal constructor(private val context: ControllerCon
     fun undoFileEdit(editId: String) = context.action(serialized = false) {
         context.update { it.copy(error = null) }
         try {
-            val chosen = context.state.value.fileEdits.firstOrNull { it.id == editId }
+            val chosen = requireNotNull(context.state.value.fileEdits.firstOrNull { it.id == editId }) { "File edit is missing" }
             var failure: Exception? = null
-            for (id in savedTogether(editId)) try { journalEditor(id).undo(id) } catch (error: Exception) {
-                rethrowCancellation(error)
-                // Once the file is restored, only its rescan failed, and the song's other copy still has to follow.
-                if (journalEditor(id).history().none { it.id == id && it.undone }) throw error
-                failure = failure ?: error
+            var serverRestored = false
+            for (edit in savedTogether(chosen)) {
+                try { journalEditor(edit.id).undo(edit.id) } catch (error: Exception) {
+                    rethrowCancellation(error)
+                    // Once the file is restored, only its rescan failed, and the song's other copy still has to follow.
+                    if (journalEditor(edit.id).history().none { it.id == edit.id && it.undone })
+                        throw if (serverRestored) IOException((error.message ?: "Undo failed") + RESTORED_ON_SERVER, error) else error
+                    failure = failure ?: error
+                }
+                if (onServer(edit)) serverRestored = true
             }
             failure?.let { throw it }
             trimFileHistory()
-            if (chosen?.otherBackupRemoved == true) throw IOException(if (onServer(chosen))
+            if (chosen.otherBackupRemoved) throw IOException(if (onServer(chosen))
                 "Only the file on your server was restored. The undo storage limit removed the backup of the file on this device."
                 else "Only the file on this device was restored. The undo storage limit removed the backup of the file on your server.")
         } finally { context.operations.withLock { loader.refresh() } }
     }
-    /** [editId] and the edits of the song's other copies from the same save, the server's first. A server that is no longer connected is left out. */
-    private fun savedTogether(editId: String): List<String> {
-        val edits = context.state.value.fileEdits
-        val chosen = edits.firstOrNull { it.id == editId }?.takeIf { it.group.isNotEmpty() } ?: return listOf(editId)
-        return edits.filter { it.id == editId || it.group == chosen.group && it.trackId == chosen.trackId && it.applied && !it.undone && reachable(it) }
-            .sortedBy { !onServer(it) }.map { it.id }
-    }
+    /** [chosen] and the edits of the song's other copies from the same save, the server's first. A server that is no longer connected is left out. */
+    private fun savedTogether(chosen: LocalFileEdit): List<LocalFileEdit> =
+        if (chosen.group.isEmpty()) listOf(chosen) else context.state.value.fileEdits.filter {
+            it.id == chosen.id || it.group == chosen.group && it.trackId == chosen.trackId && it.applied && !it.undone && reachable(it)
+        }.sortedBy { !onServer(it) }
     fun editTags(trackIds: List<String>, changes: TagChanges) = context.action(serialized = false) {
         context.update { it.copy(error = null) }
         try {
@@ -137,8 +142,8 @@ class FileEditController internal constructor(private val context: ControllerCon
             val onServer = written(FileEditTarget.SERVER, group).mapTo(HashSet()) { it.trackId }
             val deviceFailures = editEach(FileEditTarget.LOCAL,
                 copies.filter { (id, targets) -> FileEditTarget.SERVER !in targets || FileEditTarget.LOCAL in targets && id in onServer }.keys, changes, group)
-            val kept = revertOnServer(group, deviceFailures.keys - written(FileEditTarget.LOCAL, group).mapTo(HashSet()) { it.trackId })
-            val failures = serverFailures + deviceFailures.mapValues { (id, message) -> if (id in kept) message + KEPT_ON_SERVER else message }
+            val left = revertOnServer(group, deviceFailures.keys - written(FileEditTarget.LOCAL, group).mapTo(HashSet()) { it.trackId })
+            val failures = serverFailures + deviceFailures.mapValues { (id, message) -> message + left[id].orEmpty() }
             if (failures.isNotEmpty()) throw BulkEditException(copies.size - failures.size, failures)
             trimFileHistory()
         }
@@ -190,8 +195,15 @@ class FileEditController internal constructor(private val context: ControllerCon
         journalEditor(editId).discard(editId)
         context.operations.withLock { loader.refresh() }
     }
-    /** Finishes the file changes of [target] that a crash interrupted. */
+    /** Settles the file changes of [target] that a crash interrupted. */
     internal suspend fun recover(target: FileEditTarget) { (if (target == FileEditTarget.SERVER) serverFiles else fileEdits)?.recover() }
+    /** Repeats the scans that are outstanding since the last start. */
+    internal suspend fun repeatScans() {
+        val (server, local) = context.state.value.fileEdits.filter { it.pendingScan.isNotEmpty() }.partition(::onServer)
+        if (local.isNotEmpty()) fileEdits?.repeatScans()
+        if (server.isNotEmpty()) serverFiles?.repeatScans()
+        if (local.isNotEmpty() || server.isNotEmpty()) context.operations.withLock { loader.refresh() }
+    }
     internal suspend fun trimFileHistory() {
         val settings = preferences?.load() ?: MusicSettings()
         fileEdits?.trimHistory(settings.undoRetentionDays * 86_400_000L, settings.undoBackupBytes)

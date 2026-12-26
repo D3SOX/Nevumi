@@ -191,11 +191,13 @@ class SftpConnection(private val store: MusicStore, private val library: MusicLi
     override suspend fun prepareEdit(trackId: String) = work.withLock {
         try { currentEditor().session { readTags(trackId) }; Unit } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
     }
-    override suspend fun recover() = work.withLock {
+    private suspend fun forEveryProfile(operation: suspend MusicFileEdits.() -> Unit) = work.withLock {
         val server = client() ?: return@withLock
         for (configuration in store.list<SftpConfiguration>("sftp-profiles").filter { it.serverId == server.serverId })
-            if (vault.read(configuration.id) != null) editor(configuration).session { recover() }
+            if (vault.read(configuration.id) != null) editor(configuration).session(operation)
     }
+    override suspend fun recover() = forEveryProfile { recover() }
+    override suspend fun repeatScans() = forEveryProfile { repeatScans() }
     override suspend fun apply(editId: String) = journal(editId) { apply(editId) }
     override suspend fun discard(editId: String) = journal(editId) { discard(editId) }
     override suspend fun editTags(trackId: String, metadata: TrackMetadata, group: String) = current { editTags(trackId, metadata, group) }

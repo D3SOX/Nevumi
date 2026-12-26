@@ -50,6 +50,8 @@ class SongCopyEditsTest {
     /** Runs when the server is asked to rescan after a file was written. */
     private var onScan: () -> Unit = {}
     private val secrets = mutableMapOf<String, String>()
+    /** Starts the app on the library that the last one left behind. */
+    private lateinit var start: () -> MusicController
     /** The clock that dates the local edits. */
     private var localTime: () -> Long = System::currentTimeMillis
     private val profile by lazy { SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), root.resolve(".test-environment/sftp-music").toString(),
@@ -84,9 +86,12 @@ class SongCopyEditsTest {
             library.tracks().firstOrNull { it.id != track.id && it.metadata.title == "Northern Light" }?.let { library.linkTracks(track.id, it.id) }
             track.id
         }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), navidrome, LocalFiles(library),
-            fileEdits = LocalFileEdits(store, library, directory.resolve("local-edits").toString(), now = { localTime() }), serverFiles = files,
-            preferences = MusicPreferences(store).withOptionsButtons())
+        start = {
+            MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), navidrome, LocalFiles(library),
+                fileEdits = LocalFileEdits(store, library, directory.resolve("local-edits").toString(), now = { localTime() }), serverFiles = files,
+                preferences = MusicPreferences(store).withOptionsButtons())
+        }
+        val controller = start()
         val permissions = Files.getPosixFilePermissions(album)
         try {
             runBlocking { withTimeout(10_000) { while (!controller.state.value.started) delay(20) } }
@@ -178,6 +183,46 @@ class SongCopyEditsTest {
             assertEquals(-1L, Files.mismatch(original("flac"), server))
             Files.setPosixFilePermissions(album, permissions)
         }
+    }
+
+    @Test
+    fun aServerEditThatWasTakenBackButNotRescannedIsReportedAndRescannedAtTheNextStart() = withSongOnBothSides { controller, trackId, local ->
+        fun shownTitle(controller: MusicController) = controller.state.value.tracks.single { it.id == trackId }.metadata.title
+        val metadata = runBlocking { controller.fileTags(trackId) }
+        local.parent.toFile().setWritable(false)
+        for (save in listOf({ controller.editTags(trackId, metadata.copy(title = "Only for a moment")) },
+            { controller.editTags(listOf(trackId), TagChanges(title = "Only for a moment")) })) {
+            var scans = 0
+            onScan = { if (++scans > 1) throw IOException("Fixture disconnected") }
+            runBlocking { save().join() }
+            assertContains(controller.state.value.error.orEmpty(), "can still show the changed tags until its next rescan")
+            for (file in listOf(server, local)) assertEquals(-1L, Files.mismatch(original("flac"), file))
+            assertEquals("Only for a moment", shownTitle(controller))
+        }
+        onScan = {}
+        runBlocking { controller.closeAndJoin() }
+        val restarted = start()
+        try { runBlocking { withTimeout(20_000) { while (!restarted.state.value.started || shownTitle(restarted) != "Northern Light") delay(20) } } }
+        finally { runBlocking { restarted.closeAndJoin() } }
+    }
+
+    @Test
+    fun undoSaysWhenOnlyTheServerFileCouldBeRestored() = withSongOnBothSides { controller, trackId, local ->
+        runBlocking { controller.editTags(trackId, controller.fileTags(trackId).copy(title = "In both places")).join() }
+        val edited = Files.readAllBytes(local)
+        Files.write(local, byteArrayOf(0), java.nio.file.StandardOpenOption.APPEND)
+        fun undo() = runBlocking { controller.undoFileEdit(controller.undoableEdit(controller.state.value.tracks.single { it.id == trackId })!!.id).join() }
+        undo()
+        assertContains(controller.state.value.error.orEmpty(), "Undo would overwrite those changes. (the file on your server was already restored)")
+        assertEquals("Northern Light", title(server))
+        assertEquals("In both places", title(local))
+        // Trying again only concerns the file on this device.
+        undo()
+        assertEquals("The music file changed outside Nevumi. Undo would overwrite those changes.", controller.state.value.error)
+        Files.write(local, edited)
+        undo()
+        assertEquals(null, controller.state.value.error)
+        for (file in listOf(server, local)) assertEquals(-1L, Files.mismatch(original("flac"), file))
     }
 
     @Test
