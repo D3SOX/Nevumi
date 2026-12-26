@@ -48,6 +48,8 @@ class RecapUiTest {
         val history = ListeningHistory(store, library)
         val now = System.currentTimeMillis()
         val year = deviceCalendar().dateOf(now).year
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
         val songs = runBlocking {
             // Names the display typeface has no letters for, one too long for its line, and songs without tags or covers.
             val names = listOf(Triple("夜に駆ける", "ずっと真夜中", "夜"), Triple("Не спи", "Кино", "Группа крови"),
@@ -58,8 +60,8 @@ class RecapUiTest {
                     TrackSource("song-$index", SourceKind.LOCAL, "/music/$index.flac"))
             }.also { tracks ->
                 history.import(tracks.flatMapIndexed { index, track -> (0..10 - index * 2).map { play ->
-                    // All in this year, even when the test runs on the first of January.
-                    Listen("listen-$index-$play", track.id, "playback", maxOf(now - play * 60_000L - 1_000, deviceCalendar().startOf(year)), track.metadata, 180_000, 180_000, 180_000, ended = true)
+                    // All on one day, even when the test runs just after midnight.
+                    Listen("listen-$index-$play", track.id, "playback", maxOf(now - play * 60_000L - 1_000, today), track.metadata, 180_000, 180_000, 180_000, ended = true)
                 } })
             }
         }
