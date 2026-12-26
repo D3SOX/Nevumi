@@ -26,7 +26,17 @@ data class LocalFileEdit(val id: String, val trackId: String, val sourcePath: St
     val destinationPath: String = "", val originalName: String = "", val changedName: String = "",
     val originalFolder: String = "", val recoveryPath: String = "", val providerId: String = "local",
     /** Where a deletion moved the file, for a provider with its own trash; [backupPath] then holds only what undo compares. */
-    val trashPath: String = "")
+    val trashPath: String = "",
+    /** Shared by every edit of one save, so that undo reverts all copies of a song together. */
+    val group: String = "",
+    /** The undo storage limit removed the backup of the song's other copy in [group], so undo restores only this one. */
+    val otherBackupRemoved: Boolean = false,
+    /** The location that still has to be scanned after the edit or its undo, because the scan failed or the app was closed. */
+    val pendingScan: String = "")
+
+/** Some songs of a bulk edit failed; [failures] holds what went wrong by song ID. */
+class BulkEditException(saved: Int, val failures: Map<String, String>) :
+    okio.IOException("$saved songs saved. ${failures.size} edits failed:\n${failures.values.joinToString("\n")}")
 
 interface MusicFileEdits {
     suspend fun fileName(trackId: String): String
@@ -36,12 +46,16 @@ interface MusicFileEdits {
     suspend fun linkTracks(pairs: List<Pair<String, String>>): List<Track>
     suspend fun history(): List<LocalFileEdit>
     suspend fun trimHistory(maxAgeMs: Long, maxBytes: Long)
+    /** Settles the file changes that a crash interrupted. Their scans are left to [repeatScans], so they can't hold up the other files. */
     suspend fun recover()
+    /** Scans the files of settled edits whose scan is outstanding. One that fails again waits for the next time. */
+    suspend fun repeatScans()
     suspend fun apply(editId: String): LocalFileEdit
     suspend fun discard(editId: String)
-    suspend fun editTags(trackId: String, metadata: TrackMetadata): LocalFileEdit
-    suspend fun editTags(trackIds: List<String>, changes: TagChanges): List<LocalFileEdit>
-    suspend fun replaceArtwork(trackId: String, bytes: ByteArray): LocalFileEdit
+    suspend fun editTags(trackId: String, metadata: TrackMetadata, group: String = ""): LocalFileEdit
+    /** Edits each song on its own; throws a [BulkEditException] once all are done if any failed. */
+    suspend fun editTags(trackIds: List<String>, changes: TagChanges, group: String = ""): List<LocalFileEdit>
+    suspend fun replaceArtwork(trackId: String, bytes: ByteArray, group: String = ""): LocalFileEdit
     suspend fun rename(trackId: String, name: String): LocalFileEdit
     suspend fun delete(trackId: String): LocalFileEdit
     suspend fun undo(editId: String)

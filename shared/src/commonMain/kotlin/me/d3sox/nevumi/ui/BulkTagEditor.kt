@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.MusicController
-import me.d3sox.nevumi.app.FileEditTarget
 import me.d3sox.nevumi.library.TagChanges
 import me.d3sox.nevumi.library.Track
 import kotlinx.coroutines.launch
@@ -21,6 +20,8 @@ import me.d3sox.nevumi.resources.album_artist
 import me.d3sox.nevumi.resources.artist
 import me.d3sox.nevumi.resources.cancel
 import me.d3sox.nevumi.resources.genres
+import me.d3sox.nevumi.resources.library_bulk_all_copies
+import me.d3sox.nevumi.resources.library_bulk_server_copies_unchanged
 import me.d3sox.nevumi.resources.library_bulk_tag_hint
 import me.d3sox.nevumi.resources.library_change_album
 import me.d3sox.nevumi.resources.library_change_album_artist
@@ -34,10 +35,10 @@ import me.d3sox.nevumi.resources.library_disc_number
 import me.d3sox.nevumi.resources.library_edit_count
 import me.d3sox.nevumi.resources.library_save_changes
 import me.d3sox.nevumi.resources.library_track_number
-import me.d3sox.nevumi.resources.server_songs
 import me.d3sox.nevumi.resources.songs
 import me.d3sox.nevumi.resources.title
 import me.d3sox.nevumi.resources.year
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.StringResource
 
@@ -50,7 +51,7 @@ private enum class BulkTagField(val label: StringResource, val change: StringRes
 }
 
 @Composable
-internal fun BulkTagEditor(tracks: List<Track>, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -> Unit) {
+internal fun BulkTagEditor(tracks: List<Track>, controller: MusicController, dismiss: () -> Unit) {
     val fields = BulkTagField.entries
     val values = remember { mutableStateMapOf<BulkTagField, String>().apply { fields.forEach { put(it, "") } } }
     var changed by remember { mutableStateOf(emptySet<BulkTagField>()) }
@@ -62,10 +63,13 @@ internal fun BulkTagEditor(tracks: List<Track>, controller: MusicController, tar
         (value(BulkTagField.TRACK_NUMBER)?.let { it.isEmpty() || (it.toIntOrNull() ?: -1) >= 0 } != false) &&
         (value(BulkTagField.DISC_NUMBER)?.let { (it.toIntOrNull() ?: 0) > 0 } != false) &&
         (value(BulkTagField.YEAR)?.let { it.isBlank() || it.toIntOrNull() in 1..9999 } != false)
+    val readOnly = tracks.count(controller::hasReadOnlyServerCopy)
     KeyboardAlertDialog(onDismissRequest = { if (!saving) dismiss() }, title = { Text(stringResource(Res.string.library_edit_count,
-        countLabel(tracks.size, if (target == FileEditTarget.SERVER) Res.plurals.server_songs else Res.plurals.songs))) }, text = {
+        countLabel(tracks.size, Res.plurals.songs))) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(Res.string.library_bulk_tag_hint))
+            if (tracks.any { controller.editableCopies(it).size > 1 }) Text(stringResource(Res.string.library_bulk_all_copies))
+            if (readOnly > 0) Text(pluralStringResource(Res.plurals.library_bulk_server_copies_unchanged, readOnly, readOnly))
             fields.forEach { field ->
                 Row(Modifier.fillMaxWidth().toggleable(field in changed, enabled = !saving, role = Role.Checkbox) {
                     changed = if (it) changed + field else changed - field
@@ -87,7 +91,7 @@ internal fun BulkTagEditor(tracks: List<Track>, controller: MusicController, tar
                     album = value(BulkTagField.ALBUM), albumArtist = value(BulkTagField.ALBUM_ARTIST),
                     genres = value(BulkTagField.GENRES)?.split(';')?.map { it.trim() }?.filter { it.isNotEmpty() },
                     trackNumber = value(BulkTagField.TRACK_NUMBER)?.let { it.toIntOrNull() ?: 0 }, discNumber = value(BulkTagField.DISC_NUMBER)?.toIntOrNull(),
-                    year = value(BulkTagField.YEAR)?.let { it.toIntOrNull() ?: 0 }), target).join()
+                    year = value(BulkTagField.YEAR)?.let { it.toIntOrNull() ?: 0 })).join()
                 saving = false
                 if (controller.state.value.error == null) dismiss()
             }

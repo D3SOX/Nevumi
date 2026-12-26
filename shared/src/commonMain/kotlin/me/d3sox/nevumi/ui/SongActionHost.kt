@@ -25,7 +25,6 @@ import me.d3sox.nevumi.resources.keep_as_one_artist
 import me.d3sox.nevumi.resources.keep_as_one_artist_description
 import me.d3sox.nevumi.resources.done
 import me.d3sox.nevumi.resources.shares_share_link
-import me.d3sox.nevumi.resources.edit_server_tags
 import me.d3sox.nevumi.resources.edit_tags
 import me.d3sox.nevumi.resources.player_artwork_not_changed
 import me.d3sox.nevumi.resources.player_delete_local_file
@@ -39,7 +38,6 @@ import me.d3sox.nevumi.resources.player_remove_from_queue
 import me.d3sox.nevumi.resources.player_rename_file
 import me.d3sox.nevumi.resources.player_rename_server_file
 import me.d3sox.nevumi.resources.player_replace_artwork
-import me.d3sox.nevumi.resources.player_replace_server_artwork
 import me.d3sox.nevumi.resources.player_song_menu_artwork
 import me.d3sox.nevumi.resources.player_undo_file_edit
 import me.d3sox.nevumi.resources.player_upload_to_server
@@ -101,7 +99,6 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     fun openPlaylist(id: String, trackId: String) = navigateToSong(me.d3sox.nevumi.queue.QueueOrigin(LibraryTab.PLAYLISTS, id), trackId)
     val origin = LocalLibraryOrigin.current
     var rating by remember { mutableStateOf(false) }
-    val lastEdit = state.fileEdits.lastOrNull { it.trackId == track.id && it.applied && !it.undone }
     var artworkError by remember { mutableStateOf<String?>(null) }
     val artworkPicker = LocalArtworkPicker.current
     val scope = rememberCoroutineScope()
@@ -231,10 +228,9 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
             }
         }
         val fileOptions = buildList {
-            if (controller.localFileEditingAvailable && track.sources.any { it.kind == SourceKind.LOCAL && it.available }) {
-                option(stringResource(Res.string.edit_tags), AppIcon.EDIT) { fileTarget = FileEditTarget.LOCAL; tagEditor = true }
-                option(stringResource(Res.string.player_rename_file), AppIcon.EDIT) { fileTarget = FileEditTarget.LOCAL; renaming = true }
-                option(stringResource(Res.string.player_delete_local_file), AppIcon.REMOVE) { fileTarget = FileEditTarget.LOCAL; deleting = true }
+            val copies = controller.editableCopies(track)
+            if (copies.isNotEmpty()) {
+                option(stringResource(Res.string.edit_tags), AppIcon.EDIT) { tagEditor = true }
                 option(stringResource(Res.string.player_replace_artwork), AppIcon.ALBUM) {
                     scope.launch {
                         try { artworkPicker.pick()?.let { controller.replaceArtwork(track.id, it).join() } }
@@ -243,21 +239,17 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
                     }
                 }
             }
-            if (controller.canEditServerTrack(track)) {
-                option(stringResource(Res.string.edit_server_tags), AppIcon.EDIT) { fileTarget = FileEditTarget.SERVER; tagEditor = true }
+            if (FileEditTarget.LOCAL in copies) {
+                option(stringResource(Res.string.player_rename_file), AppIcon.EDIT) { fileTarget = FileEditTarget.LOCAL; renaming = true }
+                option(stringResource(Res.string.player_delete_local_file), AppIcon.REMOVE) { fileTarget = FileEditTarget.LOCAL; deleting = true }
+            }
+            if (FileEditTarget.SERVER in copies) {
                 option(stringResource(Res.string.player_rename_server_file), AppIcon.EDIT) { fileTarget = FileEditTarget.SERVER; renaming = true }
                 option(stringResource(Res.string.player_delete_server_file), AppIcon.REMOVE) { fileTarget = FileEditTarget.SERVER; deleting = true }
-                option(stringResource(Res.string.player_replace_server_artwork), AppIcon.ALBUM) {
-                    scope.launch {
-                        try { artworkPicker.pick()?.let { controller.replaceArtwork(track.id, it, FileEditTarget.SERVER).join() } }
-                        catch (cancelled: CancellationException) { throw cancelled }
-                        catch (error: Exception) { artworkError = error.message ?: imageUnavailable }
-                    }
-                }
             }
             if (state.sftp != null && state.sftp?.serverId == state.server?.serverId && track.sources.any { it.kind == SourceKind.LOCAL && it.available })
                 option(stringResource(Res.string.player_upload_to_server), AppIcon.CLOUD) { uploading = true }
-            lastEdit?.let { edit -> option(stringResource(Res.string.player_undo_file_edit), AppIcon.UNDO) { controller.undoFileEdit(edit.id) } }
+            controller.undoableEdit(track)?.let { edit -> option(stringResource(Res.string.player_undo_file_edit), AppIcon.UNDO) { controller.undoFileEdit(edit.id) } }
         }
         val artworkDescription = stringResource(Res.string.player_song_menu_artwork, track.metadata.title)
         TrackActionDialog(track.metadata.title, track.metadata.artist, { maxDimension ->
@@ -316,7 +308,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     }
     if (rating) SongRating(track, controller) { rating = false }
     if (playlistPicker) PlaylistPicker(controller, track.id) { playlistPicker = false }
-    if (tagEditor) TagEditor(track, controller, fileTarget) { tagEditor = false }
+    if (tagEditor) TagEditor(track, controller) { tagEditor = false }
     if (renaming) FileRename(track, controller, fileTarget) { renaming = false }
     if (deleting) FileDelete(track, controller, fileTarget) { deleting = false }
     if (uploading) ServerUploadDialog(track, controller) { uploading = false }

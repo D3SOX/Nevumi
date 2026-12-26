@@ -822,7 +822,7 @@ class LocalFileEditsTest {
             store = openMusicStore(directory.resolve("library.db").toString())
             val reopenedLibrary = MusicLibrary(store)
             val reopenedEdits = LocalFileEdits(store, reopenedLibrary, directory.resolve("edits").toString())
-            reopenedEdits.recover()
+            reopenedEdits.recover(); reopenedEdits.repeatScans()
             assertEquals(true, reopenedEdits.history().single().undone)
             assertEquals("Northern Light", reopenedLibrary.findTrack(track.id)!!.metadata.title)
             assertEquals(-1L, Files.mismatch(original, audio))
@@ -997,7 +997,7 @@ class LocalFileEditsTest {
             store = openMusicStore(directory.resolve("library.db").toString())
             val reopenedLibrary = MusicLibrary(store)
             val reopenedEdits = LocalFileEdits(store, reopenedLibrary, directory.resolve("edits").toString())
-            reopenedEdits.recover()
+            reopenedEdits.recover(); reopenedEdits.repeatScans()
             assertEquals(true, reopenedEdits.history().single().applied)
             assertEquals("Recovered title", reopenedLibrary.findTrack(track.id)!!.metadata.title)
             reopenedEdits.undo(edit.id)
@@ -1143,6 +1143,109 @@ class LocalFileEditsTest {
                 assertEquals(listOf(genre.second), LocalFiles(library).scan(audio.toString()).single().metadata.genres)
             }
         } finally { store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    /** Local edits whose rescans can be made to fail, as a server's can. */
+    private class UnreliableScans(store: me.d3sox.nevumi.storage.MusicStore, val library: MusicLibrary, directory: Path) {
+        var failing = false
+        /** The file whose scan fails although the others work. */
+        var unreadable: Path? = null
+        var scans = 0
+        private val files = LocalFiles(library)
+        val edits = LocalFileEdits(store, library, directory.resolve("edits").toString(), localSources = object : LocalSources by files {
+            override suspend fun scan(location: String, force: Boolean, onProgress: suspend (LocalScanProgress) -> Unit): List<Track> {
+                if (failing || location == unreadable?.toString()) throw java.io.IOException("Rescan failed")
+                scans++
+                return files.scan(location, force, onProgress)
+            }
+        })
+        suspend fun import(file: Path) = files.scan(file.toString()).single()
+        /** Runs [action] with a failing rescan and returns the edit it recorded anyway. */
+        suspend fun withoutRescan(action: suspend () -> Unit): LocalFileEdit {
+            failing = true
+            assertEquals("Rescan failed", assertFailsWith<java.io.IOException> { action() }.message)
+            failing = false
+            return edits.history().last()
+        }
+        suspend fun restart() { edits.recover(); edits.repeatScans() }
+    }
+
+    private fun withUnreliableScans(test: suspend UnreliableScans.(directory: Path) -> Unit) = runBlocking {
+        val directory = Files.createTempDirectory("local-edit-scan")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        try { UnreliableScans(store, MusicLibrary(store), directory).test(directory) }
+        finally { store.close(); directory.toFile().deleteRecursively() }
+    }
+    private fun fixture(name: String) = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets", name)
+
+    @Test
+    fun anEditIsRecordedWhenItsRescanFailsAndTheNextStartRepeatsIt() = withUnreliableScans { directory ->
+        val audio = Files.copy(fixture("fixture.flac"), directory.resolve("song.flac"))
+        val track = import(audio)
+        suspend fun unscanned(action: suspend () -> Unit): LocalFileEdit {
+            val edit = withoutRescan(action)
+            failing = true
+            restart()
+            assertEquals(edit, edits.history().last())
+            failing = false
+            scans = 0
+            repeat(2) { restart() }
+            assertEquals(1, scans)
+            return edit
+        }
+        for (action in listOf<suspend () -> Unit>({ edits.editTags(track.id, track.metadata.copy(title = "Edited")) },
+            { edits.rename(track.id, "renamed.flac") }, { edits.delete(track.id) })) {
+            val edit = unscanned(action)
+            assertEquals(true, edit.applied && !edit.undone)
+            assertEquals(if (edit.operation == FileEditOperation.CONTENT) "Edited" else "Northern Light", library.findTrack(track.id)!!.metadata.title)
+            assertEquals(true, unscanned { edits.undo(edit.id) }.undone)
+            assertEquals(-1L, Files.mismatch(fixture("fixture.flac"), audio))
+            val restored = library.findTrack(track.id)!!
+            assertEquals("Northern Light" to true, restored.metadata.title to restored.sources.single().available)
+        }
+    }
+
+    @Test
+    fun aRenameThatOnlyMissesItsRescanIsNotTakenForAnInterruptedOne() = withUnreliableScans { directory ->
+        val audio = Files.copy(fixture("fixture.flac"), directory.resolve("song.flac"))
+        val track = import(audio)
+        val rename = withoutRescan { edits.rename(track.id, "renamed.flac") }
+        val tags = edits.editTags(track.id, track.metadata.copy(title = "Edited later"))
+        restart()
+        assertEquals(emptyList(), edits.history().filter { it.needsRecovery })
+        assertEquals("Edited later", library.findTrack(track.id)!!.metadata.title)
+        for (edit in listOf(tags, rename)) edits.undo(edit.id)
+        assertEquals(-1L, Files.mismatch(fixture("fixture.flac"), audio))
+    }
+
+    @Test
+    fun aRescanThatKeepsFailingDoesNotHoldUpTheRecoveryOfOtherFiles() = withUnreliableScans { directory ->
+        val track = import(Files.copy(fixture("fixture.flac"), directory.resolve("song.flac")))
+        val edit = edits.editTags(track.id, track.metadata.copy(title = "Edited"))
+        withoutRescan { edits.undo(edit.id) }
+        val file = Files.copy(fixture("fixture.mp3"), directory.resolve("other.mp3"))
+        val other = import(file)
+        // The app was closed after the file was replaced and before that was recorded.
+        val interrupted = edits.prepareTags(other.id, other.metadata.copy(title = "Interrupted"))
+        Files.move(Path.of(interrupted.stagedPath), file, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        failing = true
+        restart()
+        assertEquals(true, edits.history().single { it.id == interrupted.id }.applied)
+        failing = false
+        restart()
+        assertEquals("Interrupted", library.findTrack(other.id)!!.metadata.title)
+        assertEquals("Northern Light", library.findTrack(track.id)!!.metadata.title)
+    }
+
+    @Test
+    fun aFileThatCannotBeRescannedDoesNotHoldUpTheRescansOfOthers() = withUnreliableScans { directory ->
+        val files = listOf("fixture.flac", "fixture.mp3").map { Files.copy(fixture(it), directory.resolve(it)) }
+        val tracks = files.map { import(it) }
+        for (track in tracks) withoutRescan { edits.editTags(track.id, track.metadata.copy(title = "Edited")) }
+        unreadable = files.first()
+        restart()
+        assertEquals(listOf(files.first().toString(), ""), edits.history().map { it.pendingScan })
+        assertEquals("Edited", library.findTrack(tracks.last().id)!!.metadata.title)
     }
 
     @Test

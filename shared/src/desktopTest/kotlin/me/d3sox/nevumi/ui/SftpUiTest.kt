@@ -215,7 +215,7 @@ class SftpUiTest {
                 onNodeWithText("Select song").performClick()
                 onNodeWithContentDescription("Select all").performClick()
                 onNodeWithContentDescription("Selection actions").performClick()
-                onNodeWithText("Edit server tags").performClick()
+                onNodeWithText("Edit tags").performClick()
                 onNodeWithText("Change album").performClick()
                 onNode(hasText("Album") and hasSetTextAction()).performTextReplacement("Server bulk album")
                 onNodeWithText("Change year").performScrollTo().performClick()
@@ -288,7 +288,7 @@ class SftpUiTest {
                 onNodeWithContentDescription("Collapse").performClick()
                 onNodeWithContentDescription("Track options: Northern Light").performClick()
                 onNodeWithText("File actions").performClick()
-                onNodeWithText("Replace server artwork").performClick()
+                onNodeWithText("Replace artwork").performClick()
                 waitUntil(timeoutMillis = 8_000) { controller.state.value.fileEdits.any { it.applied } }
                 kotlin.test.assertTrue(AudioFileIO.read(audio.toFile()).tag.firstArtwork.binaryData.contentEquals(blue))
                 onNodeWithTag("mini-player").performClick()
@@ -477,7 +477,7 @@ class SftpUiTest {
                 waitForStartup(controller)
                 onNodeWithContentDescription("Track options: Northern Light").performClick()
                 onNodeWithText("File actions").performClick()
-                onNodeWithText("Edit server tags").performClick()
+                onNodeWithText("Edit tags").performClick()
                 waitUntil(timeoutMillis = 3_000) {
                     onAllNodes(hasText("Northern Light") and hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
                 }

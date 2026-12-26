@@ -74,7 +74,7 @@ class SftpMusicFileEditsTest {
             val interrupted = recovered.delete(track.id)
             Files.copy(original, file)
             store.put("file-edit:${interrupted.id}", "file-edits", interrupted.copy(writing = true))
-            recovered.recover()
+            recovered.recover(); recovered.repeatScans()
             val settled = recovered.history().single()
             assertEquals(Triple(true, false, false), Triple(settled.applied, settled.undone, settled.needsRecovery))
             assertEquals(true, reopened.findTrack(track.id)!!.sources.single().available)

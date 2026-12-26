@@ -60,10 +60,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
         store.put("file-edit:$id", "file-edits", edit)
         if (trash != null) files.trash(location, trash) else files.delete(location)
         library.setSourceAvailability(setOf(source.id), false)
-        val completed = edit.copy(applied = true, writing = false)
-        store.put("file-edit:$id", "file-edits", completed)
-        localSources.scan(files.scanLocation(location), force = true)
-        completed
+        scan(settle(edit.copy(applied = true), location))
     } }
 
     override suspend fun fileName(trackId: String): String = withContext(Dispatchers.IO) {
@@ -90,7 +87,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
     override suspend fun trimHistory(maxAgeMs: Long, maxBytes: Long) = edits.withLock { withContext(Dispatchers.IO) {
         require(maxAgeMs >= 0 && maxBytes >= 0) { "Undo retention limits cannot be negative" }
         val records = history()
-        val removable = records.filter { !it.writing && !it.needsRecovery && (it.applied || it.undone) }
+        val removable = records.filter { !it.writing && !it.needsRecovery && (it.applied || it.undone) && !library.isEditingCopies(it.trackId) }
         val expired = removable.filter { it.createdAt < now() - maxAgeMs }.toMutableSet()
         val newest = removable.lastOrNull { !it.undone && it !in expired }?.id
         fun size(edit: LocalFileEdit) = files.storedSize(File(edit.backupPath), edit.originalHash) +
@@ -102,6 +99,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
             expired += edit
             retainedBytes -= size(edit)
         }
+        val saves = if (expired.isEmpty()) emptyMap() else store.list<LocalFileEdit>("file-edits").filter { it.group.isNotEmpty() }.groupBy { it.group to it.trackId }
         var purging = true
         for (edit in expired) {
             // A trashed file that can't be deleted yet, for example while the server is unreachable, keeps its edit for the next trim.
@@ -113,7 +111,11 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
             }
             Files.deleteIfExists(File(edit.backupPath).toPath())
             if (edit.stagedPath.isNotBlank()) Files.deleteIfExists(File(edit.stagedPath).toPath())
-            store.database.records().delete("file-edit:${edit.id}")
+            store.transaction {
+                if (!edit.undone) for (other in saves[edit.group to edit.trackId].orEmpty()) store.read<LocalFileEdit>("file-edit:${other.id}")
+                    ?.let { store.put("file-edit:${it.id}", "file-edits", it.copy(otherBackupRemoved = true)) }
+                store.database.records().delete("file-edit:${edit.id}")
+            }
         }
         val referenced = records.map { File(it.backupPath).canonicalPath }.toSet()
         for (file in backups.listFiles().orEmpty()) {
@@ -126,35 +128,56 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
 
     override suspend fun recover() = edits.withLock {
         history().filter { !it.undone && (!it.applied || it.writing) }.forEach { edit ->
-            if (edit.operation == FileEditOperation.DELETE) {
-                recoverDeletion(edit)
-                return@forEach
-            }
-            if (edit.operation == FileEditOperation.RENAME) {
-                recoverRename(edit)
-                return@forEach
-            }
-            val hash = withContext(Dispatchers.IO) {
-                if (files.exists(edit.sourcePath)) sourceHash(edit.sourcePath, edit.originalHash) else null
-            }
-            if (edit.applied && hash == edit.originalHash) {
-                store.put("file-edit:${edit.id}", "file-edits", edit.copy(undone = true, writing = false, needsRecovery = false, recoveryHash = null))
-                localSources.scan(files.scanLocation(edit.sourcePath), force = true)
-            } else if (!edit.applied && hash == edit.editedHash) applyPrepared(edit.id)
-            else if (edit.writing) {
-                val interrupted = hash != if (edit.applied) edit.editedHash else edit.originalHash
-                store.put("file-edit:${edit.id}", "file-edits", edit.copy(writing = interrupted,
-                    needsRecovery = interrupted, recoveryHash = if (interrupted) hash else null))
+            when (edit.operation) {
+                FileEditOperation.DELETE -> recoverDeletion(edit)
+                FileEditOperation.RENAME -> recoverRename(edit)
+                FileEditOperation.CONTENT -> recoverContent(edit)
             }
         }
+    }
+
+    override suspend fun repeatScans() = edits.withLock {
+        for (edit in history()) if (edit.pendingScan.isNotEmpty())
+            // An unreachable server leaves the other scans for the next time too, so it costs one timeout rather than one each.
+            try { scan(edit) } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { if (files.unreachable(failure)) break }
+    }
+
+    private suspend fun recoverContent(edit: LocalFileEdit) {
+        val hash = withContext(Dispatchers.IO) {
+            if (files.exists(edit.sourcePath)) sourceHash(edit.sourcePath, edit.originalHash) else null
+        }
+        if (edit.applied && hash == edit.originalHash) settle(edit.copy(undone = true), edit.sourcePath)
+        else if (!edit.applied && hash == edit.editedHash) {
+            settle(edit.copy(applied = true), edit.sourcePath)
+            withContext(Dispatchers.IO) { Files.deleteIfExists(File(edit.stagedPath).toPath()) }
+        } else if (edit.writing) {
+            val interrupted = hash != if (edit.applied) edit.editedHash else edit.originalHash
+            store.put("file-edit:${edit.id}", "file-edits", edit.copy(writing = interrupted,
+                needsRecovery = interrupted, recoveryHash = if (interrupted) hash else null))
+        }
+    }
+
+    /**
+     * Records that the file of [edit] is where and what it should be, which leaves only the [scan] of [location]. A server can fail that
+     * scan, and repeating the edit instead would refuse the file as changed.
+     */
+    private suspend fun settle(edit: LocalFileEdit, location: String): LocalFileEdit =
+        edit.copy(writing = false, needsRecovery = false, recoveryHash = null, pendingScan = location).also { store.put("file-edit:${it.id}", "file-edits", it) }
+
+    private suspend fun scan(settled: LocalFileEdit): LocalFileEdit {
+        localSources.scan(files.scanLocation(settled.pendingScan), force = true)
+        // The scan or the song's other copy can have changed the record meanwhile.
+        store.transaction {
+            store.read<LocalFileEdit>("file-edit:${settled.id}")?.let { store.put("file-edit:${it.id}", "file-edits", it.copy(pendingScan = "")) }
+        }
+        return settled.copy(pendingScan = "")
     }
 
     /** Moves a trashed file back to where it was deleted from. */
     private suspend fun untrash(edit: LocalFileEdit) {
         files.untrash(edit.trashPath, edit.sourcePath)
         files.relocate(library, edit.trackId, edit.sourceId, edit.sourcePath, edit.sourcePath)
-        localSources.scan(files.scanLocation(edit.sourcePath), force = true)
-        store.put("file-edit:${edit.id}", "file-edits", edit.copy(undone = true, writing = false, needsRecovery = false, recoveryHash = null))
+        scan(settle(edit.copy(undone = true), edit.sourcePath))
     }
 
     /**
@@ -165,11 +188,9 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
      */
     private suspend fun recoverTrashed(edit: LocalFileEdit) {
         val atSource = files.exists(edit.sourcePath)
-        if (atSource) localSources.scan(files.scanLocation(edit.sourcePath), force = true)
-        else library.setSourceAvailability(setOf(edit.sourceId), false)
+        if (!atSource) library.setSourceAvailability(setOf(edit.sourceId), false)
         val undone = atSource && !files.exists(edit.trashPath)
-        store.put("file-edit:${edit.id}", "file-edits", edit.copy(applied = edit.applied || !undone, undone = undone, writing = false,
-            needsRecovery = false, recoveryHash = null))
+        settle(edit.copy(applied = edit.applied || !undone, undone = undone), edit.sourcePath)
     }
 
     private suspend fun recoverDeletion(edit: LocalFileEdit) = withContext(Dispatchers.IO) {
@@ -182,8 +203,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
             if (hash == edit.originalHash) {
                 files.completeRestoration(edit.destinationPath)
                 files.relocate(library, edit.trackId, edit.sourceId, edit.sourcePath, edit.destinationPath)
-                localSources.scan(files.scanLocation(edit.destinationPath), force = true)
-                store.put("file-edit:${edit.id}", "file-edits", edit.copy(undone = true, writing = false, needsRecovery = false))
+                settle(edit.copy(undone = true), edit.destinationPath)
             } else store.put("file-edit:${edit.id}", "file-edits", edit.copy(needsRecovery = true, recoveryHash = hash))
             return@withContext
         }
@@ -191,14 +211,11 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
             if (edit.destinationPath.isNotBlank() && edit.destinationPath != edit.sourcePath)
                 files.releaseMove(library, edit.trackId, edit.destinationPath)
             library.setSourceAvailability(setOf(edit.sourceId), false)
-            store.put("file-edit:${edit.id}", "file-edits", edit.copy(applied = true, writing = false, needsRecovery = false,
-                destinationPath = "", recoveryHash = null))
+            settle(edit.copy(applied = true, destinationPath = ""), edit.sourcePath)
         } else {
             val hash = sourceHash(edit.sourcePath, edit.originalHash)
-            if (hash == edit.originalHash) {
-                localSources.scan(files.scanLocation(edit.sourcePath), force = true)
-                store.put("file-edit:${edit.id}", "file-edits", edit.copy(undone = true, writing = false, needsRecovery = false))
-            } else store.put("file-edit:${edit.id}", "file-edits", edit.copy(needsRecovery = true, recoveryHash = hash))
+            if (hash == edit.originalHash) settle(edit.copy(undone = true), edit.sourcePath)
+            else store.put("file-edit:${edit.id}", "file-edits", edit.copy(needsRecovery = true, recoveryHash = hash))
         }
     }
 
@@ -235,11 +252,10 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
                 }
                 if (edit.operation == FileEditOperation.RENAME) {
                     if (files.name(location) != edit.originalName) files.rename(location, edit.originalName)
-                    finishRename(edit, undone = true)
+                    scan(finishRename(edit, undone = true))
                     return@withContext
                 }
-                store.put("file-edit:$editId", "file-edits", edit.copy(undone = true, writing = false, needsRecovery = false, recoveryHash = null))
-                localSources.scan(files.scanLocation(location), force = true)
+                scan(settle(edit.copy(undone = true), location))
                 if (edit.stagedPath.isNotBlank()) Files.deleteIfExists(File(edit.stagedPath).toPath())
                 Unit
             } finally { Files.deleteIfExists(staged); Files.deleteIfExists(previous.toPath()) }
@@ -271,9 +287,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
                 store.put("file-edit:$editId", "file-edits", edit.copy(writing = true))
                 replaceSafely(edit.sourcePath, staged, File(edit.backupPath), edit.originalHash, edit.partial)
             }
-            val completed = edit.copy(applied = true, writing = false, needsRecovery = false, recoveryHash = null)
-            store.put("file-edit:$editId", "file-edits", completed)
-            localSources.scan(files.scanLocation(edit.sourcePath), force = true)
+            val completed = scan(settle(edit.copy(applied = true), edit.sourcePath))
             Files.deleteIfExists(File(edit.stagedPath).toPath())
             completed
     }
@@ -303,8 +317,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
                     files.reserveMove(library, edit.trackId, location)
                 }
                 files.relocate(library, edit.trackId, edit.sourceId, edit.sourcePath, restored)
-                localSources.scan(files.scanLocation(restored), force = true)
-                store.put("file-edit:$editId", "file-edits", edit.copy(destinationPath = restored, undone = true, writing = false))
+                scan(settle(edit.copy(destinationPath = restored, undone = true), restored))
                 return@withContext
             }
             if (edit.operation == FileEditOperation.RENAME) {
@@ -324,13 +337,12 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
                 Files.copy(backup.toPath(), staged, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
                 store.put("file-edit:$editId", "file-edits", edit.copy(writing = true))
                 replaceSafely(edit.sourcePath, staged.toFile(), previous, edit.editedHash, edit.partial)
-                localSources.scan(files.scanLocation(edit.sourcePath), force = true)
-                store.put("file-edit:$editId", "file-edits", edit.copy(undone = true, writing = false, needsRecovery = false, recoveryHash = null))
+                scan(settle(edit.copy(undone = true), edit.sourcePath))
             } finally { Files.deleteIfExists(staged); Files.deleteIfExists(previous.toPath()) }
         }
     }
 
-    override suspend fun editTags(trackId: String, metadata: TrackMetadata): LocalFileEdit = applyFresh(prepareTags(trackId, metadata))
+    override suspend fun editTags(trackId: String, metadata: TrackMetadata, group: String): LocalFileEdit = applyFresh(prepareTags(trackId, metadata, group))
 
     override suspend fun rename(trackId: String, name: String): LocalFileEdit = edits.withLock { withContext(Dispatchers.IO) {
         require(name.isNotBlank() && name != "." && name != ".." && name.none { it == '/' || it == '\\' || it == '\u0000' }) { "Choose a file name without folders" }
@@ -354,17 +366,15 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
         store.put("file-edit:$id", "file-edits", edit)
         files.reserveMove(library, trackId, destination)
         files.rename(location, name)
-        finishRename(edit, undone = false)
+        scan(finishRename(edit, undone = false))
     } }
 
+    /** Points the song at its renamed file; the [scan] is left to the caller. */
     private suspend fun finishRename(edit: LocalFileEdit, undone: Boolean): LocalFileEdit {
         val location = if (undone) edit.sourcePath else edit.destinationPath
         val sourceId = if (undone) files.movedSourceId(edit.sourceId, edit.destinationPath) else edit.sourceId
         files.relocate(library, edit.trackId, sourceId, if (undone) edit.destinationPath else edit.sourcePath, location)
-        localSources.scan(files.scanLocation(location), force = true)
-        val completed = edit.copy(applied = true, undone = undone, writing = false, needsRecovery = false, recoveryHash = null)
-        store.put("file-edit:${edit.id}", "file-edits", completed)
-        return completed
+        return settle(edit.copy(applied = true, undone = undone), location)
     }
 
     private suspend fun undoRename(edit: LocalFileEdit) {
@@ -375,7 +385,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
         store.put("file-edit:${edit.id}", "file-edits", edit.copy(writing = true))
         files.reserveMove(library, edit.trackId, edit.sourcePath)
         files.rename(edit.destinationPath, edit.originalName)
-        finishRename(edit, undone = true)
+        scan(finishRename(edit, undone = true))
     }
 
     private suspend fun recoverRename(edit: LocalFileEdit) = withContext(Dispatchers.IO) {
@@ -398,14 +408,14 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
         }
     }
 
-    override suspend fun editTags(trackIds: List<String>, changes: TagChanges): List<LocalFileEdit> {
+    override suspend fun editTags(trackIds: List<String>, changes: TagChanges, group: String): List<LocalFileEdit> {
         val completed = mutableListOf<LocalFileEdit>()
-        val failures = mutableListOf<String>()
+        val failures = mutableMapOf<String, String>()
         for (id in trackIds.distinct()) {
             val track = library.findTrack(id)
             try {
                 requireNotNull(track) { "Track is missing" }
-                completed += applyFresh(prepare(id) { tag ->
+                completed += applyFresh(prepare(id, group) { tag ->
                     changes.title?.let { tag.setField(FieldKey.TITLE, it) }
                     changes.artist?.let { tag.replaceArtist(it) }
                     changes.album?.let { tag.setFieldOrDelete(FieldKey.ALBUM, it) }
@@ -426,14 +436,14 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
                 val name = track?.sources?.firstOrNull { it.kind == SourceKind.LOCAL }?.location
                     ?.let { location -> try { files.name(location) } catch (_: Exception) { null } }
                     ?: track?.metadata?.title?.takeIf { it.isNotBlank() } ?: id
-                failures += "$name: ${error.message ?: "Edit failed"}"
+                failures[id] = "$name: ${error.message ?: "Edit failed"}"
             }
         }
-        if (failures.isNotEmpty()) throw IOException("${completed.size} songs saved. ${failures.size} edits failed:\n${failures.joinToString("\n")}")
+        if (failures.isNotEmpty()) throw BulkEditException(completed.size, failures)
         return completed
     }
 
-    override suspend fun replaceArtwork(trackId: String, original: ByteArray): LocalFileEdit {
+    override suspend fun replaceArtwork(trackId: String, original: ByteArray, group: String): LocalFileEdit {
         val bytes = me.d3sox.nevumi.artwork.artworkPreview(original)
         val mime = ImageFormats.getMimeTypeForBinarySignature(bytes)
         require(mime in setOf("image/png", "image/jpeg")) { "Choose a PNG or JPEG image" }
@@ -446,10 +456,10 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
             binaryData = bytes; mimeType = mime; pictureType = 3
             this.width = width; this.height = height
         }
-        return applyFresh(prepare(trackId) { tag -> tag.deleteArtworkField(); tag.setField(artwork) })
+        return applyFresh(prepare(trackId, group) { tag -> tag.deleteArtworkField(); tag.setField(artwork) })
     }
 
-    suspend fun prepareTags(trackId: String, metadata: TrackMetadata): LocalFileEdit = prepare(trackId) { tag ->
+    suspend fun prepareTags(trackId: String, metadata: TrackMetadata, group: String = ""): LocalFileEdit = prepare(trackId, group) { tag ->
         tag.setField(FieldKey.TITLE, metadata.title)
         tag.replaceArtist(metadata.artist)
         tag.setFieldOrDelete(FieldKey.ALBUM, metadata.album)
@@ -476,7 +486,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
 
     private fun Tag.setFieldOrDelete(key: FieldKey, value: String) = if (value.isEmpty()) deleteField(key) else setField(key, value)
 
-    private suspend fun prepare(trackId: String, change: (Tag) -> Unit): LocalFileEdit = edits.withLock {
+    private suspend fun prepare(trackId: String, group: String, change: (Tag) -> Unit): LocalFileEdit = edits.withLock {
         withContext(Dispatchers.IO) {
             val track = requireNotNull(library.findTrack(trackId)) { "Track is missing" }
             val source = editableSource(track)
@@ -504,7 +514,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
                 if (containerTag is WavTag) containerTag.syncToInfoFromId3Overwrite()
                 audio.commit()
                 AudioFileIO.read(staged.toFile())
-                val result = LocalFileEdit(id, trackId, location, backup.path, files.contentHash(backup, location), files.contentHash(staged.toFile(), location), staged.toString(), now(), sourceId = source.id, providerId = files.providerId)
+                val result = LocalFileEdit(id, trackId, location, backup.path, files.contentHash(backup, location), files.contentHash(staged.toFile(), location), staged.toString(), now(), sourceId = source.id, providerId = files.providerId, group = group)
                 store.put("file-edit:$id", "file-edits", result)
                 prepared = true
                 result

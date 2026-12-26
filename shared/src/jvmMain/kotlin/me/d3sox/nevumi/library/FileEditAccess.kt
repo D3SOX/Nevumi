@@ -42,6 +42,8 @@ interface FileEditAccess {
     fun renamedLocation(location: String, name: String): String
     suspend fun rename(location: String, name: String)
     fun scanLocation(location: String): String
+    /** Whether [failure] is about the whole provider rather than one file, so the next file would fail the same way. */
+    fun unreachable(failure: Exception): Boolean = false
     fun deleted(location: String): Boolean = !exists(location)
     suspend fun delete(location: String) { throw UnsupportedOperationException("Deleting this file is unavailable") }
     suspend fun restoreDeleted(location: String, original: File, name: String, folder: String,

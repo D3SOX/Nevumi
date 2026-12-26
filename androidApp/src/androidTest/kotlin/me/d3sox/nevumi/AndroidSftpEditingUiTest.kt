@@ -97,7 +97,7 @@ class AndroidSftpEditingUiTest {
                     .performScrollToNode(hasTestTag("track-row:${track.id}"))
                 compose.onNodeWithContentDescription("Track options: Northern Light").performClick()
                 compose.onNodeWithText("File actions").performClick()
-                compose.onNodeWithText("Edit server tags").performClick()
+                compose.onNodeWithText("Edit tags").performClick()
                 compose.waitUntil(5_000) { compose.onAllNodes(hasText("Northern Light") and hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNode(hasText("Title") and hasSetTextAction()).performTextReplacement("Edited by Android Nevumi")
                 compose.onNodeWithText("Save changes").performClick()

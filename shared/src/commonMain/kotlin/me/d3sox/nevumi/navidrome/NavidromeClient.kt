@@ -163,7 +163,7 @@ class NavidromeClient(
                 kotlinx.coroutines.delay(250)
             }
         }
-        if (finished == null) throw NavidromeRequestException("The music server scan did not finish in time. Refresh the library later.")
+        if (finished == null) throw NavidromeRequestException("The music server scan did not finish in time. Refresh the library later.", connectionFailure = true)
     }
 
     /** Looks up one song without downloading the catalogue; pass the same [releases] map to reuse album lookups across songs. */

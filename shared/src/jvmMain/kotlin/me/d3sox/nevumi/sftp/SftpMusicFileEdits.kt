@@ -4,7 +4,9 @@ import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.storage.MusicStore
 import me.d3sox.nevumi.navidrome.NavidromeClient
 import me.d3sox.nevumi.navidrome.NavidromeChanges
+import me.d3sox.nevumi.navidrome.NavidromeRequestException
 import me.d3sox.nevumi.navidrome.ServerSong
+import me.d3sox.nevumi.navidrome.serverUnavailable
 import java.io.File
 import java.io.FilterInputStream
 import java.io.InputStream
@@ -118,6 +120,11 @@ private class SftpFileEditAccess(val remote: SftpFiles, profile: SftpProfile, pr
         written = normalize(location) to staged
     }
     override fun scanLocation(location: String) = normalize(location)
+    override fun unreachable(failure: Exception) = when (failure) {
+        is NavidromeRequestException -> failure.serverUnavailable
+        is SftpFailure -> failure.kind != SftpFailure.Kind.FILE_OPERATION && failure.kind != SftpFailure.Kind.CONFLICT
+        else -> false
+    }
     override fun renamedLocation(location: String, name: String): String =
         normalize(folder(location).let { if (it.isBlank()) name else "$it/$name" })
     override suspend fun rename(location: String, name: String) = remote.rename(normalize(location), renamedLocation(location, name))
