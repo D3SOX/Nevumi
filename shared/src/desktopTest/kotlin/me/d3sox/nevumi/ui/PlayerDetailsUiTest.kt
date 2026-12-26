@@ -162,7 +162,8 @@ class PlayerDetailsUiTest {
                 query: me.d3sox.nevumi.lyrics.LyricsQuery?): me.d3sox.nevumi.lyrics.Lyrics? = null
         }
         val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), lyrics = lyrics)
-        var width by mutableStateOf(540.dp)
+        var width by mutableStateOf(640.dp)
+        var audioInfo by mutableStateOf("WAV · 706 kb/s · 44.1 kHz")
         var fontScale by mutableFloatStateOf(1f)
         var effectsOpened = 0
         try {
@@ -170,7 +171,7 @@ class PlayerDetailsUiTest {
                 setContent {
                     CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                         MaterialTheme {
-                            PlayerToolbar(controller, "WAV · 706 kb/s · 44.1 kHz", onOutput = {}, onVisualizer = {},
+                            PlayerToolbar(controller, audioInfo, onOutput = {}, onVisualizer = {},
                                 onAudioEffects = { effectsOpened++ }, onPlaybackSettings = {}, onQueue = {}, modifier = Modifier.width(width).testTag("test-toolbar"))
                         }
                     }
@@ -191,9 +192,13 @@ class PlayerDetailsUiTest {
                 onNodeWithContentDescription("Audio effects").performClick()
                 runOnIdle { assertEquals(1, effectsOpened); width = 320.dp }
                 assertInfo(inline = false)
-                runOnIdle { width = 440.dp }
-                assertInfo(inline = true)
+                runOnIdle { audioInfo = "MP3 · 32 kb/s · 48 kHz · 131 BPM · G" }
+                assertInfo(inline = false)
+                onNodeWithTag("playing-audio-info").assertTextEquals("MP3 · 32 kb/s · 48 kHz · 131 BPM · G")
                 runOnIdle { fontScale = 2f }
+                assertInfo(inline = false)
+                onNodeWithTag("playing-audio-info").assertTextEquals("MP3 · 32 kb/s\n48 kHz · 131 BPM · G")
+                runOnIdle { width = 640.dp }
                 assertInfo(inline = false)
                 runOnIdle { fontScale = 1f; width = 272.dp }
                 val toolbar = onNodeWithTag("test-toolbar").fetchSemanticsNode().boundsInRoot
