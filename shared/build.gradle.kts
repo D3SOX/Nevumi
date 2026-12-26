@@ -83,6 +83,7 @@ kotlin {
                 implementation(libs.camera.view)
                 implementation(libs.zxing.core)
                 implementation(libs.media3.exoplayer)
+                implementation(libs.media3.datasource.okhttp)
                 implementation(libs.media3.session)
             }
         }

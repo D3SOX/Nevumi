@@ -21,6 +21,7 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import java.util.concurrent.atomic.AtomicReference
@@ -31,6 +32,8 @@ import kotlin.coroutines.resume
 import kotlin.time.TimeSource
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.*
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
 
 /** A local decoder. The owning session coordinates audio focus for all overlapping decoders. */
 @UnstableApi
@@ -122,9 +125,11 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
 
     private var bitPerfect = false
 
+    private val sources = DefaultDataSource.Factory(appContext, OkHttpDataSource.Factory { streamHttp.newCall(it) })
+
     private fun createPlayer() = ExoPlayer.Builder(appContext,
         NevumiAudioRenderersFactory(appContext, outputMonitor, effects::get, meter, replayGain::get, { mix }, bitPerfect, clock = clock, exactPositions = { automix }),
-        DefaultMediaSourceFactory(appContext, ExactMp3Extractors(DefaultDataSource.Factory(appContext)) { automix }))
+        DefaultMediaSourceFactory(sources, ExactMp3Extractors(sources) { automix }))
         .setLoadControl(localFileLoadControl())
         .setAudioAttributes(AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .setUsage(C.USAGE_MEDIA).build(), false).build().also { created ->
@@ -376,6 +381,14 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
         }
     }
 }
+
+/**
+ * Opens streams for all decoders. Media3's own client waits eight seconds for a server's IPv6 address that does not answer before it
+ * tries the IPv4 one, while OkHttp tries the next address after a quarter of a second. HTTP/2 would send all songs over one
+ * connection, where the rest of a skipped song still arrives before the next one starts. Like Media3's client, this one does not
+ * follow redirects between HTTPS and HTTP.
+ */
+private val streamHttp by lazy { OkHttpClient.Builder().protocols(listOf(Protocol.HTTP_1_1)).followSslRedirects(false).build() }
 
 /**
  * Media3 reads a local file again only once less than a second of it is buffered. Behind Bluetooth's output latency the
