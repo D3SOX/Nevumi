@@ -50,7 +50,7 @@ class ArtworkMotionUiTest {
                 val final = width()
                 assertTrue(middle > original && middle < final, "A beat should animate through intermediate sizes")
                 assertTrue(final > original * 1.08f, "A strong beat must be easy to see: $original / $final")
-                assertTrue(settled - original > .9f * (final - original), "A cover must keep up with beats instead of trailing them: $settled / $final")
+                assertTrue(kotlin.math.abs(settled - final) < .1f * (final - original), "A cover must keep up with beats instead of trailing them: $settled / $final")
                 runOnIdle { levels.value = 0f }
                 mainClock.advanceTimeBy(160)
                 assertTrue(kotlin.math.abs(width() - original) < .5f, "Silence returns to the normal cover size")

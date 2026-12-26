@@ -37,7 +37,9 @@ internal class MpvBeats : AutoCloseable {
                         else if (line.startsWith("$LEVEL=")) seconds?.let { start ->
                             // Silence has a level of "-inf", which is no number to Kotlin.
                             val decibels = line.substringAfter('=').trim().toDoubleOrNull() ?: Double.NEGATIVE_INFINITY
-                            meter.add(start * 1_000, 10.0.pow(decibels / 20))
+                            val bass = 10.0.pow(decibels / 20)
+                            // Any program on this computer can send something here, and a "NaN" would stay in the average for good.
+                            if (start.isFinite() && bass.isFinite()) meter.add(start * 1_000, bass)
                             seconds = null
                         }
                     }

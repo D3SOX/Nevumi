@@ -242,6 +242,8 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         checked(native.mpv_set_property_string(handle, "playlist-start", startIndex.toString()))
         val playlist = tracks.joinToString("\n", prefix = "memory://#EXTM3U\n", postfix = "\n") { mpvLocation(it.location) }
         command("loadlist", playlist, "replace")
+        // What was measured ahead in the song before is no longer heard.
+        beats?.meter?.clear()
         pendingLoad = PendingLoad(longProperty("playlist/$startIndex/id"), positionMs.coerceAtLeast(0), play, tracks[startIndex].entryId)
         if (repeatPlays != null) repeatedEntryId = selected.entryId
         mutableStatus.value = PlaybackStatus(selected.id, positionMs = positionMs.coerceAtLeast(0), entryId = selected.entryId,
@@ -404,12 +406,12 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
     }
     override fun setAudioLevelEnabled(enabled: Boolean): Unit = synchronized(lock) {
         if (closed || enabled == (beats != null)) return
+        mutableAudioLevel.value = 0f
         val previous = beats
         // The cover stands still where the beats cannot be measured, while the song has to play on.
         beats = if (enabled) runCatching { MpvBeats() }.getOrNull() else null
         try { applyAudioFilters() } catch (_: Exception) { beats?.close(); beats = null; applyAudioFilters() }
         finally { previous?.close() }
-        mutableAudioLevel.value = 0f
         val current = beats ?: return
         scope.launch { followBeats(current) }
     }
