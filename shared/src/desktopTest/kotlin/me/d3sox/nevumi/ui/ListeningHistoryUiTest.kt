@@ -97,6 +97,7 @@ class ListeningHistoryUiTest {
                     onNode(hasText(name) and hasAnyAncestor(hasTestTag("statistics-ranking"))).performClick()
                     onNodeWithText("Northern Light").assertIsDisplayed()
                     assertLibraryBackInHeader()
+                    assertLibraryTitle(name)
                     onNode(hasText(name) and !hasAnyAncestor(hasTestTag("statistics-most-played"))).assertDoesNotExist()
                     captureUiSnapshot("statistics-${category.lowercase()}-header")
                     onNodeWithText("Back to rankings").assertDoesNotExist()

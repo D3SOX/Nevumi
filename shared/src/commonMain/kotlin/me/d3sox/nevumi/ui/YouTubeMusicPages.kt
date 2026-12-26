@@ -78,14 +78,19 @@ internal val LocalOpenYouTubePage = compositionLocalOf<(YouTubeCollection) -> Un
 /** Opens the YouTube Music page of a video's artist or album, given the video's ID, once YouTube names it. */
 internal val LocalOpenYouTubeLinkedPage = compositionLocalOf<(String, YouTubeCollectionKind) -> Unit> { { _, _ -> } }
 
-/** Looks up a video's artist or album on a scope that outlives the menu it was picked in, and hands its page to [open]. */
+/**
+ * Looks up a video's artist or album on a scope that outlives the menu it was picked in, and hands its page to [open]. Covering the
+ * page it was picked on ends the lookup, so neither its result nor its error shows up on another page.
+ */
 @Composable
 internal fun rememberYouTubeLinkedPageOpener(controller: MusicController, open: (YouTubeCollection) -> Unit): (String, YouTubeCollectionKind) -> Unit {
     val scope = rememberCoroutineScope()
     val latest by rememberUpdatedState(open)
+    val active = LocalNavigationActive.current
+    var lookup by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(active) { if (!active) lookup?.cancel() }
     return remember(controller, scope) {
         // Only the last pick opens, even when an earlier lookup answers after it.
-        var lookup: Job? = null
         { videoId, kind -> lookup?.cancel(); lookup = scope.launch { controller.youTubePage(videoId, kind)?.let { latest(it) } } }
     }
 }
@@ -117,9 +122,8 @@ internal fun YouTubePageHost(state: AppState, controller: MusicController, botto
     val focus = LocalFocusManager.current
     // The search field below would otherwise keep taking typed keys.
     val open: (YouTubeCollection) -> Unit = { collection -> focus.clearFocus(); pages = pages + OpenedYouTubePage(collection, pages.size) }
+    val openLinked = rememberYouTubeLinkedPageOpener(controller, open)
     val active = LocalNavigationActive.current
-    // A lookup that ends behind another page is dropped, or it would take the focus from that page.
-    val openLinked = rememberYouTubeLinkedPageOpener(controller) { if (active) open(it) }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(if (pages.isEmpty()) Modifier else Modifier.clearAndSetSemantics {})) {
             CompositionLocalProvider(LocalOpenYouTubePage provides open, LocalOpenYouTubeLinkedPage provides openLinked,
