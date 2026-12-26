@@ -90,7 +90,9 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
     }
     // An sc-gate-dl updated since it was set up may offer the feed now. Loading it finds that out.
     val feedShown = state.soundCloud != null && HomeSectionId.SOUNDCLOUD_FEED !in state.preferences.disabledHomeSections
-    LaunchedEffect(state.soundCloud?.baseUrl, state.soundCloud?.feed, feedShown) { if (feedShown) controller.soundCloudController.refreshFeed() }
+    // Home stays composed below other pages, so coming back to it checks for new uploads too.
+    val feedVisible = feedShown && LocalNavigationActive.current
+    LaunchedEffect(state.soundCloud?.baseUrl, state.soundCloud?.feed, feedVisible) { if (feedVisible) controller.soundCloudController.refreshFeed() }
     val navigate = LocalLibraryNavigate.current
     val homeQueues = remember(state.savedQueues) { state.savedQueues.filter { it.kind != me.d3sox.nevumi.queue.SavedQueueKind.RECOVERY } }
     val catalog = rememberDerived("home-catalog", emptyList(), listOf(tracks)) { tracks.associateBy { it.id } }

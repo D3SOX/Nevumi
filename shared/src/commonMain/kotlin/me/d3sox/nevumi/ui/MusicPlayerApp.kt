@@ -218,9 +218,13 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         var savedQueueRequest by rememberSaveable { mutableIntStateOf(0) }
         fun openSavedQueues(id: String?) { savedQueue = id; savedQueueRequest++; page = AppPage.SAVED_QUEUES }
         var searchFocus by remember { mutableIntStateOf(0) }
+        var keepLibrary by remember { mutableStateOf(true) }
+        LaunchedEffect(page) { if (page == AppPage.LIBRARY) keepLibrary = true }
         LaunchedEffect(shortcuts) {
             shortcuts?.searches?.collect {
                 recapYear = null
+                // The launcher can open search over a dialog in the library, which must not stay on top of it.
+                if (page == AppPage.LIBRARY) keepLibrary = false
                 page = AppPage.SEARCH; searchFocus++
                 scope.launch { playerSheet.animateTo(PlayerPanel.MINI, spring()) }
             }
@@ -233,7 +237,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                 .fillMaxSize().testTag("app-navigation")) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                 AnimatedNavigation(page, AppPage.LIBRARY, canGoBack = page != AppPage.LIBRARY, onBack = ::closePage,
-                    depth = { when (it) { AppPage.LIBRARY -> 0; AppPage.SETTINGS -> 1; else -> 2 } }) { destination ->
+                    depth = { when (it) { AppPage.LIBRARY -> 0; AppPage.SETTINGS -> 1; else -> 2 } }, keepParent = keepLibrary) { destination ->
                 when (destination) {
                     AppPage.SEARCH -> Box(Modifier.fillMaxSize()) {
                         Box(Modifier.fillMaxSize().then(if (miniPlayer && playerSheet.targetValue != PlayerPanel.MINI) Modifier.clearAndSetSemantics {} else Modifier)) {
