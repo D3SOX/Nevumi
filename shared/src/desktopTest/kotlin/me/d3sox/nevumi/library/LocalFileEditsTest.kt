@@ -1146,7 +1146,7 @@ class LocalFileEditsTest {
     }
 
     @Test
-    fun undoAndRenameAreRecordedWhenTheRescanAfterwardsFails() = runBlocking {
+    fun undoAndRenameAreRecordedWhenTheRescanFailsAndRecoveryRepeatsIt() = runBlocking {
         val directory = Files.createTempDirectory("local-edit-scan")
         val store = openMusicStore(directory.resolve("library.db").toString())
         try {
@@ -1156,30 +1156,37 @@ class LocalFileEditsTest {
             val files = LocalFiles(library)
             val track = files.scan(audio.toString()).single()
             var failing = false
+            var scans = 0
             val edits = LocalFileEdits(store, library, directory.resolve("edits").toString(), localSources = object : LocalSources by files {
                 override suspend fun scan(location: String, force: Boolean, onProgress: suspend (LocalScanProgress) -> Unit): List<Track> {
                     if (failing) throw java.io.IOException("Rescan failed")
+                    scans++
                     return files.scan(location, force, onProgress)
                 }
             })
-            suspend fun withoutRescan(action: suspend () -> Unit) {
+            /** Runs [action] with a failing rescan and returns the edit it left behind, whose rescan the next start repeats once. */
+            suspend fun withoutRescan(action: suspend () -> Unit): LocalFileEdit {
                 failing = true
                 assertEquals("Rescan failed", assertFailsWith<java.io.IOException> { action() }.message)
                 failing = false
+                val left = edits.history().last()
+                scans = 0
+                repeat(2) { edits.recover() }
+                assertEquals(1, scans)
+                assertEquals(left.copy(writing = false), edits.history().last())
+                return left
             }
             for (edit in listOf<suspend () -> LocalFileEdit>({ edits.editTags(track.id, track.metadata.copy(title = "Edited")) }, { edits.delete(track.id) })) {
                 val id = edit().id
-                withoutRescan { edits.undo(id) }
+                assertEquals(true, withoutRescan { edits.undo(id) }.undone)
                 assertEquals(-1L, Files.mismatch(original, audio))
-                assertEquals(true, edits.history().last().undone)
-                files.scan(audio.toString(), force = true)
+                val restored = library.findTrack(track.id)!!
+                assertEquals("Northern Light" to true, restored.metadata.title to restored.sources.single().available)
             }
-            withoutRescan { edits.rename(track.id, "renamed.flac") }
-            val renamed = edits.history().last()
-            assertEquals(true, renamed.applied && !renamed.writing)
-            withoutRescan { edits.undo(renamed.id) }
+            val renamed = withoutRescan { edits.rename(track.id, "renamed.flac") }
+            assertEquals(true, renamed.applied && !renamed.undone)
+            assertEquals(true, withoutRescan { edits.undo(renamed.id) }.undone)
             assertEquals(-1L, Files.mismatch(original, audio))
-            assertEquals(true, edits.history().last().undone)
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
 

@@ -50,13 +50,17 @@ class SongCopyEditsTest {
     /** Runs when the server is asked to rescan after a file was written. */
     private var onScan: () -> Unit = {}
     private val secrets = mutableMapOf<String, String>()
+    /** The clock that dates the local edits. */
+    private var localTime: () -> Long = System::currentTimeMillis
+    private val profile by lazy { SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), root.resolve(".test-environment/sftp-music").toString(),
+        Files.readString(root.resolve(".test-environment/sftp-fixture/fingerprint"))) }
+    private val authentication by lazy { SftpAuthentication(privateKey = Files.readString(root.resolve(".test-environment/sftp-fixture/client"))) }
     private fun original(extension: String) = root.resolve("androidApp/src/androidTest/assets/fixture.$extension")
     private fun title(file: Path) = AudioFileIO.read(file.toFile()).tag.getFirst(FieldKey.TITLE)
     private fun album(file: Path) = AudioFileIO.read(file.toFile()).tag.getFirst(FieldKey.ALBUM)
 
     /** Connects to the fixture server with a local copy of "Northern Light" linked to the server's. */
     private fun withSongOnBothSides(test: (controller: MusicController, trackId: String, local: Path) -> Unit) {
-        val fixture = root.resolve(".test-environment/sftp-fixture")
         val directory = Files.createTempDirectory("nevumi-song-copies")
         val local = Files.copy(original("flac"), Files.createDirectory(directory.resolve("music")).resolve("local.flac"))
         val store = openMusicStore(directory.resolve("library.db").toString())
@@ -76,13 +80,12 @@ class SongCopyEditsTest {
         val trackId = runBlocking {
             val track = LocalFiles(library).scan(local.toString()).single()
             navidrome.connect("http://127.0.0.1:14536", ServerCredentials("fixture", "fixture-password"))
-            files.connect(SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), root.resolve(".test-environment/sftp-music").toString(),
-                Files.readString(fixture.resolve("fingerprint"))), 1, SftpAuthentication(privateKey = Files.readString(fixture.resolve("client"))))
+            files.connect(profile, 1, authentication)
             library.tracks().firstOrNull { it.id != track.id && it.metadata.title == "Northern Light" }?.let { library.linkTracks(track.id, it.id) }
             track.id
         }
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), navidrome, LocalFiles(library),
-            fileEdits = LocalFileEdits(store, library, directory.resolve("local-edits").toString()), serverFiles = files,
+            fileEdits = LocalFileEdits(store, library, directory.resolve("local-edits").toString(), now = { localTime() }), serverFiles = files,
             preferences = MusicPreferences(store).withOptionsButtons())
         val permissions = Files.getPosixFilePermissions(album)
         try {
@@ -171,9 +174,27 @@ class SongCopyEditsTest {
             Files.setPosixFilePermissions(album, permissions)
             val undo = controller.undoableEdit(controller.state.value.tracks.single { it.id == trackId })!!
             runBlocking { controller.undoFileEdit(undo.id).join() }
+            assertEquals(null, controller.state.value.error)
             assertEquals(-1L, Files.mismatch(original("flac"), server))
             Files.setPosixFilePermissions(album, permissions)
         }
+    }
+
+    @Test
+    fun undoLeavesBothFilesEditedWhenTheServerCannotRestoreItsOwn() = withSongOnBothSides { controller, trackId, local ->
+        // The server's file goes first even when the clock was set back between the two writes.
+        localTime = { System.currentTimeMillis() - 60_000 }
+        runBlocking { controller.editTags(trackId, controller.fileTags(trackId).copy(title = "In both places")).join() }
+        val permissions = Files.getPosixFilePermissions(album)
+        Files.setPosixFilePermissions(album, permissions - PosixFilePermission.OWNER_WRITE)
+        fun undo() = runBlocking { controller.undoFileEdit(controller.undoableEdit(controller.state.value.tracks.single { it.id == trackId })!!.id).join() }
+        undo()
+        assertEquals(false, controller.state.value.error.isNullOrBlank())
+        for (file in listOf(server, local)) assertEquals("In both places", title(file))
+        Files.setPosixFilePermissions(album, permissions)
+        undo()
+        assertEquals(null, controller.state.value.error)
+        for (file in listOf(server, local)) assertEquals(-1L, Files.mismatch(original("flac"), file))
     }
 
     @Test
@@ -282,6 +303,11 @@ class SongCopyEditsTest {
             controller.refreshServer().join()
             withTimeout(10_000) { while (shownTitle() != "In both places") delay(20) }
             assertEquals("Only on this device", title(local))
+            // That edit never reached the server, so undoing it here is complete even with the server back.
+            controller.connectServerFiles(profile, 1, authentication)
+            controller.undoFileEdit(controller.undoableEdit(controller.state.value.tracks.single { it.id == trackId })!!.id).join()
+            assertEquals(null, controller.state.value.error)
+            assertEquals("Northern Light", title(local))
         }
     }
 }

@@ -105,7 +105,7 @@ class FileEditController internal constructor(private val context: ControllerCon
     fun undoFileEdit(editId: String) = context.action(serialized = false) {
         context.update { it.copy(error = null) }
         try {
-            val withoutBackup = copiesWithoutBackup(editId)
+            val chosen = context.state.value.fileEdits.firstOrNull { it.id == editId }
             var failure: Exception? = null
             for (id in savedTogether(editId)) try { journalEditor(id).undo(id) } catch (error: Exception) {
                 rethrowCancellation(error)
@@ -115,9 +115,9 @@ class FileEditController internal constructor(private val context: ControllerCon
             }
             failure?.let { throw it }
             trimFileHistory()
-            if (withoutBackup.isNotEmpty()) throw IOException(if (FileEditTarget.LOCAL in withoutBackup)
-                "Only the file on your server was restored. Nevumi has no backup of this change for the file on this device."
-                else "Only the file on this device was restored. Nevumi has no backup of this change for the file on your server.")
+            if (chosen?.otherBackupRemoved == true) throw IOException(if (onServer(chosen))
+                "Only the file on your server was restored. The undo storage limit removed the backup of the file on this device."
+                else "Only the file on this device was restored. The undo storage limit removed the backup of the file on your server.")
         } finally { context.operations.withLock { loader.refresh() } }
     }
     /** [editId] and the edits of the song's other copies from the same save, the server's first. A server that is no longer connected is left out. */
@@ -125,14 +125,7 @@ class FileEditController internal constructor(private val context: ControllerCon
         val edits = context.state.value.fileEdits
         val chosen = edits.firstOrNull { it.id == editId }?.takeIf { it.group.isNotEmpty() } ?: return listOf(editId)
         return edits.filter { it.id == editId || it.group == chosen.group && it.trackId == chosen.trackId && it.applied && !it.undone && reachable(it) }
-            .map { it.id }
-    }
-    /** The song's copies that undoing [editId] can't restore, because the undo storage limit already removed their half of the save. */
-    private fun copiesWithoutBackup(editId: String): Set<FileEditTarget> {
-        val edits = context.state.value.fileEdits
-        val chosen = edits.firstOrNull { it.id == editId }?.takeIf { it.group.isNotEmpty() } ?: return emptySet()
-        return editableCopies(chosen.trackId) - edits.filter { it.group == chosen.group && it.trackId == chosen.trackId }
-            .mapTo(HashSet()) { if (onServer(it)) FileEditTarget.SERVER else FileEditTarget.LOCAL }
+            .sortedBy { !onServer(it) }.map { it.id }
     }
     fun editTags(trackIds: List<String>, changes: TagChanges) = context.action(serialized = false) {
         context.update { it.copy(error = null) }

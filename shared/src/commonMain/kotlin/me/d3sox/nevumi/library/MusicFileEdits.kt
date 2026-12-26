@@ -28,7 +28,9 @@ data class LocalFileEdit(val id: String, val trackId: String, val sourcePath: St
     /** Where a deletion moved the file, for a provider with its own trash; [backupPath] then holds only what undo compares. */
     val trashPath: String = "",
     /** Shared by every edit of one save, so that undo reverts all copies of a song together. */
-    val group: String = "")
+    val group: String = "",
+    /** The undo storage limit removed the backup of the song's other copy in [group], so undo restores only this one. */
+    val otherBackupRemoved: Boolean = false)
 
 /** Some songs of a bulk edit failed; [failures] holds what went wrong by song ID. */
 class BulkEditException(saved: Int, val failures: Map<String, String>) :
