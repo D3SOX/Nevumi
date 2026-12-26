@@ -37,7 +37,7 @@ internal suspend fun mp3Loudness(file: InputStream, durationMs: Long): AudioAnal
         } else granules.skip(input.bytes, input.start, header)
         samples += FRAME_SAMPLES
     }
-    return curve.finish()
+    return curve.finish(gapMs = (step - 1) * FRAME_SAMPLES * 1_000 / rate)
 }
 
 private const val FRAME_SAMPLES = 1_152
@@ -46,7 +46,7 @@ private const val FRAMES_PER_BAR = 32
 /** Shorter songs have only a few frames for each bar, or none, and take a decoder no time. */
 private const val SHORTEST_MS = 15_000
 /** How much of the start and the end is read completely, as silence usually ends and starts there. */
-private const val EDGE_MS = 10_000
+private const val EDGE_MS = 10_000L
 
 /** Only this part of the spectrum counts. It holds nearly all the energy of music, and the decoders on desktop listen no higher. */
 private const val HIGHEST_HZ = 4_000
@@ -334,10 +334,18 @@ private class LoudnessCurve(private val durationMs: Long) {
         envelope.add(positionMs / SOUND_WINDOW_MS, squares, count)
     }
 
-    /** The result, or null when too much of the song is damaged or missing. */
-    fun finish(): AudioAnalysis? {
+    /**
+     * The result, or null when too much of the song is damaged or missing. Up to [gapMs] lie unread between two frames outside
+     * the start and the end. Sound may begin or stop in there, so edges found there move outwards to never cut it.
+     */
+    fun finish(gapMs: Long): AudioAnalysis? {
         if (endMs < durationMs * 9 / 10 || unreadable * 10 >= read) return null
-        return AudioAnalysis(energy.indices.map { sqrt(energy[it] / counts[it].coerceAtLeast(1)).toFloat().coerceIn(0f, 1f) }, envelope.edges())
+        return AudioAnalysis(energy.indices.map { sqrt(energy[it] / counts[it].coerceAtLeast(1)).toFloat().coerceIn(0f, 1f) },
+            envelope.edges()?.let { edges ->
+                val lastMs = durationMs - EDGE_MS
+                SoundEdges(if (edges.startMs > EDGE_MS) (edges.startMs - gapMs).coerceAtLeast(EDGE_MS) else edges.startMs,
+                    if (edges.endMs < lastMs) (edges.endMs + gapMs).coerceAtMost(lastMs) else edges.endMs)
+            })
     }
 }
 
