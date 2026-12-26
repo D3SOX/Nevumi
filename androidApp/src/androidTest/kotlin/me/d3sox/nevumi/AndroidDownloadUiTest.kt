@@ -59,8 +59,8 @@ class AndroidDownloadUiTest {
             }
             val track = controller.state.value.tracks.first { it.metadata.title == "Northern Light" && it.sources.any { source -> source.kind == SourceKind.SERVER } }
             val row = hasTestTag("track-row:${track.id}")
-            compose.onNode(row, useUnmergedTree = true).performScrollTo()
-            compose.onNode(hasContentDescription("Track options: Northern Light") and hasAnyAncestor(row), useUnmergedTree = true).performClick()
+            compose.onNode(row).performScrollTo()
+            compose.onNode(hasContentDescription("Track options: Northern Light") and hasAnyAncestor(row)).performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithText("Download").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Download").performClick()
             compose.waitUntil(10_000) { controller.state.value.downloads[track.id]?.status == DownloadStatus.COMPLETE }
@@ -69,7 +69,7 @@ class AndroidDownloadUiTest {
             downloaded.inputStream().use { java.io.DataInputStream(it).readFully(header) }
             assertEquals("fLaC", header.toString(Charsets.US_ASCII))
             runBlocking { NavidromeConnection(application.store, http, AndroidCredentialVault(application)).disconnect() }
-            compose.onNode(row, useUnmergedTree = true).performTouchInput { click(center) }
+            compose.onNode(row).performTouchInput { click(center) }
             try {
                 compose.waitUntil(5_000) { controller.state.value.playback.playing && controller.state.value.playback.trackId == track.id }
             } catch (error: Throwable) {

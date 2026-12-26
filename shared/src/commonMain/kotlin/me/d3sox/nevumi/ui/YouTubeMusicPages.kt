@@ -78,14 +78,19 @@ internal val LocalOpenYouTubePage = compositionLocalOf<(YouTubeCollection) -> Un
 /** Opens the YouTube Music page of a video's artist or album, given the video's ID, once YouTube names it. */
 internal val LocalOpenYouTubeLinkedPage = compositionLocalOf<(String, YouTubeCollectionKind) -> Unit> { { _, _ -> } }
 
-/** Looks up a video's artist or album on a scope that outlives the menu it was picked in, and hands its page to [open]. */
+/**
+ * Looks up a video's artist or album on a scope that outlives the menu it was picked in, and hands its page to [open]. Covering the
+ * page it was picked on ends the lookup, so neither its result nor its error shows up on another page.
+ */
 @Composable
 internal fun rememberYouTubeLinkedPageOpener(controller: MusicController, open: (YouTubeCollection) -> Unit): (String, YouTubeCollectionKind) -> Unit {
     val scope = rememberCoroutineScope()
     val latest by rememberUpdatedState(open)
+    val active = LocalNavigationActive.current
+    var lookup by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(active) { if (!active) lookup?.cancel() }
     return remember(controller, scope) {
         // Only the last pick opens, even when an earlier lookup answers after it.
-        var lookup: Job? = null
         { videoId, kind -> lookup?.cancel(); lookup = scope.launch { controller.youTubePage(videoId, kind)?.let { latest(it) } } }
     }
 }

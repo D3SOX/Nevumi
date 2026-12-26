@@ -13,6 +13,11 @@ internal fun ComposeUiTest.assertLibraryBackInHeader() {
     onNodeWithContentDescription("Nevumi logo").assertDoesNotExist()
 }
 
+/** The title the library header shows. The merged tree only has the header's description, and the page below may repeat the title. */
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.assertLibraryTitle(title: String) =
+    onNode(hasText(title) and hasAnyAncestor(hasTestTag("library-header")), useUnmergedTree = true).assertIsDisplayed()
+
 /**
  * Startup recovers files, loads the queue and reads the library twice, which can take several seconds on a busy CI runner. If the test
  * shows the app, this also waits until its library is on the screen, which comes a little after the controller has it.

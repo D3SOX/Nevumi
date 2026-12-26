@@ -60,6 +60,8 @@ class AndroidSettingsUiTest {
                 compose.onNodeWithContentDescription("Back").performClick()
                 compose.waitForIdle()
                 assertEquals(Color.Black, compose.onRoot().captureToImage().toPixelMap()[5, 5])
+                // The sliders save in the background, which can take longer than leaving Settings.
+                compose.waitUntil(5_000) { app.controller.state.value.preferences.pitch in 1.99..2.01 }
                 assertEquals(listOf(SourceKind.DOWNLOAD, SourceKind.LOCAL, SourceKind.SERVER), runBlocking { preferences.load() }.sourcePriority)
                 assertEquals(1.5, runBlocking { preferences.load() }.speed, 0.001)
                 assertEquals(2.0, runBlocking { preferences.load() }.pitch, 0.001)

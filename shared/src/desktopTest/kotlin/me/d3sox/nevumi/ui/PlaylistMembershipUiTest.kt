@@ -367,6 +367,7 @@ class PlaylistMembershipUiTest {
                 // The player panel shows the song the player reports, which follows the queue at its next status update.
                 waitUntil(timeoutMillis = 5_000) { player.state.value.let { state -> val saved = state.youTubeJobs.single().trackId
                     state.queue.entries.single().trackId == saved && state.playback.trackId == saved } }
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("mini-player").fetchSemanticsNodes().isNotEmpty() }
                 onNodeWithTag("mini-player").performClick()
                 onNodeWithContentDescription("Manage playlists").performClick()
                 onNodeWithText("Only songs from this server").assertDoesNotExist()

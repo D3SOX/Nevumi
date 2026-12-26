@@ -43,8 +43,8 @@ class AndroidNotificationPermissionTest {
                 compose.onNodeWithContentDescription("Search your library").performTextInput("Northern Light")
                 compose.onNodeWithContentDescription("Search your library").performImeAction()
                 val row = hasTestTag("track-row:${track.id}")
-                compose.onNode(row, useUnmergedTree = true).performScrollTo()
-                compose.onNode(hasContentDescription("Track options: Northern Light") and hasAnyAncestor(row), useUnmergedTree = true).performClick()
+                compose.onNode(row).performScrollTo()
+                compose.onNode(hasContentDescription("Track options: Northern Light") and hasAnyAncestor(row)).performClick()
                 compose.onNodeWithText("Download").performScrollTo().performClick()
                 compose.waitForIdle()
                 runBlocking {
