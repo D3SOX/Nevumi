@@ -44,6 +44,7 @@ class FileEditingUiTest {
                 waitUntil(timeoutMillis = 3_000) {
                     onAllNodes(hasText("Northern Light") and hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
                 }
+                onNodeWithText("Nevumi can't write to the copy on your server.", substring = true).assertIsDisplayed()
                 onNode(hasText("Artist") and hasSetTextAction()).assertTextContains("Fixture Artist")
                 onNode(hasText("Album") and hasSetTextAction()).performTextReplacement("Edited local album")
                 onNodeWithText("Save changes").performClick()

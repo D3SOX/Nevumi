@@ -75,7 +75,7 @@ private class AndroidFileEditAccess(private val context: Context, private val st
         }
         resolver.notifyChange(uri, null)
     }
-    override fun scanLocation(location: String) = normalize(location)
+    override fun scanLocation(location: String) = if (content(location)) normalize(location) else FileSystemEditAccess.scanLocation(location)
     override fun renamedLocation(location: String, name: String) = if (content(location)) location else FileSystemEditAccess.renamedLocation(location, name)
     override suspend fun rename(location: String, name: String) {
         if (!content(location)) { FileSystemEditAccess.rename(location, name); return }

@@ -107,6 +107,19 @@ class NavidromeClientTest {
     }
 
     @Test
+    fun aBusyServerKeepsItsHttpStatusWhenLoggingInOrLookingUpAFile() = runBlocking {
+        for (busy in listOf("/auth/login", "/api/song/song")) {
+            val http = HttpClient(MockEngine { request ->
+                if (request.url.encodedPath == busy) respond("busy", HttpStatusCode.ServiceUnavailable) else respond("""{"token":"token"}""")
+            })
+            try {
+                val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("test", "test"))
+                assertEquals(503, assertFailsWith<NavidromeRequestException> { client.musicFile("song") }.httpStatus)
+            } finally { http.close() }
+        }
+    }
+
+    @Test
     fun onlyPlainHttpToAnotherMachineIsFlaggedAsSendingThePasswordInClearText() {
         assertEquals(listOf(true, true, true, false, false, false, false, false),
             listOf("http://192.168.1.20:4533", " HTTP://music.lan ", "http://music.localhost", "https://192.168.1.20", "http://localhost:4533",

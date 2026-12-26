@@ -191,16 +191,18 @@ class SftpConnection(private val store: MusicStore, private val library: MusicLi
     override suspend fun prepareEdit(trackId: String) = work.withLock {
         try { currentEditor().session { readTags(trackId) }; Unit } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
     }
-    override suspend fun recover() = work.withLock {
+    private suspend fun forEveryProfile(operation: suspend MusicFileEdits.() -> Unit) = work.withLock {
         val server = client() ?: return@withLock
         for (configuration in store.list<SftpConfiguration>("sftp-profiles").filter { it.serverId == server.serverId })
-            if (vault.read(configuration.id) != null) editor(configuration).session { recover() }
+            if (vault.read(configuration.id) != null) editor(configuration).session(operation)
     }
+    override suspend fun recover() = forEveryProfile { recover() }
+    override suspend fun repeatScans() = forEveryProfile { repeatScans() }
     override suspend fun apply(editId: String) = journal(editId) { apply(editId) }
     override suspend fun discard(editId: String) = journal(editId) { discard(editId) }
-    override suspend fun editTags(trackId: String, metadata: TrackMetadata) = current { editTags(trackId, metadata) }
-    override suspend fun editTags(trackIds: List<String>, changes: TagChanges) = current { editTags(trackIds, changes) }
-    override suspend fun replaceArtwork(trackId: String, bytes: ByteArray) = current { replaceArtwork(trackId, bytes) }
+    override suspend fun editTags(trackId: String, metadata: TrackMetadata, group: String) = current { editTags(trackId, metadata, group) }
+    override suspend fun editTags(trackIds: List<String>, changes: TagChanges, group: String) = current { editTags(trackIds, changes, group) }
+    override suspend fun replaceArtwork(trackId: String, bytes: ByteArray, group: String) = current { replaceArtwork(trackId, bytes, group) }
     override suspend fun rename(trackId: String, name: String) = current { rename(trackId, name) }
     override suspend fun delete(trackId: String) = current { delete(trackId) }
     override suspend fun undo(editId: String) = journal(editId) { undo(editId) }

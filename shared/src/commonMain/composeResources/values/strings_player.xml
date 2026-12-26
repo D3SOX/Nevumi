@@ -48,7 +48,6 @@
     <string name="player_replace_artwork">Replace artwork</string>
     <string name="player_rename_server_file">Rename server file</string>
     <string name="player_delete_server_file">Delete server file</string>
-    <string name="player_replace_server_artwork">Replace server artwork</string>
     <string name="player_upload_to_server">Upload to server</string>
     <string name="player_undo_file_edit">Undo file edit</string>
     <string name="player_artwork_not_changed">Artwork not changed</string>

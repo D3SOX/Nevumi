@@ -18,15 +18,16 @@ import me.d3sox.nevumi.resources.album
 import me.d3sox.nevumi.resources.album_artist
 import me.d3sox.nevumi.resources.artist
 import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.edit_server_tags
 import me.d3sox.nevumi.resources.edit_tags
 import me.d3sox.nevumi.resources.genres
 import me.d3sox.nevumi.resources.library_disc_number
 import me.d3sox.nevumi.resources.library_genres_hint
 import me.d3sox.nevumi.resources.library_music_file_unreadable
+import me.d3sox.nevumi.resources.library_save_all_tags_description
 import me.d3sox.nevumi.resources.library_save_changes
 import me.d3sox.nevumi.resources.library_save_server_tags_description
 import me.d3sox.nevumi.resources.library_save_tags_description
+import me.d3sox.nevumi.resources.library_server_copy_unchanged
 import me.d3sox.nevumi.resources.library_track_number
 import me.d3sox.nevumi.resources.library_year_hint
 import me.d3sox.nevumi.resources.title
@@ -35,7 +36,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.getString
 
 @Composable
-internal fun TagEditor(track: Track, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -> Unit) {
+internal fun TagEditor(track: Track, controller: MusicController, dismiss: () -> Unit) {
     val state by controller.state.collectAsState()
     var title by remember(track.id) { mutableStateOf(track.metadata.title) }
     var artist by remember(track.id) { mutableStateOf(track.metadata.artist) }
@@ -50,7 +51,7 @@ internal fun TagEditor(track: Track, controller: MusicController, target: FileEd
     var loadError by remember(track.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(track.id) {
         try {
-            val metadata = controller.fileTags(track.id, target)
+            val metadata = controller.fileTags(track.id)
             title = metadata.title
             artist = metadata.artist
             album = metadata.album
@@ -67,10 +68,15 @@ internal fun TagEditor(track: Track, controller: MusicController, target: FileEd
     val yearValid = year.isBlank() || year.toIntOrNull() in 1..9999
     val editable = original != null && !saving
     val valid = original != null && title.isNotBlank() && (number.isBlank() || (number.toIntOrNull() ?: -1) >= 0) && (disc.toIntOrNull() ?: 0) > 0 && yearValid
-    KeyboardAlertDialog(onDismissRequest = { if (!saving) dismiss() }, title = { Text(stringResource(if (target == FileEditTarget.SERVER) Res.string.edit_server_tags else Res.string.edit_tags)) }, text = {
+    KeyboardAlertDialog(onDismissRequest = { if (!saving) dismiss() }, title = { Text(stringResource(Res.string.edit_tags)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(if (target == FileEditTarget.SERVER) Res.string.library_save_server_tags_description
-                else Res.string.library_save_tags_description))
+            val copies = controller.editableCopies(track)
+            Text(stringResource(when {
+                copies.size > 1 -> Res.string.library_save_all_tags_description
+                FileEditTarget.SERVER in copies -> Res.string.library_save_server_tags_description
+                else -> Res.string.library_save_tags_description
+            }))
+            if (controller.hasReadOnlyServerCopy(track)) Text(stringResource(Res.string.library_server_copy_unchanged))
             if (original == null && loadError == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             loadError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             OutlinedTextField(title, { title = it }, label = { Text(stringResource(Res.string.title)) }, singleLine = true,
@@ -95,7 +101,7 @@ internal fun TagEditor(track: Track, controller: MusicController, target: FileEd
             scope.launch {
                 controller.editTags(track.id, requireNotNull(original).copy(title = title.trim(), artist = artist.trim(), album = album.trim(),
                     albumArtist = albumArtist.trim(), genres = genres.split(';').map { it.trim() }.filter { it.isNotEmpty() },
-                    trackNumber = number.toIntOrNull() ?: 0, discNumber = disc.toInt(), year = year.toIntOrNull() ?: 0), target).join()
+                    trackNumber = number.toIntOrNull() ?: 0, discNumber = disc.toInt(), year = year.toIntOrNull() ?: 0)).join()
                 saving = false
                 if (controller.state.value.error == null) dismiss()
             }

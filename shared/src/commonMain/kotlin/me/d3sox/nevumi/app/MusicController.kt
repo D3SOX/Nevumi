@@ -140,7 +140,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     private val loader = AppStateLoader(context, library, queue, preferences, navidrome, playlists, fileEdits, serverFiles, listeningHistory, artwork)
     val playbackController = PlaybackController(context, library, queue, engine, navidrome, sourceAccessible, preferences, offline,
         listeningHistory, scrobbling, pairedDevices, youTube, soundCloud)
-    val fileEditController = FileEditController(context, loader, fileEdits, serverFiles, preferences)
+    val fileEditController = FileEditController(context, loader, library, fileEdits, serverFiles, preferences)
     val libraryController = LibraryController(context, loader, playbackController, fileEditController, library, queue, engine, localSources,
         offline, preferences, artwork, serverChanges, fileEdits, listeningHistory)
     val queueController = QueueController(context, playbackController, library, queue, engine, playlists, pairedDevices) { track ->
@@ -167,7 +167,6 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     val seeks = context.seeks
     val notices = context.notices
     val fileEditingAvailable: Boolean get() = fileEditController.fileEditingAvailable
-    val localFileEditingAvailable: Boolean get() = fileEditController.localFileEditingAvailable
     val serverPlaylistPublishingAvailable: Boolean get() = playlistController.serverPlaylistPublishingAvailable
     val serverFilesAvailable: Boolean get() = serverController.serverFilesAvailable
     val scrobblingAvailable: Boolean get() = historyController.scrobblingAvailable
@@ -200,8 +199,9 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
             context.update { it.copy(loading = it.serverRefresh?.running == true, error = recoveryError ?: it.error, started = true) }
             serverQueueController.start()
             releasesController.start()
-            // Expired deletions remove their trashed files from the server, which can wait for the network, so this follows startup.
+            // Outstanding scans and removing the trashed files of expired deletions can wait for the server, so they follow startup.
             try {
+                fileEditController.repeatScans()
                 fileEditController.trimFileHistory()
                 loader.refreshDetails(loading = false)
             } catch (error: Exception) {
@@ -245,14 +245,16 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     fun announceHiddenSong() = context.confirm(Res.string.notice_song_hidden_by_filters)
 
     // File editing
-    fun canEditServerTrack(track: Track) = fileEditController.canEditServerTrack(track)
+    fun editableCopies(track: Track): Set<FileEditTarget> = fileEditController.editableCopies(track)
+    fun hasReadOnlyServerCopy(track: Track) = fileEditController.hasReadOnlyServerCopy(track)
     fun prepareServerFileEdit(track: Track) = fileEditController.prepareServerFileEdit(track)
     suspend fun musicFileName(trackId: String, target: FileEditTarget = FileEditTarget.LOCAL) = fileEditController.musicFileName(trackId, target)
-    suspend fun fileTags(trackId: String, target: FileEditTarget = FileEditTarget.LOCAL): TrackMetadata = fileEditController.fileTags(trackId, target)
-    fun editTags(trackId: String, metadata: TrackMetadata, target: FileEditTarget = FileEditTarget.LOCAL) = fileEditController.editTags(trackId, metadata, target)
-    fun editTags(trackIds: List<String>, changes: TagChanges, target: FileEditTarget = FileEditTarget.LOCAL) = fileEditController.editTags(trackIds, changes, target)
+    suspend fun fileTags(trackId: String): TrackMetadata = fileEditController.fileTags(trackId)
+    fun editTags(trackId: String, metadata: TrackMetadata) = fileEditController.editTags(trackId, metadata)
+    fun editTags(trackIds: List<String>, changes: TagChanges) = fileEditController.editTags(trackIds, changes)
+    fun undoableEdit(track: Track) = fileEditController.undoableEdit(track)
     fun undoFileEdit(editId: String) = fileEditController.undoFileEdit(editId)
-    fun replaceArtwork(trackId: String, bytes: ByteArray, target: FileEditTarget = FileEditTarget.LOCAL) = fileEditController.replaceArtwork(trackId, bytes, target)
+    fun replaceArtwork(trackId: String, bytes: ByteArray) = fileEditController.replaceArtwork(trackId, bytes)
     fun renameFile(trackId: String, name: String, target: FileEditTarget = FileEditTarget.LOCAL) = fileEditController.renameFile(trackId, name, target)
     fun deleteFile(trackId: String, target: FileEditTarget = FileEditTarget.LOCAL) = fileEditController.deleteFile(trackId, target)
     fun restoreOriginalFile(editId: String) = fileEditController.restoreOriginalFile(editId)

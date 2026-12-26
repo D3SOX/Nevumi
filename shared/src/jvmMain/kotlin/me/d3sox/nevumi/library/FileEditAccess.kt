@@ -42,6 +42,8 @@ interface FileEditAccess {
     fun renamedLocation(location: String, name: String): String
     suspend fun rename(location: String, name: String)
     fun scanLocation(location: String): String
+    /** Whether [failure] is about the whole provider rather than one file, so the next file would fail the same way. */
+    fun unreachable(failure: Exception): Boolean = false
     fun deleted(location: String): Boolean = !exists(location)
     suspend fun delete(location: String) { throw UnsupportedOperationException("Deleting this file is unavailable") }
     suspend fun restoreDeleted(location: String, original: File, name: String, folder: String,
@@ -110,7 +112,8 @@ object FileSystemEditAccess : FileEditAccess {
         try { view.setGroup(attributes.group()) } catch (_: IOException) {}
         try { view.setOwner(attributes.owner()) } catch (_: IOException) {}
     }
-    override fun scanLocation(location: String) = normalize(location)
+    // Scanning a folder, such as one that took the file's place since the edit, would add it to the library.
+    override fun scanLocation(location: String) = normalize(location).also { check(!File(it).isDirectory) { "The music file is missing" } }
     override fun renamedLocation(location: String, name: String) = requireNotNull(file(location).parentFile).resolve(name).path
     override suspend fun rename(location: String, name: String) {
         Files.move(file(location).toPath(), File(renamedLocation(location, name)).toPath())
