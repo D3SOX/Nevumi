@@ -15,8 +15,12 @@ internal class MpvBeats : AutoCloseable {
     val meter = BeatMeter()
     private val socket = DatagramSocket(0, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
 
-    /** Measures a copy of the audio and passes the original on untouched. */
-    val filter = "asplit[out][copy];[copy]aresample=$SAMPLE_RATE,aformat=channel_layouts=mono,lowpass=f=$BEAT_BASS_HZ:p=1,lowpass=f=$BEAT_BASS_HZ:p=1," +
+    /**
+     * Measures a copy of the audio and passes the original on untouched. FFmpeg 6 measures only once for each piece of audio it gets,
+     * so the pieces have to be shorter than what is measured at a time.
+     */
+    val filter = "asetnsamples=n=128:p=0,asplit[main][copy];[main]asetnsamples=n=1024:p=0;" +
+        "[copy]aresample=$SAMPLE_RATE,aformat=channel_layouts=mono,lowpass=f=$BEAT_BASS_HZ:p=1,lowpass=f=$BEAT_BASS_HZ:p=1," +
         "asetnsamples=n=${SAMPLE_RATE * BEAT_WINDOW_MS / 1_000}:p=0,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level," +
         "ametadata=print:key=$LEVEL:direct=1:file='udp\\://127.0.0.1\\:${socket.localPort}',anullsink"
 
@@ -29,10 +33,12 @@ internal class MpvBeats : AutoCloseable {
                     socket.receive(packet)
                     String(packet.data, 0, packet.length, Charsets.US_ASCII).lineSequence().forEach { line ->
                         if (TIME in line) seconds = line.substringAfter(TIME).trim().toDoubleOrNull()
-                        // Silence has a level of "-inf", which is no number to Kotlin.
+                        // Packets can overtake each other, so each time only counts for one level.
                         else if (line.startsWith("$LEVEL=")) seconds?.let { start ->
+                            // Silence has a level of "-inf", which is no number to Kotlin.
                             val decibels = line.substringAfter('=').trim().toDoubleOrNull() ?: Double.NEGATIVE_INFINITY
                             meter.add(start * 1_000, 10.0.pow(decibels / 20))
+                            seconds = null
                         }
                     }
                 }
