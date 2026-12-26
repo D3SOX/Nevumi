@@ -7,52 +7,62 @@ import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.sqrt
 
-/** Samples our decoded PCM; no microphone or AudioRecord permission is involved. */
+/** Measures the bass of our decoded PCM for [beats]; no microphone or AudioRecord permission is involved. */
 @UnstableApi
-internal class AudioLevelProcessor(private val position: () -> Long) : BaseAudioProcessor() {
-    @Volatile var enabled = false
-    private val levels = ArrayDeque<Pair<Long, Float>>()
-    private var originMs = 0L
+class AudioLevelProcessor internal constructor(private val beats: BeatMeter) : BaseAudioProcessor() {
+    private var bufferUs = 0L
     private var frames = 0L
     private var windowFrames = 0
+    private var low = 0.0
+    private var bass = 0.0
+    private var bassShare = 0.0
     private var energy = 0.0
+    private var drained = false
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) throw UnhandledAudioFormatException(inputAudioFormat)
         return inputAudioFormat
     }
 
-    override fun onFlush() = synchronized(levels) {
-        levels.clear()
-        originMs = position()
+    override fun onQueueEndOfStream() { drained = true }
+
+    /** The next audio is for [positionUs] on the output's timeline. Media3 offers a buffer again until all of it is taken. */
+    internal fun startBuffer(positionUs: Long) {
+        if (positionUs == bufferUs) return
+        bufferUs = positionUs
+        frames = 0
+    }
+
+    override fun onFlush() {
+        // Unlike a seek, a gapless next song or a new tempo lets the audio before it finish, and that is still to be heard.
+        if (!drained) beats.clear()
+        drained = false
         frames = 0
         windowFrames = 0
         energy = 0.0
-    }
-
-    fun levelAt(positionMs: Long): Float = synchronized(levels) {
-        while (levels.size > 1 && levels.elementAt(1).first <= positionMs) levels.removeFirst()
-        levels.firstOrNull()?.takeIf { it.first <= positionMs && positionMs - it.first < 200 }?.second ?: 0f
+        bassShare = 1 - exp(-2 * PI * BEAT_BASS_HZ / inputAudioFormat.sampleRate.coerceAtLeast(1))
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return
-        run {
-            val samples = inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-            val channels = inputAudioFormat.channelCount
-            val window = (inputAudioFormat.sampleRate / 50).coerceAtLeast(1)
-            while (samples.remaining() >= channels) {
-                repeat(channels) { val sample = samples.get() / 32_768.0; energy += sample * sample }
-                frames++
-                if (++windowFrames >= window) {
-                    val level = sqrt(energy / (windowFrames * channels)).toFloat()
-                    val at = originMs + (frames - windowFrames) * 1_000 / inputAudioFormat.sampleRate
-                    synchronized(levels) { levels.addLast(at to level); while (levels.size > 2_048) levels.removeFirst() }
-                    windowFrames = 0
-                    energy = 0.0
-                }
+        val samples = inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val channels = inputAudioFormat.channelCount
+        val window = (inputAudioFormat.sampleRate * BEAT_WINDOW_MS / 1_000).coerceAtLeast(1)
+        while (samples.remaining() >= channels) {
+            var sum = 0
+            repeat(channels) { sum += samples.get() }
+            low += (sum / 32_768.0 / channels - low) * bassShare
+            bass += (low - bass) * bassShare
+            energy += bass * bass
+            frames++
+            if (++windowFrames >= window) {
+                beats.add(bufferUs / 1_000.0 + (frames - windowFrames) * 1_000.0 / inputAudioFormat.sampleRate, sqrt(energy / windowFrames))
+                windowFrames = 0
+                energy = 0.0
             }
         }
         replaceOutputBuffer(inputBuffer.remaining()).put(inputBuffer).flip()

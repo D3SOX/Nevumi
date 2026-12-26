@@ -13,7 +13,6 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToLong
 import kotlin.math.sin
-import kotlin.math.sqrt
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -499,9 +498,9 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
         val tail = outgoing?.status?.value?.takeIf { !it.ended }
         val rhythm = if (mixes && requested == null) tracks.getOrNull(currentIndex())?.let(rhythms::known) else null
         mutableAudioLevel.value = if (audioLevelEnabled && requestedPlaying.value && playback.playing) {
-            val energy = active.audioLevel.value * playback.volume * activeFade
-            val tailEnergy = (outgoing?.audioLevel?.value ?: 0f) * (tail?.volume ?: 0.0) * outgoingFade
-            sqrt(energy * energy + tailEnergy * tailEnergy).toFloat().coerceIn(0f, 1f)
+            val beat = active.audioLevel.value * activeFade
+            val tailBeat = if (tail == null) 0.0 else (outgoing?.audioLevel?.value ?: 0f) * outgoingFade
+            maxOf(beat, tailBeat).toFloat()
         } else 0f
         mutableStatus.value = playback.copy(volume = masterVolume, speed = speed, pitch = pitch, audioEffects = effects,
             playWhenReady = requestedPlaying.value, playing = playback.playing && requestedPlaying.value,

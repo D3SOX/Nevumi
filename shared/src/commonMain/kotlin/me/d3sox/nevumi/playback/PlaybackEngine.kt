@@ -56,7 +56,7 @@ private val silentAudioLevel = MutableStateFlow(0f).asStateFlow()
 
 interface PlaybackEngine : AutoCloseable {
     val status: StateFlow<PlaybackStatus>
-    /** RMS energy of decoded audio, separate from library and transport updates. */
+    /** How hard the beat of the song hits right now, from 0 to 1, separate from library and transport updates. */
     val audioLevel: StateFlow<Float> get() = silentAudioLevel
     fun setAudioLevelEnabled(enabled: Boolean) {}
     fun load(track: PlayableTrack, positionMs: Long = 0, play: Boolean = true)

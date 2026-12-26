@@ -57,8 +57,21 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
     override val status = mutableStatus.asStateFlow()
     private val mutableAudioLevel = MutableStateFlow(0f)
     override val audioLevel = mutableAudioLevel.asStateFlow()
-    private val meter = AudioLevelProcessor { mutableStatus.value.positionMs }
-    override fun setAudioLevelEnabled(enabled: Boolean) { meter.enabled = enabled; if (!enabled) mutableAudioLevel.value = 0f }
+    private val beats = BeatMeter()
+    private val meter = AudioLevelProcessor(beats)
+    private var following: Job? = null
+    override fun setAudioLevelEnabled(enabled: Boolean) {
+        main.post {
+            following?.cancel()
+            mutableAudioLevel.value = 0f
+            following = if (enabled) detailsScope.launch {
+                while (true) {
+                    mutableAudioLevel.value = position(clock.readOutput)?.let { beats.at(it.now()) } ?: 0f
+                    delay(16)
+                }
+            } else null
+        }
+    }
     private var player: ExoPlayer? = null
     private val pending = mutableListOf<ExoPlayer.() -> Unit>()
     private var closed = false
@@ -213,7 +226,6 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
                     format?.sampleRate?.takeIf { it > 0 } ?: fileAudioInfo?.sampleRateHz)
             }
         } else null
-        mutableAudioLevel.value = if (meter.enabled && player.isPlaying) meter.levelAt(player.currentPosition) else 0f
         mutableStatus.value = PlaybackStatus(trackId = item?.mediaMetadata?.extras?.getString("trackId"),
             playing = player.isPlaying, positionMs = player.currentPosition.coerceAtLeast(0),
             durationMs = player.duration.takeUnless { it == C.TIME_UNSET || item?.mediaMetadata?.extras?.getBoolean("live") == true } ?: 0,
@@ -306,7 +318,8 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
         val parameters = PlaybackParameters((speed * tempo).toFloat(), (pitch * tempo).toFloat())
         if (playbackParameters != parameters) playbackParameters = parameters
     }
-    override suspend fun position(): PlaybackPosition? {
+    override suspend fun position() = position(clock.read)
+    private suspend fun position(read: (() -> Long?)?): PlaybackPosition? {
         val (looper, rate) = withContext(Dispatchers.Main.immediate) {
             player?.takeIf { it.isPlaying && !closed }?.let { it.playbackLooper to it.playbackParameters.speed.toDouble() }
         } ?: return null
@@ -314,7 +327,7 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
         return withTimeoutOrNull(200) {
             suspendCancellableCoroutine { answer ->
                 Handler(looper).post {
-                    val position = clock.read?.invoke()
+                    val position = read?.invoke()
                     answer.resume(position?.let { PlaybackPosition(it / 1_000.0, TimeSource.Monotonic.markNow(), rate) })
                 }
             }

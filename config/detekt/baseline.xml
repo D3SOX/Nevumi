@@ -30,7 +30,6 @@
     <ID>ComplexCondition:MilkDropVisualizer.android.kt$MilkDropRenderer$loaded &gt;= 0 &amp;&amp; playing.get() &amp;&amp; automatic.get() &amp;&amp; System.nanoTime() - changedAt &gt;= 20_000_000_000L</ID>
     <ID>ComplexCondition:MilkDropVisualizer.android.kt$MilkDropSurface$resumed &amp;&amp; attached &amp;&amp; playing &amp;&amp; subscription == null</ID>
     <ID>ComplexCondition:MilkDropVisualizer.android.kt$MilkDropTextureView$running &amp;&amp; !(resumed &amp;&amp; (playing || redraw))</ID>
-    <ID>ComplexCondition:MpvPlaybackEngine.kt$MpvPlaybackEngine$audioLevelEnabled &amp;&amp; failure == null &amp;&amp; !idle &amp;&amp; !paused &amp;&amp; !atEnd</ID>
     <ID>ComplexCondition:MpvPlaybackEngine.kt$MpvPlaybackEngine$pendingLoad == null &amp;&amp; !flagProperty("pause") &amp;&amp; !mutableStatus.value.ended &amp;&amp; (flagProperty("eof-reached") || bufferedRepeatId != null)</ID>
     <ID>ComplexCondition:MusicLibrary.kt$MusicLibrary$keepId == otherId || keepId in mapping || otherId in mapping || otherId in mapping.values || findTrack(keepId) == null || findTrack(otherId) == null</ID>
     <ID>ComplexCondition:MusicLibrary.kt$offset == 8 || offset == 13 || offset == 18 || offset == 23</ID>
