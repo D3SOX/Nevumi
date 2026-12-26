@@ -11,11 +11,12 @@ import kotlin.math.sqrt
  * sound, whose energy is that of the sound itself, so the values below [HIGHEST_HZ] are summed up without turning them into
  * audio. A long song only needs some of its frames for that, except where it starts and ends.
  *
- * Returns null for files that need a real decoder, such as other formats, MPEG-2, intensity stereo and damaged files.
+ * Returns null for files that need a real decoder, such as other formats, MPEG-2, intensity stereo, damaged files and those
+ * shorter than [SHORTEST_MS].
  */
 internal suspend fun mp3Loudness(file: InputStream, durationMs: Long): AudioAnalysis? {
-    val context = currentCoroutineContext()
-    val input = Mp3Input(file)
+    if (durationMs < SHORTEST_MS) return null
+    val input = Mp3Input(file, currentCoroutineContext()::ensureActive)
     val first = input.firstFrame() ?: return null
     val rate = first.rate
     val granules = Mp3Granules(first)
@@ -30,7 +31,6 @@ internal suspend fun mp3Loudness(file: InputStream, durationMs: Long): AudioAnal
     while (true) {
         val header = input.nextFrame(rate) ?: break
         if (header.intensityStereo) return null
-        if (frame % 1_024 == 0L) context.ensureActive()
         val position = samples * 1_000 / rate
         if (frame++ % step == 0L || position < EDGE_MS || position > durationMs - EDGE_MS) {
             curve.add(position, granules.read(input.bytes, input.start, header), FRAME_SAMPLES / 2L * header.channels)
@@ -43,6 +43,8 @@ internal suspend fun mp3Loudness(file: InputStream, durationMs: Long): AudioAnal
 private const val FRAME_SAMPLES = 1_152
 /** How many frames tell how loud one of the 128 bars of the waveform is. */
 private const val FRAMES_PER_BAR = 32
+/** Shorter songs have only a few frames for each bar, or none, and take a decoder no time. */
+private const val SHORTEST_MS = 15_000
 /** How much of the start and the end is read completely, as silence usually ends and starts there. */
 private const val EDGE_MS = 10_000
 
@@ -72,8 +74,8 @@ private class Mp3Header(val bits: Int) {
     }
 }
 
-/** Reads a file front to back, frame by frame. */
-private class Mp3Input(private val file: InputStream) {
+/** Reads a file front to back, frame by frame, and calls [ensureActive] before each piece so that it can be cancelled. */
+private class Mp3Input(private val file: InputStream, private val ensureActive: () -> Unit) {
     private val size = 128 * 1024
     /** With room for the bits that [BitReader] reads ahead. */
     val bytes = ByteArray(size + 8)
@@ -85,6 +87,7 @@ private class Mp3Input(private val file: InputStream) {
 
     private fun require(count: Int): Boolean {
         if (end - next >= count) return true
+        ensureActive()
         bytes.copyInto(bytes, 0, next, end)
         end -= next
         next = 0
@@ -196,7 +199,7 @@ private class Mp3Granules(header: Mp3Header) {
             bits.open(main, position shr 3)
             bits.read(position and 7)
             readFactors(block)
-            energy += energy(block, if (!block.short) longBands else if (block.mixed) mixedBands else shortBands, end)
+            energy += energy(block, if (!block.short) longBands else if (block.mixed) mixedBands else shortBands, end) ?: return null
             position = end
         }
         return energy
@@ -253,7 +256,8 @@ private class Mp3Granules(header: Mp3Header) {
         }
     }
 
-    private fun energy(block: Block, bands: Mp3Bands, end: Int): Double {
+    /** The energy of a block, or null when it is damaged and reads on past its [end]. */
+    private fun energy(block: Block, bands: Mp3Bands, end: Int): Double? {
         readGains(block, bands)
         val bigEnd = minOf(block.bigValues * 2, bands.ends.last())
         var total = 0.0
@@ -267,7 +271,7 @@ private class Mp3Granules(header: Mp3Header) {
             line = stop
             if (line == bands.ends[band]) band++
         }
-        return total + smallEnergy(block, bands, line, band, end)
+        return if (bits.position > end) null else total + smallEnergy(block, bands, line, band, end)
     }
 
     /** The energy of the values from [start] on, which are all 0 or 1 and stop at the [end] of the block. */

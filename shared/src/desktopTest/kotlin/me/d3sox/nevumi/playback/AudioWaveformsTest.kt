@@ -109,7 +109,7 @@ class AudioWaveformsTest {
         // A tone under beats of noise, which need short blocks. It starts after a second, gets louder and ends before the file.
         val beats = "between(t,1,18)*(.05+.4*gt(t,9))*(sin(2*PI*220*t)+(random(0)-.5)*lt(mod(t,.5),.05))"
         val encodings = mapOf("cbr" to "-b:a 320k", "joint" to "-b:a 128k -ar 44100", "vbr" to "-q:a 5 -ar 32000", "mono" to "-ac 1 -b:a 96k",
-            "untagged" to "-b:a 192k -write_xing 0", "low" to "-ar 22050")
+            "untagged" to "-b:a 192k -write_xing 0", "low" to "-ar 22050", "short" to "-t 2")
         try {
             val encoder = ProcessBuilder(listOf("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "aevalsrc='$beats|.5*$beats':s=48000:d=20") +
                 encodings.flatMap { (name, options) -> options.split(" ") + mp3(name).path }).redirectErrorStream(true).start()
@@ -117,7 +117,7 @@ class AudioWaveformsTest {
             assertEquals(0, encoder.waitFor(), error)
             // Only some frames of a song this long are read.
             val long = java.io.File(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/waveform-four-minutes.mp3")
-            for ((file, durationMs) in (encodings.keys - "low").map { mp3(it) to 20_000L } + (long to 240_000L)) {
+            for ((file, durationMs) in (encodings.keys - "low" - "short").map { mp3(it) to 20_000L } + (long to 240_000L)) {
                 val measured = assertNotNull(file.inputStream().use { mp3Loudness(it, durationMs) }, "${file.name} must not need a decoder")
                 val source = TrackSource(file.name, SourceKind.LOCAL, file.path)
                 val reader = FfmpegAudioWaveforms(directory.resolve("cache").path)
@@ -133,6 +133,7 @@ class AudioWaveformsTest {
                 assertEquals(edges.endMs.toDouble(), measured.edges!!.endMs.toDouble(), 100.0, "${file.name} end")
             }
             assertNull(mp3("low").inputStream().use { mp3Loudness(it, 20_000) }, "MPEG-2 needs a decoder")
+            assertNull(mp3("short").inputStream().use { mp3Loudness(it, 2_000) }, "A short song has too few frames for its bars")
         } finally { directory.deleteRecursively() }
     }
 

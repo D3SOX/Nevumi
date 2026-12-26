@@ -10,7 +10,9 @@ data class WaveformPreparation(val total: Int = 0, val prepared: Int = 0, val fa
 /** Bounded low-priority decoders share their persistent cache with Now Playing. */
 class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idleDelayMs: Long = 1_000,
     private val parallelism: Int = waveformPreparationParallelism()) : AudioWaveforms, AutoCloseable {
-    private data class Work(val sources: List<Pair<TrackSource, Long>>, val allowed: Boolean, val rhythms: Boolean = false)
+    private data class Work(val sources: List<Pair<TrackSource, Long>>, val allowed: Boolean, val rhythms: Boolean = false) {
+        fun sameSongs(other: Work) = sources.size == other.sources.size && sources.toSet() == other.sources.toSet()
+    }
     private val work = MutableStateFlow(Work(emptyList(), false))
     private val foreground = MutableStateFlow(0)
     private class ManualRequest
@@ -34,8 +36,7 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
     private var withRhythms = false
     private val worker = scope.launch {
         // Moving the queue's songs to the front only reorders the work, which the running workers pick up without a restart.
-        val members = work.distinctUntilChanged { old, new -> old.allowed == new.allowed && old.rhythms == new.rhythms &&
-            old.sources.size == new.sources.size && old.sources.toSet() == new.sources.toSet() }
+        val members = work.distinctUntilChanged { old, new -> old.allowed == new.allowed && old.rhythms == new.rhythms && old.sameSongs(new) }
         combine(members, foreground, requested, paused) { pending, requests, manual, stopped ->
             Triple(pending, requests == 0 && !stopped && (pending.allowed || manual != null), manual)
         }.collectLatest { (pending, allowed, manual) ->
@@ -106,8 +107,8 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
                     }
                 }
             } finally { publish(false) }
-            // A request made right after the start may meet the still empty list, and has to wait for the songs.
-            if (pending.sources.isNotEmpty() && requested.value === manual) requested.value = null
+            // A request made right after the start may meet the still empty list, and has to wait for the songs that follow.
+            if (requested.value === manual && pending.sameSongs(work.value)) requested.value = null
         }
     }
     /** Prepares [sources] in their order, with their [rhythms] when Automix needs them. */
