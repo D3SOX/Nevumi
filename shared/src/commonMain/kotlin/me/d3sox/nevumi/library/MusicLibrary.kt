@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.withLock
@@ -389,11 +390,13 @@ class MusicLibrary(private val store: MusicStore) {
 
     private val copyEdits = MutableStateFlow(emptyList<Set<String>>())
     /**
-     * Runs [block], which edits the copies of [trackIds] one after another. When a later copy fails it has to find the edits of the
-     * earlier ones, so until it ends these songs can't be linked, which could change their ID, and the undo limits leave their edits alone.
+     * Runs [block], which edits the copies of [trackIds] one after another, once no other one is at work on these songs, so a save and an
+     * undo can't each change a different copy. When a later copy fails it has to find the edits of the earlier ones, so until it ends
+     * these songs can't be linked, which could change their ID, and the undo limits leave their edits alone.
      */
     internal suspend fun <T> editingCopies(trackIds: Set<String>, block: suspend () -> T): T {
-        copyEdits.update { it.plusElement(trackIds) }
+        do { val others = copyEdits.first { edits -> edits.none { it.any(trackIds::contains) } } }
+        while (!copyEdits.compareAndSet(others, others.plusElement(trackIds)))
         try {
             // Links that didn't see these songs above finish first.
             store.transaction { }

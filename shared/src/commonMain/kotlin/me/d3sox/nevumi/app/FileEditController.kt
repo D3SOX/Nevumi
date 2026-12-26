@@ -116,9 +116,8 @@ class FileEditController internal constructor(private val context: ControllerCon
                 // The undo limits can have removed edits since the app last read them, but not from here on.
                 val edits = fileEdits?.history().orEmpty() + serverFiles?.history().orEmpty()
                 chosen = edits.edit(editId)
-                // The song's other copy can have become reachable since then, and a repeated request must not restore that one instead.
-                check(!chosen.undone) { "This edit was already undone" }
-                for (edit in savedTogether(chosen, edits)) {
+                // A repeated request has nothing left to do. The song's other copy can have become reachable since then, and stays as it is.
+                if (!chosen.undone) for (edit in savedTogether(chosen, edits)) {
                     try { journalEditor(edit).undo(edit.id) } catch (error: Exception) {
                         rethrowCancellation(error)
                         // Once the file is restored, only its rescan failed, and the song's other copy still has to follow.

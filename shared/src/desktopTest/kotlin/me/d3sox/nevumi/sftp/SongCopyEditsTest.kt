@@ -7,6 +7,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.api.createClientPlugin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import me.d3sox.nevumi.app.FileEditTarget
@@ -293,12 +294,31 @@ class SongCopyEditsTest {
             assertEquals(null, controller.state.value.error)
             controller.connectServerFiles(profile, 1, authentication)
             controller.undoFileEdit(edit).join()
-            assertEquals("This edit was already undone", controller.state.value.error)
+            assertEquals(null, controller.state.value.error)
             assertEquals(listOf("In both places", "Northern Light"), listOf(server, local).map(::title))
             controller.undoFileEdit(undoable()).join()
             assertEquals(null, controller.state.value.error)
             assertEquals("Northern Light", title(server))
         }
+    }
+
+    @Test
+    fun undoWaitsForTheRestOfASaveAndCanBeRequestedTwice() = withSongOnBothSides { controller, trackId, local ->
+        lateinit var undos: List<Job>
+        // A refresh while the server rescans already puts the first half of the save into the song's menu.
+        onScan = {
+            onScan = {}
+            runBlocking { controller.reload().join() }
+            val edit = controller.undoableEdit(controller.state.value.tracks.single { it.id == trackId })!!
+            undos = List(2) { controller.undoFileEdit(edit.id) }
+        }
+        runBlocking {
+            controller.editTags(trackId, controller.fileTags(trackId).copy(title = "In both places")).join()
+            undos.joinAll()
+        }
+        assertEquals(listOf("Northern Light", "Northern Light"), listOf(server, local).map(::title))
+        assertEquals(null, controller.state.value.error)
+        assertEquals(listOf(true, true), controller.state.value.fileEdits.map { it.undone })
     }
 
     @Test
