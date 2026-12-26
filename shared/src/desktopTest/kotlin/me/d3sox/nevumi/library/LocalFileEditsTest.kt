@@ -1261,6 +1261,20 @@ class LocalFileEditsTest {
     }
 
     @Test
+    fun trimmingKeepsAnEditWhosePreparedCopyCannotBeDeleted() = withUnreliableScans { directory ->
+        val track = import(Files.copy(fixture("fixture.flac"), directory.resolve("song.flac")))
+        val edit = withoutRescan { edits.editTags(track.id, track.metadata.copy(title = "Edited")) }
+        val blocker = Files.createFile(Files.createDirectory(Path.of(edit.stagedPath)).resolve("open"))
+        edits.trimHistory(0, 0)
+        assertEquals(listOf(edit), edits.history())
+        assertEquals(true, Files.exists(Path.of(edit.backupPath)))
+        Files.delete(blocker)
+        edits.trimHistory(0, 0)
+        assertEquals(emptyList(), edits.history())
+        for (path in listOf(edit.stagedPath, edit.backupPath)) assertEquals(false, Files.exists(Path.of(path)))
+    }
+
+    @Test
     fun undoRefusesToOverwriteAFileThatAnotherApplicationChanged() = runBlocking {
         val directory = Files.createTempDirectory("local-tag-conflict")
         val store = openMusicStore(directory.resolve("library.db").toString())

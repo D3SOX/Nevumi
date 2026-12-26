@@ -283,6 +283,25 @@ class SongCopyEditsTest {
     }
 
     @Test
+    fun undoingAnEditAgainLeavesTheSongsOtherCopyAlone() = withSongOnBothSides { controller, trackId, local ->
+        runBlocking {
+            controller.editTags(trackId, controller.fileTags(trackId).copy(title = "In both places")).join()
+            fun undoable() = controller.undoableEdit(controller.state.value.tracks.single { it.id == trackId })!!.id
+            controller.disconnectServerFiles()
+            val edit = undoable()
+            controller.undoFileEdit(edit).join()
+            assertEquals(null, controller.state.value.error)
+            controller.connectServerFiles(profile, 1, authentication)
+            controller.undoFileEdit(edit).join()
+            assertEquals("This edit was already undone", controller.state.value.error)
+            assertEquals(listOf("In both places", "Northern Light"), listOf(server, local).map(::title))
+            controller.undoFileEdit(undoable()).join()
+            assertEquals(null, controller.state.value.error)
+            assertEquals("Northern Light", title(server))
+        }
+    }
+
+    @Test
     fun onlyAnUnreachableServerHoldsUpTheRescansOfOtherSongs() = withSongOnBothSides { controller, trackId, _ ->
         val other = controller.state.value.tracks.single { it.metadata.title == "Night Walk" }.id
         var scans = 0
