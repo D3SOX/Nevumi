@@ -9,6 +9,7 @@ import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.playback.PlaybackStatus
 import me.d3sox.nevumi.settings.MusicSettings
 import me.d3sox.nevumi.storage.MusicStore
+import me.d3sox.nevumi.sync.LibrarySync
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.combine
@@ -177,7 +178,9 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
     suspend fun clear() = recording.withLock {
         store.transaction {
             val received = store.list<me.d3sox.nevumi.sync.SyncSnapshot>("sync-received")
-            val ids = (recorded().map { it.id } + received.flatMap { it.listens }.map { it.id }).toSet()
+            val ids = (recorded().map { it.id } + received.flatMap { it.listens }.map { it.id }).toMutableSet()
+            store.forEach<List<Listen>>(LibrarySync.WAITING_LISTENS) { waiting -> waiting.mapTo(ids) { it.id } }
+            store.database.records().deleteKind(LibrarySync.WAITING_LISTENS)
             for (id in ids) store.put("listen-suppressed:$id", "listen-suppressed", id)
             for (snapshot in received) store.put("sync:received:${snapshot.deviceId}", "sync-received", snapshot.copy(listens = emptyList()))
             store.database.records().deleteKind("listens")

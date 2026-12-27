@@ -36,14 +36,16 @@ private data class PairInvitation(val version: Int = 1, val deviceId: String, va
 private data class SyncRequest(val version: Int = 1, val action: String, val deviceId: String, val name: String,
     val listeningPort: Int, val secret: String? = null, val snapshot: SyncSnapshot? = null,
     val playback: PlaybackTransfer? = null, val transferId: String? = null, val positionMs: Long? = null,
-    val playWhenReady: Boolean? = null) {
+    val playWhenReady: Boolean? = null,
+    /** Whether the sender understands an answer in several parts, and whether more parts of [snapshot] follow this one. */
+    val paged: Boolean = false, val more: Boolean = false) {
     override fun toString() = "SyncRequest($action, <private>)"
 }
 
 @Serializable
 private data class SyncResponse(val version: Int = 1, val deviceId: String, val name: String, val listeningPort: Int,
     val snapshot: SyncSnapshot? = null, val playback: PlaybackTransfer? = null, val error: String? = null,
-    val skippedSongs: Int = 0)
+    val skippedSongs: Int = 0, val more: Boolean = false)
 
 @OptIn(ExperimentalSerializationApi::class)
 class JvmPairedDevices(private val store: MusicStore, override val library: LibrarySync,
@@ -96,11 +98,11 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         val peer = requireNotNull(state.value.peers.firstOrNull { it.deviceId == deviceId }) { "Choose a paired device" }
         networkAccess("")
         lifecycle.withLock {
-            require(state.value.peers.any { it.deviceId == peer.deviceId && it.certificateSha256 == peer.certificateSha256 }) { "This device is no longer paired" }
+            requirePaired(peer)
             listen()
         }
         var result: SyncResponse? = null
-        val snapshot = playback?.let { library.snapshot(deviceId, it.queue.entries.map { entry -> entry.trackId }.toSet()) }
+        val snapshot = playback?.let { library.songs(deviceId, it.queue.entries.map { entry -> entry.trackId }.toSet()) }
         connect(peer.host, peer.port, peer.certificateSha256) { socket ->
             if (action == "prepare-playback") socket.soTimeout = MATCHING_TIMEOUT_MS
             write(socket, SyncRequest(action = action, deviceId = requireNotNull(ownId), name = name,
@@ -109,7 +111,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
             val response = read<SyncResponse>(socket)
             validate(response)
             require(response.deviceId == peer.deviceId && (response.snapshot == null || response.snapshot.deviceId == peer.deviceId)) { "Device identity does not match" }
-            require(state.value.peers.any { it.deviceId == peer.deviceId && it.certificateSha256 == peer.certificateSha256 }) { "This device is no longer paired" }
+            requirePaired(peer)
             require(response.error == null) { requireNotNull(response.error) }
             result = response
         }
@@ -221,7 +223,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
                 val response = read<SyncResponse>(socket)
                 validate(response)
                 require(response.deviceId == parsed.deviceId) { "The invitation belongs to a different device" }
-                savePeer(SyncPeer(response.deviceId, response.name, parsed.host, response.listeningPort, parsed.certificateSha256))
+                savePeer(SyncPeer(response.deviceId, response.name, parsed.host, response.listeningPort, parsed.certificateSha256, pairedAt = clock()))
             }
         } finally {
             // A failed pairing leaves nothing to listen for on a device without other pairings.
@@ -235,29 +237,120 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         val peer = requireNotNull(state.value.peers.firstOrNull { it.deviceId == deviceId }) { "Choose a paired device" }
         networkAccess("")
         lifecycle.withLock {
-            require(state.value.peers.any { it.deviceId == peer.deviceId && it.certificateSha256 == peer.certificateSha256 }) {
-                "This device is no longer paired"
-            }
+            requirePaired(peer)
             listen()
         }
-        val snapshot = library.snapshot(peer.deviceId, listensSince = listensSince(peer))
+        // What arrives while the parts are read may be missing from them, so the sync only covers the time before.
+        val startedAt = clock()
+        val pages = library.pages(peer.deviceId, peer.lastSyncedAt)
+        var page = pages.next()
         connect(peer.host, peer.port, peer.certificateSha256) { socket ->
             socket.soTimeout = MATCHING_TIMEOUT_MS
-            write(socket, SyncRequest(action = "sync", deviceId = requireNotNull(ownId), name = name,
-                listeningPort = requireNotNull(server).localPort, snapshot = snapshot))
-            val response = read<SyncResponse>(socket)
-            validate(response)
-            if (response.error == TRANSFER_LIMIT) throw SyncTransferTooLarge()
-            require(response.deviceId == peer.deviceId && response.snapshot?.deviceId == peer.deviceId) { "Device identity does not match" }
-            incoming.withLock {
-                require(state.value.peers.any { it.deviceId == peer.deviceId && it.certificateSha256 == peer.certificateSha256 }) {
-                    "This device is no longer paired"
+            while (true) {
+                requirePaired(peer)
+                write(socket, SyncRequest(action = "sync", deviceId = requireNotNull(ownId), name = name,
+                    listeningPort = requireNotNull(server).localPort, snapshot = page.snapshot, paged = true, more = page.more))
+                if (!page.more) break
+                when (socket.inputStream.read()) {
+                    SYNC_MERGED -> page = pages.next()
+                    -1 -> throw java.io.EOFException("The other device ended the sync")
+                    // Previous versions take the first part for the whole library and already answer with theirs.
+                    else -> throw SyncTransferTooLarge()
                 }
-                library.merge(requireNotNull(response.snapshot))
-                savePeer(peer.copy(name = response.name, port = response.listeningPort, lastSyncedAt = clock()))
             }
-            // Only a merged snapshot counts as delivered. Previous versions have already closed their side; that is harmless.
-            try { socket.outputStream.write(SYNC_MERGED); socket.outputStream.flush() } catch (_: java.io.IOException) { /* The peer did not wait. */ }
+            do {
+                val response = read<SyncResponse>(socket)
+                validate(response)
+                if (response.error == TRANSFER_LIMIT) throw SyncTransferTooLarge()
+                require(response.deviceId == peer.deviceId && response.snapshot?.deviceId == peer.deviceId) { "Device identity does not match" }
+                incoming.withLock {
+                    // The peer may have completed a sync of its own meanwhile, whose newer time must not be lost.
+                    val current = requirePaired(peer)
+                    library.merge(requireNotNull(response.snapshot))
+                    if (!response.more) {
+                        savePeer(current.copy(name = response.name, port = response.listeningPort,
+                            lastSyncedAt = maxOf(startedAt, current.lastSyncedAt ?: 0)))
+                        libraryReceived()
+                    }
+                }
+                // Only a merged snapshot counts as delivered. Previous versions have already closed their side; that is harmless.
+                try { confirmMerged(socket) } catch (_: java.io.IOException) { /* The peer did not wait. */ }
+            } while (response.more)
+        }
+    }
+
+    /** The stored state of this very pairing, or null once the device was removed, even if it was paired again. */
+    private fun stored(peer: SyncPeer) = state.value.peers.firstOrNull {
+        it.deviceId == peer.deviceId && it.certificateSha256 == peer.certificateSha256 && it.pairedAt == peer.pairedAt
+    }
+
+    private fun requirePaired(peer: SyncPeer): SyncPeer = requireNotNull(stored(peer)) { "This device is no longer paired" }
+
+    private fun libraryReceived() = mutableState.update { it.copy(receivedLibraries = it.receivedLibraries + 1) }
+
+    private fun confirmMerged(socket: SSLSocket) { socket.outputStream.write(SYNC_MERGED); socket.outputStream.flush() }
+
+    /**
+     * Merges what the requester shares and answers with this library, each in as many parts as it needs. Waiting for the requester
+     * happens outside the shared lock so it can take its own for merging, and simultaneous syncs in both directions cannot block each other.
+     */
+    private suspend fun answerSync(socket: SSLSocket, pin: String, request: SyncRequest) {
+        val peer = requireNotNull(state.value.peers.firstOrNull { it.deviceId == request.deviceId && it.certificateSha256 == pin }) {
+            "This device is not paired"
+        }
+        socket.soTimeout = MATCHING_TIMEOUT_MS
+        receiveLibrary(socket, peer, request)
+        libraryReceived()
+        val startedAt = clock()
+        val merged = sendLibrary(socket, peer, request.paged)
+        incoming.withLock {
+            // Start from the stored peer: the user may have forgotten this device while the handler waited, and another sync
+            // may have recorded a newer time meanwhile. A forgotten peer must not come back and a newer time must not be lost.
+            val current = stored(peer)
+            if (current != null) savePeer(current.copy(host = socket.inetAddress.hostAddress, port = request.listeningPort, name = request.name,
+                lastSyncedAt = if (merged) maxOf(startedAt, current.lastSyncedAt ?: 0) else current.lastSyncedAt))
+        }
+    }
+
+    private suspend fun receiveLibrary(socket: SSLSocket, peer: SyncPeer, first: SyncRequest) {
+        var request = first
+        while (true) {
+            require(request.version == 1 && request.action == "sync" && request.deviceId == peer.deviceId &&
+                request.snapshot?.deviceId == peer.deviceId) { "Device identity does not match" }
+            incoming.withLock {
+                requirePaired(peer)
+                library.merge(requireNotNull(request.snapshot))
+            }
+            if (!request.more) return
+            confirmMerged(socket)
+            request = read(socket)
+        }
+    }
+
+    /**
+     * Returns whether the requester confirmed that it merged everything. A lost response, a failed merge or a previous version
+     * closing its side must keep the earlier sync time, so the next sync shares the same history again.
+     */
+    private suspend fun sendLibrary(socket: SSLSocket, peer: SyncPeer, paged: Boolean): Boolean {
+        // Previous versions expect everything in one message, so leave room in it for what surrounds the library.
+        val pages = library.pages(peer.deviceId, peer.lastSyncedAt, if (paged) SYNC_PAGE else MAX_SYNC_MESSAGE - 64L * 1024)
+        while (true) {
+            val more = incoming.withLock {
+                requirePaired(peer)
+                val page = pages.next()
+                val response = SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort)
+                try {
+                    if (page.more && !paged) throw SyncTransferTooLarge()
+                    write(socket, response.copy(snapshot = page.snapshot, more = page.more))
+                } catch (tooLarge: SyncTransferTooLarge) {
+                    // Without an answer the other device could only report a failed connection.
+                    write(socket, response.copy(error = TRANSFER_LIMIT))
+                    throw tooLarge
+                }
+                page.more
+            }
+            val merged = try { socket.inputStream.read() == SYNC_MERGED } catch (_: java.io.IOException) { false }
+            if (!more || !merged) return merged && !more
         }
     }
 
@@ -275,7 +368,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         } finally { deadline.cancel() }
         require(request.version == 1 && request.deviceId != ownId && validId(request.deviceId) &&
             request.name.length in 1..80 && request.listeningPort in 1..65535) { "Invalid device request" }
-        var awaitingMerge: SyncPeer? = null
+        if (request.action == "sync") { answerSync(socket, pin, request); return }
         incoming.withLock {
             when (request.action) {
                 "pair" -> {
@@ -285,26 +378,9 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
                     // A rejected attempt must not use up the invitation, or its expiry could no longer clear it from the screen.
                     require(state.value.peers.none { it.deviceId == request.deviceId && it.certificateSha256 != pin }) { "Remove the previous pairing first" }
                     require(offer.compareAndSet(invitation, null)) { "Pairing was not authorized" }
-                    savePeer(SyncPeer(request.deviceId, request.name, socket.inetAddress.hostAddress, request.listeningPort, pin))
+                    savePeer(SyncPeer(request.deviceId, request.name, socket.inetAddress.hostAddress, request.listeningPort, pin, pairedAt = clock()))
                     mutableState.update { it.copy(invitation = null, invitationExpiresAt = null) }
                     write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort))
-                }
-                "sync" -> {
-                    val peer = requireNotNull(state.value.peers.firstOrNull { it.deviceId == request.deviceId && it.certificateSha256 == pin }) {
-                        "This device is not paired"
-                    }
-                    require(request.snapshot?.deviceId == peer.deviceId) { "Device identity does not match" }
-                    library.merge(requireNotNull(request.snapshot))
-                    try {
-                        write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort,
-                            snapshot = library.snapshot(peer.deviceId, listensSince = listensSince(peer))))
-                    } catch (tooLarge: SyncTransferTooLarge) {
-                        // Without an answer the other device could only report a failed connection.
-                        write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort,
-                            error = TRANSFER_LIMIT))
-                        throw tooLarge
-                    }
-                    awaitingMerge = peer.copy(host = socket.inetAddress.hostAddress, port = request.listeningPort, name = request.name)
                 }
                 "prepare-playback", "activate-playback", "return-playback", "cancel-playback" -> {
                     require(state.value.peers.any { it.deviceId == request.deviceId && it.certificateSha256 == pin }) { "This device is not paired" }
@@ -325,7 +401,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
                         }
                         write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort,
                             skippedSongs = skippedSongs, playback = returned,
-                            snapshot = returned?.let { library.snapshot(request.deviceId, it.queue.entries.map { entry -> entry.trackId }.toSet()) }))
+                            snapshot = returned?.let { library.songs(request.deviceId, it.queue.entries.map { entry -> entry.trackId }.toSet()) }))
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (error: Exception) {
                         write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort,
@@ -335,32 +411,17 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
                 else -> error("Unsupported device request")
             }
         }
-        awaitingMerge?.let { peer ->
-            // The requester confirms once it merged the response. Waiting happens outside the shared lock so the requester can take
-            // it for its merge, and simultaneous syncs in both directions cannot block each other. A lost response, a failed merge or
-            // a previous version closing its side keeps the earlier sync time, so the next sync shares the full history again.
-            socket.soTimeout = MATCHING_TIMEOUT_MS
-            val merged = try { socket.inputStream.read() == SYNC_MERGED } catch (_: java.io.IOException) { false }
-            incoming.withLock {
-                // Start from the stored peer: the user may have forgotten this device while the handler waited, and another sync
-                // may have recorded a newer time meanwhile. A forgotten peer must not come back and a newer time must not be lost.
-                val current = state.value.peers.firstOrNull { it.deviceId == peer.deviceId && it.certificateSha256 == peer.certificateSha256 }
-                if (current != null) savePeer(current.copy(host = peer.host, port = peer.port, name = peer.name,
-                    lastSyncedAt = if (merged) clock() else current.lastSyncedAt))
-            }
-        }
     }
 
-    override suspend fun forget(deviceId: String) = incoming.withLock {
+    // Leaving the settings cancels the caller. A device deleted but still listed could go on syncing and be saved again.
+    override suspend fun forget(deviceId: String) = incoming.withLock { withContext(NonCancellable) {
         store.database.records().delete("sync:peer:$deviceId")
         reloadPeers()
         library.forgetPeer(deviceId)
         lifecycle.withLock { if (state.value.peers.isEmpty() && offer.get() == null) stopListening() }
-    }
+    } }
 
-    // lastSyncedAt is saved only once the peer received the response, so it holds everything older than the last month.
-    private fun listensSince(peer: SyncPeer): Long? = peer.lastSyncedAt?.let { it - 30L * 24 * 60 * 60 * 1_000 }
-
+    // lastSyncedAt is saved only once the peer merged everything, so later syncs can leave out what it already has.
     private suspend fun savePeer(peer: SyncPeer) {
         store.put("sync:peer:${peer.deviceId}", "sync-peers", peer)
         reloadPeers()
@@ -420,7 +481,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
     override suspend fun closeAndJoin() = withContext(NonCancellable) { close(); supervisor.join() }
 
     companion object {
-        /** The error a device answers with when its part of the sync exceeds [MAX_SYNC_MESSAGE]. */
+        /** The error that answers a version which cannot receive a library too large for one message. */
         private const val TRANSFER_LIMIT = "transfer-limit"
         /** A pairing request carries only identifiers, a name and the secret. */
         private const val MAX_PAIRING_FRAME = 16 * 1024
@@ -428,7 +489,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
          *  holds one of the few connection slots, so anyone on the network could otherwise keep them busy. */
         private const val AUTHORIZATION_TIMEOUT_MS = 5_000L
         private const val MATCHING_TIMEOUT_MS = 5 * 60_000
-        /** Single byte a requester sends after merging a sync response. */
+        /** Single byte that confirms a merged part of a sync. A message starts with its size, whose first byte is at most 2. */
         private const val SYNC_MERGED = 0x06
     }
 }
