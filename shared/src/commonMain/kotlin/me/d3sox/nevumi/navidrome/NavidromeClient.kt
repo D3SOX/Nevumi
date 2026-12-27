@@ -59,7 +59,8 @@ import kotlin.time.TimeSource
 private const val LONG_REQUEST_PARAMETERS = 50
 
 /** Reads that change nothing on the server, so repeating one is safe; a library refresh depends on them. */
-private val CATALOGUE_READS = setOf("search3", "getAlbum", "getAlbumList2", "getIndexes", "getMusicDirectory", "getPlaylists", "getPlaylist")
+private val CATALOGUE_READS = setOf("search3", "getAlbum", "getAlbumList2", "getIndexes", "getMusicDirectory", "getPlaylists", "getPlaylist",
+    "getScanStatus")
 
 /** Requests that answer with a list of songs which can be as long as the library; see [readSongList]. */
 private val SONG_LISTS = setOf("getPlaylist", "createPlaylist", "getPlayQueue")

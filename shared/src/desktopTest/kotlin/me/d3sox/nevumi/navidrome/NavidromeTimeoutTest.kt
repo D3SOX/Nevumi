@@ -172,9 +172,10 @@ class NavidromeTimeoutTest {
     fun aNetworkChangeInTheMiddleOfARefreshIsWaitedOutWhileAServerThatNeverAnsweredFailsAtOnce() = runBlocking {
         val attempts = AtomicInteger()
         var failures = Int.MAX_VALUE
+        var failAt = 0
         val http = HttpClient(MockEngine {
             attempts.incrementAndGet()
-            if (failures-- > 0) throw java.net.UnknownHostException("music.example.test")
+            if (failures-- > 0 || --failAt == 0) throw java.net.UnknownHostException("music.example.test")
             respond("""{"subsonic-response":{"status":"ok","playlists":{}}}""")
         })
         try {
@@ -187,6 +188,9 @@ class NavidromeTimeoutTest {
             attempts.set(0)
             assertEquals(emptyMap(), client.playlistVersions())
             assertEquals(3, attempts.get())
+            // A refresh waits for the server's scan first, and losing the network then must not end it either.
+            failAt = 2
+            client.rescan()
         } finally { http.close() }
     }
 
