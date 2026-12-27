@@ -89,10 +89,10 @@ class SpotifyHistoryTest {
         val library = MusicLibrary(store)
         val history = ListeningHistory(store, library)
         library.importTrack(TrackMetadata("Glass Harbour", "Mira Vale", "Violet Hour", 240_000), TrackSource("own", SourceKind.LOCAL, "/own.flac"))
-        // Stopped after 35 seconds, which ListenBrainz still has, and a song that began before the scrobbled one was over.
+        // Stopped after 35 seconds, which ListenBrainz still has, then played on another player. The last song began before a scrobbled one was over.
         history.spotify.import(json(extended(35, 35_000, "Glass Harbour", "fwdbtn"), extended(1_380, 200_000, "Elsewhere")))
-        store.put("lastfm-plays:fixture:0", SERVICE_PLAYS, ServicePlays("fixture", 0, listOf(1L, 1_000).map { ServicePlay(start + it, "Mira Vale", "Glass Harbour") }))
-        assertEquals(listOf(SPOTIFY_ORIGIN to 35_000L, SERVICE_ORIGIN to 180_000L, SPOTIFY_ORIGIN to 200_000L),
+        store.put("lastfm-plays:fixture:0", SERVICE_PLAYS, ServicePlays("fixture", 0, listOf(1L, 60, 1_000).map { ServicePlay(start + it, "Mira Vale", "Glass Harbour") }))
+        assertEquals(listOf(SPOTIFY_ORIGIN to 35_000L, SERVICE_ORIGIN to 240_000L, SERVICE_ORIGIN to 180_000L, SPOTIFY_ORIGIN to 200_000L),
             history.all().sortedBy { it.startedAt }.map { it.originDeviceId to it.listenedMs })
     }
 

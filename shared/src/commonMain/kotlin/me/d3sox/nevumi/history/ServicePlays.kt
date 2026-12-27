@@ -92,7 +92,7 @@ internal fun serviceListens(plays: List<ServicePlay>, tracks: List<Track>): List
     val spotify = measured.map { play ->
         listen(play, SPOTIFY_ORIGIN, matcher, keys).let { it.copy(listenedMs = play.listenedMs, playedMs = play.listenedMs) }
     }
-    return estimateListened(newListens(reportedOnce(estimated.map { listen(it, SERVICE_ORIGIN, matcher, keys) }), spotify) + spotify)
+    return estimateListened(reportedOnce(newListens(estimated.map { listen(it, SERVICE_ORIGIN, matcher, keys) }, spotify)) + spotify)
 }
 
 /** [play] as if its song was played in full. */
@@ -131,12 +131,11 @@ private fun estimateListened(plays: List<Listen>): List<Listen> {
 internal fun newListens(listens: List<Listen>, recorded: List<Listen>): List<Listen> {
     val keys = SongKeys()
     val seconds = recorded.groupBy { it.startedAt / 1_000 }
-    val starts = HashMap<String, MutableList<Long>>()
     fun names(listen: Listen) = listOf(listen.trackId, keys.of(listen.metadata.artist, listen.metadata.title))
-    // Some services get their plays from Spotify, which also has songs that were stopped early.
-    for (listen in recorded) if (listen.mayBeScrobbled || listen.originDeviceId == SPOTIFY_ORIGIN)
-        for (name in names(listen)) starts.getOrPut(name) { mutableListOf() } += listen.startedAt
-    for (times in starts.values) times.sort()
+    val (heard, stopped) = recorded.partition { it.mayBeScrobbled }
+    val starts = startsByName(heard, ::names)
+    // Some services get their plays from Spotify, which also has songs that were stopped early. Those can play again soon after.
+    val stoppedStarts = startsByName(stopped.filter { it.originDeviceId == SPOTIFY_ORIGIN }, ::names)
     // Last.fm corrects some names, so in the very same second either the artist or the title is enough.
     fun corrected(a: TrackMetadata, b: TrackMetadata) = keys.of(a.artist, "") == keys.of(b.artist, "") || keys.of("", a.title) == keys.of("", b.title)
     // A backup can hold the plays of another Spotify export, which rounds their times and credits their artists differently.
@@ -144,8 +143,17 @@ internal fun newListens(listens: List<Listen>, recorded: List<Listen>): List<Lis
         .any { second -> seconds[second]?.any { it.listenedMs == listen.listenedMs } == true }
     return listens.filterNot { listen ->
         seconds[listen.startedAt / 1_000]?.any { corrected(it.metadata, listen.metadata) } == true || measuredAlike(listen) ||
-            names(listen).any { starts[it]?.hasWithin(listen.startedAt, listen.apart) == true }
+            names(listen).any { starts[it]?.hasWithin(listen.startedAt, listen.apart) == true ||
+                stoppedStarts[it]?.hasWithin(listen.startedAt, minOf(listen.apart, LEAST_PLAYED_MS)) == true }
     }
+}
+
+/** When [listens] started, in order, by each of their [names]. */
+private fun startsByName(listens: List<Listen>, names: (Listen) -> List<String>): Map<String, List<Long>> {
+    val starts = HashMap<String, MutableList<Long>>()
+    for (listen in listens) for (name in names(listen)) starts.getOrPut(name) { mutableListOf() } += listen.startedAt
+    for (times in starts.values) times.sort()
+    return starts
 }
 
 /** Whether this sorted list has a time less than [distance] from [time]. */

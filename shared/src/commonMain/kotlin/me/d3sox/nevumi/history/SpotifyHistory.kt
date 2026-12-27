@@ -87,7 +87,7 @@ private class SpotifyStream(
 }
 
 /** Spotify itself counts a play from 30 seconds. Its exports also list every song that was only skipped past. */
-private const val LEAST_PLAYED_MS = 30_000L
+internal const val LEAST_PLAYED_MS = 30_000L
 
 private val ZIP_START = "PK".encodeUtf8()
 /** `Streaming_History_Audio_2024_3.json`, until 2023 `endsong_3.json`, and in the account data `StreamingHistory_music_0.json`. */

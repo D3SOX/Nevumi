@@ -131,9 +131,8 @@ class ServiceHistoryUiTest {
                 }
                 onNodeWithText("Import Spotify history").performClick()
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.listens.size == 1_200 }
-                waitUntil(timeoutMillis = 5_000) { controller.state.value.spotifyPlays != null }
-                val plays = controller.state.value.spotifyPlays!!
-                onNodeWithText("1,200 plays from ${formatScrollDate(plays.first)} to ${formatScrollDate(plays.last)}", substring = true).assertExists()
+                val (first, last) = listOf("2025-01-10T10:10:00Z", "2025-09-16T21:15:00Z").map { formatScrollDate(java.time.Instant.parse(it).toEpochMilli()) }
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("1,200 plays from $first to $last", substring = true).fetchSemanticsNodes().isNotEmpty() }
                 captureUiSnapshot("spotify-imported")
                 onNodeWithContentDescription("Remove Spotify plays").performClick()
                 captureUiSnapshot("spotify-remove", onNode(isDialog()))
