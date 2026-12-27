@@ -211,7 +211,8 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
             try {
                 fileEditController.repeatScans()
                 fileEditController.trimFileHistory()
-                loader.refreshDetails(loading = false)
+                // The app is in use by now, so reloading everything here could undo a change made meanwhile, such as a new playlist.
+                context.operations.withLock { loader.refreshFileHistory() }
             } catch (error: Exception) {
                 rethrowCancellation(error)
                 context.update { it.copy(error = it.error ?: error.message ?: "File recovery failed") }
