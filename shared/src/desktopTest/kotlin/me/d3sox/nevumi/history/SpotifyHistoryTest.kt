@@ -115,6 +115,15 @@ class SpotifyHistoryTest {
     }
 
     @Test
+    fun aStoppedPlayInTheAccountDataMatchesItsScrobble() = withStore { store ->
+        val history = ListeningHistory(store, MusicLibrary(store))
+        val starts = listOf(0L, 1_000, 2_015, 3_024)
+        history.spotify.import(json(starts.joinToString(",") { account(it + 35, 35_000, "Glass Harbour") }))
+        store.put("lastfm-plays:fixture:0", SERVICE_PLAYS, ServicePlays("fixture", 0, starts.map { ServicePlay(start + it, "Mira Vale", "Glass Harbour", durationMs = 240_000) }))
+        assertEquals(starts.map { SPOTIFY_ORIGIN }, history.all().map { it.originDeviceId })
+    }
+
+    @Test
     fun otherFilesAreRejectedAndChangeNothing() = withStore { store ->
         val spotify = ListeningHistory(store, MusicLibrary(store)).spotify
         val valid = json(extended(300, 200_000, "Glass Harbour")).readUtf8()

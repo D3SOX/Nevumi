@@ -76,14 +76,14 @@ class SpotifyHistory internal constructor(private val store: MusicStore) {
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 private class SpotifyStream(
-    /** When the play ended, in UTC; the account data leaves out the seconds, as in `2026-01-31 18:04`. */
+    /** When the play ended, in UTC; the account data leaves out the seconds, as in `2026-01-31 18:04`, so take the middle of the minute. */
     @SerialName("ts") @JsonNames("endTime") val end: String? = null,
     @SerialName("ms_played") @JsonNames("msPlayed") val playedMs: Long? = null,
     @SerialName("master_metadata_track_name") @JsonNames("trackName") val title: String? = null,
     @SerialName("master_metadata_album_artist_name") @JsonNames("artistName") val artist: String? = null,
     @SerialName("master_metadata_album_album_name") val album: String? = null,
     @SerialName("reason_end") val reason: String? = null) {
-    val endedAt: Long? get() = end?.let { Instant.parseOrNull(if ('T' in it) it else it.replace(' ', 'T') + ":00Z") }?.toEpochMilliseconds()
+    val endedAt: Long? get() = end?.let { Instant.parseOrNull(if ('T' in it) it else it.replace(' ', 'T') + ":30Z") }?.toEpochMilliseconds()
 }
 
 /** Spotify itself counts a play from 30 seconds. Its exports also list every song that was only skipped past. */
