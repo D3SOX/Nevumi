@@ -107,8 +107,8 @@ internal const val MAX_SYNC_MESSAGE = 32 * 1024 * 1024
 /** About how much of a larger library goes into each message. A phone holds a whole message in memory, decoded and as text. */
 internal const val SYNC_PAGE = 8L * 1024 * 1024
 
-/** A library that needs several messages, which versions up to 0.34 cannot exchange. */
-internal class SyncTransferTooLarge : IllegalArgumentException("Update Nevumi on both devices to sync a library this large")
+/** A library that needs several messages, which versions up to 0.35 cannot exchange. */
+internal class SyncTransferTooLarge : IllegalArgumentException("This library is too large to sync with the other device. Update Nevumi on both and try again.")
 
 /** A part of the library that can be merged on its own; [more] tells that others follow. */
 internal class SyncPage(val snapshot: SyncSnapshot, val more: Boolean)
@@ -161,6 +161,7 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
         private var device = ""
         private lateinit var songs: SharedSongs
         private val pending = ArrayDeque<Any>()
+        private var savedQueues = emptyList<SyncSavedQueue>()
         /** The key of the last listen read, or null once all are. */
         private var lastListen: String? = ""
 
@@ -189,7 +190,8 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
             pending.addAll(snapshot.favorites.filter { it.revision.counter > 0 })
             pending.addAll(snapshot.ratings.filter { it.revision.counter > 0 })
             pending.addAll(snapshot.playlists)
-            pending.addAll(snapshot.savedQueues)
+            // The player adopts a changed queue once the sync is complete, so queues come last.
+            savedQueues = snapshot.savedQueues
             device = snapshot.deviceId
         }
 
@@ -202,14 +204,15 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
                     if (isNew(listen)) pending += listen.copy(metadata = listen.metadata.copy(folder = ""),
                         originDeviceId = listen.originDeviceId ?: device, importedAt = null)
                 }
+                if (records.isEmpty()) pending.addAll(savedQueues)
             }
             return pending.first()
         }
 
         // The margins cover listens that ended or arrived while the last sync ran, and a corrected clock. A long history that was
         // just received or restored would be sent again on every sync within its margin, so that one is shorter.
-        private fun isNew(listen: Listen) = syncedAt == null || !listen.ended || listen.startedAt >= syncedAt - 30 * DAY_MS ||
-            (listen.importedAt ?: 0) >= syncedAt - DAY_MS
+        private fun isNew(listen: Listen) = syncedAt == null || !listen.ended ||
+            (listen.importedAt?.let { it >= syncedAt - DAY_MS } ?: (listen.startedAt >= syncedAt - 30 * DAY_MS))
     }
 
     /** Prepares songs for a peer. Reading a file to identify it takes long, so each is read once. */
@@ -219,7 +222,8 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
         private var mappings: Map<String, TrackMapping>? = null
         val keys get() = tracks.keys
         suspend fun song(key: String): SyncTrack? {
-            val track = tracks[key] ?: return null
+            // A song may have been added since the first part.
+            val track = tracks[key] ?: library.findTrack(key)?.shared() ?: return null
             val mapping = (mappings ?: store.list<TrackMapping>("sync-mappings").filter { it.peerDeviceId == peerDeviceId }
                 .associateBy { it.localTrackId }.also { mappings = it })[key]
             return track.copy(deviceKeys = mapping?.let { mapOf(it.peerDeviceId to it.remoteTrackKey) }.orEmpty(),
@@ -368,7 +372,21 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
             store.database.records().delete("sync:unmatched:$peerDeviceId:${previous.track.key}")
         for (previous in pendingFolders().filter { it.peerDeviceId == peerDeviceId })
             store.database.records().delete("sync:pending-folder:$peerDeviceId:${previous.playlistId}")
+        for (track in waitingSongs(peerDeviceId)) store.database.records().delete(waitingListens(peerDeviceId, track))
     } }
+
+    /**
+     * Listens of a song wait for its match in a record of their own. Years of them, all in one record, would have to fit in memory
+     * for every part of a sync.
+     */
+    private fun waitingListens(peerDeviceId: String, trackKey: String) = "sync:waiting-listens:$peerDeviceId:$trackKey"
+    private suspend fun waitingSongs(peerDeviceId: String): Set<String> = waitingListens(peerDeviceId, "").let { prefix ->
+        store.database.records().keys(WAITING_LISTENS).filter { it.startsWith(prefix) }.mapTo(HashSet()) { it.removePrefix(prefix) }
+    }
+    private fun List<Listen>.combined() = groupBy { it.id }.values.map { versions ->
+        versions.reduce { previous, listen -> previous.copy(listenedMs = maxOf(previous.listenedMs, listen.listenedMs),
+            playedMs = maxOf(previous.playedMs, listen.playedMs), ended = previous.ended || listen.ended) }
+    }
 
     private suspend fun mergeSnapshot(incoming: SyncSnapshot) {
         require(incoming.version == 1) { "Unsupported sync protocol" }
@@ -388,13 +406,12 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
             savedQueues = (retained?.savedQueues.orEmpty() + incoming.savedQueues).groupBy { it.id }.values.map { versions ->
                 versions.maxBy { it.revision }
             },
-            listens = (retained?.listens.orEmpty() + incoming.listens).groupBy { it.id }.values.map { versions ->
-                versions.reduce { previous, listen -> previous.copy(listenedMs = maxOf(previous.listenedMs, listen.listenedMs),
-                    playedMs = maxOf(previous.playedMs, listen.playedMs), ended = previous.ended || listen.ended) }
-            })
+            // Versions up to 0.35 kept waiting listens here.
+            listens = (retained?.listens.orEmpty() + incoming.listens).combined())
+        val waiting = waitingSongs(incoming.deviceId)
         // Songs shared only for a playback transfer are dropped once nothing synced refers to them.
         val references = (merged.favorites.map { it.trackKey } + merged.ratings.map { it.trackKey } + merged.listens.map { it.trackId } +
-            merged.playlists.flatMap { it.trackKeys } + merged.savedQueues.flatMap { it.trackKeys }).toSet() + incoming.tracks.map { it.key }
+            merged.playlists.flatMap { it.trackKeys } + merged.savedQueues.flatMap { it.trackKeys }).toSet() + waiting + incoming.tracks.map { it.key }
         val snapshot = merged.copy(tracks = merged.tracks.filter { it.key in references })
         val tracks = library.tracks()
         val ownDeviceId = deviceId()
@@ -438,11 +455,10 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
             val counter = maxOf(store.read<Long>("sync:clock") ?: 0, revisions.maxOfOrNull { it.counter } ?: 0)
             store.put("sync:clock", "sync-settings", counter)
             val suppressedListens = store.list<String>("listen-suppressed").toSet()
-            val sharedListens = snapshot.listens.filter { it.id !in suppressedListens }
-            // Matched listens are imported below; only listens waiting for a song match need to be kept, so the record stays bounded.
+            val sharedListens = snapshot.listens.filter { it.id !in suppressedListens }.groupBy { it.trackId }
             store.put("sync:received:${snapshot.deviceId}", "sync-received", snapshot.copy(
                 tracks = snapshot.tracks.map { it.copy(metadata = it.metadata.copy(folder = "")) },
-                listens = sharedListens.filter { matched[it.trackId] == null }.map { it.copy(metadata = it.metadata.copy(folder = "")) }))
+                listens = emptyList()))
             for (previous in unmatched().filter { it.peerDeviceId == snapshot.deviceId })
                 store.database.records().delete("sync:unmatched:${snapshot.deviceId}:${previous.track.key}")
             for (previous in pendingFolders().filter { it.peerDeviceId == snapshot.deviceId })
@@ -477,19 +493,15 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
                     ratings[localId] = applied
                 }
             }
-            for (listen in sharedListens) matched[listen.trackId]?.let { localId ->
-                require(listen.hasValidTimes) {
-                    "Invalid listening history"
-                }
-                val previous = store.read<Listen>("listen:${listen.id}")
-                val imported = if (previous == null) listen.copy(trackId = localId, metadata = listen.metadata.copy(folder = ""),
-                    originDeviceId = listen.originDeviceId ?: snapshot.deviceId, importedAt = kotlin.time.Clock.System.now().toEpochMilliseconds())
-                else previous.copy(listenedMs = maxOf(previous.listenedMs, listen.listenedMs),
-                    playedMs = maxOf(previous.playedMs, listen.playedMs), ended = previous.ended || listen.ended).let { advanced ->
-                        // Progress relayed from the origin must reach other peers too, so it counts as newly arrived.
-                        if (advanced == previous) previous else advanced.copy(importedAt = kotlin.time.Clock.System.now().toEpochMilliseconds())
-                    }
-                if (imported != previous) store.put("listen:${listen.id}", "listens", imported)
+            for (track in sharedListens.keys + waiting) {
+                val key = waitingListens(snapshot.deviceId, track)
+                val shared = sharedListens[track].orEmpty()
+                val listens = if (track in waiting) (store.read<List<Listen>>(key).orEmpty() + shared).combined() else shared
+                val localId = matched[track]
+                if (localId != null) {
+                    importListens(listens, localId, snapshot.deviceId)
+                    if (track in waiting) store.database.records().delete(key)
+                } else if (shared.isNotEmpty()) store.put(key, WAITING_LISTENS, listens.map { it.copy(metadata = it.metadata.copy(folder = "")) })
             }
             suspend fun applyPlaylist(playlist: SyncPlaylist, localTrackKeys: List<String>): Boolean {
                 val existing = store.read<Playlist>("playlist:${playlist.id}")
@@ -590,7 +602,21 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
         }
     }
 
+    private suspend fun importListens(listens: List<Listen>, localId: String, peerDeviceId: String) {
+        for (listen in listens) {
+            require(listen.hasValidTimes) { "Invalid listening history" }
+            val previous = store.read<Listen>("listen:${listen.id}")
+            val imported = previous?.copy(listenedMs = maxOf(previous.listenedMs, listen.listenedMs),
+                playedMs = maxOf(previous.playedMs, listen.playedMs), ended = previous.ended || listen.ended)
+                ?: listen.copy(trackId = localId, metadata = listen.metadata.copy(folder = ""), originDeviceId = listen.originDeviceId ?: peerDeviceId)
+            // Progress relayed from the origin must reach other peers too, so it counts as newly arrived.
+            if (imported != previous) store.put("listen:${listen.id}", "listens",
+                imported.copy(importedAt = kotlin.time.Clock.System.now().toEpochMilliseconds()))
+        }
+    }
+
     internal companion object {
+        const val WAITING_LISTENS = "sync-waiting-listens"
         private const val DAY_MS = 24L * 60 * 60 * 1_000
         /** A song's identity across devices from its MusicBrainz tags, or null when they are incomplete. */
         fun identity(metadata: TrackMetadata): String? {

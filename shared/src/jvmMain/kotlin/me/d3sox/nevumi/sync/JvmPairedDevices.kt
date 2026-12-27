@@ -240,6 +240,8 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
             requirePaired(peer)
             listen()
         }
+        // What arrives while the parts are read may be missing from them, so the sync only covers the time before.
+        val startedAt = clock()
         val pages = library.pages(peer.deviceId, peer.lastSyncedAt)
         var page = pages.next()
         connect(peer.host, peer.port, peer.certificateSha256) { socket ->
@@ -264,7 +266,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
                 incoming.withLock {
                     requirePaired(peer)
                     library.merge(requireNotNull(response.snapshot))
-                    if (!response.more) savePeer(peer.copy(name = response.name, port = response.listeningPort, lastSyncedAt = clock()))
+                    if (!response.more) savePeer(peer.copy(name = response.name, port = response.listeningPort, lastSyncedAt = startedAt))
                 }
                 // Only a merged snapshot counts as delivered. Previous versions have already closed their side; that is harmless.
                 try { confirmMerged(socket) } catch (_: java.io.IOException) { /* The peer did not wait. */ }
@@ -288,13 +290,14 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         }
         socket.soTimeout = MATCHING_TIMEOUT_MS
         receiveLibrary(socket, peer, request)
+        val startedAt = clock()
         val merged = sendLibrary(socket, peer, request.paged)
         incoming.withLock {
             // Start from the stored peer: the user may have forgotten this device while the handler waited, and another sync
             // may have recorded a newer time meanwhile. A forgotten peer must not come back and a newer time must not be lost.
             val current = state.value.peers.firstOrNull { it.deviceId == peer.deviceId && it.certificateSha256 == peer.certificateSha256 }
             if (current != null) savePeer(current.copy(host = socket.inetAddress.hostAddress, port = request.listeningPort, name = request.name,
-                lastSyncedAt = if (merged) clock() else current.lastSyncedAt))
+                lastSyncedAt = if (merged) maxOf(startedAt, current.lastSyncedAt ?: 0) else current.lastSyncedAt))
         }
     }
 
@@ -324,11 +327,15 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
             val more = incoming.withLock {
                 requirePaired(peer)
                 val page = pages.next()
-                val tooLarge = page.more && !paged
-                // Without an answer the other device could only report a failed connection.
-                write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort,
-                    snapshot = page.snapshot.takeUnless { tooLarge }, more = page.more, error = TRANSFER_LIMIT.takeIf { tooLarge }))
-                if (tooLarge) throw SyncTransferTooLarge()
+                val response = SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort)
+                try {
+                    if (page.more && !paged) throw SyncTransferTooLarge()
+                    write(socket, response.copy(snapshot = page.snapshot, more = page.more))
+                } catch (tooLarge: SyncTransferTooLarge) {
+                    // Without an answer the other device could only report a failed connection.
+                    write(socket, response.copy(error = TRANSFER_LIMIT))
+                    throw tooLarge
+                }
                 page.more
             }
             val merged = try { socket.inputStream.read() == SYNC_MERGED } catch (_: java.io.IOException) { false }

@@ -709,10 +709,11 @@ class LibrarySyncTest {
                 "play-$id", startedAt, track.metadata, listenedMs = 1_000, playedMs = 1_000, durationMs = 200_000, ended = ended, importedAt = importedAt)
             val day = 24L * 60 * 60 * 1_000
             for (event in listOf(listen("old", 1_000, true), listen("running", 2_000, false), listen("new", 80 * day, true),
-                    listen("from-third-device", 3_000, true, importedAt = 100 * day), listen("long-known", 4_000, true, importedAt = 90 * day)))
+                    listen("from-third-device", 3_000, true, importedAt = 100 * day), listen("long-known", 4_000, true, importedAt = 90 * day),
+                    listen("long-known-recent", 95 * day, true, importedAt = 96 * day)))
                 store.put("listen:${event.id}", "listens", event)
             val sync = LibrarySync(store, library)
-            assertEquals(setOf("old", "running", "new", "from-third-device", "long-known"), sync.snapshot().listens.map { it.id }.toSet())
+            assertEquals(setOf("old", "running", "new", "from-third-device", "long-known", "long-known-recent"), sync.snapshot().listens.map { it.id }.toSet())
             // A listen received from another device after the last sync is new to this peer even though it started long ago.
             assertEquals(setOf("running", "new", "from-third-device"), sync.snapshot(syncedAt = 100 * day).listens.map { it.id }.toSet())
             assertTrue(sync.snapshot().listens.all { it.importedAt == null }, "Import times stay on this device")
@@ -744,12 +745,50 @@ class LibrarySyncTest {
                 parts++
                 assertTrue(Json.encodeToString(page.snapshot).encodeToByteArray().size < 33 * 1024)
                 desktop.merge(page.snapshot)
+                if (parts == 1) {
+                    // Played for the first time while the other parts are still on their way.
+                    val source = TrackSource("server:fixture:late", SourceKind.SERVER, "late")
+                    libraries.forEach { it.importTrack(TrackMetadata("Late"), source) }
+                    val late = libraries[0].tracks().single { it.metadata.title == "Late" }.id
+                    ListeningHistory(stores[0], libraries[0]).import(listOf(Listen("z-late", late, "play-late", 1, TrackMetadata("Late"), ended = true)))
+                }
             } while (page.more)
             assertTrue(parts >= 10)
             val received = ListeningHistory(stores[1], libraries[1]).recorded()
-            assertEquals(List(100) { "listen-$it" to tracks[1][it % 4] }.toSet(), received.map { it.id to it.trackId }.toSet())
+            val late = libraries[1].tracks().single { it.metadata.title == "Late" }.id
+            assertEquals(List(100) { "listen-$it" to tracks[1][it % 4] }.toSet() + ("z-late" to late), received.map { it.id to it.trackId }.toSet())
             assertEquals(true, libraries[1].findTrack(tracks[1][4])!!.favorite)
             assertEquals(emptyList(), desktop.unmatched())
+        } finally { stores.forEach { it.close() }; directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun listensOfUnmatchedSongsWaitOutsideThePeersRecordUntilTheirSongIsMatchedOrTheHistoryIsCleared() = runBlocking {
+        val directory = Files.createTempDirectory("sync-waiting-listens")
+        val stores = (0..1).map { openMusicStore(directory.resolve("$it.db").toString()) }
+        try {
+            val libraries = stores.map(::MusicLibrary)
+            val songs = libraries.map { library -> List(2) {
+                library.importTrack(TrackMetadata("Song $it"), TrackSource("local:$it", SourceKind.LOCAL, "/song-$it.mp3")).id
+            } }
+            val histories = stores.zip(libraries).map { (store, library) -> ListeningHistory(store, library) }
+            histories[0].import(List(6) { Listen("listen-$it", songs[0][it % 2], "play-$it", 1_000L + it, TrackMetadata("Song"), ended = true) })
+            val (phone, desktop) = stores.zip(libraries).map { (store, library) -> LibrarySync(store, library) }
+            val snapshot = phone.snapshot()
+            val (early, late) = snapshot.listens.partition { it.id < "listen-3" }
+            desktop.merge(snapshot.copy(listens = early))
+            val received = "sync:received:${snapshot.deviceId}"
+            assertEquals(emptyList(), stores[1].read<SyncSnapshot>(received)!!.listens)
+            // Versions up to 0.35 kept them there.
+            stores[1].put(received, "sync-received", stores[1].read<SyncSnapshot>(received)!!.copy(listens = late))
+            desktop.merge(snapshot.copy(listens = emptyList(), tracks = emptyList()))
+            assertEquals(songs[0].toSet(), desktop.unmatched().map { it.track.key }.toSet())
+            desktop.mapTrack(snapshot.deviceId, songs[0][0], songs[1][0])
+            assertEquals(setOf("listen-0", "listen-2", "listen-4"), histories[1].recorded().map { it.id }.toSet())
+            histories[1].clear()
+            desktop.mapTrack(snapshot.deviceId, songs[0][1], songs[1][1])
+            desktop.merge(phone.snapshot())
+            assertEquals(emptyList(), histories[1].recorded())
         } finally { stores.forEach { it.close() }; directory.toFile().deleteRecursively() }
     }
 }
