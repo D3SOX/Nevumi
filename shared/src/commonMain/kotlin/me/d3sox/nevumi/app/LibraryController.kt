@@ -164,6 +164,15 @@ class LibraryController internal constructor(private val context: ControllerCont
             loader.refresh()
         }
     }
+    /** Settings are not observed, so this reloads restored ones with the library and applies them as changing them in Settings does. */
+    internal suspend fun applyRestored(previous: MusicSettings) {
+        loader.refresh()
+        playback.applyPreferences()
+        val settings = context.state.value.preferences
+        if (playback.queueLoaded && settings.sourcePriority != previous.sourcePriority) engine.updateQueue(playback.playableQueue(queue.snapshot()))
+        if (settings.undoRetentionDays != previous.undoRetentionDays || settings.undoBackupBytes != previous.undoBackupBytes)
+            fileEditing.trimFileHistory()
+    }
     fun rememberLibraryTab(tab: LibraryTab) = context.action(serialized = false) {
         loader.preferenceUpdates.withLock {
             if (context.state.value.preferences.lastLibraryTab != tab) {

@@ -165,7 +165,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     val soundCloudController = SoundCloudController(context, serverController, library, libraryController, queueController, artwork, soundCloud)
     val youTubeController = YouTubeController(context, library, libraryController, queueController, artwork, youTube, youTubeDownloads, playlists)
     val discoveryController = DiscoveryController(context, queueController, discovery)
-    val backupController = BackupController(context, loader, playbackController, fileEditController, queue, engine, backup)
+    val backupController = BackupController(context, libraryController, backup)
     val lyricsController = LyricsController(context, lyrics)
     val serverQueueController = ServerQueueController(context, playbackController, queue, engine, navidrome)
     val releasesController = ReleasesController(context, libraryController, releases, discovery, releaseNotifier, scrobbling)
