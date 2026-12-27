@@ -157,6 +157,9 @@ class LibraryController internal constructor(private val context: ControllerCont
         if (playing.fadePlayPause != played.fadePlayPause) engine.setPlayPauseFade(playing.fadePlayPause)
         if (playing.skipSilence != played.skipSilence) engine.setSkipSilence(playing.skipSilence)
         if (settings.resumeLongSongsMinutes == 0 && previous.resumeLongSongsMinutes != 0) library.forgetSongPositions()
+        applyQueueAndUndoSettings(settings, previous)
+    }
+    private suspend fun applyQueueAndUndoSettings(settings: MusicSettings, previous: MusicSettings) {
         if (playback.queueLoaded && (settings.sourcePriority != previous.sourcePriority || settings.youTube != previous.youTube))
             engine.updateQueue(playback.playableQueue(queue.snapshot()))
         if (settings.undoRetentionDays != previous.undoRetentionDays || settings.undoBackupBytes != previous.undoBackupBytes) {
@@ -169,9 +172,7 @@ class LibraryController internal constructor(private val context: ControllerCont
         loader.refresh()
         playback.applyPreferences()
         val settings = context.state.value.preferences
-        if (playback.queueLoaded && settings.sourcePriority != previous.sourcePriority) engine.updateQueue(playback.playableQueue(queue.snapshot()))
-        if (settings.undoRetentionDays != previous.undoRetentionDays || settings.undoBackupBytes != previous.undoBackupBytes)
-            fileEditing.trimFileHistory()
+        applyQueueAndUndoSettings(settings, previous)
     }
     fun rememberLibraryTab(tab: LibraryTab) = context.action(serialized = false) {
         loader.preferenceUpdates.withLock {
