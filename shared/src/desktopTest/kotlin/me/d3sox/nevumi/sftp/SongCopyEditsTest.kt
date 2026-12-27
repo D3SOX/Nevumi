@@ -112,7 +112,14 @@ class SongCopyEditsTest {
             runBlocking { controller.closeAndJoin() }
             for ((name, extension) in listOf("01 Northern Light" to "flac", "02 Long Way Home" to "mp3", "03 Night Walk" to "wav"))
                 Files.copy(original(extension), album.resolve("$name.$extension"), StandardCopyOption.REPLACE_EXISTING)
-            runBlocking { navidrome.client()!!.rescan(); files.disconnect() }
+            runBlocking {
+                val client = navidrome.client()!!
+                // The server also scans on its own, and a scan that was already running can have read the files before they were restored.
+                withTimeout(60_000) {
+                    do client.rescan() while (!client.songs().map { it.metadata.title }.containsAll(listOf("Northern Light", "Long Way Home", "Night Walk")))
+                }
+                files.disconnect()
+            }
             http.close(); store.close(); directory.toFile().deleteRecursively()
         }
     }

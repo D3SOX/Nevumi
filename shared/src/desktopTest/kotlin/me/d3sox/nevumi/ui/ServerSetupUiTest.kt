@@ -52,7 +52,8 @@ class ServerSetupUiTest {
                 onNodeWithText("Connected").assertExists()
                 onNodeWithText("Password").assertDoesNotExist()
                 onNodeWithText("Refresh library").performClick()
-                waitUntil(timeoutMillis = 5_000) {
+                // The refresh first has the server scan its files, which sometimes takes the fixture over five seconds.
+                waitUntil(timeoutMillis = 30_000) {
                     controller.state.value.tracks.first { it.metadata.title == "Northern Light" }.favorite
                 }
             }
