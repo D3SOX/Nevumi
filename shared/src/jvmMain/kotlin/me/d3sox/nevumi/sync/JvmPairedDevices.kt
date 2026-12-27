@@ -199,12 +199,12 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
     private suspend fun stopListening() = withContext(NonCancellable) {
         server?.close()
         server = null
-        sockets.keys.forEach { runCatching { it.close() } }
+        sockets.keys.forEach(::hangUp)
         // A thread blocked in accept can keep the port listening briefly after close, so wait for it to exit.
         acceptor?.join()
         acceptor = null
         // Accept may have returned another socket after the first close pass.
-        sockets.keys.forEach { runCatching { it.close() } }
+        sockets.keys.forEach(::hangUp)
         mutableState.update { it.copy(listeningPort = null) }
     }
 
@@ -429,15 +429,26 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
     }
 
     // Leaving the settings cancels the caller. A device deleted but still listed could go on syncing and be saved again.
-    override suspend fun forget(deviceId: String) = incoming.withLock { withContext(NonCancellable) {
+    override suspend fun forget(deviceId: String) {
         val pins = state.value.peers.filter { it.deviceId == deviceId }.map { it.certificateSha256 }
-        store.database.records().delete("sync:peer:$deviceId")
-        reloadPeers()
-        // An open connection would go on counting as work, which keeps the app running in the background.
-        sockets.forEach { (socket, pin) -> if (pin in pins) runCatching { socket.close() } }
-        library.forgetPeer(deviceId)
-        lifecycle.withLock { if (state.value.peers.isEmpty() && offer.get() == null) stopListening() }
-    } }
+        fun hangUpDevice() = sockets.forEach { (socket, pin) -> if (pin in pins) hangUp(socket) }
+        // An answer the device does not read holds the lock until its connection closes.
+        withContext(Dispatchers.IO) { hangUpDevice() }
+        incoming.withLock { withContext(NonCancellable + Dispatchers.IO) {
+            store.database.records().delete("sync:peer:$deviceId")
+            reloadPeers()
+            // It may have connected again meanwhile. An open connection counts as work, which keeps the app running in the background.
+            hangUpDevice()
+            library.forgetPeer(deviceId)
+            lifecycle.withLock { if (state.value.peers.isEmpty() && offer.get() == null) stopListening() }
+        } }
+    }
+
+    /** Closes [socket] even while another thread is stuck sending on it, which closing would otherwise wait for. */
+    private fun hangUp(socket: SSLSocket) {
+        runCatching { socket.setSoLinger(true, 1) }
+        runCatching { socket.close() }
+    }
 
     // lastSyncedAt is saved only once the peer merged everything, so later syncs can leave out what it already has.
     private suspend fun savePeer(peer: SyncPeer) {
@@ -493,7 +504,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         closed = true
         offer.set(null)
         server?.close()
-        sockets.keys.forEach { runCatching { it.close() } }
+        sockets.keys.forEach(::hangUp)
         supervisor.cancel()
     }
     override suspend fun closeAndJoin() = withContext(NonCancellable) { close(); supervisor.join() }

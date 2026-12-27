@@ -203,9 +203,14 @@ class ServerController internal constructor(private val context: ControllerConte
     private fun serverRefreshAction(block: suspend () -> ServerRefreshProgress) = context.action(serialized = false) {
         // Claimed first, so no automatic refresh starts from here on; one started by the user before this one goes on instead.
         if (!serverRefreshJob.compareAndSet(null, currentCoroutineContext()[Job])) return@action
-        try { takeOverImports() } catch (cancelled: CancellationException) { serverRefreshJob.value = null; throw cancelled }
+        // Shown before an automatic import stops, so no backup starts between the two with songs that are not matched yet.
         context.update { it.copy(loading = true, error = null, serverRefresh = ServerRefreshProgress(ServerRefreshStage.CONNECTING)) }
         var result = ServerRefreshProgress(ServerRefreshStage.CANCELLED)
+        try { takeOverImports() } catch (cancelled: CancellationException) {
+            context.update { it.copy(loading = false, serverRefresh = result) }
+            serverRefreshJob.value = null
+            throw cancelled
+        }
         try {
             val complete = block()
             context.operations.withLock { loader.refresh() }

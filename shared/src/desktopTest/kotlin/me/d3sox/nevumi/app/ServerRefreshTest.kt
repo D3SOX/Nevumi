@@ -7,6 +7,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -292,7 +294,10 @@ class ServerRefreshTest {
                 controller.checkServerLibrary()
                 withTimeout(5_000) { automaticEntered.await(); controller.backupController.export(noFiles).join() }
                 assertEquals("Wait until your library finishes updating, then try again", controller.state.value.error)
+                // Unconfined sees every state, including one between the two imports.
+                val unguarded = async(Dispatchers.Unconfined) { controller.state.first { !it.importingLibrary && it.serverRefresh?.running != true } }
                 withTimeout(5_000) { controller.refreshServer().join() }
+                assertEquals(ServerRefreshStage.COMPLETE, unguarded.await().serverRefresh?.stage, "Backups wait until the second import is done")
                 assertFalse(controller.state.value.importingLibrary)
                 assertEquals(ServerRefreshStage.COMPLETE, controller.state.value.serverRefresh?.stage, controller.state.value.serverRefresh?.message)
             }
