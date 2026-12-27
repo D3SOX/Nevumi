@@ -243,6 +243,70 @@ class PairedDevicesTest {
     }
 
     @Test
+    fun forgettingADeviceClosesItsOpenConnectionWhileThisOneKeepsListening() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-forgotten-connection")
+        val stores = (1..2).map { openMusicStore(directory.resolve("device-$it.db").toString()) }
+        val vaults = stores.map { vault() }
+        val (phone, desktop) = stores.mapIndexed { index, store ->
+            JvmPairedDevices(store, LibrarySync(store, MusicLibrary(store)), vaults[index], "Device ${index + 1}")
+        }
+        try {
+            desktop.pair(phone.createInvitation("127.0.0.1"))
+            val desktopId = phone.state.value.peers.single().deviceId
+            val port = requireNotNull(phone.state.value.listeningPort)
+            withContext(Dispatchers.IO) {
+                (SyncTls.load(vaults[1], desktopId).context { true }.socketFactory.createSocket("127.0.0.1", port) as javax.net.ssl.SSLSocket).use {
+                    it.startHandshake()
+                    withTimeout(5_000) { phone.state.first { state -> state.answering == 1 } }
+                    // An open invitation keeps the listener, which closes every connection when it stops.
+                    phone.createInvitation("127.0.0.1")
+                    phone.forget(desktopId)
+                    // Well before the connection would time out by itself.
+                    withTimeout(5_000) { phone.state.first { state -> state.answering == 0 } }
+                }
+            }
+            assertEquals(port, phone.state.value.listeningPort)
+        } finally {
+            phone.closeAndJoin(); desktop.closeAndJoin()
+            stores.forEach { it.close() }; directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aDeviceThatStopsReadingItsAnswerCanBeForgotten() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-stalled-answer")
+        val stores = (1..2).map { openMusicStore(directory.resolve("device-$it.db").toString()) }
+        val libraries = stores.map(::MusicLibrary)
+        val vaults = stores.map { vault() }
+        val (phone, desktop) = stores.mapIndexed { index, store ->
+            JvmPairedDevices(store, LibrarySync(store, libraries[index]), vaults[index], "Device ${index + 1}")
+        }
+        try {
+            // Far more than the connection buffers.
+            val track = libraries[0].importTrack(TrackMetadata("Night walk"), TrackSource("server:fixture:night", SourceKind.SERVER, "night")).id
+            ListeningHistory(stores[0], libraries[0]).import(List(24) {
+                Listen("$it", track, "play-$it", 1_000L + it, TrackMetadata("x".repeat(1024 * 1024)), ended = true)
+            })
+            desktop.pair(phone.createInvitation("127.0.0.1"))
+            val desktopId = phone.state.value.peers.single().deviceId
+            withContext(Dispatchers.IO) {
+                val port = requireNotNull(phone.state.value.listeningPort)
+                (SyncTls.load(vaults[1], desktopId).context { true }.socketFactory.createSocket("127.0.0.1", port) as javax.net.ssl.SSLSocket).use {
+                    it.soTimeout = 10_000
+                    val request = """{"action":"sync","deviceId":"$desktopId","name":"Device 2","listeningPort":1,"snapshot":{"deviceId":"$desktopId"}}""".toByteArray()
+                    java.io.DataOutputStream(it.outputStream).apply { writeInt(request.size); write(request); flush() }
+                    assertTrue(it.inputStream.read() >= 0, "The answer has started")
+                    withTimeout(5_000) { phone.forget(desktopId); phone.state.first { state -> state.answering == 0 } }
+                }
+            }
+            assertEquals(emptyList(), phone.state.value.peers)
+        } finally {
+            phone.closeAndJoin(); desktop.closeAndJoin()
+            stores.forEach { it.close() }; directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun pairingTwoDevicesExchangesTheirLibraryChangesAndTrustSurvivesRestart() = runBlocking {
         val directory = Files.createTempDirectory("nevumi-paired-devices")
         val firstStore = openMusicStore(directory.resolve("phone.db").toString())

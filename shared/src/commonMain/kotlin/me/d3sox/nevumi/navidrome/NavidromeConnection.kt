@@ -43,6 +43,10 @@ internal fun sendsPasswordInClearText(baseUrl: String): Boolean {
         !host.matches(Regex("127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}"))
 }
 
+/** The server's [NavidromeClient.libraryVersion] when this device last imported all of it, and when that was. */
+@Serializable
+data class ImportedLibrary(val version: String, val at: Long)
+
 /** [route] maps the server address to the address requests use, such as a tunnel relay. */
 class NavidromeConnection(private val store: MusicStore, private val http: HttpClient,
     private val vault: CredentialVault, private val route: suspend (String) -> String = { it }) {
@@ -125,8 +129,14 @@ class NavidromeConnection(private val store: MusicStore, private val http: HttpC
     suspend fun uploadedPlayQueue(serverId: String): ServerPlayQueue? = store.read("server:play-queue:$serverId")
     suspend fun rememberUploadedPlayQueue(serverId: String, queue: ServerPlayQueue) =
         store.put("server:play-queue:$serverId", "play-queue-uploads", queue)
+    suspend fun importedLibrary(serverId: String): ImportedLibrary? = store.read("server:imported-library:$serverId")
+    suspend fun rememberImportedLibrary(serverId: String, library: ImportedLibrary) =
+        store.put("server:imported-library:$serverId", "library-imports", library)
     suspend fun disconnect() = access.withLock {
-        profile()?.serverId?.let { store.database.records().delete("server:play-queue:$it") }
+        profile()?.serverId?.let {
+            store.database.records().delete("server:play-queue:$it")
+            store.database.records().delete("server:imported-library:$it")
+        }
         vault.delete("navidrome")
         store.database.records().delete("server:navidrome")
         cachedClient = null

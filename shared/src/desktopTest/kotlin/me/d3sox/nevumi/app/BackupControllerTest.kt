@@ -67,6 +67,30 @@ class BackupControllerTest {
         } finally { directory.toFile().deleteRecursively() }
     }
 
+    @Test fun copiesAnUnfinishedImportLeftAreLinkedBeforeExportingAndRestoring() = runBlocking {
+        val directory = Files.createTempDirectory("backup-unmatched-copies")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val library = MusicLibrary(store)
+        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), backup = MusicBackup(store, library))
+        suspend fun importCopies(title: String) = listOf(SourceKind.LOCAL, SourceKind.SERVER).map { kind ->
+            library.importTrack(TrackMetadata(title, "Artist", durationMs = 180_000), TrackSource("${kind.name}:$title", kind, "$title.mp3", indexedSize = 1_000)).id
+        }.first()
+        try {
+            withTimeout(3_000) { player.state.first { it.libraryReady } }
+            val exported = importCopies("Exported")
+            val files = MemoryFiles()
+            player.backupController.export(files).join()
+            assertNull(player.state.value.error)
+            assertEquals(listOf(exported), library.tracks().map { it.id })
+            val restored = importCopies("Restored")
+            player.backupController.open(files).join()
+            assertEquals(3, library.tracks().size)
+            player.backupController.restore(assertNotNull(player.backupController.status.value.opened).sections).join()
+            assertNull(player.state.value.error)
+            assertEquals(setOf(exported, restored), library.tracks().map { it.id }.toSet())
+        } finally { player.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
     @Test fun exportingAndRestoringThroughThePickerUpdatesTheAppStateAndShowsASummary() = runBlocking {
         val directory = Files.createTempDirectory("backup-controller")
         val store = openMusicStore(directory.resolve("library.db").toString())

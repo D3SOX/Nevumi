@@ -43,12 +43,19 @@ internal class AppStateLoader(private val context: ControllerContext, private va
         refreshDetails(loading)
     }
 
+    suspend fun refreshFileHistory() {
+        val editHistory = fileHistory()
+        context.update { it.copy(fileEdits = editHistory) }
+    }
+
+    private suspend fun fileHistory() = (fileEdits?.history().orEmpty() + serverFiles?.history().orEmpty()).sortedBy { it.createdAt }
+
     suspend fun refreshDetails(loading: Boolean) {
         val tracks = context.state.value.tracks
         val savedQueues = queue.saved()
         val profile = navidrome?.profile()
         val collections = playlists?.all().orEmpty()
-        val editHistory = (fileEdits?.history().orEmpty() + serverFiles?.history().orEmpty()).sortedBy { it.createdAt }
+        val editHistory = fileHistory()
         val listens = listeningHistory?.all().orEmpty()
         val sftp = serverFiles?.configuration()
         val uploads = serverFiles?.pendingUploads().orEmpty()

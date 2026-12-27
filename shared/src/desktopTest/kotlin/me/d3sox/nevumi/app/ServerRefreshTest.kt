@@ -7,6 +7,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -20,11 +22,13 @@ import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.playlists.PlaylistServer
 import me.d3sox.nevumi.security.CredentialVault
 import me.d3sox.nevumi.storage.openMusicStore
+import me.d3sox.nevumi.ui.BackupFiles
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import javax.imageio.ImageIO
 import kotlin.test.*
 
@@ -165,6 +169,159 @@ class ServerRefreshTest {
             http.close(); store.close(); directory.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun songsTheServerScannedAppearWithoutARefreshAndOnlyAScanCausesAnotherImport() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-automatic-refresh")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val songs = AtomicInteger(1)
+        val scans = AtomicInteger(1)
+        val scanning = AtomicBoolean(false)
+        val failing = AtomicBoolean(false)
+        val imports = AtomicInteger()
+        val http = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/rest/ping.view" -> respond("""{"subsonic-response":{"status":"ok","type":"navidrome"}}""")
+                "/rest/getScanStatus.view" -> respond("""{"subsonic-response":{"status":"ok","scanStatus":{"scanning":${scanning.get()},"count":${songs.get()},"lastScan":"scan-${scans.get()}"}}}""")
+                "/rest/startScan.view" -> respond("""{"subsonic-response":{"status":"failed","error":{"code":50}}}""")
+                "/rest/search3.view" -> if (failing.get()) respond("unavailable", HttpStatusCode.NotImplemented) else {
+                    val first = request.url.parameters["songOffset"] == "0"
+                    if (first) imports.incrementAndGet()
+                    val page = if (first) (1..songs.get()).joinToString(",") { """{"id":"$it","title":"Song $it"}""" } else ""
+                    respond("""{"subsonic-response":{"status":"ok","searchResult3":{"song":[$page]}}}""")
+                }
+                "/rest/getPlaylists.view" -> respond("""{"subsonic-response":{"status":"ok","playlists":{}}}""")
+                else -> respond("unavailable", HttpStatusCode.InternalServerError)
+            }
+        })
+        val vault = object : CredentialVault {
+            override suspend fun save(key: String, secret: String) {}
+            override suspend fun read(key: String) = "test"
+            override suspend fun delete(key: String) {}
+        }
+        val connection = NavidromeConnection(store, http, vault)
+        connection.connect("https://music.example.test", ServerCredentials("fixture", "test"))
+        // A new controller each time stands for opening the app again, without waiting out the interval between two checks.
+        suspend fun openApp(use: suspend (MusicController) -> Unit) {
+            val library = MusicLibrary(store)
+            val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), connection,
+                serverChanges = NavidromeChanges(store, library, savedConnection = true, client = connection::client))
+            try {
+                withTimeout(5_000) { controller.state.first { it.started } }
+                use(controller)
+            } finally { controller.closeAndJoin() }
+        }
+        try {
+            openApp { controller ->
+                withTimeout(5_000) { controller.checkServerLibrary().join(); controller.state.first { it.tracks.size == 1 } }
+                assertNull(controller.state.value.serverRefresh, "An automatic refresh stays out of sight")
+                assertFalse(controller.state.value.loading)
+            }
+            openApp { it.checkServerLibrary().join() }
+            assertEquals(1, imports.get(), "An unchanged library is not downloaded again")
+            songs.set(2); scanning.set(true)
+            openApp { it.checkServerLibrary().join() }
+            assertEquals(1, imports.get(), "A scan in progress is waited out")
+            scanning.set(false); scans.set(2); failing.set(true)
+            openApp { controller ->
+                controller.checkServerLibrary().join()
+                assertNull(controller.state.value.error)
+                assertNull(controller.state.value.serverRefresh)
+            }
+            failing.set(false)
+            openApp { controller ->
+                withTimeout(5_000) { controller.checkServerLibrary().join(); controller.state.first { it.tracks.size == 2 } }
+                assertEquals(2, imports.get(), "A failed import is made up for at the next check")
+                // An account that may not start a scan still refreshes.
+                withTimeout(5_000) { controller.refreshServer().join() }
+                assertEquals(ServerRefreshStage.COMPLETE, controller.state.value.serverRefresh?.stage, controller.state.value.serverRefresh?.message)
+            }
+        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun aRefreshTakesOverFromAnAutomaticImportWhichLeavesExistingCoversAlone() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-refresh-takeover")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val automaticEntered = CompletableDeferred<Unit>()
+        val coverEntered = CompletableDeferred<Unit>()
+        val coverGate = AtomicReference<CompletableDeferred<Unit>?>()
+        val searches = AtomicInteger()
+        val serverCover = png(0x0000FF)
+        val http = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/rest/ping.view" -> respond("""{"subsonic-response":{"status":"ok","type":"other"}}""")
+                // Not every account may read the scan status; its library is still imported.
+                "/rest/getScanStatus.view", "/rest/startScan.view" -> respond("""{"subsonic-response":{"status":"failed","error":{"code":50}}}""")
+                "/rest/search3.view" -> {
+                    if (searches.incrementAndGet() == 1) { automaticEntered.complete(Unit); awaitCancellation() }
+                    val page = if (request.url.parameters["songOffset"] == "0") (1..2).joinToString(",") {
+                        """{"id":"$it","title":"Song $it","coverArt":"shared"}""" } else ""
+                    respond("""{"subsonic-response":{"status":"ok","searchResult3":{"song":[$page]}}}""")
+                }
+                "/rest/getCoverArt.view" -> {
+                    coverGate.get()?.let { coverEntered.complete(Unit); it.await() }
+                    respond(serverCover, headers = headersOf(HttpHeaders.ContentType, "image/png"))
+                }
+                "/rest/getPlaylists.view" -> respond("""{"subsonic-response":{"status":"ok","playlists":{}}}""")
+                else -> respond("unavailable", HttpStatusCode.InternalServerError)
+            }
+        })
+        val vault = object : CredentialVault {
+            override suspend fun save(key: String, secret: String) {}
+            override suspend fun read(key: String) = "test"
+            override suspend fun delete(key: String) {}
+        }
+        val connection = NavidromeConnection(store, http, vault)
+        connection.connect("https://music.example.test", ServerCredentials("fixture", "test"))
+        val artwork = ArtworkLibrary(directory.resolve("artwork").toString())
+        val noFiles = object : BackupFiles {
+            override suspend fun <T : Any> open(read: suspend (okio.Source) -> T): T? = null
+            override suspend fun save(name: String, write: suspend (okio.BufferedSink) -> Unit) = false
+        }
+        suspend fun openApp(use: suspend (MusicController) -> Unit) {
+            val library = MusicLibrary(store)
+            val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), connection,
+                serverChanges = NavidromeChanges(store, library, savedConnection = true, client = connection::client), artwork = artwork,
+                backup = me.d3sox.nevumi.backup.MusicBackup(store, library))
+            try {
+                withTimeout(5_000) { controller.state.first { it.started } }
+                use(controller)
+            } finally { controller.closeAndJoin() }
+        }
+        try {
+            openApp { controller ->
+                controller.checkServerLibrary()
+                withTimeout(5_000) { automaticEntered.await(); controller.backupController.export(noFiles).join() }
+                assertEquals("Wait until your library finishes updating, then try again", controller.state.value.error)
+                // Unconfined sees every state, including one between the two imports.
+                val unguarded = async(Dispatchers.Unconfined) { controller.state.first { !it.importingLibrary && it.serverRefresh?.running != true } }
+                withTimeout(5_000) { controller.refreshServer().join() }
+                assertEquals(ServerRefreshStage.COMPLETE, unguarded.await().serverRefresh?.stage, "Backups wait until the second import is done")
+                assertFalse(controller.state.value.importingLibrary)
+                assertEquals(ServerRefreshStage.COMPLETE, controller.state.value.serverRefresh?.stage, controller.state.value.serverRefresh?.message)
+            }
+            val (own, missing) = MusicLibrary(store).tracks().map { it.id }
+            artwork.save(own, png(0xFF0000)); artwork.remove(missing)
+            store.database.records().delete("server:imported-library:${requireNotNull(connection.client()).serverId}")
+            val gate = CompletableDeferred<Unit>().also { coverGate.set(it) }
+            openApp { controller ->
+                val check = controller.checkServerLibrary()
+                withTimeout(5_000) { coverEntered.await(); controller.backupController.export(noFiles).join() }
+                assertEquals("Wait until your library finishes updating, then try again", controller.state.value.error,
+                    "Copies of a song are matched after the covers, so a backup still waits")
+                gate.complete(Unit)
+                withTimeout(5_000) { check.join() }
+                assertFalse(controller.state.value.importingLibrary)
+            }
+            assertContentEquals(png(0xFF0000), artwork.read(own), "An import the user did not ask for must not replace a cover")
+            assertContentEquals(serverCover, artwork.read(missing))
+        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    private fun png(color: Int) = ByteArrayOutputStream().also {
+        ImageIO.write(BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB).apply { for (x in 0..3) for (y in 0..3) setRGB(x, y, color) }, "png", it)
+    }.toByteArray()
 
     @Test
     fun serverOverloadStopsTheArtworkBatchKeepsImportedSongsAndAllowsRetry() = verifyCoverOverload(false)

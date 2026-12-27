@@ -5,16 +5,24 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.artwork.ArtworkLibrary
+import me.d3sox.nevumi.backup.BackupSection
+import me.d3sox.nevumi.backup.MusicBackup
 import me.d3sox.nevumi.playlists.Playlists
+import me.d3sox.nevumi.library.LocalFileEdit
+import me.d3sox.nevumi.library.LocalFileEdits
+import me.d3sox.nevumi.library.MusicFileEdits
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.TrackMetadata
 import me.d3sox.nevumi.library.TrackSource
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
+import me.d3sox.nevumi.playback.PlayableTrack
+import me.d3sox.nevumi.playback.PlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.storage.openMusicStore
+import me.d3sox.nevumi.ui.BackupFiles
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -160,6 +168,50 @@ class YouTubeControllerTest {
             controller.playYouTube(listOf(YouTubeTrack("aaaaaaaaaaa", "Song A", "Other"), YouTubeTrack("bbbbbbbbbbb", "Song B", "Other")), 0, "Playlist",
                 request = tapped).join()
             assertEquals(listOf(chosen.id), controller.state.value.queue.entries.map { it.trackId })
+        } finally { controller.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun restoringSettingsUpdatesTheLoadedQueueAndTheFileHistory() = runBlocking {
+        val directory = Files.createTempDirectory("youtube-restore")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val library = MusicLibrary(store)
+        val preferences = MusicPreferences(store)
+        var backupText = ""
+        val files = object : BackupFiles {
+            override suspend fun <T : Any> open(read: suspend (okio.Source) -> T): T? = read(okio.Buffer().writeUtf8(backupText))
+            override suspend fun save(name: String, write: suspend (okio.BufferedSink) -> Unit): Boolean {
+                backupText = okio.Buffer().also { write(it) }.readUtf8()
+                return true
+            }
+        }
+        val edit = LocalFileEdit("edit", "song", "/music/song.flac", "", "", "", "", createdAt = 0, applied = true)
+        var history = listOf(edit)
+        val edits = object : MusicFileEdits by LocalFileEdits(store, library, directory.resolve("edits").toString()) {
+            override suspend fun history() = history
+            // The edit counts as ten days old.
+            override suspend fun trimHistory(maxAgeMs: Long, maxBytes: Long) { if (maxAgeMs < 10 * 86_400_000L) history = emptyList() }
+        }
+        val player = MpvPlaybackEngine("null")
+        var queued = -1
+        val engine = object : PlaybackEngine by player {
+            override fun updateQueue(tracks: List<PlayableTrack>) { queued = tracks.size; player.updateQueue(tracks) }
+        }
+        val controller = MusicController(library, PlaybackQueue(store), engine, preferences = preferences, youTube = Source, fileEdits = edits,
+            sourceAccessible = { true }, backup = MusicBackup(store, library))
+        try {
+            withTimeout(5_000) { controller.state.first { it.started } }
+            controller.updatePreferences { it.copy(youTube = false, undoRetentionDays = 7) }.join()
+            controller.backupController.export(files).join()
+            controller.updatePreferences { it.copy(youTube = true, undoRetentionDays = 30) }.join()
+            history = listOf(edit)
+            controller.refresh()
+            assertEquals(1, controller.state.value.fileEdits.size)
+            controller.playYouTube(listOf(YouTubeTrack("aaaaaaaaaaa", "Song A", "Other")), 0, "Playlist").join()
+            controller.backupController.open(files).join()
+            controller.backupController.restore(setOf(BackupSection.SETTINGS)).join()
+            assertEquals(false, controller.state.value.preferences.youTube)
+            assertEquals(0, queued, "Songs from YouTube leave the player once it is turned off")
+            assertEquals(emptyList(), controller.state.value.fileEdits)
         } finally { controller.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
     }
 

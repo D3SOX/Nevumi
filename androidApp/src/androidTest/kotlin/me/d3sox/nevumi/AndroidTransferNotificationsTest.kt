@@ -232,8 +232,8 @@ private class HeldAudioServer(private val audio: ByteArray) : AutoCloseable {
             return
         }
         val song = "{\"id\":\"download\",\"title\":\"Notification download\",\"suffix\":\"flac\",\"size\":${audio.size}}"
-        // Connecting asks what else the server offers; this fixture answers like a server without radio, podcasts or shares.
-        val unsupported = listOf("getUser.view", "getInternetRadioStations.view", "getPodcasts.view", "getShares.view")
+        // Connecting asks what else the server offers; this fixture answers like a server without radio, podcasts, shares or scans.
+        val unsupported = listOf("getUser.view", "getInternetRadioStations.view", "getPodcasts.view", "getShares.view", "getScanStatus.view")
         val body = when {
             unsupported.any { uri.path.endsWith(it) } -> null
             uri.path.endsWith("ping.view") -> "\"type\":\"fixture\""

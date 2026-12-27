@@ -66,7 +66,8 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
     private val incoming = Mutex()
     private val slots = Semaphore(4)
     private val offer = AtomicReference<PairInvitation?>()
-    private val sockets = ConcurrentHashMap.newKeySet<SSLSocket>()
+    /** Open connections with the certificate of the other device, which is blank until it identified itself. */
+    private val sockets = ConcurrentHashMap<SSLSocket, String>()
     private val wire = Json { encodeDefaults = true; ignoreUnknownKeys = true }
     private var server: SSLServerSocket? = null
     private var acceptor: Job? = null
@@ -152,7 +153,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
                     continue
                 }
                 if (!slots.tryAcquire()) { socket.close(); continue }
-                sockets.add(socket)
+                sockets[socket] = ""
                 // Handlers run outside the accept loop, so stopping the listener only waits for accept to return.
                 scope.launch {
                     try { socket.use { handle(it) } }
@@ -198,12 +199,12 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
     private suspend fun stopListening() = withContext(NonCancellable) {
         server?.close()
         server = null
-        sockets.forEach { runCatching { it.close() } }
+        sockets.keys.forEach(::hangUp)
         // A thread blocked in accept can keep the port listening briefly after close, so wait for it to exit.
         acceptor?.join()
         acceptor = null
         // Accept may have returned another socket after the first close pass.
-        sockets.forEach { runCatching { it.close() } }
+        sockets.keys.forEach(::hangUp)
         mutableState.update { it.copy(listeningPort = null) }
     }
 
@@ -358,14 +359,26 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         socket.soTimeout = 15_000
         // The connection holds a slot from before its handshake, so close it unless it identifies itself in time.
         val deadline = scope.launch { delay(AUTHORIZATION_TIMEOUT_MS); runCatching { socket.close() } }
-        val (pin, request) = try {
+        try {
             socket.startHandshake()
-            val certificate = SyncTls.fingerprint(socket.session.peerCertificates.single())
+            val pin = SyncTls.fingerprint(socket.session.peerCertificates.single())
+            // Recorded before the pairing is checked, so forgetting the device either fails that check or closes this connection.
+            sockets[socket] = pin
             // Any certificate passes while an invitation is open, so other devices may only send a pairing request.
-            val paired = state.value.peers.any { it.certificateSha256 == certificate }
-            if (paired) deadline.cancel()
-            certificate to read<SyncRequest>(socket, if (paired) MAX_SYNC_MESSAGE else MAX_PAIRING_FRAME)
+            if (state.value.peers.none { it.certificateSha256 == pin }) {
+                val request = read<SyncRequest>(socket, MAX_PAIRING_FRAME)
+                deadline.cancel()
+                return answer(socket, pin, request)
+            }
+            deadline.cancel()
+            // Counted before the request is read, since it already carries part of the library.
+            mutableState.update { it.copy(answering = it.answering + 1) }
+            try { answer(socket, pin, read(socket, MAX_SYNC_MESSAGE)) }
+            finally { mutableState.update { it.copy(answering = it.answering - 1) } }
         } finally { deadline.cancel() }
+    }
+
+    private suspend fun answer(socket: SSLSocket, pin: String, request: SyncRequest) {
         require(request.version == 1 && request.deviceId != ownId && validId(request.deviceId) &&
             request.name.length in 1..80 && request.listeningPort in 1..65535) { "Invalid device request" }
         if (request.action == "sync") { answerSync(socket, pin, request); return }
@@ -382,44 +395,60 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
                     mutableState.update { it.copy(invitation = null, invitationExpiresAt = null) }
                     write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort))
                 }
-                "prepare-playback", "activate-playback", "return-playback", "cancel-playback" -> {
-                    require(state.value.peers.any { it.deviceId == request.deviceId && it.certificateSha256 == pin }) { "This device is not paired" }
-                    try {
-                        val receiver = requireNotNull(playbackReceiver) { "Open Nevumi on the receiving device first" }
-                        var returned: PlaybackTransfer? = null
-                        var skippedSongs = 0
-                        when (request.action) {
-                            "prepare-playback" -> {
-                                require(request.snapshot?.deviceId == request.deviceId) { "Device identity does not match" }
-                                library.merge(requireNotNull(request.snapshot))
-                                skippedSongs = receiver.receive(request.deviceId, library.remapPlayback(request.deviceId, requireNotNull(request.playback)))
-                            }
-                            "activate-playback" -> receiver.activate(request.deviceId, requireNotNull(request.transferId),
-                                requireNotNull(request.positionMs), requireNotNull(request.playWhenReady))
-                            "return-playback" -> returned = receiver.release(request.deviceId, requireNotNull(request.transferId))
-                            else -> receiver.cancel(request.deviceId, requireNotNull(request.transferId))
-                        }
-                        write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort,
-                            skippedSongs = skippedSongs, playback = returned,
-                            snapshot = returned?.let { library.songs(request.deviceId, it.queue.entries.map { entry -> entry.trackId }.toSet()) }))
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (error: Exception) {
-                        write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort,
-                            error = error.message ?: "The receiving device could not play this queue"))
-                    }
-                }
+                "prepare-playback", "activate-playback", "return-playback", "cancel-playback" -> answerPlayback(socket, pin, request)
                 else -> error("Unsupported device request")
             }
         }
     }
 
+    private suspend fun answerPlayback(socket: SSLSocket, pin: String, request: SyncRequest) {
+        require(state.value.peers.any { it.deviceId == request.deviceId && it.certificateSha256 == pin }) { "This device is not paired" }
+        try {
+            val receiver = requireNotNull(playbackReceiver) { "Open Nevumi on the receiving device first" }
+            var returned: PlaybackTransfer? = null
+            var skippedSongs = 0
+            when (request.action) {
+                "prepare-playback" -> {
+                    require(request.snapshot?.deviceId == request.deviceId) { "Device identity does not match" }
+                    library.merge(requireNotNull(request.snapshot))
+                    skippedSongs = receiver.receive(request.deviceId, library.remapPlayback(request.deviceId, requireNotNull(request.playback)))
+                }
+                "activate-playback" -> receiver.activate(request.deviceId, requireNotNull(request.transferId),
+                    requireNotNull(request.positionMs), requireNotNull(request.playWhenReady))
+                "return-playback" -> returned = receiver.release(request.deviceId, requireNotNull(request.transferId))
+                else -> receiver.cancel(request.deviceId, requireNotNull(request.transferId))
+            }
+            write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort,
+                skippedSongs = skippedSongs, playback = returned,
+                snapshot = returned?.let { library.songs(request.deviceId, it.queue.entries.map { entry -> entry.trackId }.toSet()) }))
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) {
+            write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort,
+                error = error.message ?: "The receiving device could not play this queue"))
+        }
+    }
+
     // Leaving the settings cancels the caller. A device deleted but still listed could go on syncing and be saved again.
-    override suspend fun forget(deviceId: String) = incoming.withLock { withContext(NonCancellable) {
-        store.database.records().delete("sync:peer:$deviceId")
-        reloadPeers()
-        library.forgetPeer(deviceId)
-        lifecycle.withLock { if (state.value.peers.isEmpty() && offer.get() == null) stopListening() }
-    } }
+    override suspend fun forget(deviceId: String) {
+        val pins = state.value.peers.filter { it.deviceId == deviceId }.map { it.certificateSha256 }
+        fun hangUpDevice() = sockets.forEach { (socket, pin) -> if (pin in pins) hangUp(socket) }
+        // An answer the device does not read holds the lock until its connection closes.
+        withContext(Dispatchers.IO) { hangUpDevice() }
+        incoming.withLock { withContext(NonCancellable + Dispatchers.IO) {
+            store.database.records().delete("sync:peer:$deviceId")
+            reloadPeers()
+            // It may have connected again meanwhile. An open connection counts as work, which keeps the app running in the background.
+            hangUpDevice()
+            library.forgetPeer(deviceId)
+            lifecycle.withLock { if (state.value.peers.isEmpty() && offer.get() == null) stopListening() }
+        } }
+    }
+
+    /** Closes [socket] even while another thread is stuck sending on it, which closing would otherwise wait for. */
+    private fun hangUp(socket: SSLSocket) {
+        runCatching { socket.setSoLinger(true, 1) }
+        runCatching { socket.close() }
+    }
 
     // lastSyncedAt is saved only once the peer merged everything, so later syncs can leave out what it already has.
     private suspend fun savePeer(peer: SyncPeer) {
@@ -442,7 +471,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
     private suspend fun <T> connect(host: String, port: Int, pin: String, block: suspend (SSLSocket) -> T): T {
         val socket = lifecycle.withLock {
             check(!closed && server != null) { "Device sync is not listening" }
-            (requireNotNull(tls).context { it == pin }.socketFactory.createSocket() as SSLSocket).also { sockets.add(it) }
+            (requireNotNull(tls).context { it == pin }.socketFactory.createSocket() as SSLSocket).also { sockets[it] = pin }
         }
         try {
             return socket.use {
@@ -475,7 +504,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         closed = true
         offer.set(null)
         server?.close()
-        sockets.forEach { runCatching { it.close() } }
+        sockets.keys.forEach(::hangUp)
         supervisor.cancel()
     }
     override suspend fun closeAndJoin() = withContext(NonCancellable) { close(); supervisor.join() }

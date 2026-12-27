@@ -21,7 +21,9 @@ import kotlin.uuid.Uuid
 data class ServicePage(val plays: List<ServicePlay>, val pages: Int, val total: Int)
 
 /** An account of a scrobbling service whose plays belong to the history; [plays] of about [expected] are here, and [checkedAt] is 0 until all are. */
-data class ServiceHistoryStatus(val profileId: String, val plays: Int, val expected: Int, val importing: Boolean, val checkedAt: Long, val error: String? = null)
+data class ServiceHistoryStatus(val profileId: String, val plays: Int, val expected: Int, val importing: Boolean, val checkedAt: Long, val error: String? = null,
+    /** Its plays are being read right now, rather than waiting for the network or the next attempt. */
+    val reading: Boolean = false)
 
 /** Reading [page] of the plays from [from] until before [cursor], in epoch seconds. Once it reaches [from], every play up to [started] is here. */
 @Serializable
@@ -70,9 +72,12 @@ class ServiceHistory(private val store: MusicStore, private val now: () -> Long,
     private val wake = Channel<Unit>(Channel.CONFLATED)
     /** What went wrong at the last attempt, by account. */
     private val errors = MutableStateFlow<Map<String, String>>(emptyMap())
+    /** The account whose plays are being read. */
+    private val readingAccount = MutableStateFlow<String?>(null)
 
-    fun observe(): Flow<List<ServiceHistoryStatus>> = combine(store.database.records().observe(INCLUDED).distinctUntilChanged(), errors) { records, errors ->
-        records.map { store.json.decodeFromString<IncludedAccount>(it.value) }.map { ServiceHistoryStatus(it.profileId, it.plays, it.expected, it.pass != null || it.checkedAt == 0L, it.checkedAt, errors[it.profileId]) }
+    fun observe(): Flow<List<ServiceHistoryStatus>> = combine(store.database.records().observe(INCLUDED).distinctUntilChanged(), errors, readingAccount) { records, errors, current ->
+        records.map { store.json.decodeFromString<IncludedAccount>(it.value) }.map { ServiceHistoryStatus(it.profileId, it.plays, it.expected, it.pass != null || it.checkedAt == 0L, it.checkedAt, errors[it.profileId],
+            reading = it.profileId == current) }
     }.distinctUntilChanged()
 
     /** Adds the plays of [profileId], unless the user disconnected it meanwhile: connecting it again must not start an import by itself. */
@@ -112,6 +117,7 @@ class ServiceHistory(private val store: MusicStore, private val now: () -> Long,
         for (account in store.list<IncludedAccount>(INCLUDED)) {
             if (account.pass == null && now() - account.checkedAt in 0..<CHECK_EVERY_MS) continue
             try {
+                readingAccount.value = account.profileId
                 val pass = account.pass ?: count(account.profileId).let { counted ->
                     // Only plays up to this time are read, so it comes after counting them.
                     val started = now() / 1_000
@@ -126,7 +132,7 @@ class ServiceHistory(private val store: MusicStore, private val now: () -> Long,
                 if (included(account.profileId) == null) continue
                 complete = false
                 errors.update { it + (account.profileId to ((error as? ScrobbleException)?.message ?: "Your plays could not be read")) }
-            }
+            } finally { readingAccount.value = null }
         }
         complete
     }

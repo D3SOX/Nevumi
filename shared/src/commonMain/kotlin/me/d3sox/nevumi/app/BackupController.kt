@@ -3,8 +3,6 @@ package me.d3sox.nevumi.app
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import me.d3sox.nevumi.playback.PlaybackEngine
-import me.d3sox.nevumi.queue.PlaybackQueue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
@@ -39,9 +37,8 @@ data class BackupStatus(val working: Boolean = false, val summary: RestoreSummar
 class OpenedBackup internal constructor(internal val file: BackupFile, val sections: Set<BackupSection>)
 
 /** Writes the app's data to a backup file and merges a backup file back, through the file picker. */
-class BackupController internal constructor(private val context: ControllerContext, private val loader: AppStateLoader,
-    private val playback: PlaybackController, private val fileEditing: FileEditController, private val queue: PlaybackQueue,
-    private val engine: PlaybackEngine, private val backup: MusicBackup?) {
+class BackupController internal constructor(private val context: ControllerContext, private val library: LibraryController,
+    private val backup: MusicBackup?) {
     val backupAvailable: Boolean get() = backup != null
     private val mutableStatus = MutableStateFlow(BackupStatus())
     val status = mutableStatus.asStateFlow()
@@ -49,6 +46,7 @@ class BackupController internal constructor(private val context: ControllerConte
 
     fun export(files: BackupFiles, appVersion: String = "", sections: Set<BackupSection> = BackupSection.entries.toSet()) = run(Res.string.backup_error_export) {
         val saved = files.save(backupFileName(Clock.System.now().toEpochMilliseconds())) { sink ->
+            library.linkSameFiles()
             // One consistent snapshot of the app's data; the lock is not held while the save dialog waits for the user.
             context.operations.withLock {
                 // An import may have started while the dialog was open.
@@ -75,23 +73,16 @@ class BackupController internal constructor(private val context: ControllerConte
     /** Merges the [sections] of the opened backup. */
     fun restore(sections: Set<BackupSection>) = run(Res.string.backup_error_restore) {
         val file = mutableStatus.getAndUpdate { it.copy(opened = null) }.opened?.file ?: return@run
+        // An import that failed or was stopped can leave two copies of a song, and an entry that fits both would be left out.
+        library.linkSameFiles()
         // The merge takes several steps, so it holds the operation lock against other changes, but only once the user chose what to restore.
         val summary = context.operations.withLock {
             // An import may have started while the picker or the choice was open.
             checkNotImporting()
-            // Settings are not observed; reload them with the library and apply them as changing them in Settings does,
-            // also after a failure, because each restored part is saved as it goes.
+            // Also after a failure, because each restored part is saved as it goes.
             val previous = context.state.value.preferences
             try { requireNotNull(backup).restore(file, sections) } finally {
-                withContext(NonCancellable) {
-                    loader.refresh()
-                    playback.applyPreferences()
-                    val settings = context.state.value.preferences
-                    if (playback.queueLoaded && settings.sourcePriority != previous.sourcePriority)
-                        engine.updateQueue(playback.playableQueue(queue.snapshot()))
-                    if (settings.undoRetentionDays != previous.undoRetentionDays || settings.undoBackupBytes != previous.undoBackupBytes)
-                        fileEditing.trimFileHistory()
-                }
+                withContext(NonCancellable) { library.applyRestored(previous) }
             }
         }
         mutableStatus.update { it.copy(summary = summary) }
@@ -100,13 +91,13 @@ class BackupController internal constructor(private val context: ControllerConte
 
     fun dismissSummary() = mutableStatus.update { it.copy(summary = null) }
 
-    /** Runs outside the operation lock, because the picker waits for the user; a restore takes the lock once it has its file. */
     /** A backup taken or matched while songs are still importing would miss the songs imported later. */
     private suspend fun checkNotImporting() {
         val state = context.state.value
-        if (state.localScan != null || state.serverRefresh?.running == true) throw IllegalStateException(getString(Res.string.backup_error_importing))
+        if (state.localScan != null || state.serverRefresh?.running == true || state.importingLibrary) throw IllegalStateException(getString(Res.string.backup_error_importing))
     }
 
+    /** Runs outside the operation lock, because the picker waits for the user; a restore takes the lock once it has its file. */
     private fun run(failure: org.jetbrains.compose.resources.StringResource, block: suspend () -> Unit) = context.action(serialized = false) {
         if (backup == null) throw IllegalStateException(getString(Res.string.backup_error_unavailable))
         checkNotImporting()

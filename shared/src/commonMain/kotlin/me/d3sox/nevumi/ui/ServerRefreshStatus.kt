@@ -37,6 +37,7 @@ import me.d3sox.nevumi.resources.sources_refresh_stage_files
 import me.d3sox.nevumi.resources.sources_refresh_stage_importing
 import me.d3sox.nevumi.resources.sources_refresh_stage_matching
 import me.d3sox.nevumi.resources.sources_refresh_stage_playlists
+import me.d3sox.nevumi.resources.sources_refresh_stage_scanning
 import me.d3sox.nevumi.resources.sources_refresh_stage_songs
 import me.d3sox.nevumi.resources.sources_refresh_stage_waiting
 import me.d3sox.nevumi.resources.sources_refresh_updated
@@ -51,6 +52,7 @@ internal fun ServerRefreshStatus(progress: ServerRefreshProgress, cancel: () -> 
     }
     val title = when (progress.stage) {
         ServerRefreshStage.CONNECTING -> stringResource(Res.string.sources_refresh_stage_connecting)
+        ServerRefreshStage.SCANNING -> stringResource(Res.string.sources_refresh_stage_scanning)
         ServerRefreshStage.WAITING -> stringResource(Res.string.sources_refresh_stage_waiting)
         ServerRefreshStage.SONGS -> stringResource(Res.string.sources_refresh_stage_songs)
         ServerRefreshStage.FILES -> stringResource(Res.string.sources_refresh_stage_files)

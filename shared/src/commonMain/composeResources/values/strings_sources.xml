@@ -178,6 +178,7 @@
 
     <!-- ServerRefreshStatus -->
     <string name="sources_refresh_stage_connecting">Connecting to the music server</string>
+    <string name="sources_refresh_stage_scanning">Looking for new songs on the server</string>
     <string name="sources_refresh_stage_waiting">Waiting for another server task</string>
     <string name="sources_refresh_stage_songs">Loading songs</string>
     <string name="sources_refresh_stage_files">Loading file details</string>

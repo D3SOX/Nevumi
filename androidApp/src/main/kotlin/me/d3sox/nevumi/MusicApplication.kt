@@ -23,8 +23,15 @@ import java.io.File
 import me.d3sox.nevumi.library.AndroidAudioAccess
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.artwork.ArtworkLibrary
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import me.d3sox.nevumi.sftp.SftpConnection
 import me.d3sox.nevumi.tunnel.Tailscale
 import me.d3sox.nevumi.tunnel.TailscaleTunnel
@@ -60,6 +67,9 @@ class MusicApplication : Application() {
         private set
     /** Launcher shortcut requests already handed to the controller; it outlives activities, so a restored request runs once. */
     val dispatchedShortcuts = mutableSetOf<String>()
+    private val visible = MutableStateFlow(false)
+    val windowVisible = visible.asStateFlow()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutableDownloadNotifications = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val downloadNotificationsRequested = mutableDownloadNotifications.asSharedFlow()
 
@@ -106,8 +116,19 @@ class MusicApplication : Application() {
         // The controller outlives the activities, so tell the engine when nothing is on screen and it can poll less often.
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var started = 0
-            override fun onActivityStarted(activity: android.app.Activity) { engine.setUiVisible(++started > 0) }
-            override fun onActivityStopped(activity: android.app.Activity) { engine.setUiVisible(--started > 0) }
+            override fun onActivityStarted(activity: android.app.Activity) = changed(1)
+            override fun onActivityStopped(activity: android.app.Activity) {
+                changed(-1)
+                // Rotating the device replaces the activity right away, so nothing leaves the screen.
+                if (started == 0 && !activity.isChangingConfigurations) scope.launch {
+                    if (controller.backgroundWork().first() != null && !visible.value) BackgroundWorkService.start(this@MusicApplication)
+                }
+            }
+            private fun changed(by: Int) {
+                started += by
+                visible.value = started > 0
+                engine.setUiVisible(started > 0)
+            }
             override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
             override fun onActivityResumed(activity: android.app.Activity) = Unit
             override fun onActivityPaused(activity: android.app.Activity) = Unit
