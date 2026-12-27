@@ -1,10 +1,13 @@
 package me.d3sox.nevumi.sync
 
+import me.d3sox.nevumi.history.Listen
+import me.d3sox.nevumi.history.ListeningHistory
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.security.CredentialVault
 import me.d3sox.nevumi.storage.openMusicStore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -279,6 +282,31 @@ class PairedDevicesTest {
         } finally {
             phone.closeAndJoin(); desktop.closeAndJoin()
             firstStore.close(); secondStore.close(); directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aHistoryLongerThanOneMessageSyncsFromEitherSide() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-long-history-sync")
+        val stores = (0..1).map { openMusicStore(directory.resolve("device-$it.db").toString()) }
+        val libraries = stores.map(::MusicLibrary)
+        val devices = stores.mapIndexed { index, store -> JvmPairedDevices(store, LibrarySync(store, libraries[index]), vault(), "Device $index") }
+        try {
+            val histories = stores.mapIndexed { index, store ->
+                val track = libraries[index].importTrack(TrackMetadata("Night walk"), TrackSource("server:fixture:night", SourceKind.SERVER, "night")).id
+                ListeningHistory(store, libraries[index]).also { history ->
+                    // Together more than a single message may hold.
+                    history.import(List(36) { Listen("$index-$it", track, "play-$it", 1_000L + it, TrackMetadata("x".repeat(1024 * 1024)), ended = true) })
+                }
+            }
+            devices[0].pair(devices[1].createInvitation("127.0.0.1"))
+            devices[0].synchronize(devices[0].state.value.peers.single().deviceId)
+            for (history in histories) assertEquals(72, history.recorded().size)
+            assertNotNull(devices[0].state.value.peers.single().lastSyncedAt)
+            withTimeout(5_000) { devices[1].state.first { it.peers.single().lastSyncedAt != null } }
+            Unit
+        } finally {
+            devices.forEach { it.closeAndJoin() }; stores.forEach { it.close() }; directory.toFile().deleteRecursively()
         }
     }
 }

@@ -12,7 +12,6 @@ import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.assertNotEquals
@@ -616,7 +615,8 @@ class LibrarySyncTest {
             first.setFavorite(favorite.id, true)
             val phoneSync = LibrarySync(firstStore, first)
             val desktopSync = LibrarySync(secondStore, second)
-            desktopSync.merge(phoneSync.snapshot(additionalTracks = setOf(queued.id)))
+            desktopSync.merge(phoneSync.snapshot())
+            desktopSync.merge(phoneSync.songs(desktopSync.deviceId(), setOf(queued.id)))
             assertEquals(setOf(queued.id, favorite.id), desktopSync.unmatched().map { it.track.key }.toSet())
             desktopSync.merge(phoneSync.snapshot())
             assertEquals(listOf(favorite.id), desktopSync.unmatched().map { it.track.key })
@@ -707,13 +707,14 @@ class LibrarySyncTest {
             val track = library.importTrack(TrackMetadata("Song"), TrackSource("server:fixture:1", SourceKind.SERVER, "1"))
             fun listen(id: String, startedAt: Long, ended: Boolean, importedAt: Long? = null) = me.d3sox.nevumi.history.Listen(id, track.id,
                 "play-$id", startedAt, track.metadata, listenedMs = 1_000, playedMs = 1_000, durationMs = 200_000, ended = ended, importedAt = importedAt)
-            for (event in listOf(listen("old", 1_000, true), listen("running", 2_000, false), listen("new", 50_000, true),
-                    listen("from-third-device", 3_000, true, importedAt = 40_000), listen("long-known", 4_000, true, importedAt = 5_000)))
+            val day = 24L * 60 * 60 * 1_000
+            for (event in listOf(listen("old", 1_000, true), listen("running", 2_000, false), listen("new", 80 * day, true),
+                    listen("from-third-device", 3_000, true, importedAt = 100 * day), listen("long-known", 4_000, true, importedAt = 90 * day)))
                 store.put("listen:${event.id}", "listens", event)
             val sync = LibrarySync(store, library)
             assertEquals(setOf("old", "running", "new", "from-third-device", "long-known"), sync.snapshot().listens.map { it.id }.toSet())
             // A listen received from another device after the last sync is new to this peer even though it started long ago.
-            assertEquals(setOf("running", "new", "from-third-device"), sync.snapshot(listensSince = 10_000).listens.map { it.id }.toSet())
+            assertEquals(setOf("running", "new", "from-third-device"), sync.snapshot(syncedAt = 100 * day).listens.map { it.id }.toSet())
             assertTrue(sync.snapshot().listens.all { it.importedAt == null }, "Import times stay on this device")
             val wire = Json { encodeDefaults = true }.encodeToString(sync.snapshot())
             assertFalse(wire.contains("importedAt"), "Shared snapshots keep the wire format previous versions accept")
@@ -721,19 +722,34 @@ class LibrarySyncTest {
     }
 
     @Test
-    fun aHistoryTooLongForOneMessageIsRefusedInsteadOfFillingTheMemory() = runBlocking {
+    fun aLibraryLargerThanOneMessageIsSharedInPartsThatMergeOnTheirOwn() = runBlocking {
         val directory = Files.createTempDirectory("sync-long-history")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+        val stores = (0..1).map { openMusicStore(directory.resolve("$it.db").toString()) }
         try {
-            val library = MusicLibrary(store)
-            // The limit counts bytes, and each of these characters takes three.
-            val metadata = TrackMetadata("曲".repeat(350_000))
-            val track = library.importTrack(TrackMetadata("Song"), TrackSource("server:fixture:1", SourceKind.SERVER, "1")).id
-            ListeningHistory(store, library).import(List(34) { Listen("listen-$it", track, "play-$it", 1_000L + it, metadata, ended = true) })
-            val sync = LibrarySync(store, library)
-            assertFailsWith<SyncTransferTooLarge> { sync.snapshot() }
-            // Listens the other device already has do not count.
-            assertEquals(listOf("listen-33"), sync.snapshot(listensSince = 1_033).listens.map { it.id })
-        } finally { store.close(); directory.toFile().deleteRecursively() }
+            val libraries = stores.map(::MusicLibrary)
+            val tracks = libraries.map { library -> List(5) {
+                library.importTrack(TrackMetadata("Song $it"), TrackSource("server:fixture:$it", SourceKind.SERVER, "$it")).id
+            } }
+            libraries[0].setFavorite(tracks[0][4], true)
+            // The size counts bytes, and each of these characters takes three.
+            val metadata = TrackMetadata("曲".repeat(1_000))
+            ListeningHistory(stores[0], libraries[0]).import(List(100) {
+                Listen("listen-$it", tracks[0][it % 4], "play-$it", 1_000L + it, metadata, ended = true)
+            })
+            val (phone, desktop) = stores.zip(libraries).map { (store, library) -> LibrarySync(store, library) }
+            val pages = phone.pages(null, null, limit = 32 * 1024)
+            var parts = 0
+            do {
+                val page = pages.next()
+                parts++
+                assertTrue(Json.encodeToString(page.snapshot).encodeToByteArray().size < 33 * 1024)
+                desktop.merge(page.snapshot)
+            } while (page.more)
+            assertTrue(parts >= 10)
+            val received = ListeningHistory(stores[1], libraries[1]).recorded()
+            assertEquals(List(100) { "listen-$it" to tracks[1][it % 4] }.toSet(), received.map { it.id to it.trackId }.toSet())
+            assertEquals(true, libraries[1].findTrack(tracks[1][4])!!.favorite)
+            assertEquals(emptyList(), desktop.unmatched())
+        } finally { stores.forEach { it.close() }; directory.toFile().deleteRecursively() }
     }
 }
