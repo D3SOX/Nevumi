@@ -31,7 +31,7 @@ data class PairedDevicesState(val peers: List<SyncPeer> = emptyList(), val invit
     val invitationExpiresAt: Long? = null, val listeningPort: Int? = null, val busy: Boolean = false, val error: String? = null,
     /** Counts the libraries merged from other devices. A sync may change the playing queue without changing any sync time. */
     val receivedLibraries: Int = 0,
-    /** Syncs that other devices started and this one is answering; unlike [busy], they do not block its settings. */
+    /** Requests from paired devices, such as syncs, that this one is answering; unlike [busy], they do not block its settings. */
     val answering: Int = 0)
 
 interface PairedDevices : AutoCloseable {

@@ -358,21 +358,27 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         socket.soTimeout = 15_000
         // The connection holds a slot from before its handshake, so close it unless it identifies itself in time.
         val deadline = scope.launch { delay(AUTHORIZATION_TIMEOUT_MS); runCatching { socket.close() } }
-        val (pin, request) = try {
+        try {
             socket.startHandshake()
-            val certificate = SyncTls.fingerprint(socket.session.peerCertificates.single())
+            val pin = SyncTls.fingerprint(socket.session.peerCertificates.single())
             // Any certificate passes while an invitation is open, so other devices may only send a pairing request.
-            val paired = state.value.peers.any { it.certificateSha256 == certificate }
-            if (paired) deadline.cancel()
-            certificate to read<SyncRequest>(socket, if (paired) MAX_SYNC_MESSAGE else MAX_PAIRING_FRAME)
+            if (state.value.peers.none { it.certificateSha256 == pin }) {
+                val request = read<SyncRequest>(socket, MAX_PAIRING_FRAME)
+                deadline.cancel()
+                return answer(socket, pin, request)
+            }
+            deadline.cancel()
+            // Counted before the request is read, since it already carries part of the library.
+            mutableState.update { it.copy(answering = it.answering + 1) }
+            try { answer(socket, pin, read(socket, MAX_SYNC_MESSAGE)) }
+            finally { mutableState.update { it.copy(answering = it.answering - 1) } }
         } finally { deadline.cancel() }
+    }
+
+    private suspend fun answer(socket: SSLSocket, pin: String, request: SyncRequest) {
         require(request.version == 1 && request.deviceId != ownId && validId(request.deviceId) &&
             request.name.length in 1..80 && request.listeningPort in 1..65535) { "Invalid device request" }
-        if (request.action == "sync") {
-            mutableState.update { it.copy(answering = it.answering + 1) }
-            try { answerSync(socket, pin, request) } finally { mutableState.update { it.copy(answering = it.answering - 1) } }
-            return
-        }
+        if (request.action == "sync") { answerSync(socket, pin, request); return }
         incoming.withLock {
             when (request.action) {
                 "pair" -> {
@@ -386,34 +392,36 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
                     mutableState.update { it.copy(invitation = null, invitationExpiresAt = null) }
                     write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort))
                 }
-                "prepare-playback", "activate-playback", "return-playback", "cancel-playback" -> {
-                    require(state.value.peers.any { it.deviceId == request.deviceId && it.certificateSha256 == pin }) { "This device is not paired" }
-                    try {
-                        val receiver = requireNotNull(playbackReceiver) { "Open Nevumi on the receiving device first" }
-                        var returned: PlaybackTransfer? = null
-                        var skippedSongs = 0
-                        when (request.action) {
-                            "prepare-playback" -> {
-                                require(request.snapshot?.deviceId == request.deviceId) { "Device identity does not match" }
-                                library.merge(requireNotNull(request.snapshot))
-                                skippedSongs = receiver.receive(request.deviceId, library.remapPlayback(request.deviceId, requireNotNull(request.playback)))
-                            }
-                            "activate-playback" -> receiver.activate(request.deviceId, requireNotNull(request.transferId),
-                                requireNotNull(request.positionMs), requireNotNull(request.playWhenReady))
-                            "return-playback" -> returned = receiver.release(request.deviceId, requireNotNull(request.transferId))
-                            else -> receiver.cancel(request.deviceId, requireNotNull(request.transferId))
-                        }
-                        write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort,
-                            skippedSongs = skippedSongs, playback = returned,
-                            snapshot = returned?.let { library.songs(request.deviceId, it.queue.entries.map { entry -> entry.trackId }.toSet()) }))
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (error: Exception) {
-                        write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort,
-                            error = error.message ?: "The receiving device could not play this queue"))
-                    }
-                }
+                "prepare-playback", "activate-playback", "return-playback", "cancel-playback" -> answerPlayback(socket, pin, request)
                 else -> error("Unsupported device request")
             }
+        }
+    }
+
+    private suspend fun answerPlayback(socket: SSLSocket, pin: String, request: SyncRequest) {
+        require(state.value.peers.any { it.deviceId == request.deviceId && it.certificateSha256 == pin }) { "This device is not paired" }
+        try {
+            val receiver = requireNotNull(playbackReceiver) { "Open Nevumi on the receiving device first" }
+            var returned: PlaybackTransfer? = null
+            var skippedSongs = 0
+            when (request.action) {
+                "prepare-playback" -> {
+                    require(request.snapshot?.deviceId == request.deviceId) { "Device identity does not match" }
+                    library.merge(requireNotNull(request.snapshot))
+                    skippedSongs = receiver.receive(request.deviceId, library.remapPlayback(request.deviceId, requireNotNull(request.playback)))
+                }
+                "activate-playback" -> receiver.activate(request.deviceId, requireNotNull(request.transferId),
+                    requireNotNull(request.positionMs), requireNotNull(request.playWhenReady))
+                "return-playback" -> returned = receiver.release(request.deviceId, requireNotNull(request.transferId))
+                else -> receiver.cancel(request.deviceId, requireNotNull(request.transferId))
+            }
+            write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort,
+                skippedSongs = skippedSongs, playback = returned,
+                snapshot = returned?.let { library.songs(request.deviceId, it.queue.entries.map { entry -> entry.trackId }.toSet()) }))
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) {
+            write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort,
+                error = error.message ?: "The receiving device could not play this queue"))
         }
     }
 

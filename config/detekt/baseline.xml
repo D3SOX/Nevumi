@@ -97,7 +97,6 @@
     <ID>CyclomaticComplexMethod:FileDelete.kt$@Composable internal fun FileDelete(track: Track, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:FileRename.kt$@Composable internal fun FileRename(track: Track, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:HomeScreen.kt$@Composable internal fun HomeScreen(state: AppState, controller: MusicController, tracks: List&lt;Track&gt;, destination: LibraryDestination?, backEnabled: Boolean, settings: () -&gt; Unit)</ID>
-    <ID>CyclomaticComplexMethod:JvmPairedDevices.kt$JvmPairedDevices$private suspend fun handle(socket: SSLSocket)</ID>
     <ID>CyclomaticComplexMethod:JvmPairedDevices.kt$JvmPairedDevices$private suspend fun listen()</ID>
     <ID>CyclomaticComplexMethod:LibraryController.kt$LibraryController$fun updatePreferences(change: (MusicSettings) -&gt; MusicSettings)</ID>
     <ID>CyclomaticComplexMethod:LibraryController.kt$LibraryController$suspend fun linkSameFiles()</ID>
@@ -288,7 +287,6 @@
     <ID>LongMethod:CollectionViews.kt$@Composable internal fun CollectionBrowser(entries: List&lt;CollectionItem&gt;, tab: LibraryTab, state: AppState, controller: MusicController, modifier: Modifier = Modifier, total: Int = entries.size, rearranging: Boolean = false, finishRearranging: () -&gt; Unit = {}, open: (String) -&gt; Unit)</ID>
     <ID>LongMethod:DownloadsScreen.kt$@Composable internal fun DownloadsScreen(state: AppState, controller: MusicController, focus: DownloadsFocus? = null, showInSongs: (String) -&gt; Unit = {}, dismiss: () -&gt; Unit)</ID>
     <ID>LongMethod:HomeScreen.kt$@Composable internal fun HomeScreen(state: AppState, controller: MusicController, tracks: List&lt;Track&gt;, destination: LibraryDestination?, backEnabled: Boolean, settings: () -&gt; Unit)</ID>
-    <ID>LongMethod:JvmPairedDevices.kt$JvmPairedDevices$private suspend fun handle(socket: SSLSocket)</ID>
     <ID>LongMethod:LibraryFilters.kt$@Composable internal fun LibraryQueryFields(initial: LibraryQuery, includeSearchAndOrder: Boolean = true, change: (LibraryQuery?) -&gt; Unit)</ID>
     <ID>LongMethod:LibraryScreens.kt$@Composable internal fun LibraryScreens(state: AppState, controller: MusicController, modifier: Modifier = Modifier, destination: LibraryDestination? = null, backEnabled: Boolean = true, miniPlayerSpace: androidx.compose.ui.unit.Dp = 0.dp, onNavigationHeight: (Int) -&gt; Unit = {}, initialTab: LibraryTab? = null, onTabSelected: (LibraryTab) -&gt; Unit = {}, onSettings: () -&gt; Unit = {}, onSearch: () -&gt; Unit = {})</ID>
     <ID>LongMethod:LibrarySearchScreen.kt$@Composable internal fun LibrarySearchScreen(state: AppState, controller: MusicController, bottomSpace: Dp, dismiss: (() -&gt; Unit)?, onSettings: (() -&gt; Unit)? = null, focusRequest: Int = 0, youTubePage: me.d3sox.nevumi.youtube.YouTubeCollection? = null, onYouTubePageShown: () -&gt; Unit = {})</ID>
