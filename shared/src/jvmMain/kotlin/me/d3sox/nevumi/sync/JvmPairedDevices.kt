@@ -368,7 +368,11 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         } finally { deadline.cancel() }
         require(request.version == 1 && request.deviceId != ownId && validId(request.deviceId) &&
             request.name.length in 1..80 && request.listeningPort in 1..65535) { "Invalid device request" }
-        if (request.action == "sync") { answerSync(socket, pin, request); return }
+        if (request.action == "sync") {
+            mutableState.update { it.copy(answering = it.answering + 1) }
+            try { answerSync(socket, pin, request) } finally { mutableState.update { it.copy(answering = it.answering - 1) } }
+            return
+        }
         incoming.withLock {
             when (request.action) {
                 "pair" -> {

@@ -236,6 +236,65 @@ class ServerRefreshTest {
     }
 
     @Test
+    fun aRefreshTakesOverFromAnAutomaticImportWhichLeavesExistingCoversAlone() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-refresh-takeover")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val automaticEntered = CompletableDeferred<Unit>()
+        val searches = AtomicInteger()
+        val serverCover = png(0x0000FF)
+        val http = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/rest/ping.view" -> respond("""{"subsonic-response":{"status":"ok","type":"other"}}""")
+                // Not every account may read the scan status; its library is still imported.
+                "/rest/getScanStatus.view", "/rest/startScan.view" -> respond("""{"subsonic-response":{"status":"failed","error":{"code":50}}}""")
+                "/rest/search3.view" -> {
+                    if (searches.incrementAndGet() == 1) { automaticEntered.complete(Unit); awaitCancellation() }
+                    val page = if (request.url.parameters["songOffset"] == "0") (1..2).joinToString(",") {
+                        """{"id":"$it","title":"Song $it","coverArt":"shared"}""" } else ""
+                    respond("""{"subsonic-response":{"status":"ok","searchResult3":{"song":[$page]}}}""")
+                }
+                "/rest/getCoverArt.view" -> respond(serverCover, headers = headersOf(HttpHeaders.ContentType, "image/png"))
+                "/rest/getPlaylists.view" -> respond("""{"subsonic-response":{"status":"ok","playlists":{}}}""")
+                else -> respond("unavailable", HttpStatusCode.InternalServerError)
+            }
+        })
+        val vault = object : CredentialVault {
+            override suspend fun save(key: String, secret: String) {}
+            override suspend fun read(key: String) = "test"
+            override suspend fun delete(key: String) {}
+        }
+        val connection = NavidromeConnection(store, http, vault)
+        connection.connect("https://music.example.test", ServerCredentials("fixture", "test"))
+        val artwork = ArtworkLibrary(directory.resolve("artwork").toString())
+        suspend fun openApp(use: suspend (MusicController) -> Unit) {
+            val library = MusicLibrary(store)
+            val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), connection,
+                serverChanges = NavidromeChanges(store, library, savedConnection = true, client = connection::client), artwork = artwork)
+            try {
+                withTimeout(5_000) { controller.state.first { it.started } }
+                use(controller)
+            } finally { controller.closeAndJoin() }
+        }
+        try {
+            openApp { controller ->
+                controller.checkServerLibrary()
+                withTimeout(5_000) { automaticEntered.await(); controller.refreshServer().join() }
+                assertEquals(ServerRefreshStage.COMPLETE, controller.state.value.serverRefresh?.stage, controller.state.value.serverRefresh?.message)
+            }
+            val (own, missing) = MusicLibrary(store).tracks().map { it.id }
+            artwork.save(own, png(0xFF0000)); artwork.remove(missing)
+            store.database.records().delete("server:imported-library:${requireNotNull(connection.client()).serverId}")
+            openApp { withTimeout(5_000) { it.checkServerLibrary().join() } }
+            assertContentEquals(png(0xFF0000), artwork.read(own), "An import the user did not ask for must not replace a cover")
+            assertContentEquals(serverCover, artwork.read(missing))
+        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    private fun png(color: Int) = ByteArrayOutputStream().also {
+        ImageIO.write(BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB).apply { for (x in 0..3) for (y in 0..3) setRGB(x, y, color) }, "png", it)
+    }.toByteArray()
+
+    @Test
     fun serverOverloadStopsTheArtworkBatchKeepsImportedSongsAndAllowsRetry() = verifyCoverOverload(false)
 
     @Test

@@ -181,10 +181,12 @@ class NavidromeClient(
 
     /**
      * Names the state of the server's library with one small request; it changes when a scan finished or the number of songs did.
-     * Null while a scan runs, and blank on servers that do not tell.
+     * Null while a scan runs, and blank on servers that do not tell this account.
      */
     suspend fun libraryVersion(): String? = serverRequest {
-        val status = optionalCatalogueRequest("getScanStatus")?.get("scanStatus")?.jsonObject ?: return@serverRequest ""
+        val status = try { optionalCatalogueRequest("getScanStatus")?.get("scanStatus")?.jsonObject }
+            catch (denied: NavidromeException) { if (denied.code == 50) null else throw denied }
+        if (status == null) return@serverRequest ""
         if (status["scanning"]?.jsonPrimitive?.booleanOrNull == true) null
         else listOf("lastScan", "count").joinToString("|") { status[it]?.jsonPrimitive?.contentOrNull.orEmpty() }
     }

@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -30,6 +31,7 @@ import me.d3sox.nevumi.navidrome.CONCURRENT_COVERS
 import me.d3sox.nevumi.navidrome.NavidromeRequestException
 import me.d3sox.nevumi.navidrome.NavidromeException
 import me.d3sox.nevumi.navidrome.ServerCredentials
+import me.d3sox.nevumi.navidrome.ServerProfile
 import me.d3sox.nevumi.navidrome.ServerRefreshProgress
 import me.d3sox.nevumi.navidrome.ServerRefreshStage
 import me.d3sox.nevumi.navidrome.ServerSong
@@ -171,7 +173,8 @@ class ServerController internal constructor(private val context: ControllerConte
      */
     fun checkServerLibrary(): Job = context.scope.launch {
         context.state.first { it.started }
-        if (navidrome == null || libraryCheckedAt?.let { it.elapsedNow() < LIBRARY_CHECK_INTERVAL } == true || !serverImports.tryLock()) return@launch
+        if (navidrome == null || libraryCheckedAt?.let { it.elapsedNow() < LIBRARY_CHECK_INTERVAL } == true) return@launch
+        if (serverRefreshJob.value != null || !serverImports.tryLock()) return@launch
         libraryCheckedAt = TimeSource.Monotonic.markNow()
         automaticRefresh.value = currentCoroutineContext()[Job]
         try {
@@ -198,9 +201,9 @@ class ServerController internal constructor(private val context: ControllerConte
 
     /** Runs a server import, which returns its completed progress. */
     private fun serverRefreshAction(block: suspend () -> ServerRefreshProgress) = context.action(serialized = false) {
-        automaticRefresh.value?.cancelAndJoin()
-        if (!serverImports.tryLock()) return@action
-        serverRefreshJob.value = currentCoroutineContext()[Job]
+        // Claimed first, so no automatic refresh starts from here on; one started by the user before this one goes on instead.
+        if (!serverRefreshJob.compareAndSet(null, currentCoroutineContext()[Job])) return@action
+        try { takeOverImports() } catch (cancelled: CancellationException) { serverRefreshJob.value = null; throw cancelled }
         context.update { it.copy(loading = true, error = null, serverRefresh = ServerRefreshProgress(ServerRefreshStage.CONNECTING)) }
         var result = ServerRefreshProgress(ServerRefreshStage.CANCELLED)
         try {
@@ -226,13 +229,27 @@ class ServerController internal constructor(private val context: ControllerConte
         }
     }
 
+    /** Locks [serverImports], stopping the import that holds it. */
+    private suspend fun takeOverImports() {
+        val own = currentCoroutineContext()[Job]
+        while (!serverImports.tryLock()) {
+            automaticRefresh.value?.cancelAndJoin()
+            serverRefreshJob.value?.takeIf { it != own }?.cancelAndJoin()
+            // The import may be just about to register itself, or a disconnect holds the lock.
+            delay(10)
+        }
+    }
+
     fun disconnectServer() = context.action(serialized = false) {
         context.update { it.copy(loading = true, error = null, serverRefresh = null) }
         val connection = requireNotNull(navidrome) { "Server setup is unavailable" }
         val profile = connection.profile() ?: return@action context.operations.withLock { loader.refresh() }
-        // A running refresh holds a client of this connection and would mark its songs available again after this.
-        serverRefreshJob.value?.cancelAndJoin()
-        automaticRefresh.value?.cancelAndJoin()
+        // An import holds a client of this connection and would mark its songs available again after this.
+        takeOverImports()
+        try { disconnect(connection, profile) } finally { serverImports.unlock() }
+    }
+
+    private suspend fun disconnect(connection: NavidromeConnection, profile: ServerProfile) {
         if (serverFiles?.configuration()?.serverId == profile.serverId) serverFiles.disconnect()
         // Disconnecting first lets background imports see that the connection is gone before their next batch.
         connection.disconnect()
@@ -285,7 +302,8 @@ class ServerController internal constructor(private val context: ControllerConte
             val versioned = versionsCovers()
             // Songs without a cover come first, so they show one long before a large library finishes refreshing.
             val present = artwork.paths(listed.values.flatten()).keys
-            val covers = if (automatic && !versioned) listed.filterValues { trackIds -> trackIds.any { it !in present } } else listed
+            val covers = if (automatic && !versioned) listed.mapValues { (_, trackIds) -> trackIds.filter { it !in present } }.filterValues { it.isNotEmpty() }
+                else listed
             progress(ServerRefreshProgress(ServerRefreshStage.ARTWORK, total = covers.size))
             val pending = Channel<Pair<String, List<String>>>(Channel.UNLIMITED)
             covers.entries.sortedBy { (_, trackIds) -> trackIds.all { it in present } }.forEach { pending.trySend(it.key to it.value) }

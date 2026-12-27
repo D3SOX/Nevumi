@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.sftp.SftpConnection
 import me.d3sox.nevumi.tunnel.Tailscale
@@ -68,7 +69,7 @@ class MusicApplication : Application() {
     val dispatchedShortcuts = mutableSetOf<String>()
     private val visible = MutableStateFlow(false)
     val windowVisible = visible.asStateFlow()
-    private val currentWork = MutableStateFlow<BackgroundWork?>(null)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutableDownloadNotifications = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val downloadNotificationsRequested = mutableDownloadNotifications.asSharedFlow()
 
@@ -119,7 +120,9 @@ class MusicApplication : Application() {
             override fun onActivityStopped(activity: android.app.Activity) {
                 changed(-1)
                 // Rotating the device replaces the activity right away, so nothing leaves the screen.
-                if (started == 0 && !activity.isChangingConfigurations && currentWork.value != null) BackgroundWorkService.start(this@MusicApplication)
+                if (started == 0 && !activity.isChangingConfigurations) scope.launch {
+                    if (controller.backgroundWork().first() != null && !visible.value) BackgroundWorkService.start(this@MusicApplication)
+                }
             }
             private fun changed(by: Int) {
                 started += by
@@ -150,7 +153,6 @@ class MusicApplication : Application() {
                 connection::client, listOf(me.d3sox.nevumi.lyrics.LrcLibClient(http, version), me.d3sox.nevumi.lyrics.NetEaseClient(http, version))),
             releases = me.d3sox.nevumi.releases.ArtistReleases(store, me.d3sox.nevumi.releases.MusicBrainzClient(http, version)),
             releaseNotifier = AndroidReleaseNotifier(this), waveforms = me.d3sox.nevumi.playback.AndroidAudioWaveforms(this))
-        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { controller.backgroundWork().collect { currentWork.value = it } }
         widgetUpdates = NowPlayingWidgetUpdates(this, controller).apply { resume() }
         HeadphoneResume(this, controller).start()
         ZeroVolumePause(this, controller).start()

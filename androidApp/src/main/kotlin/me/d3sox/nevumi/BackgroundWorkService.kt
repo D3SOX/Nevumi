@@ -18,8 +18,8 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.navidrome.ServerRefreshStage
 import me.d3sox.nevumi.playback.WaveformPreparation
 
-/** Work that is still running, as its notification describes it. */
-data class BackgroundWork(val title: String, val done: Int = 0, val total: Int = 0)
+/** Work that is still running, as its notification describes it; [stoppable] work gets a button to stop it. */
+data class BackgroundWork(val title: String, val done: Int = 0, val total: Int = 0, val stoppable: Boolean = false)
 
 private data class AppWork(val state: AppState, val waveforms: WaveformPreparation, val syncing: Boolean) {
     /** The first of the running tasks, those that need the network before those that only need this device. */
@@ -29,12 +29,12 @@ private data class AppWork(val state: AppState, val waveforms: WaveformPreparati
         val scan = state.localScan
         return when {
             refresh != null -> BackgroundWork(if (refresh.stage == ServerRefreshStage.ARTWORK) "Updating artwork" else "Refreshing library",
-                refresh.processed, refresh.total ?: 0)
+                refresh.processed, refresh.total ?: 0, stoppable = true)
             state.activeUploads > 0 -> BackgroundWork("Uploading to your server")
             syncing -> BackgroundWork("Syncing with a paired device")
             history != null -> BackgroundWork("Importing listening history", history.plays, history.expected)
             scan != null -> BackgroundWork("Scanning music", scan.processed, scan.total)
-            waveforms.running -> BackgroundWork("Preparing waveforms", waveforms.prepared, waveforms.total)
+            waveforms.running -> BackgroundWork("Preparing waveforms", waveforms.prepared, waveforms.total, stoppable = true)
             else -> null
         }
     }
@@ -46,7 +46,7 @@ fun MusicController.backgroundWork(): Flow<BackgroundWork?> = combine(
     state.distinctUntilChanged { a, b -> a.serverRefresh == b.serverRefresh && a.localScan == b.localScan &&
         a.activeUploads == b.activeUploads && a.scrobbling === b.scrobbling },
     waveformPreparation.flatMapLatest { it?.preparation ?: flowOf(WaveformPreparation()) },
-    pairedDevices?.state?.map { it.busy }?.distinctUntilChanged() ?: flowOf(false)) { state, waveforms, syncing ->
+    pairedDevices?.state?.map { it.busy || it.answering > 0 }?.distinctUntilChanged() ?: flowOf(false)) { state, waveforms, syncing ->
     AppWork(state, waveforms, syncing).current()
 }.distinctUntilChanged()
 
@@ -70,7 +70,8 @@ class BackgroundWorkService : Service() {
         if (intent?.action == STOP) {
             app.controller.cancelServerRefresh()
             app.controller.waveformPreparation.value?.pause()
-            stopSelf()
+            // Other work, such as an upload, goes on, so a running service ends by itself once nothing is left.
+            if (follower == null) stopSelf()
             return START_NOT_STICKY
         }
         // Android requires this for every start, even when the work ended or the user came back meanwhile.
@@ -115,8 +116,8 @@ class BackgroundWorkService : Service() {
             .setProgress(work.total, work.done.coerceAtMost(work.total), work.total == 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(Notification.Action.Builder(null, "Stop", PendingIntent.getService(this, 0,
-                Intent(this, BackgroundWorkService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)).build())
+            .apply { if (work.stoppable) addAction(Notification.Action.Builder(null, "Stop", PendingIntent.getService(this@BackgroundWorkService, 0,
+                Intent(this@BackgroundWorkService, BackgroundWorkService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)).build()) }
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .build()
     }
