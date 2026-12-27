@@ -89,7 +89,8 @@ internal fun PlayerMotionGlow(motion: PlayerMotion, path: String?, expansion: Fl
 
 @Composable
 internal fun PlayerMotionElements(motion: PlayerMotion, state: AppState, controller: MusicController, track: Track, buffering: Boolean,
-    expansion: Float, queueProgress: Float, drag: Modifier, artworkSwipe: PlayingArtworkSwipe, artworkModifier: Modifier = Modifier) {
+    expansion: Float, queueProgress: Float, drag: Modifier, artworkSwipe: PlayingArtworkSwipe, artworkCovered: Boolean,
+    artworkModifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val requested = state.playback.playWhenReady && !state.playback.ended && state.playback.error == null
     val theme = MaterialTheme.typography
@@ -105,7 +106,8 @@ internal fun PlayerMotionElements(motion: PlayerMotion, state: AppState, control
             .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })
         when (element) {
             PlayerElement.ARTWORK -> Box(modifier.then(artworkModifier).then(drag)) {
-                PulsingArtwork(controller.engine, state.playback.playing && expansion > .9f && queueProgress < .1f, expansion * (1 - queueProgress)) {
+                PulsingArtwork(controller.engine, state.playback.playing && !artworkCovered && expansion > .9f && queueProgress < .1f,
+                    expansion * (1 - queueProgress)) {
                 PlayingArtwork(state, track, artworkSwipe, expansion, queueProgress)
                 }
             }

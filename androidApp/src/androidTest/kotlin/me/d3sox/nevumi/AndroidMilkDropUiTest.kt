@@ -18,6 +18,10 @@ import java.io.File
 
 class AndroidMilkDropUiTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    /** The visualizer's settings are saved in the background, so its labels follow a tap with a delay. */
+    private fun waitForText(text: String) = compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().size == 1 }
+
     @Test fun presetsCanBeSelectedAndTheVisualizerStopsInTheBackgroundAndWhenClosed() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
@@ -52,11 +56,11 @@ class AndroidMilkDropUiTest {
                 assertTrue("The visualizer must freeze while playback is paused", before.sameAs(after))
                 before.recycle(); after.recycle()
                 compose.onNodeWithContentDescription("Change presets automatically").performClick()
-                compose.onNodeWithText("Unlock preset").assertExists()
+                waitForText("Unlock preset")
                 runBlocking { app.controller.setQueueRepeat(me.d3sox.nevumi.playback.RepeatMode.ONE).join(); app.controller.togglePlayback().join() }
                 compose.onNodeWithContentDescription("Next preset").performClick()
                 val presets = runBlocking { milkDropLibrary(File(app.filesDir, "milkdrop")) }.presets
-                compose.onNodeWithText(presets[1].name).assertExists()
+                waitForText(presets[1].name)
                 compose.onNodeWithContentDescription("Choose MilkDrop preset").performClick()
                 compose.onNodeWithText("Search presets").performTextInput("postcard from Fractopia")
                 val preset = compose.onNodeWithText("Flexi + Rovastar - postcard from Fractopia")
@@ -71,7 +75,7 @@ class AndroidMilkDropUiTest {
                     android.os.SystemClock.uptimeMillis() - stableSince >= 300
                 }
                 preset.performClick()
-                compose.onNodeWithText("Flexi + Rovastar - postcard from Fractopia").assertExists()
+                waitForText("Flexi + Rovastar - postcard from Fractopia")
                 compose.waitForIdle()
                 requireNotNull(instrumentation.uiAutomation.takeScreenshot()).let { bitmap ->
                     val values = android.content.ContentValues().apply {
@@ -108,7 +112,7 @@ class AndroidMilkDropUiTest {
                     settings.copy(milkDrop = settings.milkDrop.copy(favoritesOnly = true, favorites = emptySet()))
                 }.join() }
                 compose.waitUntil(15_000) { !VisualizerPcm.enabled }
-                compose.onNodeWithText("Favorite a preset to start the visualizer.").assertExists()
+                waitForText("Favorite a preset to start the visualizer.")
                 compose.onNodeWithText("Close visualizer").performClick()
                 compose.onNodeWithContentDescription("MilkDrop visualization").assertDoesNotExist()
                 compose.waitUntil(15_000) { !VisualizerPcm.enabled }

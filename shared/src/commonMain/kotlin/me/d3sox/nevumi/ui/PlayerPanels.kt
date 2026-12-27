@@ -314,6 +314,8 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
         Box(Modifier.fillMaxSize().offset { IntOffset(0, -offset.roundToInt()) }) {
             if (!collapsed && queueProgress < .999f) {
                 PlayerMotionElements(motion, state, controller, current, buffering, expansion, queueProgress, Modifier, artworkSwipe,
+                    // Unlike the desktop's own window, the visualizer covers the player on Android.
+                    artworkCovered = showingMilkDrop && milkDropBackgroundSupported,
                     artworkModifier = Modifier.onGloballyPositioned { playingArtworkBounds = Rect(it.positionOnScreen(), it.size.toSize()) }
                         .graphicsLayer { alpha = if (playingMenuOpen) 0f else 1f })
             }
