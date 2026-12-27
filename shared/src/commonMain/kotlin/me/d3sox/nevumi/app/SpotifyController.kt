@@ -24,10 +24,13 @@ class SpotifyController internal constructor(private val context: ControllerCont
         // One step, so two quick taps cannot both start.
         if (context.mutableState.getAndUpdate { it.copy(importingSpotify = true) }.importingSpotify) return@action
         try {
-            val added = files.open(history::import) ?: return@action
+            val added = files.open { export ->
+                context.update { it.copy(readingSpotify = true) }
+                history.import(export)
+            } ?: return@action
             context.confirm(if (added > 0) Res.string.sources_spotify_added else Res.string.sources_spotify_nothing_new)
         } catch (_: SpotifyExportException) { throw IllegalArgumentException(getString(Res.string.sources_spotify_invalid)) }
-        finally { context.update { it.copy(importingSpotify = false) } }
+        finally { context.update { it.copy(importingSpotify = false, readingSpotify = false) } }
     }
 
     fun remove() = context.action(serialized = false) { history?.remove() }

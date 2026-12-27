@@ -20,6 +20,7 @@ import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.playlists.PlaylistServer
 import me.d3sox.nevumi.security.CredentialVault
 import me.d3sox.nevumi.storage.openMusicStore
+import me.d3sox.nevumi.ui.BackupFiles
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
@@ -266,10 +267,15 @@ class ServerRefreshTest {
         val connection = NavidromeConnection(store, http, vault)
         connection.connect("https://music.example.test", ServerCredentials("fixture", "test"))
         val artwork = ArtworkLibrary(directory.resolve("artwork").toString())
+        val noFiles = object : BackupFiles {
+            override suspend fun <T : Any> open(read: suspend (okio.Source) -> T): T? = null
+            override suspend fun save(name: String, write: suspend (okio.BufferedSink) -> Unit) = false
+        }
         suspend fun openApp(use: suspend (MusicController) -> Unit) {
             val library = MusicLibrary(store)
             val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), connection,
-                serverChanges = NavidromeChanges(store, library, savedConnection = true, client = connection::client), artwork = artwork)
+                serverChanges = NavidromeChanges(store, library, savedConnection = true, client = connection::client), artwork = artwork,
+                backup = me.d3sox.nevumi.backup.MusicBackup(store, library))
             try {
                 withTimeout(5_000) { controller.state.first { it.started } }
                 use(controller)
@@ -278,7 +284,10 @@ class ServerRefreshTest {
         try {
             openApp { controller ->
                 controller.checkServerLibrary()
-                withTimeout(5_000) { automaticEntered.await(); controller.refreshServer().join() }
+                withTimeout(5_000) { automaticEntered.await(); controller.backupController.export(noFiles).join() }
+                assertEquals("Wait until your library finishes updating, then try again", controller.state.value.error)
+                withTimeout(5_000) { controller.refreshServer().join() }
+                assertFalse(controller.state.value.importingLibrary)
                 assertEquals(ServerRefreshStage.COMPLETE, controller.state.value.serverRefresh?.stage, controller.state.value.serverRefresh?.message)
             }
             val (own, missing) = MusicLibrary(store).tracks().map { it.id }

@@ -276,8 +276,24 @@ class ServerController internal constructor(private val context: ControllerConte
             val version = try { client.libraryVersion() }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { null }
+            val catalogue = if (automatic) awayFromBackups(::importSongs) else importSongs()
+            artwork?.let { importCovers(it, catalogue) }
+            progress(ServerRefreshProgress(ServerRefreshStage.MATCHING))
+            libraryController.linkSameFiles()
+            if (version != null) navidrome?.rememberImportedLibrary(client.serverId, ImportedLibrary(version, now()))
+            return ServerRefreshProgress(ServerRefreshStage.COMPLETE, processed = catalogue.size,
+                skippedPlaylists = skipped.playlists, skippedCovers = skipped.covers)
+        }
+
+        /** Waits for a running backup or restore, which hold the operation lock, and keeps another from starting before [import] is done. */
+        private suspend fun <T> awayFromBackups(import: suspend () -> T): T {
+            context.operations.withLock { context.update { it.copy(importingLibrary = true) } }
+            try { return import() } finally { context.update { it.copy(importingLibrary = false) } }
+        }
+
+        private suspend fun importSongs(): List<Pair<Track, ServerSong>> {
             val paths = serverFiles?.configuration()?.serverId == client.serverId
-            val catalogue = serverChanges?.refreshLibrary(client, includeFilePaths = paths, onProgress = ::progress, skipped = skipped)
+            return serverChanges?.refreshLibrary(client, includeFilePaths = paths, onProgress = ::progress, skipped = skipped)
                 ?: client.songs(includeFilePaths = paths, onProgress = ::progress).let { songs ->
                     progress(ServerRefreshProgress(ServerRefreshStage.IMPORTING, total = songs.size))
                     songs.mapIndexed { index, song ->
@@ -287,12 +303,6 @@ class ServerController internal constructor(private val context: ControllerConte
                         } to song
                     }
                 }
-            artwork?.let { importCovers(it, catalogue) }
-            progress(ServerRefreshProgress(ServerRefreshStage.MATCHING))
-            libraryController.linkSameFiles()
-            if (version != null) navidrome?.rememberImportedLibrary(client.serverId, ImportedLibrary(version, now()))
-            return ServerRefreshProgress(ServerRefreshStage.COMPLETE, processed = catalogue.size,
-                skippedPlaylists = skipped.playlists, skippedCovers = skipped.covers)
         }
 
         private suspend fun importCovers(artwork: ArtworkLibrary, catalogue: List<Pair<Track, ServerSong>>) {

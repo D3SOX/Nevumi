@@ -25,7 +25,7 @@ private data class AppWork(val state: AppState, val waveforms: WaveformPreparati
     /** The first of the running tasks, those that need the network before those that only need this device. */
     fun current(): BackgroundWork? {
         val refresh = state.serverRefresh?.takeIf { it.running }
-        val history = state.scrobbling.serviceHistory.firstOrNull { it.importing && it.error == null }
+        val history = state.scrobbling.serviceHistory.firstOrNull { it.importing && it.reading }
         val scan = state.localScan
         return when {
             refresh != null -> BackgroundWork(if (refresh.stage == ServerRefreshStage.ARTWORK) "Updating artwork" else "Refreshing library",
@@ -33,6 +33,7 @@ private data class AppWork(val state: AppState, val waveforms: WaveformPreparati
             state.activeUploads > 0 -> BackgroundWork("Uploading to your server")
             syncing -> BackgroundWork("Syncing with a paired device")
             history != null -> BackgroundWork("Importing listening history", history.plays, history.expected)
+            state.readingSpotify -> BackgroundWork("Importing listening history")
             scan != null -> BackgroundWork("Scanning music", scan.processed, scan.total)
             waveforms.running -> BackgroundWork("Preparing waveforms", waveforms.prepared, waveforms.total, stoppable = true)
             else -> null
@@ -44,7 +45,7 @@ private data class AppWork(val state: AppState, val waveforms: WaveformPreparati
 @OptIn(ExperimentalCoroutinesApi::class)
 fun MusicController.backgroundWork(): Flow<BackgroundWork?> = combine(
     state.distinctUntilChanged { a, b -> a.serverRefresh == b.serverRefresh && a.localScan == b.localScan &&
-        a.activeUploads == b.activeUploads && a.scrobbling === b.scrobbling },
+        a.activeUploads == b.activeUploads && a.scrobbling === b.scrobbling && a.readingSpotify == b.readingSpotify },
     waveformPreparation.flatMapLatest { it?.preparation ?: flowOf(WaveformPreparation()) },
     pairedDevices?.state?.map { it.busy || it.answering > 0 }?.distinctUntilChanged() ?: flowOf(false)) { state, waveforms, syncing ->
     AppWork(state, waveforms, syncing).current()

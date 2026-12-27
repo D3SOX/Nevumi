@@ -104,7 +104,7 @@ class BackupController internal constructor(private val context: ControllerConte
     /** A backup taken or matched while songs are still importing would miss the songs imported later. */
     private suspend fun checkNotImporting() {
         val state = context.state.value
-        if (state.localScan != null || state.serverRefresh?.running == true) throw IllegalStateException(getString(Res.string.backup_error_importing))
+        if (state.localScan != null || state.serverRefresh?.running == true || state.importingLibrary) throw IllegalStateException(getString(Res.string.backup_error_importing))
     }
 
     private fun run(failure: org.jetbrains.compose.resources.StringResource, block: suspend () -> Unit) = context.action(serialized = false) {

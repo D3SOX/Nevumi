@@ -81,9 +81,13 @@ data class AppState(
     /** What Spotify's data exports added to the listening history, or null without one. */
     val spotifyPlays: me.d3sox.nevumi.history.SpotifyPlays? = null,
     val importingSpotify: Boolean = false,
+    /** Set once the user chose the export that [importingSpotify] waits for. */
+    val readingSpotify: Boolean = false,
     val lastFmAuthorization: LastFmAuthorization? = null,
     val localScan: me.d3sox.nevumi.library.LocalScanProgress? = null,
     val serverRefresh: ServerRefreshProgress? = null,
+    /** An automatic refresh, which [serverRefresh] leaves out, is adding the server's songs. */
+    val importingLibrary: Boolean = false,
     val lastLocalScanCount: Int? = null,
     val sleepTimerEndsAt: Long? = null,
     /** The sleep timer pauses once the current song ends. */
