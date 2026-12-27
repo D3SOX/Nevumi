@@ -23,7 +23,9 @@ interface PlaybackReceiver {
 
 @Serializable
 data class SyncPeer(val deviceId: String, val name: String, val host: String, val port: Int, val certificateSha256: String,
-    val lastSyncedAt: Long? = null)
+    val lastSyncedAt: Long? = null,
+    /** Tells this pairing from an earlier one with the same device, whose running transfers it must not continue. */
+    val pairedAt: Long = 0)
 
 data class PairedDevicesState(val peers: List<SyncPeer> = emptyList(), val invitation: String? = null,
     val invitationExpiresAt: Long? = null, val listeningPort: Int? = null, val busy: Boolean = false, val error: String? = null)
