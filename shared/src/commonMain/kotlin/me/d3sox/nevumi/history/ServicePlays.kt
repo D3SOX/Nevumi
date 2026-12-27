@@ -134,7 +134,8 @@ internal fun newListens(listens: List<Listen>, recorded: List<Listen>): List<Lis
     fun names(listen: Listen) = listOf(listen.trackId, keys.of(listen.metadata.artist, listen.metadata.title))
     val (heard, stopped) = recorded.partition { it.mayBeScrobbled }
     val starts = startsByName(heard, ::names)
-    // Some services get their plays from Spotify, which also has songs that were stopped early. Those can play again soon after.
+    // Some services get their plays from Spotify, which also has songs that were stopped early. Those can play again soon after,
+    // but not within 30 seconds, which is also how far off the times of the account data can be.
     val stoppedStarts = startsByName(stopped.filter { it.originDeviceId == SPOTIFY_ORIGIN }, ::names)
     // Last.fm corrects some names, so in the very same second either the artist or the title is enough.
     fun corrected(a: TrackMetadata, b: TrackMetadata) = keys.of(a.artist, "") == keys.of(b.artist, "") || keys.of("", a.title) == keys.of("", b.title)
@@ -144,7 +145,7 @@ internal fun newListens(listens: List<Listen>, recorded: List<Listen>): List<Lis
     return listens.filterNot { listen ->
         seconds[listen.startedAt / 1_000]?.any { corrected(it.metadata, listen.metadata) } == true || measuredAlike(listen) ||
             names(listen).any { starts[it]?.hasWithin(listen.startedAt, listen.apart) == true ||
-                stoppedStarts[it]?.hasWithin(listen.startedAt, minOf(listen.apart, LEAST_PLAYED_MS)) == true }
+                stoppedStarts[it]?.hasWithin(listen.startedAt, minOf(listen.apart, LEAST_PLAYED_MS + 1_000)) == true }
     }
 }
 

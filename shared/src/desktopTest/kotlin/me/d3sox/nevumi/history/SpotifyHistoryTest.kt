@@ -117,7 +117,8 @@ class SpotifyHistoryTest {
     @Test
     fun aStoppedPlayInTheAccountDataMatchesItsScrobble() = withStore { store ->
         val history = ListeningHistory(store, MusicLibrary(store))
-        val starts = listOf(0L, 1_000, 2_015, 3_024)
+        // The last two end in the first and the last second of a minute.
+        val starts = listOf(0L, 1_000, 2_015, 4_045, 5_064)
         history.spotify.import(json(starts.joinToString(",") { account(it + 35, 35_000, "Glass Harbour") }))
         store.put("lastfm-plays:fixture:0", SERVICE_PLAYS, ServicePlays("fixture", 0, starts.map { ServicePlay(start + it, "Mira Vale", "Glass Harbour", durationMs = 240_000) }))
         assertEquals(starts.map { SPOTIFY_ORIGIN }, history.all().map { it.originDeviceId })
