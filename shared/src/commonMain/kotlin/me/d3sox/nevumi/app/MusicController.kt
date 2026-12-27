@@ -76,6 +76,9 @@ data class AppState(
     val fileEdits: List<LocalFileEdit> = emptyList(),
     val listens: List<Listen> = emptyList(),
     val scrobbling: ScrobblingStatus = ScrobblingStatus(),
+    /** What Spotify's data exports added to the listening history, or null without one. */
+    val spotifyPlays: me.d3sox.nevumi.history.SpotifyPlays? = null,
+    val importingSpotify: Boolean = false,
     val lastFmAuthorization: LastFmAuthorization? = null,
     val localScan: me.d3sox.nevumi.library.LocalScanProgress? = null,
     val serverRefresh: ServerRefreshProgress? = null,
@@ -150,6 +153,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     val serverController = ServerController(context, loader, playbackController, libraryController, library, queue, engine, navidrome,
         serverFiles, serverChanges, artwork, offline, tunnel, networkAccess)
     val historyController = HistoryController(context, listeningHistory, scrobbling)
+    val spotifyController = SpotifyController(context, listeningHistory?.spotify)
     val playlistController = PlaylistController(context, serverController, library, playlists, artwork, navidrome, serverChanges, offline)
     val downloadController = DownloadController(context, loader, playbackController, library, queue, engine, offline)
     val soundCloudController = SoundCloudController(context, serverController, library, libraryController, queueController, artwork, soundCloud)

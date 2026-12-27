@@ -55,6 +55,8 @@ private fun createElapsedClock(): () -> Long {
 class ListeningHistory(private val store: MusicStore, private val library: MusicLibrary,
     private val wallClock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val elapsedClock: () -> Long = createElapsedClock()) {
+    /** Takes over the plays of Spotify's data exports. */
+    val spotify = SpotifyHistory(store)
     private val recording = Mutex()
     // Only the running listen changes between reads; keep the decoded history and decode changed records.
     private val decoding = Mutex()
@@ -168,7 +170,7 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
         }
     }
     suspend fun import(listens: List<Listen>): Int = import(listens.asFlow())
-    /** The whole history, including what scrobbling services know from elsewhere. */
+    /** The whole history, including what scrobbling services and Spotify know from elsewhere. */
     suspend fun all(): List<Listen> = loadAll()
     /** Only what Nevumi recorded, here or on another device. */
     suspend fun recorded(): List<Listen> = load()
@@ -179,6 +181,7 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
             for (id in ids) store.put("listen-suppressed:$id", "listen-suppressed", id)
             for (snapshot in received) store.put("sync:received:${snapshot.deviceId}", "sync-received", snapshot.copy(listens = emptyList()))
             store.database.records().deleteKind("listens")
+            spotify.remove()
         }
         sessions.clear()
     }

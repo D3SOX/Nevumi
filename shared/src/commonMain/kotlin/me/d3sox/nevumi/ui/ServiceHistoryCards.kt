@@ -3,7 +3,7 @@ package me.d3sox.nevumi.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -15,7 +15,9 @@ import me.d3sox.nevumi.history.ServiceHistoryStatus
 import me.d3sox.nevumi.history.ScrobblingProfile
 import me.d3sox.nevumi.history.ScrobblingService
 import me.d3sox.nevumi.resources.Res
+import me.d3sox.nevumi.resources.cancel
 import me.d3sox.nevumi.resources.plays
+import me.d3sox.nevumi.resources.remove
 import me.d3sox.nevumi.resources.sources_history_add
 import me.d3sox.nevumi.resources.sources_lastfm_history_description
 import me.d3sox.nevumi.resources.sources_listenbrainz_history_description
@@ -24,6 +26,12 @@ import me.d3sox.nevumi.resources.sources_history_importing
 import me.d3sox.nevumi.resources.sources_history_included
 import me.d3sox.nevumi.resources.sources_history_offer
 import me.d3sox.nevumi.resources.sources_history_starting
+import me.d3sox.nevumi.resources.sources_spotify_history
+import me.d3sox.nevumi.resources.sources_spotify_history_description
+import me.d3sox.nevumi.resources.sources_spotify_included
+import me.d3sox.nevumi.resources.sources_spotify_remove
+import me.d3sox.nevumi.resources.sources_spotify_remove_description
+import me.d3sox.nevumi.resources.sources_spotify_remove_question
 import org.jetbrains.compose.resources.stringResource
 
 /** Null when an import fails before it brought anything, as its error says all there is. */
@@ -78,4 +86,29 @@ internal fun ServiceHistoryOffer(state: AppState, controller: MusicController) {
             }
         }
     }
+}
+
+/** Adds the plays of a Spotify data export to the listening history, and removes them again. */
+@Composable
+internal fun SpotifyHistorySetting(state: AppState, controller: MusicController) {
+    val files = LocalSpotifyExportFiles.current
+    val plays = state.spotifyPlays
+    var removing by remember { mutableStateOf(false) }
+    SettingsCard(AppIcon.HISTORY, onClick = { controller.spotifyController.import(files) }, enabled = !state.importingSpotify,
+        def = SettingDefs.spotifyHistory) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(Res.string.sources_spotify_history), style = MaterialTheme.typography.bodyLarge)
+            Text(when {
+                state.importingSpotify -> stringResource(Res.string.sources_history_starting)
+                plays == null -> stringResource(Res.string.sources_spotify_history_description)
+                else -> stringResource(Res.string.sources_spotify_included, groupedCount(plays.plays.toLong(), Res.plurals.plays),
+                    formatScrollDate(plays.first), formatScrollDate(plays.last))
+            }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (plays != null) AppIconButton(AppIcon.REMOVE, stringResource(Res.string.sources_spotify_remove), enabled = !state.importingSpotify) { removing = true }
+    }
+    if (removing) AlertDialog(onDismissRequest = { removing = false }, title = { Text(stringResource(Res.string.sources_spotify_remove_question)) },
+        text = { Text(stringResource(Res.string.sources_spotify_remove_description)) },
+        confirmButton = { TextButton({ controller.spotifyController.remove(); removing = false }) { Text(stringResource(Res.string.remove)) } },
+        dismissButton = { TextButton({ removing = false }) { Text(stringResource(Res.string.cancel)) } })
 }

@@ -23,6 +23,19 @@
     <string name="sources_history_add">Add plays</string>
     <string name="sources_history_dismiss">Not now</string>
     <string name="sources_disconnect_history">Its plays also leave your listening history here. They stay on %1$s.</string>
+    <!-- Plays taken over from a Spotify data export -->
+    <string name="sources_spotify_history">Import Spotify history</string>
+    <string name="sources_spotify_history_description">Adds the plays from your Spotify data export to your listening history and year in review. Songs that are not in your library only count in the review. Request your extended streaming history in the privacy settings of your Spotify account, then choose the ZIP file here. Backups and device sync leave these plays out.</string>
+    <!-- Plays and the days of the first and last, e.g. "88,000 plays from 4 Mar 2015 to 1 Dec 2026" -->
+    <string name="sources_spotify_included">%1$s from %2$s to %3$s. Choose a newer export to add the plays since then.</string>
+    <string name="sources_spotify_file_type">Spotify data exports</string>
+    <string name="sources_spotify_added">Spotify plays added</string>
+    <string name="sources_spotify_nothing_new">This export has no new plays</string>
+    <string name="sources_spotify_invalid">This file has no Spotify listening history. Choose the ZIP file from Spotify or one of the history files in it.</string>
+    <string name="sources_spotify_unreadable">The file could not be read</string>
+    <string name="sources_spotify_remove">Remove Spotify plays</string>
+    <string name="sources_spotify_remove_question">Remove Spotify plays?</string>
+    <string name="sources_spotify_remove_description">They leave your listening history and statistics. You can import the export again.</string>
     <string name="sources_connect_another_account">Add another account</string>
     <string name="settings_section_scrobbling">Scrobbling</string>
     <string name="settings_section_accounts">Accounts</string>

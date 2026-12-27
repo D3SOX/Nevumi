@@ -55,6 +55,7 @@ I started it because I couldn't find a music player with all the features I want
 ### History and sync
 
 - **Scrobbling.** Send plays to your music server, Last.fm or ListenBrainz, and import your history from Last.fm or ListenBrainz. The Last.fm import needs an API key from an account with Last.fm Pro.
+- **Spotify history.** Add the plays from your Spotify data export to your listening history. Nevumi reads the file on your device.
 - **Year in review.** Look back on a year of listening as an animated story and share it as images. Nevumi builds it on your device.
 - **Device sync.** Pair devices with a QR code to sync playlists, favorites, ratings, history and saved queues.
 - **Backup.** Export your settings and library data to one file and restore all or part of it. Backups never include music files, passwords or keys.
