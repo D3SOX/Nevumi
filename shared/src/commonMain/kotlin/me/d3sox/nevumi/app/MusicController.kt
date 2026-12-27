@@ -63,6 +63,8 @@ data class AppState(
     val server: ServerProfile? = null,
     val sftp: SftpConfiguration? = null,
     val serverUploads: List<PendingServerUpload> = emptyList(),
+    /** Uploads to the server's files that are running now. */
+    val activeUploads: Int = 0,
     val downloads: Map<String, DownloadRecord> = emptyMap(),
     val excludedDownloads: Set<String> = emptySet(),
     val playlistDownloads: List<PlaylistDownloadProgress> = emptyList(),
@@ -165,6 +167,8 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     val releasesController = ReleasesController(context, libraryController, releases, discovery, releaseNotifier, scrobbling)
     val serverMediaController = ServerMediaController(context, library, queueController, playbackController, artwork, navidrome)
     private val longSongResume = LongSongResume(context, library, playbackController)
+    /** The waveform preparation of the open window, for platforms that keep it running while no window is visible. */
+    val waveformPreparation = kotlinx.coroutines.flow.MutableStateFlow<me.d3sox.nevumi.playback.PreparedAudioWaveforms?>(null)
     private val shutdown = Mutex()
     private var shutdownFinished = false
     val state = context.state
@@ -279,6 +283,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     fun discardServerUpload(id: String) = serverController.discardServerUpload(id)
     fun connectServer(address: String, username: String, password: String) = serverController.connectServer(address, username, password)
     fun refreshServer() = serverController.refreshServer()
+    fun checkServerLibrary() = serverController.checkServerLibrary()
     fun cancelServerRefresh() = serverController.cancelServerRefresh()
     fun dismissServerRefresh() = serverController.dismissServerRefresh()
     fun disconnectServer() = serverController.disconnectServer()

@@ -50,6 +50,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.Volatile
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** Requests with more parameters than this are sent as a form body instead of a URL; see NavidromeClient.request. */
 private const val LONG_REQUEST_PARAMETERS = 50
@@ -61,6 +65,8 @@ private val CATALOGUE_READS = setOf("search3", "getAlbum", "getAlbumList2", "get
 private val SONG_LISTS = setOf("getPlaylist", "createPlaylist", "getPlayQueue")
 
 internal const val CONCURRENT_REQUESTS = 6
+
+private val INTERRUPTION = 1.minutes
 
 /**
  * Navidrome adds an image's content hash to its cover ID (`mf-<song>_<hash>`) only once a client has requested that cover,
@@ -101,6 +107,8 @@ class NavidromeClient(
     private val baseUrl = normalizeServerAddress(requestUrl)
     val serverId: String = ServerProfile(normalizeServerAddress(baseUrl), credentials.username, identity).serverId
     val username: String get() = credentials.username
+    /** When the server last answered, so a failure right after can be told from a server that is not there. */
+    @Volatile private var answered: TimeMark? = null
     private val nativeAccess = Mutex()
     private var nativeToken: String? = null
 
@@ -113,12 +121,16 @@ class NavidromeClient(
 
     /**
      * Repeats a read that failed transiently, since a briefly stalled server often answers the next attempt.
-     * Other failures, such as a rejected account or an unreachable host, would fail every attempt and are not repeated.
+     * Other failures, such as a rejected account or a host that was unreachable all along, would fail every attempt and are not repeated.
      */
     private suspend fun <T> retried(block: suspend () -> T): T {
         for (pause in retryDelaysMillis) {
             try { return block() }
-            catch (failure: NavidromeRequestException) { if (!failure.transient) throw failure }
+            catch (failure: NavidromeRequestException) {
+                // A server that just answered did not vanish; the device is changing networks, for example from Wi-Fi to mobile data.
+                val interrupted = failure.unreachable && answered?.let { it.elapsedNow() < INTERRUPTION } == true
+                if (!failure.transient && !interrupted) throw failure
+            }
             delay(pause)
         }
         return block()
@@ -128,6 +140,7 @@ class NavidromeClient(
         if (response.status.value !in 200..299) throw NavidromeRequestException(
             if (response.status.value == 429) "The music server is busy (HTTP 429). Try refreshing later."
             else "Music server request failed: HTTP ${response.status.value}", response.status.value)
+        answered = TimeSource.Monotonic.markNow()
     }
 
     suspend fun musicDirectories(): List<NavidromeMusicDirectory> = serverRequest {
@@ -164,6 +177,16 @@ class NavidromeClient(
             }
         }
         if (finished == null) throw NavidromeRequestException("The music server scan did not finish in time. Refresh the library later.", connectionFailure = true)
+    }
+
+    /**
+     * Names the state of the server's library with one small request; it changes when a scan finished or the number of songs did.
+     * Null while a scan runs, and blank on servers that do not tell.
+     */
+    suspend fun libraryVersion(): String? = serverRequest {
+        val status = optionalCatalogueRequest("getScanStatus")?.get("scanStatus")?.jsonObject ?: return@serverRequest ""
+        if (status["scanning"]?.jsonPrimitive?.booleanOrNull == true) null
+        else listOf("lastScan", "count").joinToString("|") { status[it]?.jsonPrimitive?.contentOrNull.orEmpty() }
     }
 
     /** Looks up one song without downloading the catalogue; pass the same [releases] map to reuse album lookups across songs. */

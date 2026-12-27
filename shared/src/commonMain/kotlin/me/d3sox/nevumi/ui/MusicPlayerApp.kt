@@ -26,11 +26,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.layout.layout
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.settings.ColorMode
 import me.d3sox.nevumi.playback.PlaybackStatus
 import me.d3sox.nevumi.queue.QueueSnapshot
 import me.d3sox.nevumi.app.AppState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import me.d3sox.nevumi.resources.Res
@@ -80,9 +82,14 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
     // Returning to the app may follow listening elsewhere, so it looks for a queue another device saved on the server.
     val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(focused) { if (focused) controller.checkServerQueue() }
+    // New songs on the server appear by themselves while the app is in use.
+    LaunchedEffect(focused) { while (focused) { controller.checkServerLibrary(); delay(5.minutes) } }
     val waveformReader = audioWaveforms ?: rememberAudioWaveforms()
     val waveforms = remember(waveformReader) { me.d3sox.nevumi.playback.PreparedAudioWaveforms(waveformReader) }
-    DisposableEffect(waveforms) { onDispose { waveforms.close() } }
+    DisposableEffect(waveforms) {
+        controller.waveformPreparation.value = waveforms
+        onDispose { controller.waveformPreparation.compareAndSet(waveforms, null); waveforms.close() }
+    }
     // Newest files first, so a fresh library prepares recent additions before the rest; sorted once per library change.
     val waveformCandidates = rememberDerived(null, listOf(state.preferences.sourcePriority), listOf(state.tracks)) {
         val priority = state.preferences.sourcePriority

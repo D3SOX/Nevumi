@@ -387,10 +387,17 @@ class ArtworkLibraryTest {
             assertContentEquals(png(0x0000FF), artwork.read("three"))
             artwork.fetchChanged(listOf("one"), client, "al-1_b")
             assertContentEquals(png(0xFF0000), artwork.read("one"), "A changed cover must replace the stored one")
+            // A local scan saves the file's own cover, which must not make the next refresh download the server's again.
             artwork.save("two", png(0x00FF00))
-            artwork.fetchChanged(listOf("two"), client, "al-1_a")
-            assertContentEquals(png(0x0000FF), artwork.read("two"), "A refresh must restore the server cover after another image replaced it")
-            assertEquals(listOf("al-1_a", "al-1_a", "al-1_b", "al-1_a"), requests)
+            assertFalse(artwork.fetchChanged(listOf("two"), client, "al-1_a"))
+            assertContentEquals(png(0x00FF00), artwork.read("two"))
+            artwork.save("local", png(0x00FF00))
+            assertFalse(artwork.fetchChanged(listOf("local"), client, "al-1_a"), "A song with a cover from its file needs none from the server")
+            assertEquals(listOf("al-1_a", "al-1_a", "al-1_b"), requests)
+            for (song in listOf("two", "local")) {
+                assertTrue(ArtworkLibrary(directory.toString()).fetchChanged(listOf(song), client, "al-1_b"))
+                assertContentEquals(png(0xFF0000), artwork.read(song), "A cover changed on the server must replace the local one")
+            }
         } finally { http.close(); directory.toFile().deleteRecursively() }
     }
 

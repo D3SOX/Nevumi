@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Bit-perfect USB output asks Android for a DAC's bit-perfect mixer. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <application android:label="${appLabel}" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
@@ -59,6 +61,7 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <service android:name=".BackgroundWorkService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".DownloadService" android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".SoundCloudDownloadService" android:exported="true"

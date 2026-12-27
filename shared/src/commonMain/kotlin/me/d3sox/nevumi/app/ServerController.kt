@@ -10,6 +10,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -19,15 +20,19 @@ import me.d3sox.nevumi.artwork.ArtworkLibrary
 import me.d3sox.nevumi.downloads.OfflineMusic
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.SourceKind
+import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.TrackSource
+import me.d3sox.nevumi.navidrome.ImportedLibrary
 import me.d3sox.nevumi.navidrome.NavidromeChanges
 import me.d3sox.nevumi.navidrome.NavidromeClient
 import me.d3sox.nevumi.navidrome.NavidromeConnection
 import me.d3sox.nevumi.navidrome.CONCURRENT_COVERS
 import me.d3sox.nevumi.navidrome.NavidromeRequestException
+import me.d3sox.nevumi.navidrome.NavidromeException
 import me.d3sox.nevumi.navidrome.ServerCredentials
 import me.d3sox.nevumi.navidrome.ServerRefreshProgress
 import me.d3sox.nevumi.navidrome.ServerRefreshStage
+import me.d3sox.nevumi.navidrome.ServerSong
 import me.d3sox.nevumi.navidrome.SkippedItems
 import me.d3sox.nevumi.navidrome.serverUnavailable
 import me.d3sox.nevumi.playback.PlaybackEngine
@@ -38,6 +43,10 @@ import me.d3sox.nevumi.sftp.SftpProfile
 import me.d3sox.nevumi.tunnel.TailscaleStatus
 import me.d3sox.nevumi.tunnel.Tunnel
 import me.d3sox.nevumi.tunnel.TunnelRoutes
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** Connects the music server and its files: imports, uploads, the Tailscale tunnel and new stream URLs when the routes change. */
 class ServerController internal constructor(private val context: ControllerContext, private val loader: AppStateLoader,
@@ -48,6 +57,9 @@ class ServerController internal constructor(private val context: ControllerConte
     val serverFilesAvailable: Boolean get() = serverFiles != null
     private val serverImports = Mutex()
     private val serverRefreshJob = MutableStateFlow<Job?>(null)
+    /** The running [checkServerLibrary] import, which a refresh the user starts takes over from. */
+    private val automaticRefresh = MutableStateFlow<Job?>(null)
+    private var libraryCheckedAt: TimeMark? = null
 
     init {
         // Subscribe before the first sync so its notices are not lost.
@@ -107,13 +119,19 @@ class ServerController internal constructor(private val context: ControllerConte
     }
     fun uploadTrack(trackId: String, relativePath: String) = context.action(serialized = false) {
         context.update { it.copy(error = null) }
-        try { requireNotNull(serverFiles) { "Server uploads are unavailable" }.upload(trackId, relativePath) }
-        finally { context.operations.withLock { loader.refresh() } }
+        uploading { requireNotNull(serverFiles) { "Server uploads are unavailable" }.upload(trackId, relativePath) }
     }
     fun retryServerUpload(id: String) = context.action(serialized = false) {
         context.update { it.copy(error = null) }
-        try { requireNotNull(serverFiles) { "Server uploads are unavailable" }.retryUpload(id) }
-        finally { context.operations.withLock { loader.refresh() } }
+        uploading { requireNotNull(serverFiles) { "Server uploads are unavailable" }.retryUpload(id) }
+    }
+    private suspend fun uploading(block: suspend () -> Unit) {
+        context.update { it.copy(activeUploads = it.activeUploads + 1) }
+        try { block() }
+        finally {
+            context.update { it.copy(activeUploads = it.activeUploads - 1) }
+            context.operations.withLock { loader.refresh() }
+        }
     }
     fun discardServerUpload(id: String) = context.action(serialized = false) {
         context.update { it.copy(error = null) }
@@ -132,8 +150,45 @@ class ServerController internal constructor(private val context: ControllerConte
     fun refreshServer() = serverRefreshAction {
         navidrome?.profile()?.let { musicServerAccess(it.baseUrl) }
         val client = requireNotNull(navidrome?.client()) { "Connect to the music server first" }
+        findNewFiles(client)
         importServer(client).also { offline?.retry() }
     }
+
+    /** Asks the server to look for new files first, since many servers only do so once a day. */
+    private suspend fun findNewFiles(client: NavidromeClient) {
+        context.update { it.copy(serverRefresh = ServerRefreshProgress(ServerRefreshStage.SCANNING)) }
+        try { client.rescan() }
+        catch (cancelled: CancellationException) { throw cancelled }
+        // Most accounts without administrator rights may not start a scan; the refresh still imports what the server knows.
+        catch (_: NavidromeException) { }
+        catch (failure: NavidromeRequestException) { if (failure.unreachable) throw failure }
+    }
+
+    /**
+     * Imports the library again when the server scanned it since the last import, or once a day for what no scan shows, such as
+     * favorites set in another app. The app calls this while it is in the foreground; at most one check runs per interval.
+     * It stays out of sight and a failure only leaves the work to the next check.
+     */
+    fun checkServerLibrary(): Job = context.scope.launch {
+        context.state.first { it.started }
+        if (navidrome == null || libraryCheckedAt?.let { it.elapsedNow() < LIBRARY_CHECK_INTERVAL } == true || !serverImports.tryLock()) return@launch
+        libraryCheckedAt = TimeSource.Monotonic.markNow()
+        automaticRefresh.value = currentCoroutineContext()[Job]
+        try {
+            val client = navidrome.client() ?: return@launch
+            val version = client.libraryVersion() ?: return@launch
+            val imported = navidrome.importedLibrary(client.serverId)
+            if (imported?.version == version && now() - imported.at in 0..<LIBRARY_MAX_AGE_MS) return@launch
+            try { importServer(client, automatic = true) }
+            finally { context.action { loader.refresh() } }
+            context.update { if (it.serverRefresh?.stage == ServerRefreshStage.FAILED) it.copy(serverRefresh = null) else it }
+            offline?.retry()
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { /* The next check tries again. */ }
+        finally { automaticRefresh.value = null; serverImports.unlock() }
+    }
+
+    private fun now() = Clock.System.now().toEpochMilliseconds()
 
     fun cancelServerRefresh() { serverRefreshJob.value?.cancel() }
 
@@ -143,6 +198,7 @@ class ServerController internal constructor(private val context: ControllerConte
 
     /** Runs a server import, which returns its completed progress. */
     private fun serverRefreshAction(block: suspend () -> ServerRefreshProgress) = context.action(serialized = false) {
+        automaticRefresh.value?.cancelAndJoin()
         if (!serverImports.tryLock()) return@action
         serverRefreshJob.value = currentCoroutineContext()[Job]
         context.update { it.copy(loading = true, error = null, serverRefresh = ServerRefreshProgress(ServerRefreshStage.CONNECTING)) }
@@ -176,6 +232,7 @@ class ServerController internal constructor(private val context: ControllerConte
         val profile = connection.profile() ?: return@action context.operations.withLock { loader.refresh() }
         // A running refresh holds a client of this connection and would mark its songs available again after this.
         serverRefreshJob.value?.cancelAndJoin()
+        automaticRefresh.value?.cancelAndJoin()
         if (serverFiles?.configuration()?.serverId == profile.serverId) serverFiles.disconnect()
         // Disconnecting first lets background imports see that the connection is gone before their next batch.
         connection.disconnect()
@@ -188,37 +245,54 @@ class ServerController internal constructor(private val context: ControllerConte
         }
     }
 
-    private suspend fun importServer(client: NavidromeClient): ServerRefreshProgress {
-        val skipped = SkippedItems()
-        val progress: (ServerRefreshProgress) -> Unit = { value -> context.update {
+    private suspend fun importServer(client: NavidromeClient, automatic: Boolean = false) = ServerImport(client, automatic).run()
+
+    /** One import of the server's library; an [automatic] one does not report its progress. */
+    private inner class ServerImport(private val client: NavidromeClient, private val automatic: Boolean) {
+        private val skipped = SkippedItems()
+        private fun progress(value: ServerRefreshProgress) { if (!automatic) context.update {
             it.copy(serverRefresh = value.copy(skippedPlaylists = skipped.playlists, skippedCovers = skipped.covers))
         } }
-        val paths = serverFiles?.configuration()?.serverId == client.serverId
-        val catalogue = serverChanges?.refreshLibrary(client, includeFilePaths = paths, onProgress = progress, skipped = skipped)
-            ?: client.songs(includeFilePaths = paths, onProgress = progress).let { songs ->
-                progress(ServerRefreshProgress(ServerRefreshStage.IMPORTING, total = songs.size))
-                songs.mapIndexed { index, song ->
-                    library.importTrack(song.metadata, TrackSource("server:${client.serverId}:${song.id}", SourceKind.SERVER, song.id,
-                        filePath = song.filePath, fileLibraryId = song.fileLibraryId, indexedSize = song.sizeBytes)).also {
-                        progress(ServerRefreshProgress(ServerRefreshStage.IMPORTING, index + 1, songs.size))
-                    } to song
+
+        suspend fun run(): ServerRefreshProgress {
+            // Read before the catalogue, so a scan that finishes meanwhile counts as new.
+            val version = try { client.libraryVersion() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { null }
+            val paths = serverFiles?.configuration()?.serverId == client.serverId
+            val catalogue = serverChanges?.refreshLibrary(client, includeFilePaths = paths, onProgress = ::progress, skipped = skipped)
+                ?: client.songs(includeFilePaths = paths, onProgress = ::progress).let { songs ->
+                    progress(ServerRefreshProgress(ServerRefreshStage.IMPORTING, total = songs.size))
+                    songs.mapIndexed { index, song ->
+                        library.importTrack(song.metadata, TrackSource("server:${client.serverId}:${song.id}", SourceKind.SERVER, song.id,
+                            filePath = song.filePath, fileLibraryId = song.fileLibraryId, indexedSize = song.sizeBytes)).also {
+                            progress(ServerRefreshProgress(ServerRefreshStage.IMPORTING, index + 1, songs.size))
+                        } to song
+                    }
                 }
-            }
-        if (artwork != null) {
+            artwork?.let { importCovers(it, catalogue) }
+            progress(ServerRefreshProgress(ServerRefreshStage.MATCHING))
+            libraryController.linkSameFiles()
+            if (version != null) navidrome?.rememberImportedLibrary(client.serverId, ImportedLibrary(version, now()))
+            return ServerRefreshProgress(ServerRefreshStage.COMPLETE, processed = catalogue.size,
+                skippedPlaylists = skipped.playlists, skippedCovers = skipped.covers)
+        }
+
+        private suspend fun importCovers(artwork: ArtworkLibrary, catalogue: List<Pair<Track, ServerSong>>) {
             progress(ServerRefreshProgress(ServerRefreshStage.ARTWORK))
             // Songs of an album share one cover; download it once instead of once per song.
-            val covers = catalogue.mapNotNull { (track, song) -> song.coverArt?.let { it to track.id } }.groupBy({ it.first }, { it.second })
-            // Navidrome changes a cover's ID with its image; other Subsonic servers may keep it, so their covers are downloaded every time.
-            val versioned = try { client.isNavidrome() }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (error: NavidromeRequestException) { if (error.serverUnavailable) throw error else false }
-                catch (_: Exception) { false }
+            val listed = catalogue.mapNotNull { (track, song) -> song.coverArt?.let { it to track.id } }.groupBy({ it.first }, { it.second })
+            val versioned = versionsCovers()
             // Songs without a cover come first, so they show one long before a large library finishes refreshing.
-            val present = artwork.paths(covers.values.flatten()).keys
+            val present = artwork.paths(listed.values.flatten()).keys
+            val covers = if (automatic && !versioned) listed.filterValues { trackIds -> trackIds.any { it !in present } } else listed
             progress(ServerRefreshProgress(ServerRefreshStage.ARTWORK, total = covers.size))
             val pending = Channel<Pair<String, List<String>>>(Channel.UNLIMITED)
             covers.entries.sortedBy { (_, trackIds) -> trackIds.all { it in present } }.forEach { pending.trySend(it.key to it.value) }
             pending.close()
+            val counting = Mutex()
+            var checked = 0
+            var downloads = 0
             coroutineScope { repeat(CONCURRENT_COVERS) { launch {
                 for ((coverId, trackIds) in pending) {
                     var downloaded = false
@@ -231,15 +305,27 @@ class ServerController internal constructor(private val context: ControllerConte
                     // A cover the server failed to send is skipped; the next refresh downloads it.
                     catch (error: NavidromeRequestException) { if (error.serverUnavailable) skipped.cover(error) }
                     catch (_: Exception) { /* A missing cover must not prevent importing its music. */ }
-                    context.update { state -> state.copy(serverRefresh = state.serverRefresh?.let {
-                        it.copy(processed = it.processed + 1, downloaded = it.downloaded + if (downloaded) 1 else 0, skippedCovers = skipped.covers)
-                    }) }
+                    counting.withLock {
+                        checked++
+                        if (downloaded) downloads++
+                        progress(ServerRefreshProgress(ServerRefreshStage.ARTWORK, checked, covers.size, downloaded = downloads))
+                    }
                 }
             } } }
         }
-        progress(ServerRefreshProgress(ServerRefreshStage.MATCHING))
-        libraryController.linkSameFiles()
-        return ServerRefreshProgress(ServerRefreshStage.COMPLETE, processed = catalogue.size,
-            skippedPlaylists = skipped.playlists, skippedCovers = skipped.covers)
+
+        /**
+         * Navidrome changes a cover's ID with its image. Other Subsonic servers may keep it, so a refresh the user asks for downloads
+         * all their covers, and an automatic one only those the library lacks.
+         */
+        private suspend fun versionsCovers(): Boolean = try { client.isNavidrome() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: NavidromeRequestException) { if (error.serverUnavailable) throw error else false }
+            catch (_: Exception) { false }
+    }
+
+    private companion object {
+        val LIBRARY_CHECK_INTERVAL = 30.seconds
+        const val LIBRARY_MAX_AGE_MS = 24 * 60 * 60_000L
     }
 }

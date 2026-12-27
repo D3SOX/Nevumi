@@ -168,6 +168,28 @@ class NavidromeTimeoutTest {
         } finally { http.close() }
     }
 
+    @Test
+    fun aNetworkChangeInTheMiddleOfARefreshIsWaitedOutWhileAServerThatNeverAnsweredFailsAtOnce() = runBlocking {
+        val attempts = AtomicInteger()
+        var failures = Int.MAX_VALUE
+        val http = HttpClient(MockEngine {
+            attempts.incrementAndGet()
+            if (failures-- > 0) throw java.net.UnknownHostException("music.example.test")
+            respond("""{"subsonic-response":{"status":"ok","playlists":{}}}""")
+        })
+        try {
+            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("user", "password"), retryDelaysMillis = listOf(1, 1))
+            assertTrue(assertFailsWith<NavidromeRequestException> { client.playlistVersions() }.unreachable)
+            assertEquals(1, attempts.get())
+            failures = 0
+            client.playlistVersions()
+            failures = 2
+            attempts.set(0)
+            assertEquals(emptyMap(), client.playlistVersions())
+            assertEquals(3, attempts.get())
+        } finally { http.close() }
+    }
+
     private fun HttpExchange.json() {
         responseHeaders.add("Content-Type", "application/json")
         sendResponseHeaders(200, 0)

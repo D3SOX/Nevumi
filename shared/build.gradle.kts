@@ -146,6 +146,9 @@ tasks.withType<Test>().configureEach {
                 .forEach { filter.excludeTestsMatching("*.${it.nameWithoutExtension}") }
         }
         System.getenv("LD_LIBRARY_PATH")?.let { systemProperty("jna.library.path", it) }
+        // Tests use the X display they run on. With Wayland in sight, windows open on the real desktop instead, and screenshots wait
+        // for someone to answer its permission dialog.
+        environment.remove("WAYLAND_DISPLAY")
     }
 }
 

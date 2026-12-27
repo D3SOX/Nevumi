@@ -4,7 +4,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 enum class ServerRefreshStage {
-    CONNECTING, WAITING, SONGS, FILES, IMPORTING, PLAYLISTS, ARTWORK, MATCHING, COMPLETE, CANCELLED, FAILED
+    CONNECTING, SCANNING, WAITING, SONGS, FILES, IMPORTING, PLAYLISTS, ARTWORK, MATCHING, COMPLETE, CANCELLED, FAILED
 }
 
 data class ServerRefreshProgress(

@@ -35,11 +35,19 @@ class ArtworkLibrary(private val directory: String) {
      * Like [fetch], but skips tracks that already hold this server cover, and returns whether it downloaded the cover. Use it
      * only where cover IDs change with the image, as on Navidrome, so a library refresh downloads new or changed covers and an
      * interrupted refresh resumes where it stopped.
+     *
+     * A song whose image came from elsewhere, such as its file on this device, keeps that image: only its server cover ID is
+     * noted, so the server's cover replaces it once that changes. Downloading it would fetch the same image again in most cases.
      */
     suspend fun fetchChanged(trackIds: Collection<String>, client: NavidromeClient, coverId: String): Boolean {
-        val missing = withCoverIds { paths, covers ->
-            trackIds.toSet().filter { id -> key(id).let { paths[it] == null || coverId !in covers[it].orEmpty() } }
+        val (missing, unnoted) = withCoverIds { paths, covers ->
+            val outdated = trackIds.toSet().filter { id -> key(id).let { paths[it] == null || coverId !in covers[it].orEmpty() } }
+            outdated.partition { id -> key(id).let { paths[it] == null || covers[it] != null } }
         }
+        // An ID without the image's hash still changes when the server adds it, so it would not tell a changed cover.
+        if (unnoted.isNotEmpty() && '_' in coverId) storedPaths().writes.withLock { withContext(Dispatchers.IO) {
+            unnoted.forEach { noteCoverIds(it, setOf(coverId)) }
+        } }
         if (missing.isEmpty()) return false
         val (original, versionedId) = client.versionedCoverArt(coverId)
         // Both IDs name this image: the server lists the versioned one once it has hashed the cover, and keeps listing the
@@ -49,13 +57,18 @@ class ArtworkLibrary(private val directory: String) {
             val bytes = artworkPreview(original)
             missing.forEach {
                 store(it, bytes)
-                FileSystem.SYSTEM.write(coverIdFile(it)) { writeUtf8(ids.joinToString("\n")) }
-                coverIdsStored(key(it), ids)
+                noteCoverIds(it, ids)
             }
         } }
         return true
     }
 
+    private suspend fun noteCoverIds(trackId: String, ids: Set<String>) {
+        FileSystem.SYSTEM.write(coverIdFile(trackId)) { writeUtf8(ids.joinToString("\n")) }
+        coverIdsStored(key(trackId), ids)
+    }
+
+    /** Stores an image from elsewhere. The song's server cover ID stays, so a refresh downloads that cover only once it changes. */
     suspend fun save(trackId: String, original: ByteArray) = storedPaths().writes.withLock { withContext(Dispatchers.IO) {
         store(trackId, artworkPreview(original))
     } }
@@ -80,7 +93,7 @@ class ArtworkLibrary(private val directory: String) {
     }
 
     /**
-     * Like [withIndex], along with the server cover IDs each song's image came from. They are read from disk once, on the
+     * Like [withIndex], along with the server cover IDs last seen for each song. They are read from disk once, on the
      * first refresh that needs them, instead of once per song and refresh; saves and removals keep them current.
      */
     private suspend fun <T> withCoverIds(lookup: (Map<String, String>, Map<String, Set<String>>) -> T): T {
@@ -155,10 +168,7 @@ class ArtworkLibrary(private val directory: String) {
         val fs = FileSystem.SYSTEM
         val root = directory.toPath()
         fs.createDirectories(root)
-        // Any other image replaces the server cover, so the next refresh downloads it again.
-        fs.delete(coverIdFile(trackId), mustExist = false)
         val key = key(trackId)
-        coverIdsStored(key, null)
         val hash = bytes.toByteString().sha256().hex()
         // Named by content alone, so every song of an album points at one file and the memory cache decodes it once.
         val destination = root / "$hash.image"
@@ -218,7 +228,7 @@ class ArtworkLibrary(private val directory: String) {
         val writes = Mutex()
         val lock = Mutex()
         var paths: HashMap<String, String>? = null
-        /** The server cover IDs of each song's image, by song key, once a refresh has read them. */
+        /** The server cover IDs last seen for each song, by song key, once a refresh has read them. */
         var coverIds: HashMap<String, Set<String>>? = null
     }
 
