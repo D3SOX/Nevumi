@@ -152,9 +152,11 @@ private class SpotifyReader {
 private fun distinctPlays(plays: List<ServicePlay>): List<ServicePlay> {
     val kept = HashMap<Pair<String, Long>, MutableList<ServicePlay>>()
     for (play in plays.sortedByDescending { it.album.isNotEmpty() }) {
-        // A song that ran exactly as long, to the millisecond, within the same minute did not play twice.
         val same = kept.getOrPut(play.title to play.listenedMs) { ArrayList(1) }
-        if (same.none { abs(it.at - play.at) <= 60 }) same += play
+        // A song that ran exactly as long, to the millisecond, within the same minute did not play twice, unless it is so short that it
+        // could. Exports round the end differently, so copies of a play can be a second or two apart.
+        val once = minOf(60, play.listenedMs / 1_000 - 2)
+        if (same.none { abs(it.at - play.at) <= if (it.album.isEmpty() == play.album.isEmpty()) once else 60 }) same += play
     }
     return kept.values.flatten().sortedBy { it.at }
 }

@@ -75,6 +75,28 @@ class SpotifyHistoryTest {
     }
 
     @Test
+    fun aShortSongOnRepeatCountsEachTime() = withStore { store ->
+        val history = ListeningHistory(store, MusicLibrary(store))
+        val ends = listOf(60L, 105, 150)
+        assertEquals(3, history.spotify.import(json(ends.joinToString(",") { extended(it, 45_000, "Interlude") })))
+        // Another export can round the ends up.
+        assertEquals(0, history.spotify.import(json(ends.joinToString(",") { extended(it + 1, 45_000, "Interlude") })))
+        assertEquals(0, history.spotify.import(json(ends.joinToString(",") { account(it, 45_000, "Interlude") })))
+    }
+
+    @Test
+    fun aScrobbledPlayIsMeasuredAgainstThoseFromSpotify() = withStore { store ->
+        val library = MusicLibrary(store)
+        val history = ListeningHistory(store, library)
+        library.importTrack(TrackMetadata("Glass Harbour", "Mira Vale", "Violet Hour", 240_000), TrackSource("own", SourceKind.LOCAL, "/own.flac"))
+        // Stopped after 35 seconds, which ListenBrainz still has, and a song that began before the scrobbled one was over.
+        history.spotify.import(json(extended(35, 35_000, "Glass Harbour", "fwdbtn"), extended(1_380, 200_000, "Elsewhere")))
+        store.put("lastfm-plays:fixture:0", SERVICE_PLAYS, ServicePlays("fixture", 0, listOf(1L, 1_000).map { ServicePlay(start + it, "Mira Vale", "Glass Harbour") }))
+        assertEquals(listOf(SPOTIFY_ORIGIN to 35_000L, SERVICE_ORIGIN to 180_000L, SPOTIFY_ORIGIN to 200_000L),
+            history.all().sortedBy { it.startedAt }.map { it.originDeviceId to it.listenedMs })
+    }
+
+    @Test
     fun aPlayThatNevumiOrAScrobblerAlsoHasCountsOnce() = withStore { store ->
         val library = MusicLibrary(store)
         val history = ListeningHistory(store, library)

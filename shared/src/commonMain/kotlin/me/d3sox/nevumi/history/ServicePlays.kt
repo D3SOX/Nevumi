@@ -92,7 +92,7 @@ internal fun serviceListens(plays: List<ServicePlay>, tracks: List<Track>): List
     val spotify = measured.map { play ->
         listen(play, SPOTIFY_ORIGIN, matcher, keys).let { it.copy(listenedMs = play.listenedMs, playedMs = play.listenedMs) }
     }
-    return spotify + newListens(estimatedListens(estimated.map { listen(it, SERVICE_ORIGIN, matcher, keys) }), spotify)
+    return estimateListened(newListens(reportedOnce(estimated.map { listen(it, SERVICE_ORIGIN, matcher, keys) }), spotify) + spotify)
 }
 
 /** [play] as if its song was played in full. */
@@ -105,17 +105,22 @@ private fun listen(play: ServicePlay, origin: String, matcher: ServiceMatcher, k
         listenedMs = duration, playedMs = duration, durationMs = duration, ended = true, originDeviceId = origin)
 }
 
-private fun estimatedListens(plays: List<Listen>): List<Listen> {
+/** [plays], which are in order, without those that a second scrobbler also reported. */
+private fun reportedOnce(plays: List<Listen>): List<Listen> {
     val latest = HashMap<String, Long>()
-    val listens = plays.filter { listen ->
-        // Two scrobblers can have reported the same play; only then does the next play tell how long this one lasted.
+    return plays.filter { listen ->
         val repeated = latest[listen.trackId]?.let { listen.startedAt - it < listen.apart } == true
         if (!repeated) latest[listen.trackId] = listen.startedAt
         !repeated
     }
+}
+
+/** [plays] in order. Without copies of the same play, the start of the next one tells how long a scrobbled one lasted. */
+private fun estimateListened(plays: List<Listen>): List<Listen> {
+    val listens = plays.sortedBy { it.startedAt }
     return listens.mapIndexed { index, listen ->
         val gap = listens.getOrNull(index + 1)?.let { it.startedAt - listen.startedAt } ?: listen.durationMs
-        if (gap >= listen.durationMs) listen else listen.copy(listenedMs = gap.coerceAtLeast(leastHeard(listen.durationMs)))
+        if (!listen.fromService || gap >= listen.durationMs) listen else listen.copy(listenedMs = gap.coerceAtLeast(leastHeard(listen.durationMs)))
     }
 }
 
@@ -128,7 +133,9 @@ internal fun newListens(listens: List<Listen>, recorded: List<Listen>): List<Lis
     val seconds = recorded.groupBy { it.startedAt / 1_000 }
     val starts = HashMap<String, MutableList<Long>>()
     fun names(listen: Listen) = listOf(listen.trackId, keys.of(listen.metadata.artist, listen.metadata.title))
-    for (listen in recorded) if (listen.mayBeScrobbled) for (name in names(listen)) starts.getOrPut(name) { mutableListOf() } += listen.startedAt
+    // Some services get their plays from Spotify, which also has songs that were stopped early.
+    for (listen in recorded) if (listen.mayBeScrobbled || listen.originDeviceId == SPOTIFY_ORIGIN)
+        for (name in names(listen)) starts.getOrPut(name) { mutableListOf() } += listen.startedAt
     for (times in starts.values) times.sort()
     // Last.fm corrects some names, so in the very same second either the artist or the title is enough.
     fun corrected(a: TrackMetadata, b: TrackMetadata) = keys.of(a.artist, "") == keys.of(b.artist, "") || keys.of("", a.title) == keys.of("", b.title)
