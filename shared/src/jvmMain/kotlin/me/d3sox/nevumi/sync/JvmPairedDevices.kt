@@ -66,7 +66,8 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
     private val incoming = Mutex()
     private val slots = Semaphore(4)
     private val offer = AtomicReference<PairInvitation?>()
-    private val sockets = ConcurrentHashMap.newKeySet<SSLSocket>()
+    /** Open connections with the certificate of the other device, which is blank until it identified itself. */
+    private val sockets = ConcurrentHashMap<SSLSocket, String>()
     private val wire = Json { encodeDefaults = true; ignoreUnknownKeys = true }
     private var server: SSLServerSocket? = null
     private var acceptor: Job? = null
@@ -152,7 +153,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
                     continue
                 }
                 if (!slots.tryAcquire()) { socket.close(); continue }
-                sockets.add(socket)
+                sockets[socket] = ""
                 // Handlers run outside the accept loop, so stopping the listener only waits for accept to return.
                 scope.launch {
                     try { socket.use { handle(it) } }
@@ -198,12 +199,12 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
     private suspend fun stopListening() = withContext(NonCancellable) {
         server?.close()
         server = null
-        sockets.forEach { runCatching { it.close() } }
+        sockets.keys.forEach { runCatching { it.close() } }
         // A thread blocked in accept can keep the port listening briefly after close, so wait for it to exit.
         acceptor?.join()
         acceptor = null
         // Accept may have returned another socket after the first close pass.
-        sockets.forEach { runCatching { it.close() } }
+        sockets.keys.forEach { runCatching { it.close() } }
         mutableState.update { it.copy(listeningPort = null) }
     }
 
@@ -361,6 +362,8 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         try {
             socket.startHandshake()
             val pin = SyncTls.fingerprint(socket.session.peerCertificates.single())
+            // Recorded before the pairing is checked, so forgetting the device either fails that check or closes this connection.
+            sockets[socket] = pin
             // Any certificate passes while an invitation is open, so other devices may only send a pairing request.
             if (state.value.peers.none { it.certificateSha256 == pin }) {
                 val request = read<SyncRequest>(socket, MAX_PAIRING_FRAME)
@@ -427,8 +430,11 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
 
     // Leaving the settings cancels the caller. A device deleted but still listed could go on syncing and be saved again.
     override suspend fun forget(deviceId: String) = incoming.withLock { withContext(NonCancellable) {
+        val pins = state.value.peers.filter { it.deviceId == deviceId }.map { it.certificateSha256 }
         store.database.records().delete("sync:peer:$deviceId")
         reloadPeers()
+        // An open connection would go on counting as work, which keeps the app running in the background.
+        sockets.forEach { (socket, pin) -> if (pin in pins) runCatching { socket.close() } }
         library.forgetPeer(deviceId)
         lifecycle.withLock { if (state.value.peers.isEmpty() && offer.get() == null) stopListening() }
     } }
@@ -454,7 +460,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
     private suspend fun <T> connect(host: String, port: Int, pin: String, block: suspend (SSLSocket) -> T): T {
         val socket = lifecycle.withLock {
             check(!closed && server != null) { "Device sync is not listening" }
-            (requireNotNull(tls).context { it == pin }.socketFactory.createSocket() as SSLSocket).also { sockets.add(it) }
+            (requireNotNull(tls).context { it == pin }.socketFactory.createSocket() as SSLSocket).also { sockets[it] = pin }
         }
         try {
             return socket.use {
@@ -487,7 +493,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         closed = true
         offer.set(null)
         server?.close()
-        sockets.forEach { runCatching { it.close() } }
+        sockets.keys.forEach { runCatching { it.close() } }
         supervisor.cancel()
     }
     override suspend fun closeAndJoin() = withContext(NonCancellable) { close(); supervisor.join() }

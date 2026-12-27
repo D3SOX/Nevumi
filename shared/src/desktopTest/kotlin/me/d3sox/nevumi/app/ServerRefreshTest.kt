@@ -26,6 +26,7 @@ import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import javax.imageio.ImageIO
 import kotlin.test.*
 
@@ -241,6 +242,8 @@ class ServerRefreshTest {
         val directory = Files.createTempDirectory("nevumi-refresh-takeover")
         val store = openMusicStore(directory.resolve("library.db").toString())
         val automaticEntered = CompletableDeferred<Unit>()
+        val coverEntered = CompletableDeferred<Unit>()
+        val coverGate = AtomicReference<CompletableDeferred<Unit>?>()
         val searches = AtomicInteger()
         val serverCover = png(0x0000FF)
         val http = HttpClient(MockEngine { request ->
@@ -254,7 +257,10 @@ class ServerRefreshTest {
                         """{"id":"$it","title":"Song $it","coverArt":"shared"}""" } else ""
                     respond("""{"subsonic-response":{"status":"ok","searchResult3":{"song":[$page]}}}""")
                 }
-                "/rest/getCoverArt.view" -> respond(serverCover, headers = headersOf(HttpHeaders.ContentType, "image/png"))
+                "/rest/getCoverArt.view" -> {
+                    coverGate.get()?.let { coverEntered.complete(Unit); it.await() }
+                    respond(serverCover, headers = headersOf(HttpHeaders.ContentType, "image/png"))
+                }
                 "/rest/getPlaylists.view" -> respond("""{"subsonic-response":{"status":"ok","playlists":{}}}""")
                 else -> respond("unavailable", HttpStatusCode.InternalServerError)
             }
@@ -293,7 +299,16 @@ class ServerRefreshTest {
             val (own, missing) = MusicLibrary(store).tracks().map { it.id }
             artwork.save(own, png(0xFF0000)); artwork.remove(missing)
             store.database.records().delete("server:imported-library:${requireNotNull(connection.client()).serverId}")
-            openApp { withTimeout(5_000) { it.checkServerLibrary().join() } }
+            val gate = CompletableDeferred<Unit>().also { coverGate.set(it) }
+            openApp { controller ->
+                val check = controller.checkServerLibrary()
+                withTimeout(5_000) { coverEntered.await(); controller.backupController.export(noFiles).join() }
+                assertEquals("Wait until your library finishes updating, then try again", controller.state.value.error,
+                    "Copies of a song are matched after the covers, so a backup still waits")
+                gate.complete(Unit)
+                withTimeout(5_000) { check.join() }
+                assertFalse(controller.state.value.importingLibrary)
+            }
             assertContentEquals(png(0xFF0000), artwork.read(own), "An import the user did not ask for must not replace a cover")
             assertContentEquals(serverCover, artwork.read(missing))
         } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }

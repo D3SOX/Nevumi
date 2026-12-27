@@ -262,7 +262,17 @@ class ServerController internal constructor(private val context: ControllerConte
         }
     }
 
-    private suspend fun importServer(client: NavidromeClient, automatic: Boolean = false) = ServerImport(client, automatic).run()
+    private suspend fun importServer(client: NavidromeClient, automatic: Boolean = false) =
+        ServerImport(client, automatic).let { if (automatic) awayFromBackups(it::run) else it.run() }
+
+    /**
+     * Waits for a running backup or restore, which hold the operation lock, and keeps another from starting before [import] is done.
+     * That includes matching, because a restore could not tell which of two copies of a song an entry means.
+     */
+    private suspend fun <T> awayFromBackups(import: suspend () -> T): T {
+        context.operations.withLock { context.update { it.copy(importingLibrary = true) } }
+        try { return import() } finally { context.update { it.copy(importingLibrary = false) } }
+    }
 
     /** One import of the server's library; an [automatic] one does not report its progress. */
     private inner class ServerImport(private val client: NavidromeClient, private val automatic: Boolean) {
@@ -276,19 +286,13 @@ class ServerController internal constructor(private val context: ControllerConte
             val version = try { client.libraryVersion() }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { null }
-            val catalogue = if (automatic) awayFromBackups(::importSongs) else importSongs()
+            val catalogue = importSongs()
             artwork?.let { importCovers(it, catalogue) }
             progress(ServerRefreshProgress(ServerRefreshStage.MATCHING))
             libraryController.linkSameFiles()
             if (version != null) navidrome?.rememberImportedLibrary(client.serverId, ImportedLibrary(version, now()))
             return ServerRefreshProgress(ServerRefreshStage.COMPLETE, processed = catalogue.size,
                 skippedPlaylists = skipped.playlists, skippedCovers = skipped.covers)
-        }
-
-        /** Waits for a running backup or restore, which hold the operation lock, and keeps another from starting before [import] is done. */
-        private suspend fun <T> awayFromBackups(import: suspend () -> T): T {
-            context.operations.withLock { context.update { it.copy(importingLibrary = true) } }
-            try { return import() } finally { context.update { it.copy(importingLibrary = false) } }
         }
 
         private suspend fun importSongs(): List<Pair<Track, ServerSong>> {

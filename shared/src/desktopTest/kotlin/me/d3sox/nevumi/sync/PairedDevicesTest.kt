@@ -243,6 +243,36 @@ class PairedDevicesTest {
     }
 
     @Test
+    fun forgettingADeviceClosesItsOpenConnectionWhileThisOneKeepsListening() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-forgotten-connection")
+        val stores = (1..2).map { openMusicStore(directory.resolve("device-$it.db").toString()) }
+        val vaults = stores.map { vault() }
+        val (phone, desktop) = stores.mapIndexed { index, store ->
+            JvmPairedDevices(store, LibrarySync(store, MusicLibrary(store)), vaults[index], "Device ${index + 1}")
+        }
+        try {
+            desktop.pair(phone.createInvitation("127.0.0.1"))
+            val desktopId = phone.state.value.peers.single().deviceId
+            val port = requireNotNull(phone.state.value.listeningPort)
+            withContext(Dispatchers.IO) {
+                (SyncTls.load(vaults[1], desktopId).context { true }.socketFactory.createSocket("127.0.0.1", port) as javax.net.ssl.SSLSocket).use {
+                    it.startHandshake()
+                    withTimeout(5_000) { phone.state.first { state -> state.answering == 1 } }
+                    // An open invitation keeps the listener, which closes every connection when it stops.
+                    phone.createInvitation("127.0.0.1")
+                    phone.forget(desktopId)
+                    // Well before the connection would time out by itself.
+                    withTimeout(5_000) { phone.state.first { state -> state.answering == 0 } }
+                }
+            }
+            assertEquals(port, phone.state.value.listeningPort)
+        } finally {
+            phone.closeAndJoin(); desktop.closeAndJoin()
+            stores.forEach { it.close() }; directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun pairingTwoDevicesExchangesTheirLibraryChangesAndTrustSurvivesRestart() = runBlocking {
         val directory = Files.createTempDirectory("nevumi-paired-devices")
         val firstStore = openMusicStore(directory.resolve("phone.db").toString())
