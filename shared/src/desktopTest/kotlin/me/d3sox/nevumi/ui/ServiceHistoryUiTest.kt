@@ -22,6 +22,8 @@ import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.security.CredentialVault
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.storage.openMusicStore
+import okio.Buffer
+import okio.Source
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -101,5 +103,42 @@ class ServiceHistoryUiTest {
                 assertEquals(listOf<String?>("user.getRecentTracks", "user.getRecentTracks"), requests)
             }
         } finally { runBlocking { controller.closeAndJoin() }; http.close(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun aSpotifyExportIsAddedFromSettingsAndLeavesAgain() {
+        val directory = Files.createTempDirectory("spotify-history-ui")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val library = MusicLibrary(store)
+        val files = object : SpotifyExportFiles {
+            var text = "no export"
+            override suspend fun <T : Any> open(read: suspend (Source) -> T) = read(Buffer().writeUtf8(text))
+        }
+        runBlocking { library.importTrack(TrackMetadata("Side Streets", "Mira Vale", "Violet Hour", 180_000), TrackSource("song", SourceKind.LOCAL, "/music/song.flac")) }
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), listeningHistory = ListeningHistory(store, library),
+            preferences = MusicPreferences(store))
+        try {
+            runComposeUiTest {
+                setContent { MusicPlayerApp(controller, spotifyExportFiles = files) }
+                waitForStartup(controller)
+                onNodeWithContentDescription("Settings").performClick()
+                onNodeWithText("Listening & scrobbling").performScrollTo().performClick()
+                captureUiSnapshot("spotify-setting")
+                onNodeWithText("Import Spotify history").performClick()
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("This file has no Spotify listening history", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                files.text = (1..1_200).joinToString(",", "[", "]") { play ->
+                    """{"endTime":"2025-0${play % 9 + 1}-1${play % 7} ${10 + play % 12}:${10 + play % 50}","artistName":"Mira Vale","trackName":"Side Streets","msPlayed":${100_000 + play}}"""
+                }
+                onNodeWithText("Import Spotify history").performClick()
+                waitUntil(timeoutMillis = 5_000) { controller.state.value.listens.size == 1_200 }
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("1,200 plays from 10 Jan 2025 to 16 Sep", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                captureUiSnapshot("spotify-imported")
+                onNodeWithContentDescription("Remove Spotify plays").performClick()
+                captureUiSnapshot("spotify-remove", onNode(isDialog()))
+                onNodeWithText("Remove").performClick()
+                waitUntil(timeoutMillis = 5_000) { controller.state.value.listens.isEmpty() }
+                onNodeWithText("Adds the plays from your Spotify data export", substring = true).assertExists()
+            }
+        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
 }

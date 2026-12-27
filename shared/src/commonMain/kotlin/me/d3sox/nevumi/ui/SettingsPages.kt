@@ -306,6 +306,7 @@ internal fun ListeningSettings(state: AppState, controller: MusicController, ope
     SettingsSection(stringResource(Res.string.settings_section_history)) {
         SettingsToggle(SettingDefs.recordListeningHistory, stringResource(Res.string.settings_record_listening_history_description),
             state.preferences.recordListeningHistory) { enabled -> controller.updatePreferences { it.copy(recordListeningHistory = enabled) } }
+        if (controller.spotifyController.available) SpotifyHistorySetting(state, controller)
     }
     if (controller.scrobblingAvailable) ScrobblingSettingsContent(state, controller) {
         open(when (it) {

@@ -186,7 +186,6 @@ class ServiceHistory(private val store: MusicStore, private val now: () -> Long,
         const val INCLUDED = "lastfm-included"
         const val CHECK_EVERY_MS = 6 * 3_600_000L
         const val LATE_SECONDS = 14 * 86_400L
-        const val SPAN_SECONDS = 30 * 86_400L
         const val SAVE_EVERY = 2_000
         /** Last.fm asks for at most five requests a second, ListenBrainz for three. */
         const val PAUSE_MS = 250L

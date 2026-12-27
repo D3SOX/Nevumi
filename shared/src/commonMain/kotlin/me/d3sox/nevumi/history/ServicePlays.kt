@@ -9,11 +9,17 @@ import me.d3sox.nevumi.library.TrackMetadata
 import me.d3sox.nevumi.library.foldedText
 import me.d3sox.nevumi.library.inLibrary
 
-/** A play as Last.fm or ListenBrainz has it; [at] is when it started, in epoch seconds. Only ListenBrainz knows the length of some songs. */
+/**
+ * A play as Last.fm, ListenBrainz or a Spotify export has it; [at] is when it started, in epoch seconds. Last.fm does not know
+ * [durationMs], the length of the song, and only Spotify tells [listenedMs].
+ */
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ServicePlay(val at: Long, val artist: String, val title: String, val album: String = "",
-    @EncodeDefault(EncodeDefault.Mode.NEVER) val durationMs: Long = 0)
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val durationMs: Long = 0,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val listenedMs: Long = 0)
+
+internal const val SPAN_SECONDS = 30 * 86_400L
 
 /** The plays of one account in a span of 30 days, so that new ones rewrite one small record rather than all of them. */
 @Serializable
@@ -22,6 +28,8 @@ internal data class ServicePlays(val profileId: String, val span: Long, val play
 internal const val SERVICE_PLAYS = "lastfm-plays"
 /** The origin of listens taken over from a scrobbling service. */
 internal const val SERVICE_ORIGIN = "lastfm"
+/** The origin of listens taken over from a Spotify export. */
+internal const val SPOTIFY_ORIGIN = "spotify"
 
 /** Whether this listen comes from Last.fm or ListenBrainz, which makes its listening time an estimate. */
 val Listen.fromService: Boolean get() = originDeviceId == SERVICE_ORIGIN
@@ -74,21 +82,32 @@ private class ServiceMatcher(tracks: List<Track>, private val keys: SongKeys) {
 }
 
 /**
- * Turns [plays] into listens, linked to the song in [tracks] they were of. The services only have their start, so each is taken to have
- * played in full unless the next one started before that.
+ * Turns [plays] into listens, linked to the song in [tracks] they were of. Scrobbling services only have the start of a play, so each
+ * is taken to have played in full unless the next one started before that. Of a play that Spotify also has, only Spotify's stays.
  */
 internal fun serviceListens(plays: List<ServicePlay>, tracks: List<Track>): List<Listen> {
     val keys = SongKeys()
     val matcher = ServiceMatcher(tracks, keys)
+    val (measured, estimated) = plays.sortedBy { it.at }.partition { it.listenedMs > 0 }
+    val spotify = measured.map { play ->
+        listen(play, SPOTIFY_ORIGIN, matcher, keys).let { it.copy(listenedMs = play.listenedMs, playedMs = play.listenedMs) }
+    }
+    return spotify + newListens(estimatedListens(estimated.map { listen(it, SERVICE_ORIGIN, matcher, keys) }), spotify)
+}
+
+/** [play] as if its song was played in full. */
+private fun listen(play: ServicePlay, origin: String, matcher: ServiceMatcher, keys: SongKeys): Listen {
+    val track = matcher.find(play)
+    val known = track?.metadata?.durationMs?.takeIf { it > 0 } ?: play.durationMs
+    val duration = if (known > 0) known else TYPICAL_SONG_MS
+    return Listen("$origin:${play.at}:${play.artist}:${play.title}", track?.id ?: "$SERVICE_ORIGIN:${keys.of(play.artist, play.title)}",
+        "$origin:${play.at}", play.at * 1_000, (track?.metadata?.copy(folder = "") ?: TrackMetadata(play.title, play.artist, play.album)).copy(durationMs = known),
+        listenedMs = duration, playedMs = duration, durationMs = duration, ended = true, originDeviceId = origin)
+}
+
+private fun estimatedListens(plays: List<Listen>): List<Listen> {
     val latest = HashMap<String, Long>()
-    val listens = plays.sortedBy { it.at }.map { play ->
-        val track = matcher.find(play)
-        val known = track?.metadata?.durationMs?.takeIf { it > 0 } ?: play.durationMs
-        val duration = if (known > 0) known else TYPICAL_SONG_MS
-        Listen("$SERVICE_ORIGIN:${play.at}:${play.artist}:${play.title}", track?.id ?: "$SERVICE_ORIGIN:${keys.of(play.artist, play.title)}",
-            "$SERVICE_ORIGIN:${play.at}", play.at * 1_000, (track?.metadata?.copy(folder = "") ?: TrackMetadata(play.title, play.artist, play.album)).copy(durationMs = known),
-            listenedMs = duration, playedMs = duration, durationMs = duration, ended = true, originDeviceId = SERVICE_ORIGIN)
-    }.filter { listen ->
+    val listens = plays.filter { listen ->
         // Two scrobblers can have reported the same play; only then does the next play tell how long this one lasted.
         val repeated = latest[listen.trackId]?.let { listen.startedAt - it < listen.apart } == true
         if (!repeated) latest[listen.trackId] = listen.startedAt
@@ -101,20 +120,23 @@ internal fun serviceListens(plays: List<ServicePlay>, tracks: List<Track>): List
 }
 
 /**
- * The listens of [lastFm] that [recorded] does not have already. Nevumi scrobbles with the second a song started, and other
- * scrobblers that saw the same play are a little off, but too close for the song to have played twice.
+ * Those of [listens], which come from other services, that [recorded] does not have already. Nevumi scrobbles with the second a song
+ * started, and other scrobblers that saw the same play are a little off, but too close for the song to have played twice.
  */
-internal fun newListens(lastFm: List<Listen>, recorded: List<Listen>): List<Listen> {
+internal fun newListens(listens: List<Listen>, recorded: List<Listen>): List<Listen> {
     val keys = SongKeys()
-    val seconds = recorded.groupBy({ it.startedAt / 1_000 }, { it.metadata })
+    val seconds = recorded.groupBy { it.startedAt / 1_000 }
     val starts = HashMap<String, MutableList<Long>>()
     fun names(listen: Listen) = listOf(listen.trackId, keys.of(listen.metadata.artist, listen.metadata.title))
     for (listen in recorded) if (listen.mayBeScrobbled) for (name in names(listen)) starts.getOrPut(name) { mutableListOf() } += listen.startedAt
     for (times in starts.values) times.sort()
     // Last.fm corrects some names, so in the very same second either the artist or the title is enough.
     fun corrected(a: TrackMetadata, b: TrackMetadata) = keys.of(a.artist, "") == keys.of(b.artist, "") || keys.of("", a.title) == keys.of("", b.title)
-    return lastFm.filterNot { listen ->
-        seconds[listen.startedAt / 1_000]?.any { corrected(it, listen.metadata) } == true ||
+    // A backup can hold the plays of another Spotify export, which rounds their times and credits their artists differently.
+    fun measuredAlike(listen: Listen) = listen.originDeviceId == SPOTIFY_ORIGIN && (listen.startedAt / 1_000).let { it - 2..it + 2 }
+        .any { second -> seconds[second]?.any { it.listenedMs == listen.listenedMs } == true }
+    return listens.filterNot { listen ->
+        seconds[listen.startedAt / 1_000]?.any { corrected(it.metadata, listen.metadata) } == true || measuredAlike(listen) ||
             names(listen).any { starts[it]?.hasWithin(listen.startedAt, listen.apart) == true }
     }
 }
