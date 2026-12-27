@@ -267,8 +267,11 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
                     // The peer may have completed a sync of its own meanwhile, whose newer time must not be lost.
                     val current = requirePaired(peer)
                     library.merge(requireNotNull(response.snapshot))
-                    if (!response.more) savePeer(current.copy(name = response.name, port = response.listeningPort,
-                        lastSyncedAt = maxOf(startedAt, current.lastSyncedAt ?: 0)))
+                    if (!response.more) {
+                        savePeer(current.copy(name = response.name, port = response.listeningPort,
+                            lastSyncedAt = maxOf(startedAt, current.lastSyncedAt ?: 0)))
+                        libraryReceived()
+                    }
                 }
                 // Only a merged snapshot counts as delivered. Previous versions have already closed their side; that is harmless.
                 try { confirmMerged(socket) } catch (_: java.io.IOException) { /* The peer did not wait. */ }
@@ -283,6 +286,8 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
 
     private fun requirePaired(peer: SyncPeer): SyncPeer = requireNotNull(stored(peer)) { "This device is no longer paired" }
 
+    private fun libraryReceived() = mutableState.update { it.copy(receivedLibraries = it.receivedLibraries + 1) }
+
     private fun confirmMerged(socket: SSLSocket) { socket.outputStream.write(SYNC_MERGED); socket.outputStream.flush() }
 
     /**
@@ -295,6 +300,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         }
         socket.soTimeout = MATCHING_TIMEOUT_MS
         receiveLibrary(socket, peer, request)
+        libraryReceived()
         val startedAt = clock()
         val merged = sendLibrary(socket, peer, request.paged)
         incoming.withLock {
@@ -407,12 +413,13 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         }
     }
 
-    override suspend fun forget(deviceId: String) = incoming.withLock {
+    // Leaving the settings cancels the caller. A device deleted but still listed could go on syncing and be saved again.
+    override suspend fun forget(deviceId: String) = incoming.withLock { withContext(NonCancellable) {
         store.database.records().delete("sync:peer:$deviceId")
         reloadPeers()
         library.forgetPeer(deviceId)
         lifecycle.withLock { if (state.value.peers.isEmpty() && offer.get() == null) stopListening() }
-    }
+    } }
 
     // lastSyncedAt is saved only once the peer merged everything, so later syncs can leave out what it already has.
     private suspend fun savePeer(peer: SyncPeer) {

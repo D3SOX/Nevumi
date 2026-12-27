@@ -72,7 +72,7 @@ class QueueController internal constructor(private val context: ControllerContex
             }
         }
         pairedDevices?.let { devices -> context.scope.launch {
-            devices.state.map { it.peers.map { peer -> peer.lastSyncedAt } }.distinctUntilChanged().drop(1).collect {
+            devices.state.map { it.receivedLibraries }.distinctUntilChanged().drop(1).collect {
                 context.operations.withLock {
                     val saved = queue.saved()
                     val snapshot = queue.snapshot()

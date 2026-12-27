@@ -28,7 +28,9 @@ data class SyncPeer(val deviceId: String, val name: String, val host: String, va
     val pairedAt: Long = 0)
 
 data class PairedDevicesState(val peers: List<SyncPeer> = emptyList(), val invitation: String? = null,
-    val invitationExpiresAt: Long? = null, val listeningPort: Int? = null, val busy: Boolean = false, val error: String? = null)
+    val invitationExpiresAt: Long? = null, val listeningPort: Int? = null, val busy: Boolean = false, val error: String? = null,
+    /** Counts the libraries merged from other devices. A sync may change the playing queue without changing any sync time. */
+    val receivedLibraries: Int = 0)
 
 interface PairedDevices : AutoCloseable {
     val state: StateFlow<PairedDevicesState>
