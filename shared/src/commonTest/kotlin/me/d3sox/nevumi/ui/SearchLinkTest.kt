@@ -22,6 +22,7 @@ class SearchLinkTest {
     @Test fun leavesOtherTextToTheLibrary() {
         listOf("", "youtube", "soundcloud.com", "https://youtube.com/", "https://notyoutube.com/watch?v=a", "https://soundcloud.com.example.org/a/b",
             "https://example.org/soundcloud.com/a/b", "https://user@youtube.com/watch?v=a",
-            "https://example.org/?u=https://youtube.com/channel/UC0123456789012345678901", "example.org/?u=youtu.be/dQw4w9WgXcQ").forEach { assertNull(searchLink(it), it) }
+            "https://example.org/?u=https://youtube.com/channel/UC0123456789012345678901", "example.org/?u=youtu.be/dQw4w9WgXcQ",
+            "example.org?u=https://youtube.com/channel/UC0123456789012345678901").forEach { assertNull(searchLink(it), it) }
     }
 }
