@@ -1,6 +1,5 @@
 package me.d3sox.nevumi.ui
 
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.*
@@ -232,7 +231,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                 pulling = false
                 val destination = if (heightPx + sheet.requireOffset() >= panelThreshold || available.y > 800f)
                     PlayerPanel.PLAYING else PlayerPanel.QUEUE
-                sheet.animateTo(destination, spring())
+                show(destination)
                 return Velocity(0f, available.y)
             }
         }

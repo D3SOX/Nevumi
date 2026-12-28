@@ -33,6 +33,7 @@ import me.d3sox.nevumi.settings.TrackAction
 import me.d3sox.nevumi.youtube.YouTubeCollectionKind
 import me.d3sox.nevumi.playback.RepeatMode
 import me.d3sox.nevumi.queue.QueueSection
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import androidx.compose.ui.input.nestedscroll.*
@@ -59,8 +60,9 @@ import org.jetbrains.compose.resources.stringResource
 
 internal enum class PlayerPanel { MINI, PLAYING, QUEUE }
 
+/** Moves the [sheet] in [sheetScope], which has to live as long as the sheet: leaving the page must not stop it between two panels. */
 @Composable
-internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: AnchoredDraggableState<PlayerPanel>, navigationHeight: androidx.compose.ui.unit.Dp = 80.dp,
+internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: AnchoredDraggableState<PlayerPanel>, sheetScope: CoroutineScope, navigationHeight: androidx.compose.ui.unit.Dp = 80.dp,
     onPairedDevices: () -> Unit = {}, onAudioEffects: () -> Unit = {}, docked: Boolean = false, savedQueues: (String?) -> Unit) {
     val current = state.tracks.firstOrNull { it.id == (state.playback.trackId ?: state.queue.currentTrackId) } ?: return
     val requested = state.playback.playWhenReady && !state.playback.ended && state.playback.error == null
@@ -92,7 +94,7 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
     fun show(panel: PlayerPanel) {
         if (!docked && panel != PlayerPanel.MINI) dismissSearchInput()
         panelAnimation?.cancel()
-        panelAnimation = scope.launch { sheet.animateTo(panel, spring()) }
+        panelAnimation = sheetScope.launch { sheet.animateTo(panel, spring()) }
     }
     var backPanel by remember { mutableStateOf<PlayerPanel?>(null) }
     var backStart by remember { mutableFloatStateOf(0f) }
@@ -146,7 +148,7 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                 sheet.dispatchRawDelta(backStart + (destination - backStart) * progress - sheet.requireOffset())
             }, onCancelled = {
                 val origin = backPanel ?: sheet.targetValue
-                scope.launch { sheet.animateTo(origin, spring()); backPanel = null }
+                sheetScope.launch { sheet.animateTo(origin, spring()); backPanel = null }
             }, onBack = {
                 val origin = backPanel ?: sheet.targetValue
                 backPanel = null
@@ -182,7 +184,7 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                 dragDistance = 0f
                 artworkDragAllowed = sheet.targetValue == PlayerPanel.PLAYING && abs(sheet.requireOffset()) < 1f
             }, onDragStopped = { velocity ->
-                if (dragAxis == Orientation.Vertical) panelAnimation = scope.launch {
+                if (dragAxis == Orientation.Vertical) panelAnimation = sheetScope.launch {
                     // A retraced gesture returns to its origin even if IME dismissal moved that anchor.
                     if (abs(dragDistance) <= touchSlop + 1f && abs(velocity.y) < 800f) {
                         sheet.animateTo(dragOrigin, spring())
@@ -199,6 +201,8 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                             }.performFling(velocity.y)
                         }
                     }
+                    // Insets that change in the fling's last frame, such as on returning to the app, move the anchor it just reached.
+                    sheet.settle(spring())
                 }
                 else if (artworkDragAllowed) scope.launch { artworkSwipe.settle(controller, trackSwipeThreshold, true) }
                 dragAxis = null

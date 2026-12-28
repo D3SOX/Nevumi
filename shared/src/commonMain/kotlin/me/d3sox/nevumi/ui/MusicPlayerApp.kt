@@ -276,7 +276,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                 // The keyboard covers the library navigation, so the mini player only rises once the keyboard is taller.
                 Box(Modifier.fillMaxSize().consumeWindowInsets(PaddingValues(bottom = playerNavigationHeight)).imePadding()) {
                 if (!docked && (page == AppPage.LIBRARY || page == AppPage.SEARCH)) {
-                    PlayerPanels(state, controller, playerSheet, playerNavigationHeight,
+                    PlayerPanels(state, controller, playerSheet, scope, playerNavigationHeight,
                         onPairedDevices = { page = AppPage.PAIRED_DEVICES },
                         onAudioEffects = { page = AppPage.AUDIO_EFFECTS }, savedQueues = ::openSavedQueues)
                 }
@@ -306,7 +306,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                 if (docked) {
                     VerticalDivider()
                     Box(Modifier.width(paneWidth).fillMaxHeight().testTag("now-playing-pane")) {
-                        PlayerPanels(state, controller, dockedSheet, 0.dp, docked = true,
+                        PlayerPanels(state, controller, dockedSheet, scope, 0.dp, docked = true,
                             onPairedDevices = { page = AppPage.PAIRED_DEVICES },
                             onAudioEffects = { page = AppPage.AUDIO_EFFECTS }, savedQueues = ::openSavedQueues)
                     }
