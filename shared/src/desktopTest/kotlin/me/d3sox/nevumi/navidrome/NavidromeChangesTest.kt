@@ -830,6 +830,48 @@ class NavidromeChangesTest {
     }
 
     @Test
+    fun songsLinkedDuringASyncStayInTheServerPlaylistsSentAfterwards() = runBlocking {
+        val directory = Files.createTempDirectory("playlist-link-during-sync")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val saved = mutableMapOf("one" to listOf("first", "second"), "two" to listOf("first", "second"))
+        val sent = mutableListOf<List<String>>()
+        var beforeFirstSave: (suspend () -> Unit)? = null
+        val http = HttpClient(MockEngine { request ->
+            when (val endpoint = request.url.encodedPath.substringAfterLast('/')) {
+                "getPlaylists.view" -> respond("""{"subsonic-response":{"status":"ok","playlists":{"playlist":[{"id":"one"},{"id":"two"}]}}}""")
+                "getPlaylist.view" -> {
+                    val id = request.url.parameters["id"]!!
+                    respond("""{"subsonic-response":{"status":"ok","playlist":{"id":"$id","name":"$id","owner":"fixture","entry":[${saved.getValue(id).joinToString(",") { """{"id":"$it"}""" }}]}}}""")
+                }
+                "createPlaylist.view" -> {
+                    beforeFirstSave?.also { beforeFirstSave = null }?.invoke()
+                    val id = request.url.parameters["playlistId"]!!
+                    saved[id] = request.url.parameters.getAll("songId").orEmpty().also { sent += it }
+                    respond("""{"subsonic-response":{"status":"ok","playlist":{"id":"$id"}}}""")
+                }
+                "updatePlaylist.view" -> respond("""{"subsonic-response":{"status":"ok"}}""")
+                else -> error("Unexpected request: $endpoint")
+            }
+        })
+        try {
+            val library = MusicLibrary(store)
+            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
+            val changes = NavidromeChanges(store, library) { client }
+            val second = listOf("first", "second").map { changes.importSong(client, ServerSong(it, TrackMetadata(it))).id }.last()
+            val local = library.importTrack(TrackMetadata("second"), TrackSource("local-second", SourceKind.LOCAL, "/music/second.flac")).id
+            changes.importPlaylists(client)
+            val playlists = Playlists(store)
+            playlists.all().forEach { playlists.moveTrack(it.id, 0, 1) }
+            beforeFirstSave = { library.linkTracks(local, second) }
+
+            changes.synchronize()
+            changes.synchronize()
+            assertEquals(listOf(listOf("second", "first")), sent.distinct())
+            assertTrue(playlists.all().none { it.pendingSync || it.conflict != null || local !in it.trackIds })
+        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
     fun concurrentPlaylistEditsKeepBothVersionsUntilTheUserChoosesOne() = runBlocking {
         val directory = Files.createTempDirectory("playlist-conflict")
         val store = openMusicStore(directory.resolve("music.db").toString())

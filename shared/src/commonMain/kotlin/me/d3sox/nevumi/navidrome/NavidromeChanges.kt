@@ -350,8 +350,12 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
                 if (store.read<PlaylistRemoval>(key) == removal) store.database.records().delete(key)
             }
         }
-        for (playlist in playlists.pendingSync().filter { it.conflict == null && it.server?.serverId == connection.serverId }) attempt {
-            val songIds = serverSongIds(playlist, connection)
+        fun sendable(playlist: Playlist) = playlist.pendingSync && playlist.conflict == null && playlist.server?.serverId == connection.serverId
+        for (pending in playlists.pendingSync().filter(::sendable)) attempt {
+            // Read together, since linking songs meanwhile replaces their IDs and an outdated one would look like a song without a server copy.
+            val (playlist, songIds) = store.transaction {
+                playlists.get(pending.id)?.takeIf(::sendable)?.let { it to serverSongIds(it, connection) }
+            } ?: return@attempt
             var link = requireNotNull(playlist.server)
             if (link.id == null) {
                 // A stable provisional name lets a retry recover a lost creation response.
