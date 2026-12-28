@@ -2,6 +2,7 @@ package me.d3sox.nevumi.sftp
 
 import me.d3sox.nevumi.library.MusicFileEdits
 import me.d3sox.nevumi.library.Track
+import me.d3sox.nevumi.youtube.fileNamePart
 import kotlinx.serialization.Serializable
 import okio.ByteString.Companion.encodeUtf8
 
@@ -26,6 +27,16 @@ data class ServerMusicDirectory(val id: Long, val name: String)
 @Serializable
 data class PendingServerUpload(val id: String, val configurationId: String, val trackId: String,
     val relativePath: String, val stagedPath: String, val sha256: String)
+
+/** Where an upload goes in the server's music directory: into [folder], the listener's [me.d3sox.nevumi.settings.MusicSettings.uploadFolder]. */
+internal fun serverUploadPath(folder: String, artist: String, album: String, fileName: String) =
+    (listOf(folder, fileNamePart(artist), fileNamePart(album)).filter { it.isNotEmpty() } + fileName).joinToString("/")
+
+/** Whether [path] stays inside the server's music directory. */
+internal fun isServerPath(path: String) = path.none { it in "\\\u0000\r\n" } && path.split('/').none { it.isBlank() || it == "." || it == ".." }
+
+/** Navidrome skips hidden folders, so songs uploaded to one would never show up. An empty folder is the music directory itself. */
+internal fun isUploadFolder(folder: String) = folder.isEmpty() || isServerPath(folder) && folder.split('/').none { it.startsWith('.') }
 
 internal suspend fun remapServerUploads(store: me.d3sox.nevumi.storage.MusicStore, mapping: Map<String, String>) {
     if (mapping.isEmpty()) return

@@ -5,6 +5,7 @@ import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.LibrarySort
 import me.d3sox.nevumi.library.LibraryQuery
 import me.d3sox.nevumi.library.LibraryTab
+import me.d3sox.nevumi.sftp.isUploadFolder
 import kotlinx.serialization.Serializable
 import me.d3sox.nevumi.playback.AudioEffects
 import me.d3sox.nevumi.playback.ReplayGain
@@ -165,6 +166,8 @@ data class MusicSettings(
     val artistSeparators: List<String> = me.d3sox.nevumi.library.DEFAULT_ARTIST_SEPARATORS,
     val artistSeparatorExceptions: List<String> = emptyList(),
     val featuredArtistsFromTitle: Boolean = true,
+    /** The folder in the server's music directory that uploads go to, so their artists don't mix with folders already there; empty for the directory itself. */
+    val uploadFolder: String = "Uploads",
     val undoRetentionDays: Int = 30,
     val undoBackupBytes: Long = 1_073_741_824L,
 ) {
@@ -214,6 +217,7 @@ class MusicPreferences(private val store: MusicStore) {
             "Include each Home section once"
         }
         require(settings.minimumSongSeconds in 0..600) { "Choose a minimum song length between 0 and 600 seconds" }
+        require(isUploadFolder(settings.uploadFolder)) { "Choose an upload folder inside your server music directory" }
         require(settings.undoRetentionDays in 1..3650 && settings.undoBackupBytes >= 0) { "Choose a valid undo retention period and size" }
         require(settings.speed in 0.5..2.0) { "Playback speed must be between 0.5 and 2" }
         require(settings.pitch in 0.5..2.0) { "Playback pitch must be between 0.5 and 2" }

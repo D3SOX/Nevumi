@@ -228,6 +228,10 @@
     <string name="settings_review_interrupted_edit">Review interrupted edit</string>
     <string name="settings_review_interrupted_edit_description">Restore or finish a pending music file edit</string>
     <string name="settings_server_files_description">Optional file editing and uploads</string>
+    <string name="settings_upload_folder">Upload folder</string>
+    <string name="settings_upload_folder_none">Your server music directory</string>
+    <string name="settings_upload_folder_label">Folder on the server</string>
+    <string name="settings_upload_folder_hint">Uploads are sorted by artist and album inside this folder. Leave it empty to put them directly into your server music directory.</string>
     <string name="settings_undo_backups_note">Older backups expire. The newest edit and unfinished recovery can exceed the storage target.</string>
     <string name="settings_section_undo_backups">Undo backups</string>
 
@@ -343,6 +347,7 @@
     <string name="settings_keywords_keep_undo_backups">retention days edit tags</string>
     <string name="settings_keywords_undo_backup_storage">space recovery limit</string>
     <string name="settings_keywords_server_files">ssh host port username directory fingerprint key password upload editing</string>
+    <string name="settings_keywords_upload_folder">server sftp directory path destination youtube</string>
     <string name="settings_keywords_tunnel">tailscale headscale tailnet vpn control server auth key sign in navidrome sftp</string>
     <string name="settings_keywords_tunnel_music_server">tailscale tailnet route navidrome subsonic</string>
     <string name="settings_keywords_tunnel_server_files">tailscale tailnet route sftp ssh</string>

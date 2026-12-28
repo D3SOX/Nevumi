@@ -19,6 +19,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import me.d3sox.nevumi.library.LocalSources
+import me.d3sox.nevumi.settings.MusicPreferences
+import me.d3sox.nevumi.sftp.serverUploadPath
 import me.d3sox.nevumi.soundcloud.DeviceMusicFiles
 import me.d3sox.nevumi.soundcloud.ScGateTagChoice
 import me.d3sox.nevumi.soundcloud.ScGateTags
@@ -75,7 +77,7 @@ data class YouTubeJob(
 
 private val unsafeFileCharacters = Regex("""[<>:"/\\|?*\u0000-\u001F]""")
 private val whitespace = Regex("""\s+""")
-private fun fileNamePart(value: String) = whitespace.replace(unsafeFileCharacters.replace(value, ""), " ").trim().trimStart('.')
+internal fun fileNamePart(value: String) = whitespace.replace(unsafeFileCharacters.replace(value, ""), " ").trim().trimStart('.')
 
 /** The name a download is saved with. */
 internal fun youTubeFileName(tags: ScGateTags, artistTitle: Boolean): String {
@@ -399,8 +401,8 @@ class YouTubeDownloads(private val store: MusicStore, private val http: HttpClie
 
     private suspend fun uploadFile(job: YouTubeJob) {
         val send = requireNotNull(upload) { "Set up server file access in Settings to upload songs" }
-        val path = listOfNotNull(fileNamePart(job.tags.artist).ifEmpty { null }, fileNamePart(job.tags.album).ifEmpty { null }, job.fileName).joinToString("/")
-        send(requireNotNull(job.trackId), path)
+        val folder = MusicPreferences(store).load().uploadFolder
+        send(requireNotNull(job.trackId), serverUploadPath(folder, job.tags.artist, job.tags.album, job.fileName))
         val next = job.copy(state = YouTubeJobState.COMPLETE, message = "Added to your music server")
         if (replace(job, next)) mutableCompleted.tryEmit(next)
     }

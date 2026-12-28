@@ -199,7 +199,7 @@ class YouTubeDownloadsTest {
             val job = fixture.downloads.download(track, YouTubeDestination.SERVER, reviewTags = false)
             val done = fixture.downloads.awaitJob(job.id) { it.state == YouTubeJobState.COMPLETE }
             assertEquals("Added to your music server", done.message)
-            assertEquals(listOf("Daft Punk/Discovery/Daft Punk - One More Time.m4a"), uploads.toList())
+            assertEquals(listOf("Uploads/Daft Punk/Discovery/Daft Punk - One More Time.m4a"), uploads.toList())
         } finally { fixture.close() }
     }
 

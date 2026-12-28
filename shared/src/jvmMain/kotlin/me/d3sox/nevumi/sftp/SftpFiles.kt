@@ -392,8 +392,7 @@ class SftpFiles(private val profile: SftpProfile, private val authentication: Sf
     }
 
     private fun validateRelativePath(relativePath: String) {
-        require(relativePath.isNotBlank() && !relativePath.startsWith('/') &&
-            relativePath.none { it in "\\\u0000\r\n" } && relativePath.split('/').none { it.isBlank() || it == "." || it == ".." }) {
+        require(isServerPath(relativePath)) {
             "Choose a file inside the server music directory"
         }
     }

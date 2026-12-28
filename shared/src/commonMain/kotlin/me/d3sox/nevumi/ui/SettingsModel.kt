@@ -178,6 +178,8 @@ internal object SettingDefs {
         Res.string.settings_keywords_review_interrupted_edit, opens = SettingsPage.FILE_RECOVERY, available = { it.state.value.fileEdits.needsReview() })
     val serverFiles = SettingDef(Res.string.server_files_sftp, SettingsPage.FILES, AppIcon.SERVER_FILES, Res.string.settings_keywords_server_files,
         opens = SettingsPage.SERVER_FILES, available = { it.serverFilesAvailable })
+    val uploadFolder = SettingDef(Res.string.settings_upload_folder, SettingsPage.FILES, AppIcon.FOLDER, Res.string.settings_keywords_upload_folder,
+        available = { it.serverFilesAvailable })
 
     val pairedDevices = SettingDef(Res.string.paired_devices, SettingsPage.PAIRED_DEVICES, AppIcon.DEVICES, Res.string.settings_keywords_paired_devices,
         available = { it.pairedDevices != null })
@@ -203,7 +205,7 @@ internal object SettingDefs {
         musicServer, syncPlayQueue, tunnel, tunnelMusicServer, tunnelServerFiles, tunnelSoundCloud,
         soundCloud, soundCloudFormat, soundCloudDestination, soundCloudBrowser, soundCloudReviewTags, youTube, youTubeReviewTags,
         recordListeningHistory, spotifyHistory, scrobbleAfter, scrobbleOrAfter, listenBrainz, lastFm, listenBrainzHistory, lastFmHistory,
-        reviewInterruptedEdit, keepUndoBackups, undoBackupStorage, serverFiles, pairedDevices, savedQueues,
+        reviewInterruptedEdit, keepUndoBackups, undoBackupStorage, serverFiles, uploadFolder, pairedDevices, savedQueues,
         exportBackup, restoreBackup, clearFavorites, clearRatings, clearListeningHistory, about)
 }
 
