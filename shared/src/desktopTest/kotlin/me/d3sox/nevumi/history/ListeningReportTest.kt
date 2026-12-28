@@ -91,6 +91,22 @@ class ListeningReportTest {
         val ids = listeningRecommendations(listens, tracks, now = now).map { it.track.id }
         assertEquals(2, ids.size, "$ids")
         assertTrue("e" in ids && "d" !in ids, "$ids")
+        // A song counts as heard whichever copy was played, so one never heard comes first.
+        val earlier = listOf(listens.single().copy(startedAt = now - 30 * 86_400_000L, metadata = TrackMetadata("Absolute in Doubt", "Singer")))
+        assertEquals(listOf("d", "e"), listeningRecommendations(earlier, tracks, now = now).map { it.track.id }.take(2).sorted())
+    }
+
+    @Test
+    fun recommendationsKeepSongsOfAnArtistApartWhenAllShareAGenre() {
+        val now = 1_800_000_000_000L
+        fun song(title: String, artist: String, vararg genres: String) = Track("$artist/$title", TrackMetadata(title, artist, genres = genres.toList()),
+            listOf(TrackSource("$artist/$title", SourceKind.LOCAL, "/$artist/$title.flac")))
+        val tracks = (1..3).map { song("Song $it", "A", "Rock", "Pop", "Jazz") } + listOf("B", "C", "D").map { song("Song", it, "Rock") }
+        val listens = listOf(Listen("1", "elsewhere", "1", now - 30 * 86_400_000L,
+            TrackMetadata("Heard", "Singer", genres = listOf("Rock", "Pop", "Jazz")), playedMs = 200_000, durationMs = 200_000))
+        val artists = listeningRecommendations(listens, tracks, now = now).map { it.track.metadata.artist }
+        assertEquals("A", artists.first())
+        assertEquals(setOf("A", "B", "C", "D"), artists.take(4).toSet())
     }
 
     @Test

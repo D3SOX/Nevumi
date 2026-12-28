@@ -52,10 +52,14 @@ private val Listen.apart: Long get() = if (metadata.durationMs > 0) leastHeard(m
 // Streaming services add these to titles that files are tagged without.
 private val titleExtras = Regex("""\s*[(\[][^)\]]*\b(feat|ft|featuring|remaster|remastered)\b[^)\]]*[)\]]|\s+-\s+[^-]*\bremaster(ed)?\b.*$""", RegexOption.IGNORE_CASE)
 
+// Without one of these, titleExtras matches nothing. Regex searches of every title in a large library are slow on Android.
+private val titleExtraWords = listOf("feat", "ft", "remaster")
+
 /** Names songs the same however their tags are written; each spelling is worked out once. */
 internal class SongKeys {
     private val known = HashMap<Pair<String, String>, String>()
-    fun of(artist: String, title: String): String = known.getOrPut(artist to title) { "${fold(artist)}\u0000${fold(title.replace(titleExtras, ""))}" }
+    fun of(artist: String, title: String): String = known.getOrPut(artist to title) { "${fold(artist)}\u0000${fold(withoutExtras(title))}" }
+    private fun withoutExtras(title: String) = if (titleExtraWords.any { title.contains(it, ignoreCase = true) }) title.replace(titleExtras, "") else title
     // A name of symbols only, such as "!!!", folds to nothing.
     private fun fold(text: String) = foldedText(text).ifEmpty { text.trim().lowercase() }
 }

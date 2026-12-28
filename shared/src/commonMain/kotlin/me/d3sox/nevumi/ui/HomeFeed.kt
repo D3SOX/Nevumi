@@ -69,7 +69,7 @@ internal fun homeFeed(tracks: List<Track>, listens: List<Listen>, now: Long, ran
     }.distinctBy { it.id }.take(12)
     val topArtists = report.artists.filter { it.playCount > 0 }.map { it.name }.distinct().mapNotNull(::artist).take(12)
     val discovery = playable.filter { (statistics[it.id]?.playCount ?: 0) == 0 }.shuffled(Random(randomSeed)).take(50)
-    val recommendations = listeningRecommendations(events, playable, limit = 50, now = now, splitting = splitting).map { it.track }
+    val recommendations = listeningRecommendations(listens, playable, limit = 50, now = now, splitting = splitting).map { it.track }
     val favorites = playable.filter { it.favorite }.shuffled(Random(randomSeed)).take(50)
     val mixes = buildList {
         fun mix(id: String, title: StringResource, description: StringResource, songs: List<Track>) {

@@ -50,6 +50,14 @@ class HomeFeedTest {
         assertTrue(empty.mixes.isEmpty() && empty.recent.isEmpty() && empty.top.isEmpty())
     }
 
+    @Test fun recommendationsLeaveOutSongsPlayedRecentlyFromACopyThatIsGone() {
+        val copy = track("Copy").let { it.copy(metadata = it.metadata.copy(title = "Song")) }
+        val other = track("Other")
+        val removed = track("Removed").let { it.copy(metadata = it.metadata.copy(title = "Song")) }
+        val feed = homeFeed(listOf(copy, other), listOf(listen(removed, day), listen(other, 90 * day)), now, 42, "Unknown album", "Unknown artist")
+        assertEquals(listOf(other), feed.mixes.first { it.id == "recommendations" }.tracks)
+    }
+
     @Test fun playlistsFollowTheOrderOfThePlaylistsPage() {
         val road = Playlist("road", "Music ▸ Road", listOf("a", "b", "c"))
         val alpha = Playlist("alpha", "Music ▸ Alpha", listOf("a"))
