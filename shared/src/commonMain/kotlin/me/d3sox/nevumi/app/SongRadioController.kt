@@ -1,12 +1,16 @@
 package me.d3sox.nevumi.app
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -15,10 +19,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import me.d3sox.nevumi.library.ArtistSplitting
 import me.d3sox.nevumi.library.PlayedTogether
 import me.d3sox.nevumi.library.SimilarSongs
+import me.d3sox.nevumi.library.SongCredits
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.TrackMetadata
 import me.d3sox.nevumi.library.artistSplitting
-import me.d3sox.nevumi.library.creditsAnyOf
 import me.d3sox.nevumi.library.foldedText
 import me.d3sox.nevumi.library.inLibrary
 import me.d3sox.nevumi.library.workTitle
@@ -66,6 +70,7 @@ data class SongRadio(val seed: TrackMetadata?, val youTube: Boolean, val songs: 
  */
 class SongRadioController internal constructor(private val context: ControllerContext, private val youTube: YouTubeController,
     private val discovery: ServerDiscovery?, private val sounds: SongSounds?) {
+    private val opening = Mutex()
     private val learning = Mutex()
     private val library = Kept<SimilarSongs>()
     private val together = Kept<PlayedTogether>()
@@ -78,12 +83,14 @@ class SongRadioController internal constructor(private val context: ControllerCo
         // Right after the app starts, neither the settings nor the songs are loaded yet.
         val app = context.state.first { it.started }
         val seed = SongRadio.find(listOf(seedId), app.tracks).singleOrNull()
-        val asksYouTube = app.preferences.youTube && (app.preferences.youTubeRadio || streamsFromYouTube(seedId, seed))
-        // Asking YouTube or no longer doing so changes what a radio finds, and one that found nothing is tried again.
-        val before = mutableRadios.value[seedId]
-        if (before?.youTube == asksYouTube && (before.loading || before.done)) return@launch
-        val opened = SongRadio(seed?.metadata, asksYouTube, before?.songs?.ifEmpty { null })
-        mutableRadios.update { it + (seedId to opened) }
+        // One at a time, so that after the setting changed, the last one to get here goes by the new one.
+        val opened = opening.withLock {
+            val asksYouTube = context.state.value.asksYouTube(seedId, seed)
+            // Asking YouTube or no longer doing so changes what a radio finds, and one that found nothing is tried again.
+            val before = mutableRadios.value[seedId]
+            if (before?.youTube == asksYouTube && (before.loading || before.done)) return@launch
+            SongRadio(seed?.metadata, asksYouTube, before?.songs?.ifEmpty { null }).also { opened -> mutableRadios.update { it + (seedId to opened) } }
+        }
         fun publish(radio: SongRadio) = mutableRadios.update { if (it[seedId] === opened) it + (seedId to radio.copy(loading = false)) else it }
         try { find(opened, seedId, seed, ::publish) }
         catch (error: Exception) {
@@ -94,14 +101,25 @@ class SongRadioController internal constructor(private val context: ControllerCo
 
     private suspend fun find(opened: SongRadio, seedId: String, seed: Track?, publish: (SongRadio) -> Unit) = coroutineScope {
         val videos = async {
-            if (!opened.youTube) emptyList() else withTimeoutOrNull(PATIENCE_MS) {
+            if (!opened.youTube) emptyList() else withTimeoutOrNull(PATIENCE_MS) { whileYouTubeMayBeAsked(seedId, seed) {
                 youTube.radio(seed?.metadata, seed?.youTubeVideoId ?: seedId.removePrefix(YOUTUBE_SOURCE).takeIf { it != seedId })
-            }.orEmpty()
+            } }.orEmpty()
         }
         val own = seed?.let { fromLibrary(it) }.orEmpty()
         val found = videos.await()
-        if (found.isEmpty()) publish(opened.copy(songs = own.map { it.id }, youTubeSilent = opened.youTube)) else mix(opened, seed, own, found, publish)
+        if (found.isEmpty() || whileYouTubeMayBeAsked(seedId, seed) { mix(opened, seed, own, found, publish) } == null)
+            publish(opened.copy(songs = own.map { it.radioId }, youTubeSilent = opened.youTube))
     }
+
+    private fun AppState.asksYouTube(seedId: String, seed: Track?) = preferences.youTube && (preferences.youTubeRadio || streamsFromYouTube(seedId, seed))
+
+    /** What [ask] gives, or null when the listener turns YouTube off for radios meanwhile, which stops it. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun <T : Any> whileYouTubeMayBeAsked(seedId: String, seed: Track?, ask: suspend () -> T): T? =
+        context.state.map { it.asksYouTube(seedId, seed) }.distinctUntilChanged().mapLatest { allowed -> if (allowed) ask() else null }.first()
+
+    /** Downloading a streamed song replaces its track, but keeps its source. */
+    private val Track.radioId get() = if (inLibrary) id else sources.firstOrNull()?.id ?: id
 
     /** Songs from the library that go with [seed], after it, or nothing when none are known to. */
     private suspend fun fromLibrary(seed: Track): List<Track> {
@@ -140,15 +158,16 @@ class SongRadioController internal constructor(private val context: ControllerCo
      * copy plays where it has one, and a song that both found comes once.
      */
     private suspend fun mix(opened: SongRadio, seed: Track?, own: List<Track>, videos: List<YouTubeTrack>, publish: (SongRadio) -> Unit) {
-        val owned = ownedCopies(videos)
+        val credits = SongCredits(context.state.value.preferences.artistSplitting())
+        val owned = ownedCopies(videos, credits)
         fun id(video: YouTubeTrack) = owned[video] ?: (YOUTUBE_SOURCE + video.videoId)
-        fun key(title: String, artist: String) = workTitle(title) to foldedText(artist).substringBefore(' ')
+        fun key(title: String, artist: String) = workTitle(title) to credits.names(TrackMetadata(title, artist)).firstOrNull()
         // YouTube Music may begin with another edition of the song than the one the radio was opened from.
-        val first = seed?.id ?: id(videos.first())
+        val first = seed?.radioId ?: id(videos.first())
         val (title, artist) = videos.first().suggestedTags()
         val known = seed?.metadata ?: TrackMetadata(title, artist)
         val shown = mutableSetOf(key(known.title, known.artist), key(title, artist))
-        val local = ArrayDeque(own.filter { it.id != first }.map { it.id to key(it.metadata.title, it.metadata.artist) })
+        val local = ArrayDeque(own.filter { it.id != seed?.id }.map { it.id to key(it.metadata.title, it.metadata.artist) })
         val streamed = ArrayDeque(videos.drop(1).map { video -> id(video) to video.suggestedTags().let { key(it.first, it.second) } })
         val songs = mutableListOf(first)
         while (songs.size < RADIO_SONGS && (local.isNotEmpty() || streamed.isNotEmpty())) {
@@ -161,15 +180,14 @@ class SongRadioController internal constructor(private val context: ControllerCo
     }
 
     /** The library's own copy of each of [videos] it has, which plays instead of the stream. */
-    private fun ownedCopies(videos: List<YouTubeTrack>): Map<YouTubeTrack, String> {
-        val splitting = context.state.value.preferences.artistSplitting()
+    private fun ownedCopies(videos: List<YouTubeTrack>, credits: SongCredits): Map<YouTubeTrack, String> {
         val titles = videos.mapTo(HashSet()) { foldedText(it.suggestedTags().first) }
         val library = context.state.value.tracks.filter { track -> track.inLibrary && track.sources.any { it.available } }
             .groupBy { foldedText(it.metadata.title) }.filterKeys { it.isNotEmpty() && it in titles }
         return buildMap {
             for (video in videos) {
                 val (title, artist) = video.suggestedTags()
-                library[foldedText(title)]?.firstOrNull { splitting.creditsAnyOf(it.metadata, artist) }?.let { put(video, it.id) }
+                library[foldedText(title)]?.firstOrNull { credits.match(it.metadata, artist) }?.let { put(video, it.id) }
             }
         }
     }

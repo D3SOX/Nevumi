@@ -3,6 +3,7 @@ package me.d3sox.nevumi.library
 import me.d3sox.nevumi.history.Listen
 import me.d3sox.nevumi.playback.SoundProfile
 import me.d3sox.nevumi.playback.SoundSpace
+import me.d3sox.nevumi.playback.heardAs
 import me.d3sox.nevumi.playlists.Playlist
 import kotlin.math.abs
 import kotlin.math.ln
@@ -10,16 +11,35 @@ import kotlin.math.pow
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-/** Whether [artist], which may name several, holds one of the artists [metadata] credits. A song without an artist fits any. */
-internal fun ArtistSplitting.creditsAnyOf(metadata: TrackMetadata, artist: String): Boolean {
-    val credited = foldedText(artist)
-    return names(metadata).map(::foldedText).filter { it.isNotEmpty() }.let { names -> names.isEmpty() || names.any { it in credited } }
+/** Who made songs, in a form in which different spellings are equal. */
+internal class SongCredits(splitting: ArtistSplitting) {
+    // Whether "A & B" are one act or two matters for a library's artist list, but not for finding what goes together.
+    private val splitting = splitting.copy(separators = splitting.separators + listOf("&", "/", "，", "x", "vs.", "vs"), exceptions = emptyList())
+    // Folding and splitting names is slow on phones, and most names occur many times.
+    private val foldedNames = HashMap<String, String>()
+
+    /** A name made of symbols, such as "!!!", keeps them. */
+    fun name(text: String) = foldedNames.getOrPut(text) { folded(text).ifEmpty { text.trim().lowercase() } }
+
+    /** The artists [metadata] credits, the main one first; "X" is a name when nothing else is there. */
+    fun names(metadata: TrackMetadata) = splitting.names(metadata).ifEmpty { listOf(metadata.artist) }.map(::name).filter { it.isNotEmpty() }
+
+    /** Whether [artist], which may name several, holds one of the artists [metadata] credits. A song without an artist fits any. */
+    fun match(metadata: TrackMetadata, artist: String): Boolean {
+        val credited = names(metadata)
+        return credited.isEmpty() || names(TrackMetadata("", artist)).any { it in credited }
+    }
 }
 
 private fun folded(text: String) = foldedText(text).replace(" ", "")
 
-private val bracketed = Regex("""\s*[(\[][^)\]]*[)\]]""")
-private const val VERSIONS = "remix|mix|edit|version|extended|remaster(?:ed)?|live|instrumental|acoustic|vip|bootleg|rework|flip|refix|original|sped up|slowed(?: down)?|ver\\."
+private const val VERSIONS = "remix(?:ed)?|mix(?:ed)?|edit|version|extended|remaster(?:ed)?|live|instrumental|acoustic|vip|bootleg|rework|flip|refix|original|sped up|slowed(?: down)?|ver\\."
+private const val NOTES = "dub|vocal|club|radio|mono|stereo|demo|explicit|clean|dirty|bonus|deluxe|anniversary|re-?recorded|cover|session|mashup|unplugged|" +
+    "a ?cappella|karaoke|official|video|audio|lyrics?|visuali[sz]er|hd|hq|prod|produced|feat|ft|featuring"
+/** Brackets that tell versions apart or name who else took part. Others belong to the title, as in "Song (Part 2)" or "Song (Reprise)". */
+private val bracketed = Regex("""\s*[(\[](?![^)\]]*\b(?:part|pt|vol|volume)\b)(?:with\s[^)\]]*|[^)\]]*\b(?:$VERSIONS|$NOTES)(?![\p{L}\p{N}])[^)\]]*)[)\]]""",
+    RegexOption.IGNORE_CASE)
+private val featuring = Regex("""\s+(?:feat\.?|ft\.?|featuring)\s(?:(?!\s-\s).)*$""", RegexOption.IGNORE_CASE)
 /** What follows a title without brackets, as in "Song Extended Mix". */
 private val unbracketed = Regex("""\s+(?:(?:extended|original|radio|club)\s+(?:mix|edit|version)|extended)\s*$""", RegexOption.IGNORE_CASE)
 /** What follows a title after a dash, as in "Song - 2011 Remaster" or "Song - Someone Remix". */
@@ -27,17 +47,18 @@ private val dashed = Regex("""\s+-\s+(?:(?:(?!\s-\s).)*\b)?(?:$VERSIONS)(?:\s+\d
 private val remixer = Regex("""[(\[]([^)\]]+?)(?:'s|’s)?\s+(?:remix|edit|bootleg|vip|flip|rework|refix)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
 private val remixes = listOf("remix", "edit", "bootleg", "vip", "flip", "rework", "refix")
 /** What stands for an artist in tags without being one, and what precedes "Mix" or "Edit" without naming who made it. */
-private val nobody = setOf("", "variousartists", "various", "va", "unknown", "unknownartist", "compilation", "original", "originalmix", "extended", "radio", "club", "vip", "dub", "clean", "dirty")
+private val nobody = setOf("", "-", "?", "variousartists", "various", "va", "unknown", "unknownartist", "compilation", "original", "originalmix", "extended", "radio", "club", "vip", "dub", "clean", "dirty")
 private val vagueGenres = setOf("", "other", "unknown", "misc", "miscellaneous", "genre")
 
 /** The song a recording is a version of, so that remixes, edits and remasters of one song count as one. */
 internal fun workTitle(title: String): String = folded(plainTitle(title)).ifEmpty { folded(title).ifEmpty { title.lowercase() } }
 
-private fun plainTitle(title: String) = title.replace(bracketed, "").replace(unbracketed, "").replace(dashed, "").replace(unbracketed, "")
+private fun plainTitle(title: String) = title.replace(bracketed, "").replace(unbracketed, "").replace(dashed, "").replace(featuring, "").replace(unbracketed, "")
 
 /**
  * Finds the songs of a library that go with one another. The strongest evidence is the listener's own: songs played together or kept in the same
- * playlists. Shared artists follow, and genres and sound fill in where nothing else is known. Everything stays on this device.
+ * playlists. Shared artists follow, and genres and sound fill in where nothing else is known; [sounds] go by [heardAs]. Everything stays on
+ * this device.
  */
 internal class SimilarSongs(private val tracks: List<Track>, playlists: List<Playlist>, sounds: Map<String, SoundProfile>,
     splitting: ArtistSplitting) {
@@ -50,7 +71,7 @@ internal class SimilarSongs(private val tracks: List<Track>, playlists: List<Pla
     private val lists = playlists.filter { it.rule == null }.map { playlist -> playlist.trackIds.mapNotNull(indices::get).distinct() }.filter { it.size > 1 }
     /** In how many playlists each song is. */
     private val listed = IntArray(tracks.size).also { for (list in lists) for (index in list) it[index]++ }
-    private val space = SoundSpace(buildMap { for (track in tracks) track.sources.firstNotNullOfOrNull { sounds[it.id] }?.let { put(track.id, it) } })
+    private val space = SoundSpace(buildMap { for (track in tracks) track.sources.firstNotNullOfOrNull { sounds[it.heardAs] }?.let { put(track.id, it) } })
 
     /** What [listens] tell about which songs go together; apart from the rest, as it changes with every song that plays. */
     fun playedTogether(listens: List<Listen>) = PlayedTogether(listens, indices)
@@ -174,26 +195,21 @@ internal class SimilarSongs(private val tracks: List<Track>, playlists: List<Pla
 
 /** The names in the tags of [tracks], in a form in which different spellings are equal. */
 private class SongNames(private val tracks: List<Track>, splitting: ArtistSplitting) {
-    // Whether "A & B" are one act or two matters for a library's artist list, but not for finding what goes together.
-    private val credits = splitting.copy(separators = splitting.separators + listOf("&", "/", "，", "x", "vs.", "vs"), exceptions = emptyList())
-    // Folding and splitting names is slow on phones, and most names occur many times.
-    private val foldedNames = HashMap<String, String>()
+    private val credits = SongCredits(splitting)
     private val credited = tracks.map { track -> names(track.metadata) }
     private val known = credited.flatten().toSet()
     // A title may also name who remixed it, but "(Speed Garage Edit)" names no one, so only artists that other songs credit count.
     val artists = tracks.mapIndexed { index, track ->
         val title = track.metadata.title
         if (remixes.none { title.contains(it, ignoreCase = true) }) credited[index]
-        else (credited[index] + remixer.findAll(title).map { nameOf(it.groupValues[1]) }.filter(known::contains)).distinct()
+        else (credited[index] + remixer.findAll(title).map { credits.name(it.groupValues[1]) }.filter(known::contains)).distinct()
     }
     val genres = tracks.map { track ->
         // Stores and servers write one genre in many ways, such as "UKG", "UK Garage" and "UKGarage", and join several with commas or slashes.
-        track.metadata.genres.flatMap { it.split('/', ',', ';', '(', ')') }.map(::nameOf).filter { it !in vagueGenres }.mapTo(mutableSetOf()) { if (it == "ukg") "ukgarage" else it }
+        track.metadata.genres.flatMap { it.split('/', ',', ';', '(', ')') }.map(credits::name).filter { it !in vagueGenres }.mapTo(mutableSetOf()) { if (it == "ukg") "ukgarage" else it }
     }
 
-    private fun nameOf(text: String) = foldedNames.getOrPut(text) { folded(text) }
-
-    private fun names(metadata: TrackMetadata) = credits.names(metadata).map(::nameOf).filter { it !in nobody }
+    private fun names(metadata: TrackMetadata) = credits.names(metadata).filter { it !in nobody }
 
     fun album(index: Int) = tracks[index].metadata.album.takeIf { it.isNotBlank() }?.let { folded(it) + "\u0000" + artists[index].firstOrNull().orEmpty() }
 

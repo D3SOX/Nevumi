@@ -14,6 +14,13 @@ import me.d3sox.nevumi.storage.decodedRecords
 @Serializable
 private data class SoundRecord(val sourceId: String, val file: String, val profile: String = "")
 
+/** Changes with the file, so a replaced one is heard again. */
+private val TrackSource.file get() = "$modifiedAt:$indexedSize"
+
+/** What a source's sound is known by, so that the sound of a file that was replaced is no longer found. */
+internal val TrackSource.heardAs get() = heardAs(id, file)
+private fun heardAs(sourceId: String, file: String) = "$sourceId $file"
+
 /** Keeps the [SoundProfile] of each song on this device, for finding songs that sound alike. */
 class SongSounds(private val store: MusicStore, private val waveforms: AudioWaveforms) {
     private class Sound(val file: String, val profile: SoundProfile?)
@@ -32,30 +39,27 @@ class SongSounds(private val store: MusicStore, private val waveforms: AudioWave
             sounds = records.read(store, KIND).associate { record ->
                 record.sourceId to (known[record.sourceId]?.takeIf { it.file == record.file } ?: Sound(record.file, SoundProfile.decode(record.profile)))
             }
-            profiles = buildMap { for ((id, sound) in sounds) sound.profile?.let { put(id, it) } }
+            profiles = buildMap { for ((id, sound) in sounds) sound.profile?.let { put(heardAs(id, sound.file), it) } }
             readRevision = revision
         }
         sounds
     }
 
-    /** The profiles known so far, by source ID; the same map until more are. */
+    /** The profiles known so far, by [heardAs]; the same map until more are. */
     internal suspend fun profiles(): Map<String, SoundProfile> { all(); return profiles }
 
     /** Whether [source] needs no more listening for now, as its sound is known or cannot be. */
-    suspend fun prepared(source: TrackSource): Boolean = source.kind.streams || !source.available || source.id + source.file() in failed.value ||
-        all()[source.id]?.file == source.file()
+    suspend fun prepared(source: TrackSource): Boolean = source.kind.streams || !source.available || source.heardAs in failed.value ||
+        all()[source.id]?.file == source.file
 
     /** Listens to [source] unless that was done before. */
     suspend fun prepare(source: TrackSource, durationMs: Long) {
         if (prepared(source)) return
         val profile = try { waveforms.sound(source, durationMs) }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { failed.update { it + (source.id + source.file()) }; return }
-        store.put("sound:${source.id}", KIND, SoundRecord(source.id, source.file(), profile?.encode().orEmpty()))
+            catch (_: Exception) { failed.update { it + source.heardAs }; return }
+        store.put("sound:${source.id}", KIND, SoundRecord(source.id, source.file, profile?.encode().orEmpty()))
     }
-
-    /** Changes with the file, so a replaced one is heard again. */
-    private fun TrackSource.file() = "$modifiedAt:$indexedSize"
 
     private companion object { const val KIND = "sounds" }
 }

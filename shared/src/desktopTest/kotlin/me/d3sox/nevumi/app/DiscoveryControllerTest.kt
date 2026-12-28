@@ -5,6 +5,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -123,12 +124,22 @@ class DiscoveryControllerTest {
         library.importTrack(TrackMetadata("New", "Someone else"), TrackSource("local:other", SourceKind.LOCAL, "/other.flac"))
         val preferences = MusicPreferences(store)
         preferences.update { it.copy(youTube = true) }
+        val searching = Channel<Unit>()
+        var holdSearch = false
+        val asked = mutableListOf<String>()
         val source = object : YouTubeSource {
-            override suspend fun search(query: String, kind: YouTubeSearchKind, continuation: YouTubeContinuation?) = YouTubePage(listOf(
-                YouTubeTrack("wrongartist", "Seed", "Cover Band", song = true), YouTubeTrack("seedseedsee", "Seed", "Main Artist", song = true)), null)
-            override suspend fun radio(videoId: String) = if (videoId != "seedseedsee") emptyList() else listOf(
-                YouTubeTrack(videoId, "Seed", "Main Artist", song = true), YouTubeTrack("ownedownedo", "Owned", "Friend & Guest", song = true),
-                YouTubeTrack("newnewnewne", "New", "Stranger", song = true))
+            override suspend fun search(query: String, kind: YouTubeSearchKind, continuation: YouTubeContinuation?): YouTubePage {
+                if (holdSearch) { searching.send(Unit); searching.receive() }
+                return YouTubePage(listOf(YouTubeTrack("wrongartist", "Seed", "Cover Band", song = true), YouTubeTrack("wrongtitle1", "Seed Tree Hill", "Main Artist", song = true),
+                    YouTubeTrack("seedseedsee", "Seed", "Main Artist", song = true)), null)
+            }
+            override suspend fun radio(videoId: String): List<YouTubeTrack> {
+                asked += videoId
+                return if (videoId.startsWith("wrong")) emptyList() else listOf(
+                    YouTubeTrack(videoId, "Seed", "Main Artist", song = true), YouTubeTrack("ownedownedo", "Owned", "Friend & Guest", song = true),
+                    YouTubeTrack("staystaysta", "Stay", "The Hollies", song = true), YouTubeTrack("staystayst2", "Stay", "The Kid LAROI", song = true),
+                    YouTubeTrack("newnewnewne", "New", "Stranger", song = true))
+            }
             override suspend fun browse(link: YouTubeLink) = YouTubeBrowsePage("")
             override suspend fun page(videoId: String, kind: YouTubeCollectionKind): YouTubeCollection? = null
             override suspend fun browseMore(continuation: YouTubeContinuation) = YouTubePage(emptyList(), null)
@@ -151,15 +162,32 @@ class DiscoveryControllerTest {
             assertEquals(listOf(seed.id, related.id, owned.id), songs.take(3).map { it.id })
             assertEquals("Stranger", songs.last().metadata.artist)
             assertFalse(songs.last().inLibrary)
+            assertEquals(listOf("The Hollies", "The Kid LAROI"), songs.filter { it.metadata.title == "Stay" }.map { it.metadata.artist })
 
             // Saving the streamed song replaces its track, which the radio follows.
             val saved = library.importTrack(TrackMetadata("New", "Stranger"), TrackSource("local:new", SourceKind.LOCAL, "/new.flac"))
             player.linkTracks(saved.id, songs.last().id).join()
-            assertEquals(listOf(seed.id, related.id, owned.id, saved.id), radio.tracks(library.tracks()).map { it.id })
+            assertEquals(listOf(seed.id, related.id, owned.id, saved.id), radio.tracks(library.tracks()).filter { it.metadata.title != "Stay" }.map { it.id })
 
             // A YouTube result opens a radio without being in the library, named after its song.
             player.songRadioController.open("youtube:seedseedsee").join()
             assertEquals("Seed", player.songRadioController.radios.value.getValue("youtube:seedseedsee").seed?.title)
+
+            // The song a radio starts from can be a streamed one too, and stays when it is saved.
+            val stay = songs.first { it.metadata.artist == "The Hollies" }
+            player.songRadioController.open(stay.id).join()
+            val savedStay = library.importTrack(TrackMetadata("Stay", "The Hollies"), TrackSource("local:stay", SourceKind.LOCAL, "/stay.flac"))
+            player.linkTracks(savedStay.id, stay.id).join()
+            assertEquals(savedStay.id, player.songRadioController.radios.value.getValue(stay.id).tracks(library.tracks()).first().id)
+
+            // Turning YouTube off for radios stops one that is still looking for its song there.
+            holdSearch = true
+            asked.clear()
+            val opening = player.songRadioController.open(owned.id)
+            searching.receive()
+            player.updatePreferences { it.copy(youTubeRadio = false) }.join()
+            withTimeout(3_000) { opening.join() }
+            assertEquals(emptyList(), asked)
         } finally { player.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
     }
 }

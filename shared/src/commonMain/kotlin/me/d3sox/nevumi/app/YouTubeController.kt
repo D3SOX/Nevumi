@@ -11,12 +11,12 @@ import kotlinx.coroutines.sync.withLock
 import me.d3sox.nevumi.artwork.ArtworkLibrary
 import me.d3sox.nevumi.library.LocalFolderRules
 import me.d3sox.nevumi.library.MusicLibrary
+import me.d3sox.nevumi.library.SongCredits
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.TrackMetadata
 import me.d3sox.nevumi.library.TrackSource
 import me.d3sox.nevumi.library.artistSplitting
-import me.d3sox.nevumi.library.creditsAnyOf
-import me.d3sox.nevumi.library.foldedText
+import me.d3sox.nevumi.library.workTitle
 import me.d3sox.nevumi.library.youTubeVideoId
 import me.d3sox.nevumi.playlists.Playlist
 import me.d3sox.nevumi.playlists.Playlists
@@ -127,13 +127,13 @@ class YouTubeController internal constructor(private val context: ControllerCont
     /** The video ID of a song on YouTube Music. A result that is another song gives none, as its radio would play other music. */
     private suspend fun findSong(source: YouTubeSource, metadata: TrackMetadata): String? {
         val splitting = context.state.value.preferences.artistSplitting()
+        val credits = SongCredits(splitting)
         val artist = splitting.names(metadata).firstOrNull().orEmpty()
-        val title = foldedText(metadata.title)
+        val work = workTitle(metadata.title)
         return source.search("$artist ${metadata.title}".trim()).results.filterIsInstance<YouTubeTrack>().firstOrNull { result ->
-            val found = foldedText(result.title)
+            val (title, by) = result.suggestedTags()
             // One of them may name more, such as a featured artist or a remaster.
-            title.isNotEmpty() && found.isNotEmpty() && ("$found ".startsWith("$title ") || "$title ".startsWith("$found ")) &&
-                splitting.creditsAnyOf(metadata, result.artist)
+            work.isNotEmpty() && workTitle(title) == work && credits.match(metadata, by)
         }?.videoId
     }
 

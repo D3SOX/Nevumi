@@ -45,6 +45,15 @@ class SimilarSongsTest {
         assertEquals(emptyList(), radio(listOf(song("seed", "Various Artists", genres = listOf("Other")), song("sampler", "Various Artists", genres = listOf("Other")))))
     }
 
+    @Test fun knowsArtistsByTheirWholeName() {
+        val credits = SongCredits(ArtistSplitting())
+        assertTrue(credits.match(TrackMetadata("Song", "Low"), "Someone & Low"))
+        assertFalse(credits.match(TrackMetadata("Song", "Low"), "Slowdive"))
+        for (symbols in listOf("!!!", "X")) assertFalse(credits.match(TrackMetadata("Song", symbols), "Slowdive"), symbols)
+        assertTrue(credits.match(TrackMetadata("Song"), "Slowdive"), "Nothing tells who made it")
+        assertEquals(setOf("seed", "same"), radio(listOf(song("seed", "!!!"), song("same", "!!!"), song("other", "Slowdive"))).toSet())
+    }
+
     @Test fun readsGenresHoweverTheyAreWritten() {
         val tracks = listOf(song("seed", "A", genres = listOf("UKG")), song("spelled", "B", genres = listOf("Dance; UK Garage")), song("joined", "C", genres = listOf("House/ukgarage")),
             song("other", "D", genres = listOf("Metal")))
@@ -78,8 +87,11 @@ class SimilarSongsTest {
         assertEquals(2, found.size)
         assertTrue(found.last() == "live" || found.last() == "studio")
         assertEquals("intro", workTitle("(Intro)"))
-        for (title in listOf("Track (Other Remix) Extended Mix", "Track", "Track - Other Remix", "Track - 2011 Remaster", "Track - Remastered 2011", "Track - Live at the Arena", "Track - Original"))
+        for (title in listOf("Track (Other Remix) Extended Mix", "Track", "Track - Other Remix", "Track - 2011 Remaster", "Track - Remastered 2011", "Track - Live at the Arena", "Track - Original",
+            "Track (feat. Guest) [Official Video]", "Track feat. Guest - Radio Edit", "Track (with Guest)", "Track (Remixed by Other)"))
             assertEquals("track", workTitle(title), title)
+        // Other brackets tell songs apart.
+        assertEquals(3, radio(listOf(song("one", "A", "Wall (Part 1)"), song("two", "A", "Wall (Part 2)"), song("reprise", "A", "Wall (Reprise)"))).size)
         // An uploader's title may begin with the artist, but what follows a dash can also be a part of the title.
         assertEquals(2, radio(listOf(song("seed", "Uploader"), song("upload", "Uploader", "Someone - Track (Uploader Remix) Extended Mix"), song("copy", "Uploader", "Track"), song("known", "Someone"))).size)
         assertEquals(3, radio(listOf(song("seed", "A"), song("one", "A", "One - Intro"), song("two", "A", "Two - Intro"))).size)
