@@ -830,6 +830,49 @@ class NavidromeChangesTest {
     }
 
     @Test
+    fun renamingALockedPlaylistReachesTheServerAfterOneOfItsSongsLosesItsServerCopy() = runBlocking {
+        val directory = Files.createTempDirectory("locked-playlist-lost-server-copy")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        var name = "Mix"
+        var songs = listOf("kept", "lost")
+        val http = HttpClient(MockEngine { request ->
+            when (val endpoint = request.url.encodedPath.substringAfterLast('/')) {
+                "getPlaylists.view" -> respond("""{"subsonic-response":{"status":"ok","playlists":{"playlist":[{"id":"mix"}]}}}""")
+                "getPlaylist.view" -> respond("""{"subsonic-response":{"status":"ok","playlist":{"id":"mix","name":"$name","owner":"fixture","readonly":true,"entry":[${songs.joinToString(",") { """{"id":"$it"}""" }}]}}}""")
+                "updatePlaylist.view" -> {
+                    name = request.url.parameters["name"]!!
+                    respond("""{"subsonic-response":{"status":"ok"}}""")
+                }
+                else -> error("Unexpected request: $endpoint")
+            }
+        })
+        try {
+            val library = MusicLibrary(store)
+            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
+            store.put("server:navidrome", "servers", ServerProfile("https://music.example.test", client.username))
+            val changes = NavidromeChanges(store, library) { client }
+            val lost = songs.map { changes.importSong(client, ServerSong(it, TrackMetadata(it))).id }.last()
+            changes.importPlaylists(client)
+            val playlists = Playlists(store)
+            val id = playlists.all().single().id
+            library.removeSource(lost, "server:${client.serverId}:lost")
+
+            playlists.rename(id, "Evening")
+            changes.synchronize()
+            assertEquals("Evening", name)
+
+            playlists.rename(id, "Night")
+            songs = listOf("kept")
+            changes.synchronize()
+            assertEquals("Night", playlists.get(id)!!.name)
+            playlists.resolveConflict(id, keepLocal = true)
+            changes.synchronize()
+            assertEquals("Night", name)
+            assertFalse(playlists.get(id)!!.pendingSync)
+        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
     fun songsLinkedDuringASyncStayInTheServerPlaylistsSentAfterwards() = runBlocking {
         val directory = Files.createTempDirectory("playlist-link-during-sync")
         val store = openMusicStore(directory.resolve("library.db").toString())
