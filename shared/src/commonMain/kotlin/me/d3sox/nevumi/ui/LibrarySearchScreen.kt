@@ -109,12 +109,12 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
         if (value.text != search.text) {
             openedId = null
             // Only a new link picks its source, so the user can still go back to the library or another source with it.
-            val pasted = searchLink(value.text)
+            val pasted = searchLink(value.text)?.takeIf { it.source in sources }
             if (pasted == null) {
                 // Without its link, other text must not go to a source the user never picked.
                 typeBeforeLink?.let { type = it }
                 typeBeforeLink = null
-            } else if (pasted != searchLink(search.text) && pasted.source in sources && type != pasted.source.type) {
+            } else if (pasted != searchLink(search.text) && type != pasted.source.type) {
                 typeBeforeLink = typeBeforeLink ?: type
                 type = requireNotNull(pasted.source.type)
             }

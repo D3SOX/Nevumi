@@ -111,6 +111,12 @@ class SoundCloudSearchUiTest {
                 onNodeWithTag("search-source:SOUNDCLOUD").assertIsSelected()
                 onNodeWithContentDescription("Clear search").performClick()
                 onNodeWithTag("search-source:LIBRARY").assertIsSelected()
+                // So does a link to a source that is turned off.
+                onNodeWithContentDescription("Search your library").performTextInput("https://on.soundcloud.com/AbC123")
+                onNodeWithTag("search-source:SOUNDCLOUD").assertIsSelected()
+                onNodeWithContentDescription("Search your library").performTextReplacement("https://youtu.be/aaaaaaaaaaa")
+                onNodeWithTag("search-source:LIBRARY").assertIsSelected()
+                onNodeWithContentDescription("Clear search").performClick()
                 // A source the user picks stays when the link is gone.
                 onNodeWithContentDescription("Search your library").performTextInput("https://on.soundcloud.com/AbC123")
                 onNodeWithTag("search-source:SOUNDCLOUD").performClick()
