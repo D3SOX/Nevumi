@@ -110,7 +110,7 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
                 it.kind == SourceKind.SERVER && it.id.startsWith("server:${connection.serverId}:")
             } == true }) { "Server playlists can only contain tracks from their server" }
             store.put("playlist:$id", "playlists", playlist.copy(
-                server = PlaylistServer(connection.serverId, null, "Nevumi pending $id", serverSongIds(playlist, connection), connection.username),
+                server = PlaylistServer(connection.serverId, null, "Nevumi pending $id", serverSongIds(playlist, connection).filterNotNull(), connection.username),
                 pendingSync = true, revision = Uuid.random().toString()))
         }
     }
@@ -350,8 +350,14 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
                 if (store.read<PlaylistRemoval>(key) == removal) store.database.records().delete(key)
             }
         }
-        for (playlist in playlists.pendingSync().filter { it.conflict == null && it.server?.serverId == connection.serverId }) attempt {
-            val songIds = serverSongIds(playlist, connection)
+        fun sendable(playlist: Playlist) = playlist.pendingSync && playlist.conflict == null && playlist.server?.serverId == connection.serverId
+        for (pending in playlists.pendingSync().filter(::sendable)) attempt {
+            // Read together, since linking songs meanwhile replaces their IDs and an outdated one would look like a song without a server copy.
+            val (playlist, entries) = store.transaction {
+                playlists.get(pending.id)?.takeIf(::sendable)?.let { it to serverSongIds(it, connection) }
+            } ?: return@attempt
+            // The server cannot hold songs without a copy there, and failing on them would keep the playlist from ever syncing.
+            val songIds = entries.filterNotNull()
             var link = requireNotNull(playlist.server)
             if (link.id == null) {
                 // A stable provisional name lets a retry recover a lost creation response.
@@ -373,6 +379,9 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
                 }
                 if (!retained) return@attempt
             }
+            // A song that lost its server copy is no edit of the songs, so a new name or description can still be sent on its own.
+            val sameSongs = songIds == link.baselineSongIds || entries.size == link.baselineSongIds.size &&
+                entries.zip(link.baselineSongIds).all { (current, baseline) -> current == null || current == baseline }
             val remote = try { connection.playlist(requireNotNull(link.id)) }
             catch (error: NavidromeException) {
                 if (error.code != 70) throw error
@@ -384,7 +393,7 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
                 }
                 return@attempt
             }
-            if (remote.readOnly && (remote.owner != connection.username || songIds != link.baselineSongIds)) {
+            if (remote.readOnly && (remote.owner != connection.username || !sameSongs)) {
                 // Locked tracks cannot be replaced. Metadata-only edits by the owner can still be sent below.
                 // Its change time stays unrecorded so the next pull imports the rest of this version, such as a new cover.
                 val remoteTracks = localTracks(remote, connection)
@@ -411,7 +420,7 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
             }
             val saved = when {
                 alreadySaved -> remote
-                songIds == link.baselineSongIds -> connection.updatePlaylistDetails(requireNotNull(link.id), playlist.name, playlist.description)
+                sameSongs -> connection.updatePlaylistDetails(requireNotNull(link.id), playlist.name, playlist.description)
                 else -> connection.savePlaylist(playlist.name, songIds, link.id, description = playlist.description)
             }
             store.transaction {
@@ -431,10 +440,11 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
         return candidates.singleOrNull()
     }
 
-    private suspend fun serverSongIds(playlist: Playlist, connection: NavidromeClient): List<String> = playlist.trackIds.map { id ->
-        requireNotNull(library.findTrack(id)?.sources?.firstOrNull {
+    /** The server's ID of each entry, or null for a song that lost its server copy. */
+    private suspend fun serverSongIds(playlist: Playlist, connection: NavidromeClient): List<String?> = playlist.trackIds.map { id ->
+        library.findTrack(id)?.sources?.firstOrNull {
             it.kind == SourceKind.SERVER && it.id.startsWith("server:${connection.serverId}:")
-        }) { "Server playlists can only contain tracks from their server" }.location
+        }?.location
     }
 
     private suspend fun localTracks(remote: ServerPlaylist, connection: NavidromeClient): List<String> {
