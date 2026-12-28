@@ -94,12 +94,13 @@ private fun pickVaried(tiers: List<List<Candidate>>, limit: Int): List<Listening
         val groups = tier.sortedWith(compareByDescending<Candidate> { it.affinity }.thenBy { it.plays }.thenBy { it.shuffle })
             .groupBy { it.traits }.values.mapTo(mutableListOf()) { ArrayDeque(it) }
         while (picked.size < limit && groups.isNotEmpty()) {
-            val previous = picked.takeLast(SPACING).flatMapTo(HashSet()) { it.traits }
-            fun apart(vararg reasons: ListeningRecommendation.Reason) =
-                groups.filter { group -> group.first().traits.none { it.reason in reasons && it in previous } }
-            // Songs that all share a genre still leave room between those of one artist.
-            val group = apart(ListeningRecommendation.Reason.ARTIST, ListeningRecommendation.Reason.GENRE)
-                .ifEmpty { apart(ListeningRecommendation.Reason.ARTIST) }.ifEmpty { groups }
+            fun apart(spacing: Int, vararg reasons: ListeningRecommendation.Reason): List<ArrayDeque<Candidate>> {
+                val previous = picked.takeLast(spacing).flatMapTo(HashSet()) { it.traits }
+                return groups.filter { group -> group.first().traits.none { it.reason in reasons && it in previous } }
+            }
+            // Songs that all share a genre still leave room between those of one artist, and a few artists still take turns.
+            val group = apart(SPACING, ListeningRecommendation.Reason.ARTIST, ListeningRecommendation.Reason.GENRE)
+                .ifEmpty { (SPACING downTo 1).map { apart(it, ListeningRecommendation.Reason.ARTIST) }.firstOrNull { it.isNotEmpty() } ?: groups }
                 .maxBy { group -> group.first().let { it.affinity / (1 + it.traits.sumOf { trait -> uses[trait] ?: 0 }) } }
             val next = group.removeFirst()
             if (group.isEmpty()) groups.removeAll { it === group }

@@ -73,6 +73,10 @@ class ListeningReportTest {
         assertTrue(imported.count { it == "Old favorite" } <= 6, "$imported")
         assertTrue(imported.zipWithNext().none { (a, b) -> a == b }, "$imported")
 
+        // Even two artists take turns, though one was played far more.
+        val two = listeningRecommendations(old + plays("Artist 1", 1, daysAgo = 6 * 365), tracks.filter { it.metadata.artist in setOf("Old favorite", "Artist 1") }, now = now)
+        assertTrue(two.zipWithNext().none { (a, b) -> a.name == b.name }, "$two")
+
         // A library with nothing else still fills the list, with other songs on another day.
         assertEquals(20, artists(old).size)
         fun titles(at: Long) = listeningRecommendations(old, tracks, now = at).map { it.track.id }
