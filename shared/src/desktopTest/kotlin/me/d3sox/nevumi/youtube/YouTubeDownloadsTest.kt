@@ -203,6 +203,28 @@ class YouTubeDownloadsTest {
         } finally { fixture.close() }
     }
 
+    @Test fun aRetriedUploadKeepsItsServerPathAfterTheUploadFolderChanges() = runBlocking {
+        val uploads = Collections.synchronizedList(mutableListOf<String>())
+        val fixture = fixture(FakeYouTube(audio), upload = { _, path -> uploads += path; check(uploads.size % 2 == 0) { "The rescan failed" } })
+        try {
+            val job = fixture.downloads.download(track, YouTubeDestination.SERVER, reviewTags = false)
+            val failed = fixture.downloads.awaitJob(job.id) { it.state == YouTubeJobState.FAILED }
+            MusicPreferences(fixture.store).update { it.copy(uploadFolder = "Elsewhere") }
+            fixture.downloads.retry(job.id)
+            fixture.downloads.awaitJob(job.id) { it.state == YouTubeJobState.COMPLETE }
+            assertEquals(List(2) { "Uploads/Daft Punk/Discovery/Daft Punk - One More Time.m4a" }, uploads.toList())
+
+            // A version without the upload folder stored no path and uploaded to the top of the library.
+            uploads.clear()
+            uploads += "failed before the update"
+            fixture.store.put("youtube-job:${job.id}", "youtube-jobs", failed.copy(serverPath = null))
+            fixture.downloads.awaitJob(job.id) { it.state == YouTubeJobState.FAILED }
+            fixture.downloads.retry(job.id)
+            fixture.downloads.awaitJob(job.id) { it.state == YouTubeJobState.COMPLETE }
+            assertEquals("Daft Punk/Discovery/Daft Punk - One More Time.m4a", uploads.last())
+        } finally { fixture.close() }
+    }
+
     @Test fun anExpiredStreamAddressIsLookedUpAgainAndTheDownloadContinues() = runBlocking {
         val source = FakeYouTube(audio)
         val fixture = fixture(source, expired = setOf("https://media.test/1"))

@@ -65,6 +65,8 @@ data class YouTubeJob(
     /** Where the file was saved on this device. */
     val location: String? = null,
     val trackId: String? = null,
+    /** Where the song goes on the music server, kept for retries because the upload folder can change after a failed upload. */
+    val serverPath: String? = null,
     /** The device folder the song was saved to while the local folder rules leave it out of the library. */
     val excludedFolder: String? = null,
     /** Trying again cannot help, such as for a private video. */
@@ -257,7 +259,7 @@ class YouTubeDownloads(private val store: MusicStore, private val http: HttpClie
         val indexed = importLocal(job)
         check(indexed.trackId != null) { "Your local folder rules still leave out ${job.excludedFolder}" }
         if (job.destination == YouTubeDestination.SERVER) {
-            if (replace(job, indexed.copy(state = YouTubeJobState.UPLOADING, message = "Uploading to your music server"))) schedule()
+            if (replace(job, uploading(indexed))) schedule()
         } else if (replace(job, indexed)) mutableCompleted.tryEmit(indexed)
     }
 
@@ -394,15 +396,17 @@ class YouTubeDownloads(private val store: MusicStore, private val http: HttpClie
         val indexed = importLocal(job)
         // Only a library song can be uploaded, so a song that could not be indexed waits for a retry instead of skipping its upload.
         if (job.destination == YouTubeDestination.SERVER && indexed.trackId == null) throw YouTubeException("Nevumi could not read the saved song")
-        val next = if (job.destination == YouTubeDestination.SERVER)
-            indexed.copy(state = YouTubeJobState.UPLOADING, message = "Uploading to your music server") else indexed
+        val next = if (job.destination == YouTubeDestination.SERVER) uploading(indexed) else indexed
         if (replace(job, next)) { if (next.state == YouTubeJobState.COMPLETE) mutableCompleted.tryEmit(next) else advance(next) }
     }
 
+    private suspend fun uploading(job: YouTubeJob) = job.copy(state = YouTubeJobState.UPLOADING, message = "Uploading to your music server",
+        serverPath = serverUploadPath(MusicPreferences(store).load().uploadFolder, job.tags.artist, job.tags.album, job.fileName))
+
     private suspend fun uploadFile(job: YouTubeJob) {
         val send = requireNotNull(upload) { "Set up server file access in Settings to upload songs" }
-        val folder = MusicPreferences(store).load().uploadFolder
-        send(requireNotNull(job.trackId), serverUploadPath(folder, job.tags.artist, job.tags.album, job.fileName))
+        // Uploads started before the upload folder existed went to the top of the library, where the file may already be.
+        send(requireNotNull(job.trackId), job.serverPath ?: serverUploadPath("", job.tags.artist, job.tags.album, job.fileName))
         val next = job.copy(state = YouTubeJobState.COMPLETE, message = "Added to your music server")
         if (replace(job, next)) mutableCompleted.tryEmit(next)
     }
