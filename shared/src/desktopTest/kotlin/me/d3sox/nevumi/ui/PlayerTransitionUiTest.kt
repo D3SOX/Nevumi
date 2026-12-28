@@ -2,8 +2,12 @@ package me.d3sox.nevumi.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -19,10 +23,13 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.math.abs
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class PlayerTransitionUiTest {
+    private var windowHeight by mutableStateOf(740.dp)
+
     private fun withPlayer(test: ComposeUiTest.(MusicController, Track) -> Unit) {
         val directory = Files.createTempDirectory("nevumi-player-transition")
         val store = openMusicStore(directory.resolve("library.db").toString())
@@ -33,7 +40,7 @@ class PlayerTransitionUiTest {
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
         try {
             runComposeUiTest {
-                setContent { Box(Modifier.size(1000.dp, 740.dp)) { MusicPlayerApp(controller) } }
+                setContent { Box(Modifier.size(1000.dp, windowHeight)) { MusicPlayerApp(controller) } }
                 waitForLibrary(controller)
                 runBlocking {
                     controller.updatePreferences { it.copy(quickAction = TrackAction.FAVORITE) }.join()
@@ -77,5 +84,47 @@ class PlayerTransitionUiTest {
         assertTrue(abs(next - afterNavigation + 40f) < 2f, "The next pointer move must remain one-to-one: $afterNavigation -> $next")
         onRoot().performTouchInput { cancel() }
         mainClock.autoAdvance = true
+    }
+
+    /** The mini player's bounds, or none while the player is fully open. */
+    private fun ComposeUiTest.miniPlayer() = onAllNodesWithTag("mini-player").fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+
+    /** Swipes the open player down and leaves it on its way with the clock stopped. */
+    private fun ComposeUiTest.swipeThePlayerDown() {
+        onNodeWithTag("mini-player").performClick()
+        waitForIdle()
+        mainClock.autoAdvance = false
+        onNodeWithTag("now-playing").performTouchInput {
+            down(center.copy(y = 32f)); moveBy(Offset(0f, 200f), 50); moveBy(Offset(0f, 200f), 50); up()
+        }
+        repeat(3) { mainClock.advanceTimeByFrame() }
+    }
+
+    @Test fun aSwipedDownPlayerReachesItsPlaceWhenTheWindowChangesInAnyFrame() = withPlayer { _, _ ->
+        val resting = checkNotNull(miniPlayer())
+        val misplaced = mutableListOf<String>()
+        for (frames in 0..20) {
+            swipeThePlayerDown()
+            repeat(frames) { mainClock.advanceTimeByFrame() }
+            windowHeight = 700.dp
+            mainClock.autoAdvance = true
+            waitForIdle()
+            miniPlayer().let { if (it != resting.translate(0f, -40f)) misplaced += "after $frames frames: $it" }
+            windowHeight = 740.dp
+            waitForIdle()
+        }
+        assertEquals(emptyList(), misplaced)
+    }
+
+    @Test fun aSwipedDownPlayerReachesItsPlaceAfterVisitingAnotherPage() = withPlayer { _, _ ->
+        val resting = checkNotNull(miniPlayer())
+        swipeThePlayerDown()
+        assertTrue(checkNotNull(miniPlayer()).top < resting.top - 5f, "The player must still be moving")
+        onNodeWithContentDescription("Settings").performSemanticsAction(SemanticsActions.OnClick)
+        mainClock.autoAdvance = true
+        waitForIdle()
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+        assertEquals(resting, miniPlayer())
     }
 }
