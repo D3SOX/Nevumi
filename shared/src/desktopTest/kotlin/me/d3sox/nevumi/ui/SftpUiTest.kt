@@ -315,13 +315,15 @@ class SftpUiTest {
         val root = Path.of(System.getProperty("nevumi.testRoot"))
         val fixture = root.resolve(".test-environment/sftp-fixture")
         val music = root.resolve(".test-environment/sftp-music")
-        val destination = music.resolve("Uploaded Artist/Uploaded Album/upload.mp3")
+        val destination = music.resolve("Test uploads/Uploaded Artist/Uploaded Album/local.mp3")
         val directory = Files.createTempDirectory("nevumi-sftp-upload-ui")
         val local = Files.copy(root.resolve("androidApp/src/androidTest/assets/fixture.mp3"), directory.resolve("local.mp3"))
         val audio = AudioFileIO.read(local.toFile())
         audio.tag.deleteField(FieldKey.MUSICBRAINZ_TRACK_ID)
         audio.tag.deleteField(FieldKey.MUSICBRAINZ_RELEASEID)
         audio.tag.setField(FieldKey.TITLE, "Upload from Nevumi")
+        audio.tag.setField(FieldKey.ALBUM_ARTIST, "Uploaded Artist")
+        audio.tag.setField(FieldKey.ALBUM, "Uploaded Album")
         audio.commit()
         val store = openMusicStore(directory.resolve("library.db").toString())
         val http = HttpClient(OkHttp)
@@ -344,10 +346,22 @@ class SftpUiTest {
             runComposeUiTest {
                 setContent { MusicPlayerApp(controller) }
                 waitForStartup(controller)
+                onNodeWithContentDescription("Settings").performClick()
+                onNodeWithText("Files & recovery").performScrollTo().performClick()
+                onNodeWithText("Upload folder").performScrollTo().performClick()
+                captureUiSnapshot("upload-folder-dialog", onAllNodes(isRoot()).onLast())
+                onNode(hasText("Folder on the server") and hasSetTextAction()).performTextReplacement("../outside")
+                onNodeWithText("Save").assertIsNotEnabled()
+                onNode(hasText("Folder on the server") and hasSetTextAction()).performTextReplacement("/Test uploads/")
+                onNodeWithText("Save").performClick()
+                waitUntil { controller.state.value.preferences.uploadFolder == "Test uploads" }
+                captureUiSnapshot("upload-folder-row")
+                repeat(2) { onAllNodesWithContentDescription("Back").onLast().performClick(); waitForIdle() }
                 onNodeWithContentDescription("Track options: Upload from Nevumi").performClick()
                 onNodeWithText("File actions").performClick()
                 onNodeWithText("Upload to server").performClick()
-                onNode(hasText("Server filename") and hasSetTextAction()).performTextReplacement("Uploaded Artist/Uploaded Album/upload.mp3")
+                onNode(hasText("Server filename") and hasSetTextAction()).assertTextContains("Test uploads/Uploaded Artist/Uploaded Album/local.mp3")
+                captureUiSnapshot("upload-dialog", onAllNodes(isRoot()).onLast())
                 onNodeWithText("Upload", substring = false).performClick()
                 waitUntil(timeoutMillis = 8_000) {
                     controller.state.value.tracks.first { it.id == track.id }.sources.any { it.kind == me.d3sox.nevumi.library.SourceKind.SERVER }
@@ -360,8 +374,7 @@ class SftpUiTest {
         } finally {
             runBlocking { controller.closeAndJoin() }
             Files.deleteIfExists(destination)
-            if (Files.exists(destination.parent)) Files.delete(destination.parent)
-            if (Files.exists(destination.parent.parent)) Files.delete(destination.parent.parent)
+            for (folder in generateSequence(destination.parent) { it.parent }.takeWhile { it != music }) Files.deleteIfExists(folder)
             runBlocking { navidrome.client()!!.rescan(); files.disconnect() }
             http.close(); store.close(); directory.toFile().deleteRecursively()
         }

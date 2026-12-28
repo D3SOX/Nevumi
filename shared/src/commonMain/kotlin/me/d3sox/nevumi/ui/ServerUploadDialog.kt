@@ -7,6 +7,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.Track
+import me.d3sox.nevumi.sftp.isServerPath
+import me.d3sox.nevumi.sftp.serverUploadPath
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.resources.Res
@@ -33,14 +35,13 @@ internal fun ServerUploadDialog(track: Track, controller: MusicController, dismi
         try {
             val filename = controller.musicFileName(track.id)
             original = filename
-            fun folder(value: String) = value.map { if (it in "/\\\u0000\r\n") '_' else it }.joinToString("").trim().takeUnless { it in setOf("", ".", "..") }
-            path = listOfNotNull(folder(track.metadata.albumArtist.ifBlank { track.metadata.artist }), folder(track.metadata.album), filename).joinToString("/")
+            path = serverUploadPath(controller.state.value.preferences.uploadFolder, track.metadata.albumArtist.ifBlank { track.metadata.artist },
+                track.metadata.album, filename)
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.message ?: readFailed }
         finally { loading = false }
     }
-    val valid = original != null && path.isNotBlank() && !path.startsWith('/') && path.none { it in "\\\u0000\r\n" } &&
-        path.split('/').none { it in setOf("", ".", "..") } && path.substringAfterLast('.').equals(original?.substringAfterLast('.'), ignoreCase = true)
+    val valid = original != null && isServerPath(path) && path.substringAfterLast('.').equals(original?.substringAfterLast('.'), ignoreCase = true)
     KeyboardAlertDialog(onDismissRequest = { if (!uploading) dismiss() }, title = { Text(stringResource(Res.string.sources_upload_to_server)) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(track.metadata.title, style = MaterialTheme.typography.titleMedium)

@@ -335,6 +335,7 @@ internal fun FilesSettings(state: AppState, controller: MusicController, open: (
     }
     if (controller.serverFilesAvailable) SettingsSection(null) {
         SettingsLink(SettingDefs.serverFiles, stringResource(Res.string.settings_server_files_description)) { open(SettingsPage.SERVER_FILES) }
+        UploadFolderSetting(settings.uploadFolder, controller)
     }
 }
 
