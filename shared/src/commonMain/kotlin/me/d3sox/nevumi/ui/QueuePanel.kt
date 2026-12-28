@@ -178,7 +178,10 @@ internal fun rememberQueueListState(state: AppState, controller: MusicController
             if (queueList.rowsHistoryLimit != previousTrackLimit) queueScroll.requestScrollToItem(queueList.rows.indexOfFirst { it.key == "queue:current" }.coerceAtLeast(0))
             queueList.rowsHistoryLimit = previousTrackLimit
             // The queue counts a replacement before the controller publishes it.
-            queueList.rowsReplacement = controller.queue.replacements
+            val replacement = controller.queue.replacements
+            // What was asked about the previous queue does not apply to the one that replaced it.
+            if (queueList.rowsReplacement != replacement) { queueList.clearing = null; queueList.sortingUpNext = false }
+            queueList.rowsReplacement = replacement
         }
     }
     return queueList
