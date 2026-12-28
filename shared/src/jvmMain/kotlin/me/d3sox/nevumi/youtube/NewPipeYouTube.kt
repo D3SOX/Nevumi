@@ -218,7 +218,7 @@ class NewPipeYouTube : YouTubeSource, AutoCloseable {
     internal companion object {
         private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
         private val ADDRESS = Regex("https?://\\S+|\\S*youtu\\S*")
-        private val BROWSE_ADDRESS = Regex("^(?:https?://)?(?:(?:www|m|music)\\.)?youtube\\.com/(?:browse|channel)/((?:UC|VL|MPRE)[A-Za-z0-9_-]+)")
+        private val BROWSE_ADDRESS = Regex("^(?:https?://)?(?:(?:www|m|music)\\.)?youtube\\.com/(?:browse|channel)/((?:UC|VL|MPRE)[A-Za-z0-9_-]+)(?=[/?#]|$)")
         private val YEAR = Regex("(?:Released on: |℗ )(\\d{4})")
         private var initialized = false
 

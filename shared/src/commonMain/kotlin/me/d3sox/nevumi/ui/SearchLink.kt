@@ -9,7 +9,8 @@ private val links = Regex("""(?<![\w./@-])(?:https?://)?((?:(?:www|m|music)\.)?y
 /** The first YouTube or SoundCloud address in [text], which may surround it with words like the text these apps share. */
 internal fun searchLink(text: String): SearchLink? {
     // An address inside another one, such as in the query of a redirect, belongs to that other site.
-    val (host, path) = links.findAll(text).firstOrNull { link -> text.substring(0, link.range.first).takeLastWhile { !it.isWhitespace() }.none { it in "/=" } }
+    // A bracket or quote starts a new address, as in the Markdown link [AC/DC](https://...).
+    val (host, path) = links.findAll(text).firstOrNull { link -> text.substring(0, link.range.first).takeLastWhile { !it.isWhitespace() && it !in "([<\"" }.none { it in "/=" } }
         ?.destructured ?: return null
     val source = if (host.endsWith("soundcloud.com", ignoreCase = true)) SearchSource.SOUNDCLOUD else SearchSource.YOUTUBE
     // Punctuation after an address belongs to the text around it; the listed characters can end an address.

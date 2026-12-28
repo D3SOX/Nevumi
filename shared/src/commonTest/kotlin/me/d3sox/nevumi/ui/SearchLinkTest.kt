@@ -14,6 +14,7 @@ class SearchLinkTest {
         assertEquals(soundCloud("https://m.soundcloud.com/artist/song"), searchLink("m.soundcloud.com/artist/song"))
         assertEquals(soundCloud("https://on.soundcloud.com/AbC123"), searchLink("Listen to Song by Artist on #SoundCloud https://on.soundcloud.com/AbC123."))
         assertEquals(youTube("https://youtu.be/dQw4w9WgXcQ"), searchLink("https://example.org/?u=https://soundcloud.com/a/b [Song](https://youtu.be/dQw4w9WgXcQ)"))
+        assertEquals(youTube("https://youtu.be/dQw4w9WgXcQ"), searchLink("[AC/DC](https://youtu.be/dQw4w9WgXcQ)"))
         listOf("[%s]", "{%s}", "(%s).", "«%s»", "‘%s’", "“%s”", "%s．", "%s。").forEach { around ->
             assertEquals(youTube("https://www.youtube.com/playlist?list=PLabcdefgh_-"), searchLink(around.replace("%s", "https://www.youtube.com/playlist?list=PLabcdefgh_-")), around)
         }

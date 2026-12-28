@@ -9,10 +9,11 @@ class NewPipeYouTubeTest {
     @Test fun onlyYouTubeAddressesNameAPage() {
         NewPipeYouTube().use { youTube ->
             val channel = "UC0123456789012345678901"
-            listOf("https://www.youtube.com/channel/$channel", "https://music.youtube.com/channel/$channel?si=a", "youtube.com/channel/$channel")
+            listOf("https://www.youtube.com/channel/$channel", "https://music.youtube.com/channel/$channel?si=a", "youtube.com/channel/$channel",
+                "https://www.youtube.com/channel/$channel/videos")
                 .forEach { assertEquals(channel, youTube.browseId(it), it) }
             assertEquals("VLPLabcdefghij", youTube.browseId("https://www.youtube.com/playlist?list=PLabcdefghij"))
-            listOf("https://notyoutube.com/channel/$channel", "https://example.org/youtube.com/channel/$channel",
+            listOf("https://music.youtube.com/browse/MPREb_abc%5Fdef", "https://notyoutube.com/channel/$channel", "https://example.org/youtube.com/channel/$channel",
                 "https://example.org/?u=https://youtube.com/channel/$channel").forEach { assertNull(youTube.browseId(it), it) }
         }
     }
