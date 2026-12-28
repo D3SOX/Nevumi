@@ -40,6 +40,7 @@ I started it because I couldn't find a music player with all the features I want
 - **Queue.** Songs you add to Up next play before the rest of the queue. Save queues and switch between them, or continue on another device through your music server.
 - **Transitions.** Play albums without gaps, crossfade songs, or turn on Automix to match their tempo and beats like a DJ.
 - **Sound.** Use an equalizer with AutoEQ headphone profiles, ReplayGain, speed and pitch control, and bit-perfect output to USB DACs on Android 14 or newer.
+- **Song radio.** Open a list of songs similar to any song to browse, play or save as a playlist. Nevumi finds them in your library on your device, from what you play together, your playlists, artists, genres and how the songs sound. If you use YouTube, you can let it add songs you don't have.
 - **Lyrics.** Show synced and plain lyrics from tags, `.lrc` files and your music server, or [look them up online](#online-lyrics).
 - **Visualizer.** Watch over 10,000 MilkDrop presets. On Android, they can also run behind Now playing.
 - **Sleep timer.** Fade the music out after a set time, or stop at the end of the song.
@@ -47,7 +48,7 @@ I started it because I couldn't find a music player with all the features I want
 ### Servers and online sources
 
 - **Offline music.** Download songs, albums and playlists from your server. Local and server copies of a song show up as one. You can limit the streaming bitrate for Wi-Fi and mobile data.
-- **Server extras.** Play internet radio and podcasts, share music as links, and find similar songs and artists, as far as your server supports them.
+- **Server extras.** Play internet radio and podcasts, share music as links, and find similar artists, as far as your server supports them.
 - **Tailscale.** Reach servers on your tailnet without the Tailscale app or a VPN. Headscale works too.
 - **YouTube.** Search YouTube Music, stream or download songs and follow playlists. This is off by default, and your device contacts YouTube directly.
 - **SoundCloud.** Search, stream and download songs and see your feed through your own [sc-gate-dl](https://github.com/D3SOX/sc-gate-dl) server.

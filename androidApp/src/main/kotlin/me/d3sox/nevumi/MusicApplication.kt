@@ -135,6 +135,7 @@ class MusicApplication : Application() {
             override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
             override fun onActivityDestroyed(activity: android.app.Activity) = Unit
         })
+        val waveforms = me.d3sox.nevumi.playback.AndroidAudioWaveforms(this)
         controller = MusicController(library, PlaybackQueue(store),
             engine,
             connection, localSources, offline, playlists, AndroidAudioAccess(this)::available,
@@ -152,7 +153,8 @@ class MusicApplication : Application() {
             lyrics = me.d3sox.nevumi.lyrics.LyricsSources(store, me.d3sox.nevumi.lyrics.FileLyrics { contentResolver.openInputStream(Uri.parse(it)) },
                 connection::client, listOf(me.d3sox.nevumi.lyrics.LrcLibClient(http, version), me.d3sox.nevumi.lyrics.NetEaseClient(http, version))),
             releases = me.d3sox.nevumi.releases.ArtistReleases(store, me.d3sox.nevumi.releases.MusicBrainzClient(http, version)),
-            releaseNotifier = AndroidReleaseNotifier(this), waveforms = me.d3sox.nevumi.playback.AndroidAudioWaveforms(this))
+            releaseNotifier = AndroidReleaseNotifier(this), waveforms = waveforms,
+            sounds = me.d3sox.nevumi.playback.SongSounds(store, waveforms))
         widgetUpdates = NowPlayingWidgetUpdates(this, controller).apply { resume() }
         HeadphoneResume(this, controller).start()
         ZeroVolumePause(this, controller).start()

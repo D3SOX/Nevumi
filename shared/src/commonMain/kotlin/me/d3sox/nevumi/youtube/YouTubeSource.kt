@@ -95,6 +95,8 @@ interface YouTubeSource {
      * null when YouTube names none.
      */
     suspend fun page(videoId: String, kind: YouTubeCollectionKind): YouTubeCollection?
+    /** The songs YouTube Music's radio plays for [videoId], beginning with that song itself; empty without a radio. */
+    suspend fun radio(videoId: String): List<YouTubeTrack> = emptyList()
     /** More entries of the last shelf of a page, which [YouTubeBrowsePage.next] or an earlier [YouTubePage.next] of this call points to. */
     suspend fun browseMore(continuation: YouTubeContinuation): YouTubePage
     /** The best audio stream for downloading and playback; [fresh] skips a stream found earlier, such as one that expired. */

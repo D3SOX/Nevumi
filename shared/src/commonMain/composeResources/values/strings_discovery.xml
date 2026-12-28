@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Server-powered discovery: artist information, similar artists, top songs and similar songs. -->
+<!-- Discovery: artist information, similar artists, top songs, similar songs and song radios. -->
 <resources>
     <string name="discovery_about">About</string>
     <string name="discovery_show_more">Show more</string>
@@ -9,7 +9,16 @@
     <string name="discovery_not_in_library">%1$s is not in your library</string>
     <string name="discovery_top_songs">Top songs</string>
     <string name="discovery_play_similar">Play similar</string>
-    <string name="discovery_play_similar_songs">Play similar songs</string>
+    <string name="discovery_go_to_radio">Go to song radio</string>
+    <string name="discovery_radio">Song radio</string>
+    <string name="discovery_radio_named">%1$s radio</string>
+    <string name="discovery_radio_loading">Finding similar songs…</string>
+    <string name="discovery_radio_empty">No similar songs found</string>
+    <string name="discovery_radio_youtube_hint">Turn on YouTube in the settings to also find songs outside your library.</string>
+    <string name="discovery_radio_youtube">Add songs from YouTube Music</string>
+    <string name="discovery_radio_youtube_description">Sends the title and artist to YouTube to find songs outside your library</string>
+    <string name="discovery_radio_youtube_silent">YouTube Music found no songs or could not be reached</string>
+    <string name="discovery_radio_streamed">YouTube Music</string>
     <string name="discovery_similar_to">Similar to %1$s</string>
     <string name="discovery_playing_similar_song">Playing 1 similar song</string>
     <string name="discovery_playing_similar_songs">Playing %1$s similar songs</string>

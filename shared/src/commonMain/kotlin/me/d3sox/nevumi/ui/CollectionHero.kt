@@ -34,8 +34,9 @@ import me.d3sox.nevumi.resources.play_next
 import me.d3sox.nevumi.resources.songs
 
 @Composable
-internal fun CollectionHero(collection: TrackCollection, tab: LibraryTab, state: AppState, controller: MusicController) {
-    val artwork = collection.tracks.firstNotNullOfOrNull { state.artwork[it.id] }
+internal fun CollectionHero(collection: TrackCollection, tab: LibraryTab, state: AppState, controller: MusicController,
+    kind: String = stringResource(tab.collectionNouns().kind), icon: AppIcon = tab.icon(),
+    artwork: String? = collection.tracks.firstNotNullOfOrNull { state.artwork[it.id] }) {
     val origin = LocalLibraryOrigin.current
     val bitmap = rememberArtwork(artwork, 128)
     val fallback = MaterialTheme.colorScheme.primary
@@ -50,11 +51,11 @@ internal fun CollectionHero(collection: TrackCollection, tab: LibraryTab, state:
     val shuffleDescription = stringResource(Res.string.library_shuffle_collection)
     Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(color.copy(alpha = .4f), MaterialTheme.colorScheme.surface)))
         .padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HeroHeading({ CollectionArtwork(artwork, collection.title, tab.icon(), it.semantics { contentDescription = artworkDescription }) }) {
+        HeroHeading({ CollectionArtwork(artwork, collection.title, icon, it.semantics { contentDescription = artworkDescription }) }) {
             Text(collection.title, style = MaterialTheme.typography.headlineMedium, maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (collection.subtitle.isNotBlank()) Text(collection.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("${stringResource(tab.collectionNouns().kind)} · ${countLabel(ids.size, Res.plurals.songs)} · ${playbackTime(collection.tracks.sumOf { it.metadata.durationMs })}",
+            Text("$kind · ${countLabel(ids.size, Res.plurals.songs)} · ${playbackTime(collection.tracks.sumOf { it.metadata.durationMs })}",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

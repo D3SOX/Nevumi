@@ -117,6 +117,8 @@ data class MusicSettings(
     val fetchLyricsFromNetEase: Boolean = false,
     /** Off by default because searching and streaming YouTube contacts it straight from this device. */
     val youTube: Boolean = false,
+    /** Song radios also ask YouTube Music for songs. Off by default because that sends the song's title and artist to it. */
+    val youTubeRadio: Boolean = false,
     /** New YouTube downloads wait until their tags are checked, since video titles rarely make good tags. */
     val youTubeReviewTags: Boolean = true,
     val notifyNewReleases: Boolean = false,

@@ -9,7 +9,9 @@ data class WaveformPreparation(val total: Int = 0, val prepared: Int = 0, val fa
 
 /** Bounded low-priority decoders share their persistent cache with Now Playing. */
 class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idleDelayMs: Long = 1_000,
-    private val parallelism: Int = waveformPreparationParallelism()) : AudioWaveforms, AutoCloseable {
+    private val parallelism: Int = waveformPreparationParallelism(),
+    /** Listened to along with the waveforms, for song radios. */
+    private val sounds: SongSounds? = null) : AudioWaveforms, AutoCloseable {
     private data class Work(val sources: List<Pair<TrackSource, Long>>, val allowed: Boolean, val rhythms: Boolean = false)
     private val work = MutableStateFlow(Work(emptyList(), false))
     private val foreground = MutableStateFlow(0)
@@ -47,7 +49,8 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
             // Check disk once per pass, then update counts in constant time as workers finish.
             for ((source, _) in pending.sources) {
                 if (source in completed || source in uncached) continue
-                if (reader.cached(source)?.isNotEmpty() == true && (!pending.rhythms || reader.rhythm(source) != null)) completed += source
+                val decoded = reader.cached(source)?.isNotEmpty() == true && (!pending.rhythms || reader.rhythm(source) != null)
+                if (decoded && sounds?.prepared(source) != false) completed += source
                 else uncached += source
             }
             var preparedCount = pending.sources.count { it.first in completed }
@@ -88,7 +91,7 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
                                 decoding.value = decoding.value + (source to request)
                                 publish(true)
                                 try {
-                                    val result = try { decode(source, duration, pending.rhythms) }
+                                    val result = try { decode(source, duration, pending.rhythms).also { if (it.isNotEmpty()) sounds?.prepare(source, duration) } }
                                     catch (cancelled: CancellationException) { throw cancelled }
                                     catch (_: Exception) { emptyList() }
                                     uncached -= source
@@ -140,7 +143,7 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
             val rhythm = work.value.rhythms
             decode(source, durationMs, rhythm).also { points ->
                 // Automix may have been turned on meanwhile, and then the rhythm is still missing.
-                if (points.isNotEmpty()) withContext(coordinator) { if (rhythm || !withRhythms) { uncached -= source; completed += source } }
+                if (points.isNotEmpty() && sounds?.prepared(source) != false) withContext(coordinator) { if (rhythm || !withRhythms) { uncached -= source; completed += source } }
             }
         } finally {
             if (registered) withContext(NonCancellable + coordinator) { foreground.update { it - 1 } }

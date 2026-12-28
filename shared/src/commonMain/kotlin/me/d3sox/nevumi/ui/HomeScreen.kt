@@ -120,6 +120,8 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
             ?.let { id -> media.podcasts?.firstOrNull { it.id == id } }
         if (mixId == "customize-home") HomeCustomization(state.preferences.homeSections, controller) { selected = null }
         else if (mixId == RADIO_ORIGIN) RadioPage(state, media, controller) { selected = null }
+        else if (mixId?.startsWith(SONG_RADIO_ORIGIN) == true)
+            SongRadioPage(mixId.removePrefix(SONG_RADIO_ORIGIN), state, controller) { selected = null }
         else if (channel != null) PodcastChannelPage(state, media, channel, controller) { selected = mediaParent }
         // A podcast that is gone, or not loaded yet, shows every podcast instead.
         else if (mixId == PODCASTS || mixId?.startsWith(PODCAST_ORIGIN) == true) PodcastsPage(state, media, controller, { selected = null }) {

@@ -19,6 +19,7 @@ import me.d3sox.nevumi.storage.openMusicStore
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class ArtistDiscoveryUiTest {
@@ -73,9 +74,12 @@ class ArtistDiscoveryUiTest {
 
                 onNodeWithText("Songs").performClick()
                 onNodeWithContentDescription("Track options: Seed").performClick()
-                onNodeWithText("Play similar songs").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.entries.map { it.trackId } == listOf(ids[1], ids[2]) }
-                waitUntil(timeoutMillis = 3_000) { onAllNodesWithText("Playing 2 similar songs").fetchSemanticsNodes().isNotEmpty() }
+                onNodeWithText("Go to song radio").performScrollTo().performClick()
+                waitUntil(timeoutMillis = 3_000) { onAllNodesWithText("Song radio · 3 songs", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                assertEquals(emptyList(), controller.state.value.queue.entries, "The radio waits for the listener")
+                onNodeWithContentDescription("Play collection").performClick()
+                // The song by the same artist comes before the one that only the server knows to be similar.
+                waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.entries.map { it.trackId } == listOf(ids[0], ids[2], ids[1]) }
             }
         } finally { runBlocking { controller.closeAndJoin() }; http.close(); store.close(); directory.toFile().deleteRecursively() }
     }

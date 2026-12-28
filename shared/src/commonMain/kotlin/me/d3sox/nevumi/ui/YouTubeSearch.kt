@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
+import me.d3sox.nevumi.app.YOUTUBE_SOURCE
 import me.d3sox.nevumi.library.LibraryTab
 import me.d3sox.nevumi.library.inLibrary
 import me.d3sox.nevumi.library.Track
@@ -372,6 +373,7 @@ internal fun YouTubeSongMenu(track: YouTubeTrack, state: AppState, controller: M
         // Only songs belong to an album; on an album's own page, its songs would only open it again.
         if (track.song && currentPage?.browseId?.startsWith("MPRE") != true) option(stringResource(Res.string.sources_go_to_youtube_music_album),
             AppIcon.ALBUM) { openPage(track.videoId, YouTubeCollectionKind.ALBUM) }
+        songRadioOption(YOUTUBE_SOURCE + track.videoId, dismiss)
         if (actions.available(TrackAction.SELECT)) option(TrackAction.SELECT.displayLabel(), TrackAction.SELECT.icon()) { actions.perform(TrackAction.SELECT) }
         if (controller.youTubeDeviceDownloads) option(stringResource(Res.string.sources_save_to_this_device), AppIcon.DEVICE) {
             controller.downloadFromYouTube(track, YouTubeDestination.DEVICE, reviewTags)
