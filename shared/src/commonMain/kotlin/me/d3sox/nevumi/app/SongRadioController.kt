@@ -7,9 +7,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -85,7 +84,7 @@ class SongRadioController internal constructor(private val context: ControllerCo
         val seed = SongRadio.find(listOf(seedId), app.tracks).singleOrNull()
         // One at a time, so that after the setting changed, the last one to get here goes by the new one.
         val opened = opening.withLock {
-            val asksYouTube = context.state.value.asksYouTube(seedId, seed)
+            val asksYouTube = context.state.value.asksYouTube(seedId)
             // Asking YouTube or no longer doing so changes what a radio finds, and one that found nothing is tried again.
             val before = mutableRadios.value[seedId]
             if (before?.youTube == asksYouTube && (before.loading || before.done)) return@launch
@@ -101,22 +100,27 @@ class SongRadioController internal constructor(private val context: ControllerCo
 
     private suspend fun find(opened: SongRadio, seedId: String, seed: Track?, publish: (SongRadio) -> Unit) = coroutineScope {
         val videos = async {
-            if (!opened.youTube) emptyList() else withTimeoutOrNull(PATIENCE_MS) { whileYouTubeMayBeAsked(seedId, seed) {
+            if (!opened.youTube) emptyList() else withTimeoutOrNull(PATIENCE_MS) { whileYouTubeMayBeAsked(seedId) {
                 youTube.radio(seed?.metadata, seed?.youTubeVideoId ?: seedId.removePrefix(YOUTUBE_SOURCE).takeIf { it != seedId })
             } }.orEmpty()
         }
         val own = seed?.let { fromLibrary(it) }.orEmpty()
         val found = videos.await()
-        if (found.isEmpty() || whileYouTubeMayBeAsked(seedId, seed) { mix(opened, seed, own, found, publish) } == null)
+        if (found.isEmpty() || whileYouTubeMayBeAsked(seedId) { mix(opened, seed, own, found, publish) } == null)
             publish(opened.copy(songs = own.map { it.radioId }, youTubeSilent = opened.youTube))
     }
 
-    private fun AppState.asksYouTube(seedId: String, seed: Track?) = preferences.youTube && (preferences.youTubeRadio || streamsFromYouTube(seedId, seed))
+    private fun AppState.asksYouTube(seedId: String) = preferences.youTube &&
+        (preferences.youTubeRadio || streamsFromYouTube(seedId, SongRadio.find(listOf(seedId), tracks).singleOrNull()))
 
-    /** What [ask] gives, or null when the listener turns YouTube off for radios meanwhile, which stops it. */
+    /**
+     * What [ask] gives, or null when the listener turns YouTube off for radios meanwhile, which stops it. Saving the streamed song that the radio
+     * starts from does not, so the covers of the songs it already shows still load.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun <T : Any> whileYouTubeMayBeAsked(seedId: String, seed: Track?, ask: suspend () -> T): T? =
-        context.state.map { it.asksYouTube(seedId, seed) }.distinctUntilChanged().mapLatest { allowed -> if (allowed) ask() else null }.first()
+    private suspend fun <T : Any> whileYouTubeMayBeAsked(seedId: String, ask: suspend () -> T): T? =
+        context.state.distinctUntilChangedBy { it.preferences.youTube to it.preferences.youTubeRadio }
+            .mapLatest { state -> if (state.asksYouTube(seedId)) ask() else null }.first()
 
     /** Downloading a streamed song replaces its track, but keeps its source. */
     private val Track.radioId get() = if (inLibrary) id else sources.firstOrNull()?.id ?: id

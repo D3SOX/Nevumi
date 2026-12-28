@@ -58,6 +58,7 @@ class SimilarSongsTest {
         val tracks = listOf(song("seed", "A", genres = listOf("UKG")), song("spelled", "B", genres = listOf("Dance; UK Garage")), song("joined", "C", genres = listOf("House/ukgarage")),
             song("other", "D", genres = listOf("Metal")))
         assertEquals(setOf("seed", "spelled", "joined"), radio(tracks).toSet())
+        assertEquals(emptyList(), radio(listOf(song("seed", "A", genres = listOf("-")), song("other", "B", genres = listOf("-")))))
     }
 
     @Test fun keepsVarietyWhereThereIsEnough() {

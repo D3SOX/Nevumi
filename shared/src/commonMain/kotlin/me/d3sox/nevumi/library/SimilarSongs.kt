@@ -16,10 +16,12 @@ internal class SongCredits(splitting: ArtistSplitting) {
     // Whether "A & B" are one act or two matters for a library's artist list, but not for finding what goes together.
     private val splitting = splitting.copy(separators = splitting.separators + listOf("&", "/", "，", "x", "vs.", "vs"), exceptions = emptyList())
     // Folding and splitting names is slow on phones, and most names occur many times.
-    private val foldedNames = HashMap<String, String>()
+    private val foldedTexts = HashMap<String, String>()
+
+    fun fold(text: String) = foldedTexts.getOrPut(text) { folded(text) }
 
     /** A name made of symbols, such as "!!!", keeps them. */
-    fun name(text: String) = foldedNames.getOrPut(text) { folded(text).ifEmpty { text.trim().lowercase() } }
+    fun name(text: String) = fold(text).ifEmpty { text.trim().lowercase() }
 
     /** The artists [metadata] credits, the main one first; "X" is a name when nothing else is there. */
     fun names(metadata: TrackMetadata) = splitting.names(metadata).ifEmpty { listOf(metadata.artist) }.map(::name).filter { it.isNotEmpty() }
@@ -206,7 +208,7 @@ private class SongNames(private val tracks: List<Track>, splitting: ArtistSplitt
     }
     val genres = tracks.map { track ->
         // Stores and servers write one genre in many ways, such as "UKG", "UK Garage" and "UKGarage", and join several with commas or slashes.
-        track.metadata.genres.flatMap { it.split('/', ',', ';', '(', ')') }.map(credits::name).filter { it !in vagueGenres }.mapTo(mutableSetOf()) { if (it == "ukg") "ukgarage" else it }
+        track.metadata.genres.flatMap { it.split('/', ',', ';', '(', ')') }.map(credits::fold).filter { it !in vagueGenres }.mapTo(mutableSetOf()) { if (it == "ukg") "ukgarage" else it }
     }
 
     private fun names(metadata: TrackMetadata) = credits.names(metadata).filter { it !in nobody }

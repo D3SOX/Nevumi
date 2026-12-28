@@ -3,12 +3,15 @@ package me.d3sox.nevumi.app
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import me.d3sox.nevumi.artwork.ArtworkLibrary
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.navidrome.NavidromeConnection
 import me.d3sox.nevumi.navidrome.ServerCredentials
@@ -22,8 +25,11 @@ import me.d3sox.nevumi.security.CredentialVault
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.storage.openMusicStore
 import me.d3sox.nevumi.youtube.*
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
+import javax.imageio.ImageIO
 import kotlin.test.*
 
 class DiscoveryControllerTest {
@@ -126,10 +132,15 @@ class DiscoveryControllerTest {
         preferences.update { it.copy(youTube = true) }
         val searching = Channel<Unit>()
         var holdSearch = false
+        var searchTimedOut = false
+        val cover = CompletableDeferred<ByteArray>()
         val asked = mutableListOf<String>()
         val source = object : YouTubeSource {
             override suspend fun search(query: String, kind: YouTubeSearchKind, continuation: YouTubeContinuation?): YouTubePage {
-                if (holdSearch) { searching.send(Unit); searching.receive() }
+                if (holdSearch) {
+                    searching.send(Unit)
+                    try { searching.receive() } catch (timeout: TimeoutCancellationException) { searchTimedOut = true; throw timeout }
+                }
                 return YouTubePage(listOf(YouTubeTrack("wrongartist", "Seed", "Cover Band", song = true), YouTubeTrack("wrongtitle1", "Seed Tree Hill", "Main Artist", song = true),
                     YouTubeTrack("seedseedsee", "Seed", "Main Artist", song = true)), null)
             }
@@ -138,16 +149,18 @@ class DiscoveryControllerTest {
                 return if (videoId.startsWith("wrong")) emptyList() else listOf(
                     YouTubeTrack(videoId, "Seed", "Main Artist", song = true), YouTubeTrack("ownedownedo", "Owned", "Friend & Guest", song = true),
                     YouTubeTrack("staystaysta", "Stay", "The Hollies", song = true), YouTubeTrack("staystayst2", "Stay", "The Kid LAROI", song = true),
-                    YouTubeTrack("newnewnewne", "New", "Stranger", song = true))
+                    if (videoId == "staystayst2") YouTubeTrack("paintedpain", "Painted", "Painter", artworkUrl = "https://covers.test/painted", song = true)
+                    else YouTubeTrack("newnewnewne", "New", "Stranger", song = true))
             }
             override suspend fun browse(link: YouTubeLink) = YouTubeBrowsePage("")
             override suspend fun page(videoId: String, kind: YouTubeCollectionKind): YouTubeCollection? = null
             override suspend fun browseMore(continuation: YouTubeContinuation) = YouTubePage(emptyList(), null)
             override suspend fun audio(videoId: String, fresh: Boolean) = YouTubeAudio("https://media.test/$videoId", "audio/mp4", 1, 128)
             override fun playbackLocation(videoId: String) = "http://127.0.0.1:9/$videoId"
-            override suspend fun artwork(url: String) = ByteArray(0)
+            override suspend fun artwork(url: String) = cover.await()
         }
-        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences, youTube = source)
+        val artwork = ArtworkLibrary(directory.resolve("artwork").toString())
+        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences, youTube = source, artwork = artwork)
         try {
             // YouTube is only asked once the listener lets radios do so.
             player.songRadioController.open(seed.id).join()
@@ -180,6 +193,18 @@ class DiscoveryControllerTest {
             player.linkTracks(savedStay.id, stay.id).join()
             assertEquals(savedStay.id, player.songRadioController.radios.value.getValue(stay.id).tracks(library.tracks()).first().id)
 
+            // A song saved while its cover still loads gets the cover.
+            val kid = songs.first { it.metadata.artist == "The Kid LAROI" }
+            val loading = player.songRadioController.open(kid.id)
+            withTimeout(3_000) { player.songRadioController.radios.first { "youtube:paintedpain" in it[kid.id]?.songs.orEmpty() } }
+            val painted = library.trackForSource("youtube:paintedpain")!!
+            val savedPainted = library.importTrack(painted.metadata, TrackSource("local:painted", SourceKind.LOCAL, "/painted.flac"))
+            player.linkTracks(savedPainted.id, painted.id).join()
+            cover.complete(ByteArrayOutputStream().also { ImageIO.write(BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", it) }.toByteArray())
+            loading.join()
+            assertNotNull(artwork.path(savedPainted.id))
+            assertNull(artwork.path(painted.id))
+
             // Turning YouTube off for radios stops one that is still looking for its song there.
             holdSearch = true
             asked.clear()
@@ -187,6 +212,7 @@ class DiscoveryControllerTest {
             searching.receive()
             player.updatePreferences { it.copy(youTubeRadio = false) }.join()
             withTimeout(3_000) { opening.join() }
+            assertFalse(searchTimedOut)
             assertEquals(emptyList(), asked)
         } finally { player.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
     }
