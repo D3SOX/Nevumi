@@ -67,7 +67,7 @@
     <ID>ComplexCondition:TunnelSettings.kt$(current.musicServer || current.serverFiles || current.scGate) &amp;&amp; status?.state == "Stopped"</ID>
     <ID>ComplexCondition:YouTubeDownloads.kt$YouTubeDownloads$!job.tagsChecked &amp;&amp; (job.tags.album.isBlank() &amp;&amp; audio.details.album.isNotBlank() || job.year == 0 &amp;&amp; audio.details.year &gt; 0)</ID>
     <ID>CyclomaticComplexMethod:ActionSnackbar.kt$@Composable internal fun ActionSnackbar(data: SnackbarData, open: (ActionDestination) -&gt; Unit)</ID>
-    <ID>CyclomaticComplexMethod:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$private suspend fun decode(location: String, durationMs: Long, rhythm: Boolean): AudioAnalysis</ID>
+    <ID>CyclomaticComplexMethod:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$private suspend fun decode(location: String, durationMs: Long, excerpt: Boolean = false, listen: ((rate: Int, samples: FloatArray, count: Int) -&gt; Unit)?): AudioAnalysis</ID>
     <ID>CyclomaticComplexMethod:AndroidDownloadJobs.kt$AndroidDownloadJobs$private fun enqueue(userInitiated: Boolean, newWork: Boolean)</ID>
     <ID>CyclomaticComplexMethod:AndroidExoPlaybackEngine.kt$AndroidExoPlaybackEngine$private fun publish(player: Player)</ID>
     <ID>CyclomaticComplexMethod:AndroidLocalSources.kt$AndroidLocalSources$override suspend fun scan(location: String, force: Boolean, onProgress: suspend (LocalScanProgress) -&gt; Unit): List&lt;Track&gt;</ID>
@@ -277,7 +277,7 @@
     <ID>InstanceOfCheckForException:SftpFiles.kt$SftpFiles$failure is TailscaleSignInRequired</ID>
     <ID>InstanceOfCheckForException:YouTubeController.kt$YouTubeController$error is YouTubeException</ID>
     <ID>LongMethod:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$fun accumulate(buffer: ByteBuffer, timestampUs: Long)</ID>
-    <ID>LongMethod:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$private suspend fun decode(location: String, durationMs: Long, rhythm: Boolean): AudioAnalysis</ID>
+    <ID>LongMethod:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$private suspend fun decode(location: String, durationMs: Long, excerpt: Boolean = false, listen: ((rate: Int, samples: FloatArray, count: Int) -&gt; Unit)?): AudioAnalysis</ID>
     <ID>LongMethod:AndroidLocalSources.kt$AndroidLocalSources$override suspend fun scan(location: String, force: Boolean, onProgress: suspend (LocalScanProgress) -&gt; Unit): List&lt;Track&gt;</ID>
     <ID>LongMethod:ArtistImport.kt$@Composable internal fun ArtistImportDialog(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
     <ID>LongMethod:AudioDownloads.kt$AudioDownloads$suspend fun download(trackId: String, song: ServerSong): DownloadRecord</ID>
@@ -361,7 +361,7 @@
     <ID>MatchingDeclarationName:ServerShares.kt$ShareTarget</ID>
     <ID>MatchingDeclarationName:TrackActionDialog.kt$TrackOption</ID>
     <ID>MatchingDeclarationName:TrackCollections.kt$TrackCollection</ID>
-    <ID>NestedBlockDepth:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$private suspend fun decode(location: String, durationMs: Long, rhythm: Boolean): AudioAnalysis</ID>
+    <ID>NestedBlockDepth:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$private suspend fun decode(location: String, durationMs: Long, excerpt: Boolean = false, listen: ((rate: Int, samples: FloatArray, count: Int) -&gt; Unit)?): AudioAnalysis</ID>
     <ID>NestedBlockDepth:AndroidFileEdits.kt$AndroidFileEditAccess$override suspend fun replace(location: String, staged: File, originalHash: String?)</ID>
     <ID>NestedBlockDepth:ArtworkPreview.kt$internal actual fun artworkPreview(bytes: ByteArray): ByteArray</ID>
     <ID>NestedBlockDepth:FfmpegAudioWaveforms.kt$FfmpegAudioWaveforms$private suspend fun decode(location: String, durationMs: Long, rhythm: Boolean): AudioAnalysis</ID>

@@ -3,8 +3,10 @@ package me.d3sox.nevumi.playback
 import me.d3sox.nevumi.library.TrackSource
 import me.d3sox.nevumi.system.cacheDirectory
 import me.d3sox.nevumi.system.ffmpegCommand
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -23,6 +25,27 @@ class FfmpegAudioWaveforms(directory: String = File(cacheDirectory(), "waveforms
     override suspend fun cached(source: TrackSource) = cached.cached(source)
     override suspend fun soundEdges(source: TrackSource) = cached.soundEdges(source)
     override suspend fun rhythm(source: TrackSource, durationMs: Long?) = cached.rhythm(source, durationMs)
+    override suspend fun sound(source: TrackSource, durationMs: Long): SoundProfile? {
+        if (source.kind.streams || !source.available) return null
+        return withContext(currentCoroutineContext()[WaveformPreparationContext]?.dispatcher ?: Dispatchers.IO) { listen(source.location, durationMs) }
+    }
+    private suspend fun listen(location: String, durationMs: Long): SoundProfile? {
+        val start = ((durationMs - SOUND_EXCERPT_MS) / 2).coerceAtLeast(0)
+        val process = ProcessBuilder(ffmpegCommand, "-v", "error", "-ss", "${start}ms", "-t", "${SOUND_EXCERPT_MS}ms", "-i", location,
+            "-map", "0:a:0", "-ac", "1", "-ar", SAMPLE_RATE.toString(), "-f", "f32le", "pipe:1").redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        try {
+            val listener = SoundListener(SAMPLE_RATE)
+            process.inputStream.use { pcm ->
+                do {
+                    currentCoroutineContext().ensureActive()
+                    val floats = ByteBuffer.wrap(pcm.readNBytes(64 * 1024)).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+                    listener.add(FloatArray(floats.remaining()) { floats.get().takeIf(Float::isFinite) ?: 0f })
+                } while (floats.limit() > 0)
+            }
+            check(process.waitFor() == 0)
+            return listener.finish()
+        } finally { if (process.isAlive) process.destroyForcibly() }
+    }
     private suspend fun decode(location: String, durationMs: Long, rhythm: Boolean): AudioAnalysis {
         val process = ProcessBuilder(ffmpegCommand, "-v", "error", "-i", location, "-ac", "2", "-ar", SAMPLE_RATE.toString(), "-f", "f32le", "pipe:1")
             .redirectError(ProcessBuilder.Redirect.DISCARD).start()

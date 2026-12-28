@@ -55,23 +55,22 @@ internal class StreamedSongs(private val context: ControllerContext, private val
         }
         if (artwork == null) return publishCurrent()
         // Covers another action already downloads stay with it, so neither clears the other's loading state.
-        val owned = linkedMapOf<String, String>()
+        val owned = linkedMapOf<String, StreamedSong>()
         context.update { state ->
             owned.clear()
             songs.zip(ids).forEach { (song, id) ->
-                val url = song.artworkUrl
-                if (url != null && state.artwork[id] == null && id !in state.downloadingArtwork) owned[id] = url
+                if (song.artworkUrl != null && state.artwork[id] == null && id !in state.downloadingArtwork) owned[id] = song
             }
             state.copy(downloadingArtwork = state.downloadingArtwork + owned.keys)
         }
         val fetched = mutableMapOf<String, ByteArray?>()
         suspend fun save(id: String) {
-            val url = owned[id] ?: return
-            val path = saveCover(artwork, id) { fetched.getOrPut(url) { cover(url) } }
+            val song = owned[id] ?: return
+            val saved = saveCover(artwork, song, id) { url -> fetched.getOrPut(url) { cover(url) } }
             owned.remove(id)
             // The cover and the end of its download land together, so the song never shows as missing one in between.
             context.update { state -> state.copy(downloadingArtwork = state.downloadingArtwork - id,
-                artwork = path?.let { state.artwork + (id to it) } ?: state.artwork) }
+                artwork = saved?.let { state.artwork + it } ?: state.artwork) }
         }
         try {
             first?.let { save(it) }
@@ -86,9 +85,14 @@ internal class StreamedSongs(private val context: ControllerContext, private val
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { null }
 
-    /** Where the cover was saved, or null without one; the song then plays without a cover. */
-    private suspend fun saveCover(artwork: ArtworkLibrary, id: String, load: suspend () -> ByteArray?): String? = try {
-        load()?.let { bytes -> artwork.save(id, bytes); artwork.path(id) }
+    /** The ID [song] has now and where its cover was saved, or null without one; the song then plays without a cover. */
+    private suspend fun saveCover(artwork: ArtworkLibrary, song: StreamedSong, id: String, load: suspend (url: String) -> ByteArray?): Pair<String, String>? = try {
+        song.artworkUrl?.let { load(it) }?.let { bytes -> handover.withLock {
+            // A download that finished meanwhile replaced the song, whose own cover stays when it has one.
+            val current = library.trackForSource(song.source.id)?.id ?: id
+            artwork.save(current, bytes, replace = current == id)
+            artwork.path(current)?.let { current to it }
+        } }
     } catch (cancelled: CancellationException) { throw cancelled }
     catch (_: Exception) { null }
 }

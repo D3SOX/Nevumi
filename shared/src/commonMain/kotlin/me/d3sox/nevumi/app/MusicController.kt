@@ -144,7 +144,8 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     lyrics: me.d3sox.nevumi.lyrics.LyricsLibrary? = null,
     releases: me.d3sox.nevumi.releases.ArtistReleases? = null,
     releaseNotifier: ReleaseNotifier? = null,
-    private val waveforms: me.d3sox.nevumi.playback.AudioWaveforms? = null) : AutoCloseable {
+    private val waveforms: me.d3sox.nevumi.playback.AudioWaveforms? = null,
+    val sounds: me.d3sox.nevumi.playback.SongSounds? = null) : AutoCloseable {
     private val context = ControllerContext()
     private val loader = AppStateLoader(context, library, queue, preferences, navidrome, playlists, fileEdits, serverFiles, listeningHistory, artwork)
     val playbackController = PlaybackController(context, library, queue, engine, navidrome, sourceAccessible, preferences, offline,
@@ -165,6 +166,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     val soundCloudController = SoundCloudController(context, serverController, library, libraryController, queueController, artwork, soundCloud)
     val youTubeController = YouTubeController(context, library, libraryController, queueController, artwork, youTube, youTubeDownloads, playlists)
     val discoveryController = DiscoveryController(context, queueController, discovery)
+    val songRadioController = SongRadioController(context, youTubeController, discovery, sounds)
     val backupController = BackupController(context, libraryController, backup)
     val lyricsController = LyricsController(context, lyrics)
     val serverQueueController = ServerQueueController(context, playbackController, queue, engine, navidrome)

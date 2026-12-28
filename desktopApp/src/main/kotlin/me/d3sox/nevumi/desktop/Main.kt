@@ -132,7 +132,8 @@ private suspend fun openPlayer(arguments: Array<String>, raise: () -> Unit, quit
                 listOf(me.d3sox.nevumi.lyrics.LrcLibClient(http, me.d3sox.nevumi.ui.NEVUMI_VERSION),
                     me.d3sox.nevumi.lyrics.NetEaseClient(http, me.d3sox.nevumi.ui.NEVUMI_VERSION))),
             releases = me.d3sox.nevumi.releases.ArtistReleases(store, me.d3sox.nevumi.releases.MusicBrainzClient(http, me.d3sox.nevumi.ui.NEVUMI_VERSION)),
-            releaseNotifier = me.d3sox.nevumi.releases.desktopReleaseNotifier(), waveforms = waveforms)
+            releaseNotifier = me.d3sox.nevumi.releases.desktopReleaseNotifier(), waveforms = waveforms,
+            sounds = me.d3sox.nevumi.playback.SongSounds(store, waveforms))
         resources += { controller.closeAndJoin() }
         option("--import-folder")?.let { controller.importSource(it) }
         val mediaControlsAvailable = try {

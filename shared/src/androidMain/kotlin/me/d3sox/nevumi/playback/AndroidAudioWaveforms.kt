@@ -7,8 +7,10 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import me.d3sox.nevumi.library.TrackSource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.sqrt
@@ -29,7 +31,28 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
 
     override suspend fun rhythm(source: TrackSource, durationMs: Long?) = cached.rhythm(source, durationMs)
 
+    override suspend fun sound(source: TrackSource, durationMs: Long): SoundProfile? {
+        if (source.kind.streams || !source.available) return null
+        return withContext(currentCoroutineContext()[WaveformPreparationContext]?.dispatcher ?: Dispatchers.IO) {
+            var listener: SoundListener? = null
+            decode(source.location, durationMs, excerpt = true) { rate, samples, count ->
+                (listener ?: SoundListener(rate).also { listener = it }).add(samples, count)
+            }
+            listener?.finish()
+        }
+    }
+
     private suspend fun decode(location: String, durationMs: Long, rhythm: Boolean): AudioAnalysis {
+        var analyzer: RhythmAnalyzer? = null
+        val analysis = decode(location, durationMs, listen = if (!rhythm) null else { rate, samples, count ->
+            (analyzer ?: RhythmAnalyzer(rate).also { analyzer = it }).add(samples, count)
+        })
+        return analysis.copy(rhythm = analyzer?.finish())
+    }
+
+    /** Hands the sound in mono to [listen]. An [excerpt] reads only [SOUND_EXCERPT_MS] from the middle. */
+    private suspend fun decode(location: String, durationMs: Long, excerpt: Boolean = false,
+        listen: ((rate: Int, samples: FloatArray, count: Int) -> Unit)?): AudioAnalysis {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -37,17 +60,17 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
             val track = (0 until extractor.trackCount).first { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
             var format = extractor.getTrackFormat(track)
             extractor.selectTrack(track)
+            val endUs = if (excerpt && durationMs > SOUND_EXCERPT_MS) (durationMs + SOUND_EXCERPT_MS) / 2 * 1_000 else Long.MAX_VALUE
+            if (endUs != Long.MAX_VALUE) extractor.seekTo((durationMs - SOUND_EXCERPT_MS) / 2 * 1_000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val energy = DoubleArray(128)
             val counts = LongArray(128)
             val envelope = SoundEnvelope()
             var samples = 0L
             var pcmSamples = ShortArray(32_768)
-            var analyzer: RhythmAnalyzer? = null
             var mono = FloatArray(16_384)
             fun accumulate(buffer: ByteBuffer, timestampUs: Long) {
                 val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                 val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                val listener = if (rhythm) analyzer ?: RhythmAnalyzer(rate).also { analyzer = it } else null
                 val encoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) format.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
                 buffer.order(ByteOrder.LITTLE_ENDIAN)
                 val bytes = when (encoding) {
@@ -61,7 +84,7 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
                     val sampleCount = pcm.remaining()
                     if (pcmSamples.size < sampleCount) pcmSamples = ShortArray(sampleCount)
                     pcm.get(pcmSamples, 0, sampleCount)
-                    if (listener != null) {
+                    if (listen != null) {
                         val frames = sampleCount / channels
                         if (mono.size < frames) mono = FloatArray(frames)
                         for (index in 0 until frames) {
@@ -69,7 +92,7 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
                             for (channel in 0 until channels) sum += pcmSamples[index * channels + channel]
                             mono[index] = sum / (32_768f * channels)
                         }
-                        listener.add(mono, frames)
+                        listen(rate, mono, frames)
                     }
                     var cursor = 0
                     val totalFrames = (durationMs * rate / 1_000).coerceAtLeast(1)
@@ -118,7 +141,7 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
                         sum += value
                         samples++
                     }
-                    if (listener != null) { single[0] = sum / channels; listener.add(single) }
+                    if (listen != null) { single[0] = sum / channels; listen(rate, single, 1) }
                 }
             }
             val mime = requireNotNull(format.getString(MediaFormat.KEY_MIME))
@@ -128,7 +151,7 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
                     currentCoroutineContext().ensureActive()
                     buffer.clear()
                     val size = extractor.readSampleData(buffer, 0)
-                    if (size < 0) break
+                    if (size < 0 || extractor.sampleTime > endUs) break
                     buffer.position(0); buffer.limit(size)
                     accumulate(buffer, extractor.sampleTime)
                     extractor.advance()
@@ -150,6 +173,7 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
                         buffer.clear()
                         val timestamp = extractor.sampleTime
                         var size = extractor.readSampleData(buffer, 0)
+                        if (timestamp > endUs) size = -1
                         inputEnded = size < 0
                         if (!inputEnded) {
                             extractor.advance()
@@ -192,7 +216,7 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
             }
             check(samples > 0)
             return AudioAnalysis(energy.indices.map { sqrt(energy[it] / counts[it].coerceAtLeast(1)).toFloat().coerceIn(0f, 1f) },
-                envelope.edges(), analyzer?.finish())
+                envelope.edges())
         } finally {
             codec?.let { runCatching { it.stop() }; it.release() }
             extractor.release()

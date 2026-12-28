@@ -220,7 +220,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
                     }
                 }
             }
-            playSimilarOption(track, state, controller) { menu = false }
+            songRadioOption(track) { menu = false }
             shareLink?.let { share -> option(shareLabel, AppIcon.SHARE, click = share) }
             val playlistIndex = playlistPosition ?: contextIndex
             if (playlistId != null && playlistIndex != null) {

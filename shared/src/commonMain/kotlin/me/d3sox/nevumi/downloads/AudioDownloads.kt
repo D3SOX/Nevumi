@@ -204,7 +204,7 @@ class AudioDownloads(
                 bytesDownloaded = bytes, lastUsedAt = Clock.System.now().toEpochMilliseconds())
             store.transaction {
                 library.importTrack(song.metadata,
-                    TrackSource("download:$trackId", SourceKind.DOWNLOAD, complete.toString()), linkTo = trackId)
+                    TrackSource("download:$trackId", SourceKind.DOWNLOAD, complete.toString(), indexedSize = bytes), linkTo = trackId)
                 store.put("download:$trackId", "downloads", record)
             }
             record

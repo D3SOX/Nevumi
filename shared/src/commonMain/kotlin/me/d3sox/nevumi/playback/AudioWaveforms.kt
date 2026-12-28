@@ -10,4 +10,6 @@ interface AudioWaveforms {
     suspend fun soundEdges(source: TrackSource): SoundEdges? = null
     /** The song's tempo, key and beats. With its [durationMs] it is analyzed when no prepared result has them yet. */
     suspend fun rhythm(source: TrackSource, durationMs: Long? = null): SongRhythm? = null
+    /** Listens to an excerpt from the middle of the song; the result is not kept here. */
+    suspend fun sound(source: TrackSource, durationMs: Long): SoundProfile? = null
 }

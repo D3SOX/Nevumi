@@ -129,6 +129,11 @@ class YouTubeMusicPagesTest {
         assertNull(YouTubeMusicPages.pageOf(response, "abcdefghijk", YouTubeCollectionKind.ARTIST))
     }
 
+    @Test fun aRadioListsTheSongsOfItsQueue() {
+        assertEquals(listOf(Triple("FGBhQbmPwH8", "One More Time", "Daft Punk"), Triple("7nVctvQVz0U", "The Fate of Ophelia", "Taylor Swift")),
+            YouTubeMusicPages.radioOf(response("next")).map { Triple(it.videoId, it.title, it.artist) })
+    }
+
     @Test fun lengthsReadMinutesAndHours() {
         assertEquals(227_000, YouTubeMusicPages.duration("3:47"))
         assertEquals(3_723_000, YouTubeMusicPages.duration("1:02:03"))

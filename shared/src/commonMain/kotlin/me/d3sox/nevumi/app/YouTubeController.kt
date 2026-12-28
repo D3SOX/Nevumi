@@ -11,9 +11,12 @@ import kotlinx.coroutines.sync.withLock
 import me.d3sox.nevumi.artwork.ArtworkLibrary
 import me.d3sox.nevumi.library.LocalFolderRules
 import me.d3sox.nevumi.library.MusicLibrary
+import me.d3sox.nevumi.library.SongCredits
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.TrackMetadata
 import me.d3sox.nevumi.library.TrackSource
+import me.d3sox.nevumi.library.artistSplitting
+import me.d3sox.nevumi.library.workTitle
 import me.d3sox.nevumi.library.youTubeVideoId
 import me.d3sox.nevumi.playlists.Playlist
 import me.d3sox.nevumi.playlists.Playlists
@@ -63,7 +66,7 @@ class YouTubeController internal constructor(private val context: ControllerCont
         downloads?.let { service -> context.scope.launch {
             service.completed.collect { job ->
                 val trackId = job.trackId
-                if (trackId != null) streamed.linkTo(trackId, "youtube:${job.track.videoId}") { libraryController.linkTracks(trackId, it).join() }
+                if (trackId != null) streamed.linkTo(trackId, YOUTUBE_SOURCE + job.track.videoId) { libraryController.linkTracks(trackId, it).join() }
                 context.mutableNotices.tryEmit(if (trackId != null) ActionNotice(Res.string.notice_soundcloud_added, arguments = listOf(job.tags.title),
                     play = { queueController.playTrack(trackId, listOf(trackId), 0, "YouTube") })
                     else ActionNotice(Res.string.notice_soundcloud_saved_outside, ActionDestination.YOUTUBE_DOWNLOADS, arguments = listOf(job.tags.title),
@@ -110,6 +113,32 @@ class YouTubeController internal constructor(private val context: ControllerCont
         requireEnabled()
         return source().browse(link)
     }
+
+    /**
+     * YouTube Music's radio for the song [metadata] describes, or for [videoId] when that is known, beginning with the song itself. Empty while
+     * YouTube is turned off or out of reach, or when it does not have the song.
+     */
+    internal suspend fun radio(metadata: TrackMetadata?, videoId: String?): List<YouTubeTrack> {
+        val source = source?.takeIf { context.state.value.preferences.youTube } ?: return emptyList()
+        return try { (videoId ?: metadata?.let { findSong(source, it) })?.let { source.radio(it) }.orEmpty() }
+            catch (error: Exception) { rethrowCancellation(error); emptyList() }
+    }
+
+    /** The video ID of a song on YouTube Music. A result that is another song gives none, as its radio would play other music. */
+    private suspend fun findSong(source: YouTubeSource, metadata: TrackMetadata): String? {
+        val splitting = context.state.value.preferences.artistSplitting()
+        val credits = SongCredits(splitting)
+        val artist = splitting.names(metadata).firstOrNull().orEmpty()
+        val work = workTitle(metadata.title)
+        return source.search("$artist ${metadata.title}".trim()).results.filterIsInstance<YouTubeTrack>().firstOrNull { result ->
+            val (title, by) = result.suggestedTags()
+            // One of them may name more, such as a featured artist or a remaster.
+            work.isNotEmpty() && workTitle(title) == work && credits.match(metadata, by)
+        }?.videoId
+    }
+
+    /** Lets the app show and queue [tracks], which stay out of the library, before [publish] lists them; their covers follow afterwards. */
+    internal suspend fun stream(tracks: List<YouTubeTrack>, publish: () -> Unit) = saveArtwork(tracks, libraryTracks(tracks)) { publish() }
 
     suspend fun browseYouTubeMore(continuation: YouTubeContinuation): YouTubePage {
         requireEnabled()
@@ -303,7 +332,7 @@ class YouTubeController internal constructor(private val context: ControllerCont
 
     private fun YouTubeTrack.streamed(): StreamedSong {
         val (title, artist) = suggestedTags()
-        return StreamedSong(TrackMetadata(title, artist, durationMs = durationMs), TrackSource("youtube:$videoId", SourceKind.YOUTUBE, videoId), artworkUrl)
+        return StreamedSong(TrackMetadata(title, artist, durationMs = durationMs), TrackSource(YOUTUBE_SOURCE + videoId, SourceKind.YOUTUBE, videoId), artworkUrl)
     }
 
     private suspend fun libraryTracks(tracks: List<YouTubeTrack>): List<String> = streamed.import(tracks.map { it.streamed() })

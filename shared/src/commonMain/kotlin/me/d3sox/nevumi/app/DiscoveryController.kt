@@ -1,11 +1,11 @@
 package me.d3sox.nevumi.app
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.Track
+import me.d3sox.nevumi.library.TrackSource
 import me.d3sox.nevumi.library.artistSplitting
 import me.d3sox.nevumi.navidrome.ServerDiscovery
 import me.d3sox.nevumi.navidrome.ServerSong
@@ -26,7 +26,7 @@ data class LibraryArtist(val name: String, val tab: me.d3sox.nevumi.library.Libr
 data class ArtistDiscovery(val biography: String = "", val lastFmUrl: String? = null, val similarInLibrary: List<LibraryArtist> = emptyList(),
     val similarElsewhere: List<String> = emptyList(), val topSongs: List<Track> = emptyList())
 
-/** Finds music related to an artist or a song through the music server and plays what of it the library has. */
+/** Finds music related to an artist through the music server and plays what of it the library has. */
 class DiscoveryController internal constructor(private val context: ControllerContext, private val queueController: QueueController,
     private val discovery: ServerDiscovery?) {
 
@@ -54,23 +54,15 @@ class DiscoveryController internal constructor(private val context: ControllerCo
             .takeUnless { it.biography.isBlank() && it.similarInLibrary.isEmpty() && it.similarElsewhere.isEmpty() && it.topSongs.isEmpty() }
     }
 
-    fun playSimilarToTrack(trackId: String): Job = context.action(serialized = false) {
-        val track = context.state.value.tracks.firstOrNull { it.id == trackId } ?: return@action
-        val serverId = discovery?.serverId()
-        val songId = serverId?.let { id -> track.sources.firstNotNullOfOrNull { it.serverSongId(id) } }
-        val similar = songId?.let { discovery.similarToSong(it) }
-        play(similar, serverId, getString(Res.string.discovery_similar_to, track.metadata.title), excluded = track.id)
-    }
-
     fun playSimilarToArtist(artistName: String): Job = context.action(serialized = false) {
         val serverId = discovery?.serverId()
         val similar = serverId?.let { discovery.similarToArtist(artistName, serverSongIds(context.state.value.tracks, it, artistName)) }
         play(similar, serverId, getString(Res.string.discovery_similar_to, artistName))
     }
 
-    private suspend fun play(similar: List<ServerSong>?, serverId: String?, contextName: String, excluded: String? = null) {
+    private suspend fun play(similar: List<ServerSong>?, serverId: String?, contextName: String) {
         val songs = serverId?.let { librarySongs(context.state.value.tracks, it) }.orEmpty()
-        val ids = similar.orEmpty().mapNotNull { songs[it.id]?.id }.filter { it != excluded }.distinct()
+        val ids = similar.orEmpty().mapNotNull { songs[it.id]?.id }.distinct()
         if (ids.isEmpty()) return context.confirm(Res.string.discovery_nothing_similar)
         queueController.playTrack(ids.first(), ids, 0, contextName).join()
         // playTrack may only ask for confirmation or report a failure in the app state; only a started queue gets a notice.
@@ -80,16 +72,17 @@ class DiscoveryController internal constructor(private val context: ControllerCo
             ActionDestination.QUEUE, arguments = listOf(ids.size))
     }
 
-    private fun me.d3sox.nevumi.library.TrackSource.serverSongId(serverId: String) =
-        id.takeIf { kind == SourceKind.SERVER && it.startsWith("server:$serverId:") }?.removePrefix("server:$serverId:")
-
-    /** Maps the connected server's song IDs to the library tracks that hold them. */
-    private fun librarySongs(tracks: List<Track>, serverId: String): Map<String, Track> =
-        tracks.flatMap { track -> track.sources.mapNotNull { it.serverSongId(serverId) }.map { it to track } }.toMap()
-
     private fun serverSongIds(tracks: List<Track>, serverId: String, artistName: String) =
         // The server falls back to the song's main artist, so a song only featuring the artist would describe someone else.
         context.state.value.preferences.artistSplitting().let { splitting -> tracks.filter { track -> splitting.names(track.metadata).firstOrNull()?.equals(artistName, ignoreCase = true) == true ||
             track.metadata.albumArtist.equals(artistName, ignoreCase = true) }
             .flatMap { track -> track.sources.mapNotNull { it.serverSongId(serverId) } }.take(1) }
 }
+
+/** The song's ID on the server [serverId], or null when this is no copy there. */
+internal fun TrackSource.serverSongId(serverId: String) =
+    id.takeIf { kind == SourceKind.SERVER && it.startsWith("server:$serverId:") }?.removePrefix("server:$serverId:")
+
+/** Maps the connected server's song IDs to the library tracks that hold them. */
+internal fun librarySongs(tracks: List<Track>, serverId: String): Map<String, Track> =
+    tracks.flatMap { track -> track.sources.mapNotNull { it.serverSongId(serverId) }.map { it to track } }.toMap()

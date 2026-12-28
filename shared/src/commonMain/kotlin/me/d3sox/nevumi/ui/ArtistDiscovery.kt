@@ -14,15 +14,12 @@ import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.LibraryTab
-import me.d3sox.nevumi.library.SourceKind
-import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.artistSplitting
 import me.d3sox.nevumi.resources.Res
 import me.d3sox.nevumi.resources.discovery_about
 import me.d3sox.nevumi.resources.discovery_not_in_library
 import me.d3sox.nevumi.resources.discovery_open_last_fm
 import me.d3sox.nevumi.resources.discovery_play_similar
-import me.d3sox.nevumi.resources.discovery_play_similar_songs
 import me.d3sox.nevumi.resources.discovery_show_less
 import me.d3sox.nevumi.resources.discovery_show_more
 import me.d3sox.nevumi.resources.discovery_similar_artists
@@ -94,14 +91,4 @@ internal fun ArtistDiscovery(artist: String, tab: LibraryTab, state: AppState, c
             }
         }
     }
-}
-
-/** Adds "Play similar songs" to a song's menu when the song is on the connected server. */
-@Composable
-internal fun MutableList<TrackOption>.playSimilarOption(track: Track, state: AppState, controller: MusicController, dismiss: () -> Unit) {
-    val serverId = state.server?.serverId ?: return
-    if (track.sources.none { it.kind == SourceKind.SERVER && it.id.startsWith("server:$serverId:") }) return
-    add(TrackOption(stringResource(Res.string.discovery_play_similar_songs), AppIcon.RECOMMENDATIONS) {
-        dismiss(); controller.discoveryController.playSimilarToTrack(track.id)
-    })
 }

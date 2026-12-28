@@ -799,6 +799,9 @@ class OfflineMusicTest {
             assertEquals(DownloadStatus.COMPLETE to 8L, record.status to record.sizeBytes)
             assertContentEquals(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), Files.readAllBytes(Path.of(record.path!!)))
             assertEquals(false, Files.exists(old))
+            assertEquals(8, library.findTrack(track.id)!!.sources.single { it.kind == SourceKind.DOWNLOAD }.indexedSize, "What was learned from the old file no longer counts")
+            val local = library.importTrack(track.metadata, TrackSource("local:song", SourceKind.LOCAL, "/song.mp3", available = false))
+            assertEquals(8, library.linkTracks(local.id, track.id).sources.single { it.kind == SourceKind.DOWNLOAD }.indexedSize)
         } finally { worker.closeAndJoin(); http.close(); store.close(); directory.toFile().deleteRecursively() }
     }
 

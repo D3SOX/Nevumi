@@ -132,6 +132,11 @@ class NewPipeYouTube : YouTubeSource, AutoCloseable {
         return extract { YouTubeMusicPages.page(videoId, kind) }
     }
 
+    override suspend fun radio(videoId: String): List<YouTubeTrack> {
+        require(videoId.matches(VIDEO_ID)) { "This is not a YouTube video" }
+        return extract { YouTubeMusicPages.radio(videoId) }
+    }
+
     override suspend fun browseMore(continuation: YouTubeContinuation): YouTubePage = extract { YouTubeMusicPages.more(continuation) }
 
     override suspend fun audio(videoId: String, fresh: Boolean): YouTubeAudio {

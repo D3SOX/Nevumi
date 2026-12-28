@@ -85,7 +85,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
     // New songs on the server appear by themselves while the app is in use.
     LaunchedEffect(focused) { while (focused) { controller.checkServerLibrary(); delay(5.minutes) } }
     val waveformReader = audioWaveforms ?: rememberAudioWaveforms()
-    val waveforms = remember(waveformReader) { me.d3sox.nevumi.playback.PreparedAudioWaveforms(waveformReader) }
+    val waveforms = remember(waveformReader) { me.d3sox.nevumi.playback.PreparedAudioWaveforms(waveformReader, sounds = controller.sounds) }
     DisposableEffect(waveforms) {
         controller.waveformPreparation.value = waveforms
         onDispose { controller.waveformPreparation.compareAndSet(waveforms, null); waveforms.close() }

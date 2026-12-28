@@ -65,13 +65,29 @@ internal object YouTubeMusicPages {
      * uploading channel and, for a song, its album.
      */
     fun pageOf(response: JsonObject, videoId: String, kind: YouTubeCollectionKind): YouTubeCollection? {
-        val video = response.path("contents", "singleColumnMusicWatchNextResultsRenderer", "tabbedRenderer", "watchNextTabbedResultsRenderer")
-            .array("tabs").firstOrEmpty().path("tabRenderer", "content", "musicQueueRenderer", "content", "playlistPanelRenderer")
-            .array("contents").map { it.obj("playlistPanelVideoRenderer") }.firstOrNull { it.string("videoId") == videoId } ?: return null
+        val video = queue(response).firstOrNull { it.string("videoId") == videoId } ?: return null
         return video.obj("longBylineText").array("runs").firstNotNullOfOrNull { run ->
             collection(run.obj("navigationEndpoint"), run.string("text").orEmpty().trim(), "", null)?.takeIf { it.kind == kind }
         }
     }
+
+    /** The songs of the queue in [response]. */
+    private fun queue(response: JsonObject): List<JsonObject> =
+        response.path("contents", "singleColumnMusicWatchNextResultsRenderer", "tabbedRenderer", "watchNextTabbedResultsRenderer")
+            .array("tabs").firstOrEmpty().path("tabRenderer", "content", "musicQueueRenderer", "content", "playlistPanelRenderer")
+            .array("contents").map { it.obj("playlistPanelVideoRenderer") }
+
+    /** The radio of [videoId] is a playlist that YouTube Music only shows as a queue. */
+    fun radio(videoId: String): List<YouTubeTrack> =
+        radioOf(request("next", mapOf("videoId" to videoId, "playlistId" to "RDAMVM$videoId", "params" to "wAEB")))
+
+    fun radioOf(response: JsonObject): List<YouTubeTrack> = queue(response).mapNotNull { video ->
+        // YouTube lists songs it does not play in this country without letting them play.
+        if ("unplayableText" in video) return@mapNotNull null
+        val type = video.path("navigationEndpoint", "watchEndpoint", "watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig").string("musicVideoType")
+        YouTubeTrack(video.string("videoId") ?: return@mapNotNull null, text(video.obj("title")), text(video.obj("longBylineText")).substringBefore(" • "),
+            duration(text(video.obj("lengthText"))) ?: 0, largest(video.obj("thumbnail")), song = type == "MUSIC_VIDEO_TYPE_ATV")
+    }.distinctBy { it.videoId }
 
     fun more(continuation: YouTubeContinuation): YouTubePage {
         val next = continuation.value as? Next ?: throw IllegalArgumentException("This page cannot continue")

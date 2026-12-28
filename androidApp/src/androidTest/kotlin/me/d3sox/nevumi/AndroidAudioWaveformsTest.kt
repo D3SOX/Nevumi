@@ -77,6 +77,26 @@ class AndroidAudioWaveformsTest {
         } finally { file.delete() }
     }
 
+    @Test fun theSoundOfASongIsHeardInItsMiddle() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        for ((name, durationMs) in listOf("waveform-four-minutes.mp3" to 240_000L, "waveform-long.flac" to 600_000L)) {
+            val file = File(context.cacheDir, "sound-${UUID.randomUUID()}-$name")
+            try {
+                instrumentation.context.assets.open(name).use { input -> file.outputStream().use { input.copyTo(it) } }
+                val source = TrackSource("sound:${file.name}", SourceKind.LOCAL, file.toURI().toString())
+                val start = System.nanoTime()
+                assertNotNull(name, withTimeout(10_000) { AndroidAudioWaveforms(context).sound(source, durationMs) })
+                println("Sound of $name: ${(System.nanoTime() - start) / 1_000_000}ms")
+            } finally { file.delete() }
+        }
+        val short = File(context.cacheDir, "sound-${UUID.randomUUID()}.mp3")
+        try {
+            instrumentation.context.assets.open("waveform.mp3").use { input -> short.outputStream().use { input.copyTo(it) } }
+            assertNull("Less than a second says nothing about a song", AndroidAudioWaveforms(context).sound(TrackSource("short", SourceKind.LOCAL, short.toURI().toString()), 800))
+        } finally { short.delete() }
+    }
+
     @Test fun commonFormatsPreserveTheAudibleQuietAndLoudSections() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext

@@ -68,9 +68,9 @@ class ArtworkLibrary(private val directory: String) {
         coverIdsStored(key(trackId), ids)
     }
 
-    /** Stores an image from elsewhere. The song's server cover ID stays, so a refresh downloads that cover only once it changes. */
-    suspend fun save(trackId: String, original: ByteArray) = storedPaths().writes.withLock { withContext(Dispatchers.IO) {
-        store(trackId, artworkPreview(original))
+    /** Stores an image from elsewhere. The song's server cover ID stays, so a refresh downloads that cover only once it changes. Without [replace], an image the song already has stays. */
+    suspend fun save(trackId: String, original: ByteArray, replace: Boolean = true) = storedPaths().writes.withLock { withContext(Dispatchers.IO) {
+        if (replace || storedPath(trackId) == null) store(trackId, artworkPreview(original))
     } }
 
     private fun key(trackId: String) = trackId.encodeUtf8().sha256().hex()

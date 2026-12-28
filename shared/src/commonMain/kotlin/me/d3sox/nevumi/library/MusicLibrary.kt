@@ -459,7 +459,8 @@ class MusicLibrary(private val store: MusicStore) {
         val sources = (keep.sources + other.sources).distinctBy { it.id }
         val linked = keep.copy(sources = sources.filterNot { it.kind == SourceKind.DOWNLOAD } +
             if (downloaded?.status == DownloadStatus.COMPLETE && downloaded.path != null)
-                listOf(TrackSource("download:$keepId", SourceKind.DOWNLOAD, downloaded.path)) else emptyList(), favorite = keep.favorite || other.favorite,
+                listOf(TrackSource("download:$keepId", SourceKind.DOWNLOAD, downloaded.path,
+                    indexedSize = sources.firstOrNull { it.kind == SourceKind.DOWNLOAD && it.location == downloaded.path }?.indexedSize ?: 0)) else emptyList(), favorite = keep.favorite || other.favorite,
             addedAt = minOf(keep.addedAt, other.addedAt), rating = keep.rating.takeIf { it > 0 } ?: other.rating)
         store.put("track:$keepId", "tracks", linked)
         linked.sources.forEach { source -> store.put("source-owner:${source.id}", "source-owners", SourceOwner(keepId)) }
