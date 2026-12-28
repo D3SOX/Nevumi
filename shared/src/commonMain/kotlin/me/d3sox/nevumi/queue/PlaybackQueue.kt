@@ -81,8 +81,9 @@ data class QueueSnapshot(
     val currentTrackId: String? get() = entries.getOrNull(currentIndex)?.trackId
     /** Where the entry with [entryId] was played or added from, falling back to where the queue was played from. */
     fun originOf(entryId: String?): QueueOrigin? = entries.getOrNull(indexOf(entryId))?.origin ?: origin
-    val upNext: List<QueueEntry> get() = entries.drop(currentIndex + 1).filter { it.section == QueueSection.MANUAL }
-    val context: List<QueueEntry> get() = entries.drop(currentIndex + 1).filter { it.section == QueueSection.CONTEXT }
+    val upNext: List<QueueEntry> get() = upcoming(QueueSection.MANUAL)
+    val context: List<QueueEntry> get() = upcoming(QueueSection.CONTEXT)
+    fun upcoming(section: QueueSection): List<QueueEntry> = entries.drop(currentIndex + 1).filter { it.section == section }
 }
 
 private data class DecodedQueue(val revision: Long, val json: String?, val snapshot: QueueSnapshot, val verified: Boolean)
@@ -203,11 +204,12 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
             unshuffledEntryIds = current.unshuffledEntryIds ?: current.entries.map { it.id }, albumShuffled = true))
     }
 
-    /** Puts what plays after Up next into the order of [arranged], which turning shuffle off undoes like a shuffle. */
-    suspend fun arrange(arranged: List<QueueEntry>) = store.transaction {
+    /** Puts the upcoming songs of [section] into the order of [arranged]; see [QueueSnapshot.arranged]. */
+    suspend fun arrange(arranged: List<QueueEntry>, section: QueueSection) = store.transaction {
         val current = snapshot()
-        require(arranged.size == current.context.size && arranged.toSet() == current.context.toSet()) { "The queue changed meanwhile" }
-        write(current.arranged(arranged))
+        val upcoming = current.upcoming(section)
+        require(arranged.size == upcoming.size && arranged.toSet() == upcoming.toSet()) { "The queue changed meanwhile" }
+        write(current.arranged(arranged, section))
     }
 
     suspend fun save(name: String, select: Boolean = false, kind: SavedQueueKind = SavedQueueKind.LIVE): SavedQueue = store.transaction {
@@ -424,9 +426,18 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
     }
 }
 
-/** This queue with what plays after Up next in the order of [context]. */
-internal fun QueueSnapshot.arranged(context: List<QueueEntry>) = copy(entries = entries.take((currentIndex + 1).coerceAtLeast(0)) + upNext + context,
-    unshuffledEntryIds = unshuffledEntryIds ?: entries.map { it.id }, albumShuffled = false)
+/**
+ * This queue with the upcoming songs of [section] in the order of [songs]. Turning shuffle off undoes that for what plays
+ * after Up next. Shuffle leaves Up next alone, so there the new order stays, as when songs are dragged.
+ */
+internal fun QueueSnapshot.arranged(songs: List<QueueEntry>, section: QueueSection): QueueSnapshot {
+    val played = entries.take((currentIndex + 1).coerceAtLeast(0))
+    if (section == QueueSection.CONTEXT) return copy(entries = played + upNext + songs,
+        unshuffledEntryIds = unshuffledEntryIds ?: entries.map { it.id }, albumShuffled = false)
+    val ids = songs.mapTo(HashSet()) { it.id }
+    val order = songs.iterator()
+    return copy(entries = played + songs + context, unshuffledEntryIds = unshuffledEntryIds?.map { if (it in ids) order.next().id else it })
+}
 
 private fun QueueSnapshot.recoveryContents(): List<Any?> {
     val indices = entries.withIndex().associate { it.value.id to it.index }

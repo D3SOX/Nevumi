@@ -24,6 +24,7 @@ import me.d3sox.nevumi.navidrome.NavidromeConnection
 import me.d3sox.nevumi.navidrome.ServerProfile
 import me.d3sox.nevumi.library.LocalSources
 import me.d3sox.nevumi.queue.QueueAction
+import me.d3sox.nevumi.queue.QueueSection
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.d3sox.nevumi.downloads.OfflineMusic
@@ -431,7 +432,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     fun shuffleStart(trackIds: List<String>) = queueController.shuffleStart(trackIds)
     fun setQueueRepeat(mode: RepeatMode, playCount: Int? = null) = queueController.setQueueRepeat(mode, playCount)
     fun shuffleQueueAlbums() = queueController.shuffleQueueAlbums()
-    fun sortQueueForMixing() = queueController.sortQueueForMixing()
+    fun sortQueueForMixing(section: QueueSection) = queueController.sortQueueForMixing(section)
     fun cancelPlaybackConfirmation() = queueController.cancelPlaybackConfirmation()
     fun acceptPlaybackConfirmation() = queueController.acceptPlaybackConfirmation()
     fun loadSavedQueue(id: String, confirmed: Boolean = false): kotlinx.coroutines.Job = queueController.loadSavedQueue(id, confirmed)

@@ -83,7 +83,10 @@ import me.d3sox.nevumi.resources.player_reorder
 import me.d3sox.nevumi.resources.player_scroll_queue
 import me.d3sox.nevumi.resources.player_show_all
 import me.d3sox.nevumi.resources.player_show_less
+import me.d3sox.nevumi.resources.player_sort
 import me.d3sox.nevumi.resources.player_sort_for_mixing
+import me.d3sox.nevumi.resources.player_sort_up_next_text
+import me.d3sox.nevumi.resources.player_sort_up_next_title
 import me.d3sox.nevumi.resources.player_this_song
 import me.d3sox.nevumi.resources.player_time_remaining
 import me.d3sox.nevumi.resources.player_track_options
@@ -150,6 +153,7 @@ internal class QueueListState(rows: List<QueueRow>, replacements: Int, historyLi
     var jump by mutableStateOf<String?>(null)
     var exporting by mutableStateOf<QueueSnapshot?>(null)
     var clearMenu by mutableStateOf(false)
+    var sortingUpNext by mutableStateOf(false)
 
     fun previousTrackLimit(preferences: MusicSettings) = previousTrackLimit(preferences, expandedHistory)
 }
@@ -321,17 +325,24 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                             // A nonzero layout target keeps reordering stable while the heading is hidden.
                             if (row.label.isEmpty()) Spacer(Modifier.fillMaxWidth().height(1.dp).testTag(row.key))
                             else {
-                            val sortable = row.section == QueueSection.CONTEXT && state.preferences.automix && state.queue.context.size > 1
+                            val sortable = row.section != null && state.preferences.automix && state.queue.upcoming(row.section).size > 1
                             Row(Modifier.fillMaxWidth().testTag(row.key).padding(horizontal = 24.dp, vertical = if (sortable) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(row.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-                                    maxLines = if (sortable) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+                                Column(Modifier.weight(1f)) {
+                                    Text(row.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                                        maxLines = if (sortable) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+                                    // Beside the button there is no room for the time on narrow screens.
+                                    if (sortable && row.section == QueueSection.MANUAL) ManualQueueTime(controller)
+                                }
                                 if (row.key == "queue:previous" && (queueList.expandedHistory || state.queue.currentIndex > state.preferences.previousQueueTrackLimit)) {
                                     TextButton(onClick = { queueList.expandedHistory = !queueList.expandedHistory }) {
                                         Text(if (queueList.expandedHistory) stringResource(Res.string.player_show_less) else stringResource(Res.string.player_show_all, state.queue.currentIndex))
                                     }
                                 }
-                                if (row.section == QueueSection.MANUAL) ManualQueueTime(controller)
-                                if (sortable) TextButton(onClick = { controller.sortQueueForMixing() }) { Text(stringResource(Res.string.player_sort_for_mixing)) }
+                                if (!sortable && row.section == QueueSection.MANUAL) ManualQueueTime(controller)
+                                if (sortable) TextButton(onClick = {
+                                    // The listener put Up next in this order, so it only changes after asking.
+                                    if (row.section == QueueSection.MANUAL) queueList.sortingUpNext = true else controller.sortQueueForMixing(QueueSection.CONTEXT)
+                                }) { Text(stringResource(Res.string.player_sort_for_mixing)) }
                             }
                             }
                             }
@@ -457,6 +468,11 @@ internal fun QueueDialogs(state: AppState, controller: MusicController, queueLis
         confirmButton = { Button(onClick = { controller.clearQueue(selection); queueList.clearing = null }) {
             Icon(AppIcon.CLEAR_QUEUE.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.clear))
         } }, dismissButton = { TextButton(onClick = { queueList.clearing = null }) { Text(stringResource(Res.string.cancel)) } }) }
+    if (queueList.sortingUpNext) AlertDialog(onDismissRequest = { queueList.sortingUpNext = false }, icon = { Icon(AppIcon.AUTOMIX.vector, null) },
+        title = { Text(stringResource(Res.string.player_sort_up_next_title)) }, text = { Text(stringResource(Res.string.player_sort_up_next_text)) },
+        confirmButton = { Button(onClick = { controller.sortQueueForMixing(QueueSection.MANUAL); queueList.sortingUpNext = false }) {
+            Text(stringResource(Res.string.player_sort))
+        } }, dismissButton = { TextButton(onClick = { queueList.sortingUpNext = false }) { Text(stringResource(Res.string.cancel)) } })
     queueList.exporting?.let { QueueExportDialog(it, it.contextName, controller) { queueList.exporting = null } }
 }
 

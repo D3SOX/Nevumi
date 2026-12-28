@@ -211,30 +211,33 @@ class QueueController internal constructor(private val context: ControllerContex
         if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(snapshot))
         context.update { it.copy(queue = snapshot) }
     }
-    /** Orders what plays after Up next so each song mixes well into the next, by what is known of their beats so far. */
-    fun sortQueueForMixing() = context.action(serialized = false) {
+    /** Orders the upcoming songs of [section] so each mixes well into the next, by what is known of their beats so far. */
+    fun sortQueueForMixing(section: QueueSection) = context.action(serialized = false) {
         val catalog = context.state.value.tracks.associateBy { it.id }
         // Reading them takes a moment, in which the next song may start, so the queue is only locked afterwards.
         val asked = queue.snapshot()
-        val rhythms = (asked.context.map { it.trackId } + listOfNotNull(asked.upNext.lastOrNull()?.trackId ?: asked.currentTrackId)).distinct()
+        val rhythms = (asked.upcoming(section).map { it.trackId } + listOfNotNull(asked.trackBefore(section))).distinct()
             .mapNotNull { id -> catalog[id]?.let { track -> rhythm(track)?.let { id to it } } }.toMap()
         context.operations.withLock {
             val now = queue.snapshot()
-            require(now.selectedSavedQueueId == asked.selectedSavedQueueId && asked.context.toSet().containsAll(now.context)) { "The queue changed meanwhile" }
-            arrangeForMixing(now, rhythms)
+            require(now.selectedSavedQueueId == asked.selectedSavedQueueId && asked.upcoming(section).toSet().containsAll(now.upcoming(section))) { "The queue changed meanwhile" }
+            arrangeForMixing(now, section, rhythms)
         }
     }
-    private suspend fun arrangeForMixing(before: QueueSnapshot, rhythms: Map<String, SongRhythm>) {
-        // The songs of Up next play first, so the order starts from the last of them.
-        val first = rhythms[before.upNext.lastOrNull()?.trackId ?: before.currentTrackId]
-        val unknown = before.context.count { rhythms[it.trackId]?.beats == null }
-        if (before.context.size - unknown < 2) return context.confirm(Res.string.notice_mix_order_unknown)
-        val order = mixOrder(first, before.context) { rhythms[it.trackId] }
-        val playable = if (playback.queueLoaded) playback.playableQueue(before.arranged(order)) else null
+    /** The song that plays right before the upcoming songs of [section]; those of Up next play before the others. */
+    private fun QueueSnapshot.trackBefore(section: QueueSection) =
+        (if (section == QueueSection.CONTEXT) upNext.lastOrNull()?.trackId else null) ?: currentTrackId
+    private suspend fun arrangeForMixing(before: QueueSnapshot, section: QueueSection, rhythms: Map<String, SongRhythm>) {
+        val songs = before.upcoming(section)
+        val first = rhythms[before.trackBefore(section)]
+        val unknown = songs.count { rhythms[it.trackId]?.beats == null }
+        if (songs.size - unknown < 2) return context.confirm(Res.string.notice_mix_order_unknown)
+        val order = mixOrder(first, songs) { rhythms[it.trackId] }
+        val playable = if (playback.queueLoaded) playback.playableQueue(before.arranged(order, section)) else null
         // Both take a while in a long queue. A song that started meanwhile is no longer one of those to sort.
-        val started = engine.status.value.entryId?.takeIf { id -> playable != null && before.context.any { it.id == id } }
-        if (started != null) { queue.select(started); return arrangeForMixing(queue.snapshot(), rhythms) }
-        queue.arrange(order)
+        val started = engine.status.value.entryId?.takeIf { id -> playable != null && songs.any { it.id == id } }
+        if (started != null) { queue.select(started); return arrangeForMixing(queue.snapshot(), section, rhythms) }
+        queue.arrange(order, section)
         playable?.let(engine::updateQueue)
         val snapshot = queue.snapshot()
         context.update { it.copy(queue = snapshot) }
