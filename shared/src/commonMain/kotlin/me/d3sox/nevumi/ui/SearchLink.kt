@@ -10,5 +10,6 @@ private val links = Regex("""(?<![\w./@-])(?:https?://)?((?:(?:www|m|music)\.)?y
 internal fun searchLink(text: String): SearchLink? {
     val (host, path) = links.find(text)?.destructured ?: return null
     val source = if (host.endsWith("soundcloud.com", ignoreCase = true)) SearchSource.SOUNDCLOUD else SearchSource.YOUTUBE
-    return SearchLink(source, "https://${host.lowercase()}${path.trimEnd('.', ',', ';', ':', '!', '?', ')', '>', '"', '\'', '”')}")
+    // Punctuation after an address belongs to the text around it; the listed characters can end an address.
+    return SearchLink(source, "https://${host.lowercase()}${path.trimEnd { !it.isLetterOrDigit() && it !in "/-_=" }}")
 }

@@ -86,6 +86,8 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
     var type by rememberSaveable { mutableStateOf(SearchType.ALL) }
     // The library category to return to after searching another source.
     var libraryType by rememberSaveable { mutableStateOf(SearchType.ALL) }
+    // What was searched before a pasted link picked its source; null once the user picks one.
+    var typeBeforeLink by rememberSaveable { mutableStateOf<SearchType?>(null) }
     var openedType by rememberSaveable { mutableStateOf<SearchType?>(null) }
     // Results of other sources stay while search is open, so switching sources or kinds does not search again.
     val youTubeSearches = rememberSaveable(saver = YouTubeSearches.Saver) { YouTubeSearches() }
@@ -108,7 +110,14 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
             openedId = null
             // Only a new link picks its source, so the user can still go back to the library or another source with it.
             val pasted = searchLink(value.text)
-            if (pasted != null && pasted != searchLink(search.text) && pasted.source in sources) type = requireNotNull(pasted.source.type)
+            if (pasted == null) {
+                // Without its link, other text must not go to a source the user never picked.
+                typeBeforeLink?.let { type = it }
+                typeBeforeLink = null
+            } else if (pasted != searchLink(search.text) && pasted.source in sources && type != pasted.source.type) {
+                typeBeforeLink = typeBeforeLink ?: type
+                type = requireNotNull(pasted.source.type)
+            }
         }
         search = value
     }
@@ -143,7 +152,7 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
                 if (openedPage != null || dismiss != null) AppIconButton(AppIcon.BACK, stringResource(Res.string.sources_close_search)) { stopTyping(); if (openedPage != null) openedId = null else dismiss?.invoke() }
                 TextField(search, { edit(it.joinLines()) }, placeholder = { Text(searchLabel) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { stopTyping() }),
-                    trailingIcon = { if (query.isNotEmpty()) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.sources_clear_search)) { search = TextFieldValue(); openedId = null } },
+                    trailingIcon = { if (query.isNotEmpty()) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.sources_clear_search)) { edit(TextFieldValue()) } },
                     modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = searchLabel })
                 if (onSettings != null) AppIconButton(AppIcon.SETTINGS, stringResource(Res.string.settings)) { stopTyping(); onSettings() }
                 // Each new request, such as Ctrl+F while search is open, puts the cursor back in the field.
@@ -163,9 +172,9 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val source = SearchSource.entries.firstOrNull { it.type == type } ?: SearchSource.LIBRARY
                 // A source turned off while chosen gives the search back to the library.
-                LaunchedEffect(source in sources) { if (source !in sources) type = libraryType }
+                LaunchedEffect(source in sources) { if (source !in sources) { type = libraryType; typeBeforeLink = null } }
                 SearchSourcePicker(sources, source) { picked ->
-                    type = picked.type ?: libraryType; selection.clear(); stopTyping()
+                    type = picked.type ?: libraryType; typeBeforeLink = null; selection.clear(); stopTyping()
                 }
                 if (source == SearchSource.LIBRARY) OverflowChipRow(SearchType.entries.filter { it.tab != null || it == SearchType.ALL }, type,
                     { stringResource(it.label) }, { "search-type:${it.name}" }) { category ->

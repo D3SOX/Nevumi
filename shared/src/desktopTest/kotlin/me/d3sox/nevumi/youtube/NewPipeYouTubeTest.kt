@@ -3,8 +3,20 @@ package me.d3sox.nevumi.youtube
 import kotlinx.coroutines.sync.Mutex
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class NewPipeYouTubeTest {
+    @Test fun onlyYouTubeAddressesNameAPage() {
+        NewPipeYouTube().use { youTube ->
+            val channel = "UC0123456789012345678901"
+            listOf("https://www.youtube.com/channel/$channel", "https://music.youtube.com/channel/$channel?si=a", "youtube.com/channel/$channel")
+                .forEach { assertEquals(channel, youTube.browseId(it), it) }
+            assertEquals("VLPLabcdefghij", youTube.browseId("https://www.youtube.com/playlist?list=PLabcdefghij"))
+            listOf("https://notyoutube.com/channel/$channel", "https://example.org/youtube.com/channel/$channel",
+                "https://example.org/?u=https://youtube.com/channel/$channel").forEach { assertNull(youTube.browseId(it), it) }
+        }
+    }
+
     @Test fun rememberingAVideoForgetsExpiredAddressesAndIdleLookups() {
         NewPipeYouTube().use { youTube ->
             val audio = YouTubeAudio("https://media.test/a", "audio/mp4", 1, 128)

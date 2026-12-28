@@ -198,8 +198,12 @@ class NewPipeYouTube : YouTubeSource, AutoCloseable {
     }
 
     /** The YouTube Music page of the playlist, album or channel at [address]. */
-    private fun browseId(address: String): String? = BROWSE_ADDRESS.find(address)?.groupValues?.get(1) ?: when {
-        service.playlistLHFactory.accepts(address) -> "VL${service.playlistLHFactory.getId(address)}"
+    internal fun browseId(address: String): String? = BROWSE_ADDRESS.find(address)?.groupValues?.get(1) ?: when {
+        service.playlistLHFactory.accepts(address) -> {
+            val playlist = service.playlistLHFactory.getId(address)
+            // Albums are shared as the playlist of their songs, whose own page has no title or artwork.
+            if (playlist.startsWith("OLAK5uy")) YouTubeMusicPages.albumOf(playlist) else "VL$playlist"
+        }
         // Only YouTube knows which channel a name such as @artist belongs to.
         service.channelLHFactory.accepts(address) -> service.getChannelExtractor(address).apply { fetchPage() }.id
         else -> null
@@ -214,7 +218,7 @@ class NewPipeYouTube : YouTubeSource, AutoCloseable {
     internal companion object {
         private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
         private val ADDRESS = Regex("https?://\\S+|\\S*youtu\\S*")
-        private val BROWSE_ADDRESS = Regex("youtube\\.com/(?:browse|channel)/((?:UC|VL|MPRE)[A-Za-z0-9_-]+)")
+        private val BROWSE_ADDRESS = Regex("^(?:https?://)?(?:(?:www|m|music)\\.)?youtube\\.com/(?:browse|channel)/((?:UC|VL|MPRE)[A-Za-z0-9_-]+)")
         private val YEAR = Regex("(?:Released on: |℗ )(\\d{4})")
         private var initialized = false
 
