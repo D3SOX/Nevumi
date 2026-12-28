@@ -53,7 +53,7 @@ private val Listen.apart: Long get() = if (metadata.durationMs > 0) leastHeard(m
 private val titleExtras = Regex("""\s*[(\[][^)\]]*\b(feat|ft|featuring|remaster|remastered)\b[^)\]]*[)\]]|\s+-\s+[^-]*\bremaster(ed)?\b.*$""", RegexOption.IGNORE_CASE)
 
 /** Names songs the same however their tags are written; each spelling is worked out once. */
-private class SongKeys {
+internal class SongKeys {
     private val known = HashMap<Pair<String, String>, String>()
     fun of(artist: String, title: String): String = known.getOrPut(artist to title) { "${fold(artist)}\u0000${fold(title.replace(titleExtras, ""))}" }
     // A name of symbols only, such as "!!!", folds to nothing.
