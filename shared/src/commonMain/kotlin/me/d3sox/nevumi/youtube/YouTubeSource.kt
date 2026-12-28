@@ -75,7 +75,7 @@ class YouTubeException(message: String, val retryable: Boolean = true) : Excepti
 
 /** Searches YouTube and streams its audio on this device. */
 interface YouTubeSource {
-    /** A video address finds that video; anything else searches for [kind]. */
+    /** The address of a video, playlist, album or channel finds only that; anything else searches for [kind]. */
     suspend fun search(query: String, kind: YouTubeSearchKind = YouTubeSearchKind.SONGS, continuation: YouTubeContinuation? = null): YouTubePage
     /** The first page of every kind, searched at the same time. A kind that fails is left out, unless every kind fails. */
     suspend fun searchAll(query: String): List<YouTubeSearchSection> = coroutineScope {

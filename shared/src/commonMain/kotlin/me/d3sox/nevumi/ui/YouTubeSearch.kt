@@ -107,7 +107,7 @@ internal class YouTubeSearches(kind: YouTubeSearchKind? = null) {
 
 /**
  * Searches YouTube once [query] stops changing, first for every kind at once, grouped like the library's search, or for one kind the
- * user picks. A pasted video link finds that video. Tapping a result plays it, or opens an artist's or album's YouTube Music page; its
+ * user picks. A pasted link finds only its video or page. Tapping a result plays it, or opens an artist's or album's YouTube Music page; its
  * options add it to the queue or download it, so another source's query only leads to a recording the user picked.
  */
 @Composable

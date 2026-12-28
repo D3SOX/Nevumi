@@ -569,7 +569,7 @@
     <string name="sources_youtube_options_for">More options: %1$s</string>
     <string name="sources_search_youtube_for">Search YouTube for “%1$s”</string>
     <string name="sources_search_youtube_description">Find songs to stream or download</string>
-    <string name="sources_search_youtube_prompt">Search YouTube or paste a video link</string>
+    <string name="sources_search_youtube_prompt">Search YouTube or paste a link</string>
     <string name="sources_open_on_youtube">Open on YouTube</string>
     <string name="sources_go_to_youtube_music_artist">Go to artist on YouTube Music</string>
     <string name="sources_go_to_youtube_music_album">Go to album on YouTube Music</string>

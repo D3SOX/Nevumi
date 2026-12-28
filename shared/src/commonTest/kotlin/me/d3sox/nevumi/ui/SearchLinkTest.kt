@@ -1,0 +1,22 @@
+package me.d3sox.nevumi.ui
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class SearchLinkTest {
+    @Test fun findsTheSourceAndAddressOfAPastedLink() {
+        fun youTube(url: String) = SearchLink(SearchSource.YOUTUBE, url)
+        fun soundCloud(url: String) = SearchLink(SearchSource.SOUNDCLOUD, url)
+        assertEquals(youTube("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), searchLink(" https://www.youtube.com/watch?v=dQw4w9WgXcQ "))
+        assertEquals(youTube("https://youtu.be/dQw4w9WgXcQ?si=a"), searchLink("youtu.be/dQw4w9WgXcQ?si=a"))
+        assertEquals(youTube("https://music.youtube.com/playlist?list=PLx"), searchLink("http://Music.YouTube.com/playlist?list=PLx"))
+        assertEquals(soundCloud("https://m.soundcloud.com/artist/song"), searchLink("m.soundcloud.com/artist/song"))
+        assertEquals(soundCloud("https://on.soundcloud.com/AbC123"), searchLink("Listen to Song by Artist on #SoundCloud https://on.soundcloud.com/AbC123."))
+    }
+
+    @Test fun leavesOtherTextToTheLibrary() {
+        listOf("", "youtube", "soundcloud.com", "https://youtube.com/", "https://notyoutube.com/watch?v=a", "https://soundcloud.com.example.org/a/b",
+            "https://example.org/soundcloud.com/a/b", "https://user@youtube.com/watch?v=a").forEach { assertNull(searchLink(it), it) }
+    }
+}

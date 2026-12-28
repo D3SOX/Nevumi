@@ -98,6 +98,19 @@ class SoundCloudSearchUiTest {
                 onNodeWithTag("search-source:LIBRARY").performClick()
                 onNodeWithTag("search-type:FOLDERS").assertIsSelected()
                 onNodeWithTag("search-type:ALL").performClick()
+                // A pasted SoundCloud link switches to SoundCloud and finds it without the words around it, and the library stays a tap away.
+                onNodeWithContentDescription("Search your library").performTextInput("Listen to Night Swim on #SoundCloud\nhttps://on.soundcloud.com/AbC123")
+                onNodeWithTag("search-source:SOUNDCLOUD").assertIsSelected()
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("SoundCloud song: Night Swim by Other").fetchSemanticsNodes().isNotEmpty() }
+                assertEquals(listOf("https://on.soundcloud.com/AbC123"), searches)
+                snapshot("soundcloud-pasted-link")
+                onNodeWithTag("search-source:LIBRARY").performClick()
+                onNodeWithTag("search-source:LIBRARY").assertIsSelected()
+                // A link to a source that is turned off stays in the library.
+                onNodeWithContentDescription("Search your library").performTextReplacement("https://youtu.be/aaaaaaaaaaa")
+                onNodeWithTag("search-source:LIBRARY").assertIsSelected()
+                onNodeWithContentDescription("Clear search").performClick()
+                searches.clear()
                 onNodeWithContentDescription("Search your library").performTextInput("Night")
                 onNodeWithTag("search-soundcloud").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("SoundCloud song: Night Swim by Other").fetchSemanticsNodes().isNotEmpty() }
