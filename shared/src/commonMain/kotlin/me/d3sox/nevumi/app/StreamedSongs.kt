@@ -90,7 +90,7 @@ internal class StreamedSongs(private val context: ControllerContext, private val
         song.artworkUrl?.let { load(it) }?.let { bytes -> handover.withLock {
             // A download that finished meanwhile replaced the song, whose own cover stays when it has one.
             val current = library.trackForSource(song.source.id)?.id ?: id
-            if (current == id || artwork.path(current) == null) artwork.save(current, bytes)
+            artwork.save(current, bytes, replace = current == id)
             artwork.path(current)?.let { current to it }
         } }
     } catch (cancelled: CancellationException) { throw cancelled }

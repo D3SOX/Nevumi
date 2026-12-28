@@ -389,6 +389,9 @@ class ArtworkLibraryTest {
             assertContentEquals(png(0xFF0000), artwork.read("one"), "A changed cover must replace the stored one")
             // A local scan saves the file's own cover, which must not make the next refresh download the server's again.
             artwork.save("two", png(0x00FF00))
+            val stored = artwork.path("two")
+            artwork.save("two", png(0x0000FF), replace = false)
+            assertEquals(stored, artwork.path("two"), "A cover that only fills a gap leaves the one that is there")
             assertFalse(artwork.fetchChanged(listOf("two"), client, "al-1_a"))
             assertContentEquals(png(0x00FF00), artwork.read("two"))
             artwork.save("local", png(0x00FF00))
