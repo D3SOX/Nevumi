@@ -431,10 +431,11 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
         return candidates.singleOrNull()
     }
 
-    private suspend fun serverSongIds(playlist: Playlist, connection: NavidromeClient): List<String> = playlist.trackIds.map { id ->
-        requireNotNull(library.findTrack(id)?.sources?.firstOrNull {
+    /** Leaves out songs that lost their server copy; the server cannot hold them, and failing would keep the playlist from ever syncing. */
+    private suspend fun serverSongIds(playlist: Playlist, connection: NavidromeClient): List<String> = playlist.trackIds.mapNotNull { id ->
+        library.findTrack(id)?.sources?.firstOrNull {
             it.kind == SourceKind.SERVER && it.id.startsWith("server:${connection.serverId}:")
-        }) { "Server playlists can only contain tracks from their server" }.location
+        }?.location
     }
 
     private suspend fun localTracks(remote: ServerPlaylist, connection: NavidromeClient): List<String> {

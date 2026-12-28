@@ -264,10 +264,11 @@ class Playlists(private val store: MusicStore, private val clock: () -> Long = {
             server = link.copy(baselineName = conflict.name, baselineSongIds = conflict.songIds, baselineDescription = conflict.description),
             pendingSync = keepLocal, conflict = null, updatedAt = clock(), revision = Uuid.random().toString()))
     }
+    /** Only checks songs the playlist does not have yet, since a song can lose its server copy later and must not block every other edit. */
     private suspend fun validateServerTracks(playlist: Playlist, trackIds: List<String>) {
         requireEditable(playlist)
         val server = playlist.server ?: return
-        for (trackId in trackIds) require(library.findTrack(trackId)?.sources?.any {
+        for (trackId in trackIds - playlist.trackIds.toSet()) require(library.findTrack(trackId)?.sources?.any {
             it.kind == SourceKind.SERVER && it.id.startsWith("server:${server.serverId}:")
         } == true) { "Server playlists can only contain tracks from their server. Use an app playlist for mixed sources." }
     }
