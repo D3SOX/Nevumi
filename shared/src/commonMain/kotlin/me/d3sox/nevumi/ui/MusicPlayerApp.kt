@@ -274,7 +274,10 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                 }
                 val playerNavigationHeight = if (page == AppPage.LIBRARY) navigationHeight else 0.dp
                 // The keyboard covers the library navigation, so the mini player only rises once the keyboard is taller.
-                Box(Modifier.fillMaxSize().consumeWindowInsets(PaddingValues(bottom = playerNavigationHeight)).imePadding()) {
+                // An open player has no text fields of its own, so a keyboard typing into a dialog above it must not squeeze it.
+                val playerOpen = playerSheet.settledValue != PlayerPanel.MINI
+                Box(Modifier.fillMaxSize().consumeWindowInsets(PaddingValues(bottom = playerNavigationHeight))
+                    .then(if (playerOpen) Modifier else Modifier.imePadding())) {
                 if (!docked && (page == AppPage.LIBRARY || page == AppPage.SEARCH)) {
                     PlayerPanels(state, controller, playerSheet, scope, playerNavigationHeight,
                         onPairedDevices = { page = AppPage.PAIRED_DEVICES },

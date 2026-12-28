@@ -1,5 +1,12 @@
 package me.d3sox.nevumi.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.state.ToggleableState
@@ -59,6 +66,38 @@ class PlaylistMembershipUiTest {
                 }
                 waitUntil(timeoutMillis = 1_000) { onAllNodesWithTag("playlist-membership-sheet").fetchSemanticsNodes().isEmpty() }
                 assertEquals(false, player.state.value.playback.playing)
+            }
+        } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun pickerOpenedFromNowPlayingStaysOpenWhenThePlayerChangesItsLayout() {
+        val directory = Files.createTempDirectory("player-playlists-resize")
+        val store = openMusicStore(directory.resolve("music.db").toString())
+        val library = MusicLibrary(store)
+        val playlists = Playlists(store)
+        val song = runBlocking {
+            playlists.create("Evening", emptyList())
+            library.importTrack(TrackMetadata("Song", durationMs = 3_000), TrackSource("song", SourceKind.LOCAL,
+                Files.createFile(directory.resolve("song.flac")).toString()))
+        }
+        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), playlists = playlists)
+        try {
+            runComposeUiTest {
+                var height by mutableStateOf(760.dp)
+                setContent { Box(Modifier.requiredSize(400.dp, height)) { MusicPlayerApp(player) } }
+                waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+                runBlocking { player.playTrack(song.id).join(); player.pause().join() }
+                onNodeWithTag("mini-player").performClick()
+                onNodeWithContentDescription("Manage playlists").performClick()
+                onNodeWithText("Search playlists").performTextInput("eve")
+                // These heights switch between the player's layouts, like a keyboard or a resized window does.
+                for (next in listOf(600.dp, 420.dp, 300.dp, 760.dp)) {
+                    height = next
+                    waitForIdle()
+                    onNodeWithTag("playlist-membership-sheet").assertExists("The sheet closed at a height of $next")
+                    onNodeWithText("eve").assertExists()
+                }
             }
         } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }

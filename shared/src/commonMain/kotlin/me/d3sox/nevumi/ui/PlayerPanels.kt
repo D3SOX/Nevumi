@@ -278,20 +278,24 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                             // Above the controls, the cover shrinks to the room they leave. In a short window, such as split screen,
                             // it gives that room up when too little is left. A new size tries it again; lyrics the listener opened keep their place.
                             var coverless by remember(maxWidth, maxHeight) { mutableStateOf(false) }
-                            val controls: @Composable (Modifier) -> Unit = { modifier ->
+                            // Switching between these layouts moves the cover and controls, so a dialog or sheet they opened stays open.
+                            val movableCover = remember { movableContentOf<@Composable () -> Unit> { it() } }
+                            val movableControls = remember { movableContentOf<@Composable () -> Unit> { it() } }
+                            val cover: @Composable (Modifier) -> Unit = { modifier -> movableCover { PlayerCover(state, controller, current, modifier, motion) } }
+                            val controls: @Composable (Modifier) -> Unit = { modifier -> movableControls {
                                 PlayerControls(state, controller, current, requested, buffering, modifier, motion, controlsVisible, artworkSwipe, onOutput = { choosingOutput = true }, onVisualizer = { showingMilkDrop = true }, onAudioEffects = onAudioEffects, onPlaybackSettings = { showingPlaybackSettings = true }, onRepeatCount = { repeatCount = (state.queue.repeatPlays ?: 2).toString(); showRepeatCount = true }, onQueue = { show(PlayerPanel.QUEUE) }, onTitle = openSongOrigin, onArtist = openArtist)
-                            }
+                            } }
                             if (!side && coverless && !PlayerLyrics.shown(controller)) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 // The moving artwork shrinks into this empty anchor instead of covering the controls.
                                 Box(Modifier.align(Alignment.TopCenter).size(0.dp).then(motion.anchor(PlayerPanel.PLAYING, PlayerElement.ARTWORK)))
                                 controls(Modifier.fillMaxWidth())
                             } else if (side) Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                                PlayerCover(state, controller, current, Modifier.weight(1f).fillMaxHeight().padding(vertical = 24.dp), motion)
+                                cover(Modifier.weight(1f).fillMaxHeight().padding(vertical = 24.dp))
                                 controls(Modifier.width(sideControlsWidth))
                             } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                PlayerCover(state, controller, current, Modifier.weight(1f).fillMaxWidth().padding(top = 24.dp)
-                                    .onSizeChanged { if (it.height < minimumCoverPx) coverless = true }, motion)
+                                cover(Modifier.weight(1f).fillMaxWidth().padding(top = 24.dp)
+                                    .onSizeChanged { if (it.height < minimumCoverPx) coverless = true })
                                 // Lyrics in the cover's place keep about a third of the height, and at least the cover's minimum, so their
                                 // footer and a whole line fit. The controls scroll instead, but always keep half the height to stay reachable.
                                 controls(Modifier.fillMaxWidth().then(if (PlayerLyrics.shown(controller)) Modifier.heightIn(max = minOf(contentHeight * .65f + 48.dp,
