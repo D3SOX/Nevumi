@@ -58,6 +58,10 @@ internal object YouTubeMusicPages {
         link.params?.let { put("params", it) }
     }))
 
+    /** The page of the album whose songs are the playlist [playlistId]. */
+    fun albumOf(playlistId: String): String? =
+        request("navigation/resolve_url", mapOf("url" to "https://music.youtube.com/playlist?list=$playlistId")).path("endpoint", "browseEndpoint").string("browseId")
+
     fun page(videoId: String, kind: YouTubeCollectionKind): YouTubeCollection? = pageOf(request("next", mapOf("videoId" to videoId)), videoId, kind)
 
     /**

@@ -86,6 +86,8 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
     var type by rememberSaveable { mutableStateOf(SearchType.ALL) }
     // The library category to return to after searching another source.
     var libraryType by rememberSaveable { mutableStateOf(SearchType.ALL) }
+    // What was searched before a pasted link picked its source; null once the user picks one.
+    var typeBeforeLink by rememberSaveable { mutableStateOf<SearchType?>(null) }
     var openedType by rememberSaveable { mutableStateOf<SearchType?>(null) }
     // Results of other sources stay while search is open, so switching sources or kinds does not search again.
     val youTubeSearches = rememberSaveable(saver = YouTubeSearches.Saver) { YouTubeSearches() }
@@ -97,6 +99,28 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    val sources = SearchSource.entries.filter {
+        (it != SearchSource.SOUNDCLOUD || state.soundCloud != null) && (it != SearchSource.YOUTUBE || youTube)
+    }
+    val link = remember(query) { searchLink(query) }
+    // A source gets only the address of its own link, without the words an app shared it with.
+    fun queryFor(source: SearchSource) = link?.takeIf { it.source == source }?.url ?: query
+    fun edit(value: TextFieldValue) {
+        if (value.text != search.text) {
+            openedId = null
+            // Only a new link picks its source, so the user can still go back to the library or another source with it.
+            val pasted = searchLink(value.text)?.takeIf { it.source in sources }
+            if (pasted == null) {
+                // Without its link, other text must not go to a source the user never picked.
+                typeBeforeLink?.let { type = it }
+                typeBeforeLink = null
+            } else if (pasted != searchLink(search.text) && type != pasted.source.type) {
+                typeBeforeLink = typeBeforeLink ?: type
+                type = requireNotNull(pasted.source.type)
+            }
+        }
+        search = value
+    }
     fun stopTyping() { keyboard?.hide(); focusManager.clearFocus() }
     // Preparing the library for search takes long enough on phones to freeze opening search, so it happens off the main
     // thread; the search field is usable meanwhile and results appear once the index is ready.
@@ -126,9 +150,9 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
             if (selection.active) SongSelectionHeader(selection, controller)
             else Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = if (openedPage == null && dismiss == null) 16.dp else 0.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (openedPage != null || dismiss != null) AppIconButton(AppIcon.BACK, stringResource(Res.string.sources_close_search)) { stopTyping(); if (openedPage != null) openedId = null else dismiss?.invoke() }
-                TextField(search, { val value = it.joinLines(); if (value.text != query) openedId = null; search = value }, placeholder = { Text(searchLabel) }, singleLine = true,
+                TextField(search, { edit(it.joinLines()) }, placeholder = { Text(searchLabel) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { stopTyping() }),
-                    trailingIcon = { if (query.isNotEmpty()) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.sources_clear_search)) { search = TextFieldValue(); openedId = null } },
+                    trailingIcon = { if (query.isNotEmpty()) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.sources_clear_search)) { edit(TextFieldValue()) } },
                     modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = searchLabel })
                 if (onSettings != null) AppIconButton(AppIcon.SETTINGS, stringResource(Res.string.settings)) { stopTyping(); onSettings() }
                 // Each new request, such as Ctrl+F while search is open, puts the cursor back in the field.
@@ -146,14 +170,11 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
                 }
             } else Column(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val sources = SearchSource.entries.filter {
-                    (it != SearchSource.SOUNDCLOUD || state.soundCloud != null) && (it != SearchSource.YOUTUBE || youTube)
-                }
                 val source = SearchSource.entries.firstOrNull { it.type == type } ?: SearchSource.LIBRARY
                 // A source turned off while chosen gives the search back to the library.
-                LaunchedEffect(source in sources) { if (source !in sources) type = libraryType }
+                LaunchedEffect(source in sources) { if (source !in sources) { type = libraryType; typeBeforeLink = null } }
                 SearchSourcePicker(sources, source) { picked ->
-                    type = picked.type ?: libraryType; selection.clear(); stopTyping()
+                    type = picked.type ?: libraryType; typeBeforeLink = null; selection.clear(); stopTyping()
                 }
                 if (source == SearchSource.LIBRARY) OverflowChipRow(SearchType.entries.filter { it.tab != null || it == SearchType.ALL }, type,
                     { stringResource(it.label) }, { "search-type:${it.name}" }) { category ->
@@ -165,8 +186,8 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
                     if (type == SearchType.SOUNDCLOUD) SearchPrompt(AppIcon.CLOUD, stringResource(Res.string.sources_search_soundcloud_prompt), Modifier.align(Alignment.Center))
                     else if (type == SearchType.YOUTUBE) SearchPrompt(AppIcon.YOUTUBE, stringResource(Res.string.sources_search_youtube_prompt), Modifier.align(Alignment.Center))
                     else SearchPrompt(AppIcon.MUSIC, stringResource(Res.string.sources_enter_search_term), Modifier.align(Alignment.Center))
-                } else if (type == SearchType.SOUNDCLOUD) SoundCloudSearchResults(query, state, controller, soundCloudSearches)
-                else if (type == SearchType.YOUTUBE) YouTubeSearchResults(query, state, controller, youTubeSearches)
+                } else if (type == SearchType.SOUNDCLOUD) SoundCloudSearchResults(queryFor(SearchSource.SOUNDCLOUD), state, controller, soundCloudSearches)
+                else if (type == SearchType.YOUTUBE) YouTubeSearchResults(queryFor(SearchSource.YOUTUBE), state, controller, youTubeSearches)
                 else if (index == null) Unit
                 else if (type == SearchType.SONGS) SongList(results.songs, controller, contextName = "Search", scrollRequest = seeAllPosition)
                 else {

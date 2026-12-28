@@ -98,6 +98,38 @@ class SoundCloudSearchUiTest {
                 onNodeWithTag("search-source:LIBRARY").performClick()
                 onNodeWithTag("search-type:FOLDERS").assertIsSelected()
                 onNodeWithTag("search-type:ALL").performClick()
+                // A pasted SoundCloud link switches to SoundCloud and finds it without the words around it, and the library stays a tap away.
+                onNodeWithContentDescription("Search your library").performTextInput("Listen to Night Swim on #SoundCloud\nhttps://on.soundcloud.com/AbC123")
+                onNodeWithTag("search-source:SOUNDCLOUD").assertIsSelected()
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("SoundCloud song: Night Swim by Other").fetchSemanticsNodes().isNotEmpty() }
+                assertEquals(listOf("https://on.soundcloud.com/AbC123"), searches)
+                snapshot("soundcloud-pasted-link")
+                // Text that replaces the link goes back to the library instead of a source the user never picked.
+                onNodeWithContentDescription("Search your library").performTextReplacement("Night")
+                onNodeWithTag("search-source:LIBRARY").assertIsSelected()
+                onNodeWithContentDescription("Search your library").performTextReplacement("https://on.soundcloud.com/AbC123")
+                onNodeWithTag("search-source:SOUNDCLOUD").assertIsSelected()
+                onNodeWithContentDescription("Clear search").performClick()
+                onNodeWithTag("search-source:LIBRARY").assertIsSelected()
+                // So does a link to a source that is turned off.
+                onNodeWithContentDescription("Search your library").performTextInput("https://on.soundcloud.com/AbC123")
+                onNodeWithTag("search-source:SOUNDCLOUD").assertIsSelected()
+                onNodeWithContentDescription("Search your library").performTextReplacement("https://youtu.be/aaaaaaaaaaa")
+                onNodeWithTag("search-source:LIBRARY").assertIsSelected()
+                onNodeWithContentDescription("Clear search").performClick()
+                // A source the user picks stays when the link is gone.
+                onNodeWithContentDescription("Search your library").performTextInput("https://on.soundcloud.com/AbC123")
+                onNodeWithTag("search-source:SOUNDCLOUD").performClick()
+                onNodeWithContentDescription("Clear search").performClick()
+                onNodeWithTag("search-source:SOUNDCLOUD").assertIsSelected()
+                assertEquals(listOf("https://on.soundcloud.com/AbC123"), searches)
+                onNodeWithTag("search-source:LIBRARY").performClick()
+                onNodeWithTag("search-source:LIBRARY").assertIsSelected()
+                // A link to a source that is turned off stays in the library.
+                onNodeWithContentDescription("Search your library").performTextReplacement("https://youtu.be/aaaaaaaaaaa")
+                onNodeWithTag("search-source:LIBRARY").assertIsSelected()
+                onNodeWithContentDescription("Clear search").performClick()
+                searches.clear()
                 onNodeWithContentDescription("Search your library").performTextInput("Night")
                 onNodeWithTag("search-soundcloud").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("SoundCloud song: Night Swim by Other").fetchSemanticsNodes().isNotEmpty() }

@@ -24,6 +24,7 @@ import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 import org.schabi.newpipe.extractor.exceptions.YoutubeMusicPremiumContentException
 import org.schabi.newpipe.extractor.search.SearchExtractor
+import org.schabi.newpipe.extractor.linkhandler.LinkHandlerFactory
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.AudioTrackType
@@ -108,7 +109,7 @@ class NewPipeYouTube : YouTubeSource, AutoCloseable {
         }
         val text = query.trim()
         require(text.isNotEmpty()) { "Enter something to search for" }
-        if (accepts(text)) return@extract YouTubePage(listOf(track(StreamInfo.getInfo(service, text))), null)
+        linked(text)?.let { return@extract YouTubePage(listOf(it), null) }
         // NewPipe Extractor finds artists, albums and playlists but cannot open their YouTube Music pages, so they come from those pages' own search.
         if (kind != YouTubeSearchKind.SONGS && kind != YouTubeSearchKind.VIDEOS) return@extract YouTubeMusicPages.search(text, kind)
         val filter = if (kind == YouTubeSearchKind.SONGS) YoutubeSearchQueryHandlerFactory.MUSIC_SONGS else YoutubeSearchQueryHandlerFactory.VIDEOS
@@ -118,11 +119,17 @@ class NewPipeYouTube : YouTubeSource, AutoCloseable {
     }
 
     override suspend fun searchAll(query: String): List<YouTubeSearchSection> {
-        if (!accepts(query.trim())) return super.searchAll(query)
-        // A pasted link finds only its video, which every kind would look up again.
-        val found = search(query, YouTubeSearchKind.VIDEOS, null).results
-        val song = (found.singleOrNull() as? YouTubeTrack)?.song == true
-        return listOf(YouTubeSearchSection(if (song) YouTubeSearchKind.SONGS else YouTubeSearchKind.VIDEOS, found))
+        // A pasted link finds only its video or page, which every kind would look up again.
+        val found = extract { linked(query.trim()) } ?: return super.searchAll(query)
+        val kind = when (found) {
+            is YouTubeTrack -> if (found.song) YouTubeSearchKind.SONGS else YouTubeSearchKind.VIDEOS
+            is YouTubeCollection -> when (found.kind) {
+                YouTubeCollectionKind.ARTIST -> YouTubeSearchKind.ARTISTS
+                YouTubeCollectionKind.ALBUM -> YouTubeSearchKind.ALBUMS
+                else -> YouTubeSearchKind.PLAYLISTS
+            }
+        }
+        return listOf(YouTubeSearchSection(kind, listOf(found)))
     }
 
     override suspend fun browse(link: YouTubeLink): YouTubeBrowsePage = extract { YouTubeMusicPages.browse(link) }
@@ -180,8 +187,34 @@ class NewPipeYouTube : YouTubeSource, AutoCloseable {
     private fun track(info: StreamInfo) = YouTubeTrack(info.id, info.name.orEmpty(), channelArtist(info.uploaderName.orEmpty()),
         info.duration.coerceAtLeast(0) * 1_000, largest(info.thumbnails), song = info.uploaderName.orEmpty().endsWith(" - Topic"))
 
-    private fun accepts(text: String) = (text.startsWith("http://") || text.startsWith("https://") || "youtu" in text) &&
-        runCatching { service.streamLHFactory.acceptUrl(text) }.getOrDefault(false)
+    /** The video, playlist, album or channel at the address [text]; null when it is something to search for. */
+    private fun linked(text: String): YouTubeItem? {
+        if (!ADDRESS.matches(text)) return null
+        if (service.streamLHFactory.accepts(text)) return track(StreamInfo.getInfo(service, text))
+        val link = YouTubeLink(browseId(text) ?: return null)
+        val kind = when {
+            link.browseId.startsWith("UC") -> YouTubeCollectionKind.ARTIST
+            link.browseId.startsWith("MPRE") -> YouTubeCollectionKind.ALBUM
+            else -> YouTubeCollectionKind.PLAYLIST
+        }
+        val page = YouTubeMusicPages.browse(link)
+        if (page.title.isEmpty()) throw YouTubeException("YouTube Music has no such page", retryable = false)
+        return YouTubeCollection(link, kind, page.title, page.subtitle, page.artworkUrl)
+    }
+
+    /** The YouTube Music page of the playlist, album or channel at [address]. */
+    internal fun browseId(address: String): String? = BROWSE_ADDRESS.find(address)?.groupValues?.get(1) ?: when {
+        service.playlistLHFactory.accepts(address) -> {
+            val playlist = service.playlistLHFactory.getId(address)
+            // Albums are shared as the playlist of their songs, whose own page has no title or artwork.
+            if (playlist.startsWith("OLAK5uy")) YouTubeMusicPages.albumOf(playlist) else "VL$playlist"
+        }
+        // Only YouTube knows which channel a name such as @artist belongs to.
+        service.channelLHFactory.accepts(address) -> service.getChannelExtractor(address).apply { fetchPage() }.id
+        else -> null
+    }
+
+    private fun LinkHandlerFactory.accepts(address: String) = runCatching { acceptUrl(address) }.getOrDefault(false)
 
     private suspend fun <T> extract(block: () -> T): T = try { runInterruptible(Dispatchers.IO) { block() } }
         catch (cancelled: CancellationException) { throw cancelled }
@@ -189,6 +222,8 @@ class NewPipeYouTube : YouTubeSource, AutoCloseable {
 
     internal companion object {
         private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
+        private val ADDRESS = Regex("https?://\\S+|\\S*youtu\\S*")
+        private val BROWSE_ADDRESS = Regex("^(?:https?://)?(?:(?:www|m|music)\\.)?youtube\\.com/(?:browse|channel)/((?:UC|VL|MPRE)[A-Za-z0-9_-]+)(?=[/?#]|$)")
         private val YEAR = Regex("(?:Released on: |℗ )(\\d{4})")
         private var initialized = false
 
