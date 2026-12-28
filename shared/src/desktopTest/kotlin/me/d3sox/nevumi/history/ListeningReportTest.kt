@@ -38,12 +38,79 @@ class ListeningReportTest {
             assertEquals(listOf(artist.id, genre.id), history.recommendations(tracks, limit = 2).map { it.track.id })
             assertEquals(listOf(genre.id), history.recommendations(listOf(genre)).map { it.track.id })
             wall += 8 * 86_400_000L
-            assertEquals(listOf(artist.id, genre.id, rock.id, seed.id, other.id), history.recommendations(tracks).map { it.track.id })
+            // Songs already heard come last, the one by another artist first since the favorite artist was just picked.
+            assertEquals(listOf(artist.id, genre.id, rock.id, other.id, seed.id), history.recommendations(tracks).map { it.track.id })
             history.clear()
             assertEquals(emptyList(), history.recommendations(tracks))
             assertFailsWith<IllegalArgumentException> { history.recommendations(tracks, limit = 0) }
             Unit
         } finally { store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun recommendationsFollowCurrentTasteAndMixArtistsDespiteAnOldFavorite() {
+        val now = 1_800_000_000_000L
+        val day = 86_400_000L
+        fun song(title: String, artist: String) = Track("$artist/$title", TrackMetadata(title, artist, durationMs = 200_000),
+            listOf(TrackSource("$artist/$title", SourceKind.LOCAL, "/$artist/$title.flac")))
+        fun plays(artist: String, count: Int, daysAgo: Int) = (1..count).map {
+            Listen("$artist-$daysAgo-$it", "heard-$artist", "$artist-$it", now - daysAgo * day, TrackMetadata("Heard", artist), playedMs = 200_000, durationMs = 200_000)
+        }
+        val current = (1..6).map { "Artist $it" }
+        val tracks = (listOf("Old favorite") + current).flatMap { artist -> (1..30).map { song("Song $it", artist) } }
+        val old = plays("Old favorite", 3_000, daysAgo = 6 * 365)
+        fun artists(listens: List<Listen>, at: Long = now) = listeningRecommendations(listens, tracks, now = at).map { it.track.metadata.artist }
+
+        val recent = artists(old + current.flatMap { plays(it, 20, daysAgo = 30) })
+        assertEquals(20, recent.size)
+        assertEquals(current.toSet(), recent.take(6).toSet())
+        assertTrue(recent.count { it == "Old favorite" } <= 1, "$recent")
+
+        // Even without newer listens, one artist neither fills the list nor plays twice in a row.
+        val imported = artists(old + current.flatMap { plays(it, 100, daysAgo = 6 * 365) })
+        assertEquals("Old favorite", imported.first())
+        assertEquals((current + "Old favorite").toSet(), imported.toSet())
+        assertTrue(imported.count { it == "Old favorite" } <= 6, "$imported")
+        assertTrue(imported.zipWithNext().none { (a, b) -> a == b }, "$imported")
+
+        // Even two artists take turns, though one was played far more.
+        val two = listeningRecommendations(old + plays("Artist 1", 1, daysAgo = 6 * 365), tracks.filter { it.metadata.artist in setOf("Old favorite", "Artist 1") }, now = now)
+        assertTrue(two.zipWithNext().none { (a, b) -> a.name == b.name }, "$two")
+
+        // A library with nothing else still fills the list, with other songs on another day.
+        assertEquals(20, artists(old).size)
+        fun titles(at: Long) = listeningRecommendations(old, tracks, now = at).map { it.track.id }
+        assertEquals(titles(now), titles(now + 60_000))
+        assertNotEquals(titles(now), titles(now + day))
+    }
+
+    @Test
+    fun recommendationsHoldOneCopyOfASongAndNoneOfRecentlyPlayedOnes() {
+        val now = 1_800_000_000_000L
+        fun song(id: String, title: String, artist: String) = Track(id, TrackMetadata(title, artist),
+            listOf(TrackSource(id, SourceKind.LOCAL, "/$id.flac")))
+        val tracks = listOf(song("a", "absolute in doubt (feat. Guest)", "Singer"), song("b", "Absolute in Doubt (feat. Guest)", "Singer, Guest"),
+            song("c", "Absolute in Doubt", "Singer"), song("d", "Played (feat. Guest)", "Singer"), song("e", "Another", "Singer"))
+        val listens = listOf(Listen("1", "elsewhere", "1", now - 86_400_000L, TrackMetadata("Played", "Singer"), playedMs = 200_000, durationMs = 200_000))
+        val ids = listeningRecommendations(listens, tracks, now = now).map { it.track.id }
+        assertEquals(2, ids.size, "$ids")
+        assertTrue("e" in ids && "d" !in ids, "$ids")
+        // A song counts as heard whichever copy was played, so one never heard comes first.
+        val earlier = listOf(listens.single().copy(startedAt = now - 30 * 86_400_000L, metadata = TrackMetadata("Absolute in Doubt", "Singer")))
+        assertEquals(listOf("d", "e"), listeningRecommendations(earlier, tracks, now = now).map { it.track.id }.take(2).sorted())
+    }
+
+    @Test
+    fun recommendationsKeepSongsOfAnArtistApartWhenAllShareAGenre() {
+        val now = 1_800_000_000_000L
+        fun song(title: String, artist: String, vararg genres: String) = Track("$artist/$title", TrackMetadata(title, artist, genres = genres.toList()),
+            listOf(TrackSource("$artist/$title", SourceKind.LOCAL, "/$artist/$title.flac")))
+        val tracks = (1..3).map { song("Song $it", "A", "Rock", "Pop", "Jazz") } + listOf("B", "C", "D").map { song("Song", it, "Rock") }
+        val listens = listOf(Listen("1", "elsewhere", "1", now - 30 * 86_400_000L,
+            TrackMetadata("Heard", "Singer", genres = listOf("Rock", "Pop", "Jazz")), playedMs = 200_000, durationMs = 200_000))
+        val artists = listeningRecommendations(listens, tracks, now = now).map { it.track.metadata.artist }
+        assertEquals("A", artists.first())
+        assertEquals(setOf("A", "B", "C", "D"), artists.take(4).toSet())
     }
 
     @Test
