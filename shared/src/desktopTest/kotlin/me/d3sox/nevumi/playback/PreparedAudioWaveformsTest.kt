@@ -201,8 +201,10 @@ class PreparedAudioWaveformsTest {
         val prepared = PreparedAudioWaveforms(object : AudioWaveforms {
             override suspend fun load(source: TrackSource, durationMs: Long) = if (waveforms++ == 0) emptyList() else List(128) { .5f }
             override suspend fun rhythm(source: TrackSource, durationMs: Long?): SongRhythm? {
-                if (durationMs != null) check(rhythms++ > 0) { "The storage was full" }
-                return null
+                if (durationMs == null) return null
+                rhythms++
+                check(rhythms != 2) { "The storage was full" }
+                return SongRhythm(MusicalKey(9, minor = true), BeatGrid(500.0, 0.0, 120_000.0)).takeIf { rhythms > 2 }
             }
         }, idleDelayMs = 0, parallelism = 1)
         suspend fun until(done: (WaveformPreparation) -> Boolean) = withTimeout(5_000) { prepared.preparation.first { !it.running && done(it) } }
@@ -213,9 +215,13 @@ class PreparedAudioWaveformsTest {
             prepared.prepare(listOf(source to 1_000L), allowed = true, rhythms = true)
             until { it.prepared == 1 && it.failed == 0 && it.analyzed == 1 }
             assertEquals(1, rhythms)
-            prepared.prepareAll()
-            withTimeout(5_000) { while (rhythms < 2) delay(10) }
-            until { it.analyzed == 1 }
+            // Both an analysis without a result and one that throws are tried again, but not one that succeeded.
+            for (attempts in listOf(2, 3, 3)) {
+                prepared.prepareAll()
+                withTimeout(5_000) { while (rhythms < attempts) delay(10) }
+                until { it.analyzed == 1 }
+            }
+            assertEquals(3, rhythms)
             assertEquals(2, waveforms, "The finished waveform was prepared again")
         } finally { prepared.close() }
     }

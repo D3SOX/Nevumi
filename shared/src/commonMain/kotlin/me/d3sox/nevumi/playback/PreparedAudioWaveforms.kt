@@ -150,7 +150,7 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
         /** Counts songs whose sound cannot be analyzed as well, since trying again right away would not help. */
         private suspend fun analyze(source: TrackSource, durationMs: Long) {
             try {
-                if (pending.rhythms) reader.rhythm(source, durationMs)
+                if (pending.rhythms && reader.rhythm(source, durationMs) == null) unanalyzable += source
                 sounds?.prepare(source, durationMs)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { unanalyzable += source }
