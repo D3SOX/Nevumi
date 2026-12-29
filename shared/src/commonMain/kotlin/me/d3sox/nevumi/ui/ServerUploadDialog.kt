@@ -16,7 +16,7 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun ServerUploadDialog(track: Track, controller: MusicController, dismiss: () -> Unit) {
-    val state by controller.state.collectAsState()
+    val state by (LocalSteadyState.current ?: controller.state).collectAsState()
     var original by remember { mutableStateOf<String?>(null) }
     var path by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }

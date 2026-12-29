@@ -188,6 +188,12 @@ internal fun PlaybackSettings(settings: MusicSettings, controller: MusicControll
 internal fun automixDescription(settings: MusicSettings) = stringResource(
     if (speedKeepsBeat(settings.speed, settings.pitch)) Res.string.settings_automix_description else Res.string.settings_automix_speed_description)
 
+@Composable
+internal fun crossfadeLabel(value: Float) = when (val seconds = value.roundToInt()) {
+    0 -> stringResource(Res.string.off)
+    else -> pluralStringResource(Res.plurals.settings_seconds, seconds, seconds)
+}
+
 /** Playback's Sound section. Bit-perfect output plays files unchanged, so while it is on, the settings that change the sound wait ([sound] is false). */
 @Composable
 private fun PlaybackSoundSection(settings: MusicSettings, controller: MusicController, sound: Boolean, open: (SettingsPage) -> Unit) {
@@ -206,7 +212,7 @@ private fun PlaybackSoundSection(settings: MusicSettings, controller: MusicContr
             enabled -> controller.updatePreferences { it.copy(automix = enabled) }
         }
         SettingsSlider(SettingDefs.crossfade, settings.crossfadeDurationMs / 1_000f, 0f..12f, 11, enabled = sound,
-            format = { value -> when (val seconds = value.roundToInt()) { 0 -> stringResource(Res.string.off); else -> pluralStringResource(Res.plurals.settings_seconds, seconds, seconds) } }) {
+            format = { crossfadeLabel(it) }) {
             controller.updatePreferences { preferences -> preferences.copy(crossfadeDurationMs = it.roundToInt() * 1_000L) }
         }
         SettingsToggle(SettingDefs.gapless, stringResource(Res.string.settings_gapless_playback_description), settings.gaplessPlayback) {

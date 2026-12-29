@@ -95,13 +95,13 @@ internal fun TunnelSettings(controller: MusicController, dismiss: () -> Unit) {
                     controller.updateTunnelRoutes(updated); routes = updated
                 }
                 SettingsSection(stringResource(Res.string.sources_connect_through_tailscale)) {
-                    SettingsToggle(SettingDefs.tunnelMusicServer, stringResource(Res.string.sources_tunnel_music_server_description), current.musicServer) {
-                        if (!busy) change(current.copy(musicServer = it))
+                    SettingsToggle(SettingDefs.tunnelMusicServer, stringResource(Res.string.sources_tunnel_music_server_description), current.musicServer, enabled = !busy) {
+                        change(current.copy(musicServer = it))
                     }
                     if (SettingDefs.tunnelServerFiles.available(controller)) SettingsToggle(SettingDefs.tunnelServerFiles, stringResource(Res.string.sources_tunnel_server_files_description),
-                        current.serverFiles) { if (!busy) change(current.copy(serverFiles = it)) }
+                        current.serverFiles, enabled = !busy) { change(current.copy(serverFiles = it)) }
                     if (SettingDefs.tunnelSoundCloud.available(controller)) SettingsToggle(SettingDefs.tunnelSoundCloud, stringResource(Res.string.sources_tunnel_soundcloud_description),
-                        current.scGate) { if (!busy) change(current.copy(scGate = it)) }
+                        current.scGate, enabled = !busy) { change(current.copy(scGate = it)) }
                 }
                 if ((current.musicServer || current.serverFiles || current.scGate) && status?.state == "Stopped")
                     SettingsNote(stringResource(Res.string.sources_tunnel_sign_in_required), error = true)

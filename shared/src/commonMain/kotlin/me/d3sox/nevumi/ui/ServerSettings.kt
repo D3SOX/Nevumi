@@ -12,26 +12,7 @@ import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.navidrome.ServerRefreshStage
 import me.d3sox.nevumi.navidrome.sendsPasswordInClearText
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.music_server
-import me.d3sox.nevumi.resources.sources_change_server
-import me.d3sox.nevumi.resources.sources_connect
-import me.d3sox.nevumi.resources.sources_connected
-import me.d3sox.nevumi.resources.sources_disconnect
-import me.d3sox.nevumi.resources.sources_disconnect_music_server_description
-import me.d3sox.nevumi.resources.sources_disconnect_music_server_question
-import me.d3sox.nevumi.resources.sources_disconnect_music_server_sftp
-import me.d3sox.nevumi.resources.sources_password
-import me.d3sox.nevumi.resources.sources_refresh_library
-import me.d3sox.nevumi.resources.sources_server_address
-import me.d3sox.nevumi.resources.sources_server_intro
-import me.d3sox.nevumi.resources.sources_server_unencrypted_hint
-import me.d3sox.nevumi.resources.sources_sync_play_queue_description
-import me.d3sox.nevumi.resources.sources_user_on_server
-import me.d3sox.nevumi.resources.sources_username
-import me.d3sox.nevumi.resources.shares_description
-import me.d3sox.nevumi.resources.shares_title
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -82,7 +63,7 @@ internal fun ServerSettings(state: AppState, controller: MusicController, onClos
                     controller.connectServer(address, username, password)
                 })
                 // Changing servers can be called off without leaving the page; a first setup is left with Back.
-                if (state.server != null) PageAction(stringResource(Res.string.cancel), AppIcon.CLOSE, secondary = true, onClick = { editing = false })
+                if (state.server != null) PageAction(stringResource(Res.string.cancel), AppIcon.CLOSE, secondary = true, onClick = { editing = false; submitted = false })
             }
             val refresh = state.serverRefresh
             if (refresh != null) ServerRefreshStatus(refresh, controller::cancelServerRefresh, controller::dismissServerRefresh)

@@ -23,7 +23,7 @@ private class SettingResult(val def: SettingDef, val title: String, val page: St
 @Composable
 internal fun SettingsSearch(query: String, onQuery: (String) -> Unit, back: () -> Unit, controller: MusicController, open: (SettingDef) -> Unit) {
     // Some settings only show in some states, such as an edit waiting for review, so search follows the app state.
-    val appState by controller.state.collectAsState()
+    val appState by (LocalSteadyState.current ?: controller.state).collectAsState()
     val available = remember(appState) { SettingDefs.all.filter { it.available(controller) } }
     // Search the displayed, localized names together with the localized keywords.
     val index = available.map { def ->

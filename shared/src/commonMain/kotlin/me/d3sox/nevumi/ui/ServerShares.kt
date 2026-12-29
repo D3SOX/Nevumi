@@ -36,7 +36,7 @@ internal fun rememberShareLink(controller: MusicController, target: ShareTarget?
  */
 @Composable
 internal fun shareIds(controller: MusicController, tracks: List<Track>): ShareTarget? {
-    val serverId = controller.state.collectAsState().value.server?.serverId
+    val serverId = (LocalSteadyState.current ?: controller.state).collectAsState().value.server?.serverId
     return remember(tracks, serverId) {
         // A link named after a collection must hold all of it, so songs only on this device rule out a link.
         serverId?.let { server -> controller.serverMediaController.serverSongIds(server, tracks).takeIf { it.isNotEmpty() && it.size == tracks.size }
