@@ -12,8 +12,9 @@ internal class BusyAction(private val scope: CoroutineScope) {
         private set
     var error by mutableStateOf<String?>(null)
 
-    /** Runs [operation]; a failure without a message shows [fallback]. */
+    /** Runs [operation] unless another one still runs, as a second tap can arrive before the form is disabled; a failure without a message shows [fallback]. */
     fun run(fallback: String? = null, operation: suspend () -> Unit) {
+        if (busy) return
         busy = true; error = null
         scope.launch {
             try { operation() }
