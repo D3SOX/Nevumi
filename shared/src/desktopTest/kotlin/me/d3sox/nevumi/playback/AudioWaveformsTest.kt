@@ -131,7 +131,7 @@ class AudioWaveformsTest {
                 val edges = assertNotNull(reader.soundEdges(source))
                 assertEquals(edges.startMs.toDouble(), measured.edges!!.startMs.toDouble(), 100.0, "${file.name} start")
                 assertEquals(edges.endMs.toDouble(), measured.edges!!.endMs.toDouble(), 100.0, "${file.name} end")
-                val sound = assertNotNull(file.inputStream().use { mp3Sound(it, durationMs) }?.finish(), "${file.name} must not need a decoder to be heard")
+                val sound = assertNotNull(file.inputStream().use { mp3Sound(it, durationMs) }, "${file.name} must not need a decoder to be heard")
                 val heard = assertNotNull(decodedSound(file, durationMs, if (file == mp3("joint") || file == long) 8_268 else if (file == mp3("vbr")) 8_000 else 7_500))
                 val likeness = sound.rhythm.indices.sumOf { (sound.rhythm[it] * heard.rhythm[it]).toDouble() }
                 assertTrue(likeness > .98, "${file.name} has another rhythm: $likeness")

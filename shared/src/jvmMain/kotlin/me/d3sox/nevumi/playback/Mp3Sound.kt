@@ -13,9 +13,9 @@ import kotlin.math.sqrt
  * Listens to the excerpt of an MP3 many times faster than a decoder for the whole sound. A [SoundListener] hears nothing above 4 kHz, which
  * is the first sixth of an MP3's spectrum, so only that part is read and turned into a sound with a low sample rate.
  *
- * Returns null for files that need a real decoder, which are the same as for [mp3Loudness].
+ * Returns null for files that need a real decoder, which are the same as for [mp3Loudness], and for those with too little sound.
  */
-internal suspend fun mp3Sound(file: InputStream, durationMs: Long): SoundListener? {
+internal suspend fun mp3Sound(file: InputStream, durationMs: Long): SoundProfile? {
     if (durationMs <= 0) return null
     val input = Mp3Input(file, currentCoroutineContext()::ensureActive)
     val first = input.firstFrame() ?: return null
@@ -42,7 +42,7 @@ internal suspend fun mp3Sound(file: InputStream, durationMs: Long): SoundListene
         read++
         synthesis.finish(listener)
     }
-    return listener.takeIf { read >= wanted * 9 / 10 && unreadable * 10 < read }
+    return if (read >= wanted * 9 / 10 && unreadable * 10 < read) listener.finish() else null
 }
 
 /** Half the sum of both channels, which an MP3 stores divided by √2. */

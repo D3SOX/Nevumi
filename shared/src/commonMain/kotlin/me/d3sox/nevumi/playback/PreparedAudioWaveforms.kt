@@ -56,7 +56,7 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
             for ((source, _) in pending.sources) {
                 if (source in checked) continue
                 if (reader.cached(source)?.isNotEmpty() == true) {
-                    completed += source
+                    completed += source; failed -= source
                     if ((!pending.rhythms || reader.rhythm(source) != null) && sounds?.prepared(source) != false) analyzed += source
                 }
                 checked += source
