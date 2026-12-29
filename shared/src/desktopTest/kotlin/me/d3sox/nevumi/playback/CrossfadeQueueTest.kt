@@ -255,6 +255,17 @@ class CrossfadeQueueTest {
         } finally { engine.close() }
     }
 
+    @Test fun requestedRepeatAndSpeedAreReportedAtOnce() = runBlocking {
+        val engine = CrossfadePlaybackEngine { PostedEngine() }
+        try {
+            // The old value would look like a change by the player, which the queue and the settings take over.
+            engine.setRepeat(RepeatMode.ONE, 2)
+            engine.setSpeed(1.5)
+            engine.setPitch(0.75)
+            assertEquals(listOf(RepeatMode.ONE, 2, 1.5, 0.75), engine.status.value.let { listOf(it.repeatMode, it.repeatPlays, it.speed, it.pitch) })
+        } finally { engine.close() }
+    }
+
     /** Silent songs of [seconds]; the tests say through injected rhythms where their beats are. */
     private fun silentSongs(directory: Path, count: Int, seconds: Int) = (0 until count).map { index ->
         PlayableTrack("song-$index", writeWav(directory.resolve("silent-$index.wav"), 8_000 * seconds).toString())
