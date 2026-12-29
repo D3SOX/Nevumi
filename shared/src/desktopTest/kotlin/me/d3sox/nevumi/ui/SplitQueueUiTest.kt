@@ -152,35 +152,6 @@ class SplitQueueUiTest {
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
 
-    @Test fun playingDifferentLibrarySongsPreservesEveryManualRequest() {
-        val directory = Files.createTempDirectory("play-swipe-manual-queue")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val library = MusicLibrary(store)
-        val tracks = runBlocking { LocalFiles(library).scan(Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music").toString()) }
-        val preferences = me.d3sox.nevumi.settings.MusicPreferences(store)
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences)
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForLibrary(controller)
-                runBlocking {
-                    controller.playTrack(tracks[0].id, tracks.map { it.id }).join(); controller.pause().join()
-                    controller.clearQueue().join()
-                    controller.enqueue(listOf(tracks[1].id, tracks[1].id, tracks[2].id), QueueAction.APPEND).join()
-                }
-                val requested = controller.state.value.queue.upNext
-                for (index in listOf(2, 1)) {
-                    val row = onNodeWithTag("track-row:${tracks[index].id}", useUnmergedTree = true)
-                    row.performTouchInput { click(center) }
-                    waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.currentTrackId == tracks[index].id }
-                    assertEquals(requested, controller.state.value.queue.upNext, "Playing a song must retain every requested occurrence")
-                    assertEquals(emptyList(), controller.state.value.queue.context, "Playing a song must not recreate a cleared context")
-                    runBlocking { controller.pause().join() }
-                }
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
     @Test fun tappingALibrarySongPreservesManualRequestsAndDoesNotRecreateAClearedContext() {
         val directory = Files.createTempDirectory("keep-manual-queue")
         val database = directory.resolve("music.db").toString()
@@ -362,47 +333,6 @@ class SplitQueueUiTest {
     }
 
     @Test
-    fun draggingAContextSongStopsBelowTheCurrentTrack() {
-        val directory = Files.createTempDirectory("current-section-drag")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val library = MusicLibrary(store)
-        val tracks = runBlocking { LocalFiles(library).scan(Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music").toString()) }.sortedBy { it.metadata.title }
-        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(player) }
-                waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
-                runBlocking { player.playTrack(tracks[0].id, tracks.map { it.id }).join(); player.pause().join() }
-                val moved = player.state.value.queue.context.first()
-                val current = player.state.value.queue.currentEntryId
-                onNodeWithTag("mini-player").performClick()
-                onNodeWithContentDescription("Queue").performClick()
-                fun handle() = onNodeWithContentDescription("Reorder: ${tracks[1].metadata.title}", useUnmergedTree = true)
-                val currentBounds = onNodeWithTag("queue-entry:$current").fetchSemanticsNode().boundsInRoot
-                val start = handle().fetchSemanticsNode().boundsInRoot.center
-                handle().performTouchInput { down(center); advanceEventTime(600); moveBy(androidx.compose.ui.geometry.Offset(0f, -20f), delayMillis = 50) }
-                waitForIdle()
-                var pointer = start.copy(y = start.y - 20)
-                val grabOffset = pointer.y - handle().fetchSemanticsNode().boundsInRoot.center.y
-                val target = onNodeWithText("Now playing", substring = false).fetchSemanticsNode().boundsInRoot.center.y - 100
-                val stepDistance = (target + grabOffset - pointer.y) / 9
-                repeat(9) { step ->
-                    handle().performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f, stepDistance), delayMillis = 50) }
-                    pointer = pointer.copy(y = pointer.y + stepDistance)
-                    waitForIdle()
-                    val bounds = onNodeWithTag("queue-entry:${moved.id}").fetchSemanticsNode().boundsInRoot
-                    kotlin.test.assertTrue(bounds.top >= currentBounds.bottom - 1f,
-                        "Dragged song must stop below Now playing: step=$step song=$bounds current=$currentBounds")
-                    assertEquals(currentBounds, onNodeWithTag("queue-entry:$current").fetchSemanticsNode().boundsInRoot)
-                }
-                handle().performTouchInput { up() }
-                waitUntil(timeoutMillis = 3_000) { player.state.value.queue.upNext.singleOrNull()?.id == moved.id }
-                assertEquals(tracks[0].id, player.state.value.queue.currentTrackId)
-            }
-        } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun aFastInitialDragCannotCrossNowPlaying() {
         val directory = Files.createTempDirectory("current-section-drag")
         val store = openMusicStore(directory.resolve("music.db").toString())
@@ -427,6 +357,7 @@ class SplitQueueUiTest {
                 val bounds = onNodeWithTag("queue-entry:${moved.id}").fetchSemanticsNode().boundsInRoot
                 kotlin.test.assertTrue(bounds.top >= currentBounds.bottom - 1f,
                     "A fast initial drag must stop below Now playing: song=$bounds current=$currentBounds")
+                assertEquals(currentBounds, onNodeWithTag("queue-entry:$current").fetchSemanticsNode().boundsInRoot)
                 val manualHeading = onNodeWithTag("queue:manual").fetchSemanticsNode().boundsInRoot
                 kotlin.test.assertTrue(bounds.top >= manualHeading.bottom,
                     "Upcoming songs must stay below Up next, outside the Now playing section: song=$bounds heading=$manualHeading")
@@ -652,5 +583,4 @@ class SplitQueueUiTest {
             }
         } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
-
 }

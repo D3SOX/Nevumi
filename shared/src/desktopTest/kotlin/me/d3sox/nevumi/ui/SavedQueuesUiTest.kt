@@ -19,7 +19,7 @@ import javax.imageio.ImageIO
 
 @OptIn(ExperimentalTestApi::class)
 class SavedQueuesUiTest {
-    @Test fun savedQueuesCanBeOverwrittenAndSwitchedFromTheQueueMenu() {
+    @Test fun savedQueuesCanBeOverwrittenSwitchedFromTheQueueMenuAndRemoved() {
         val directory = Files.createTempDirectory("saved-queues-ui")
         val store = openMusicStore(directory.resolve("library.db").toString())
         val library = MusicLibrary(store)
@@ -63,6 +63,13 @@ class SavedQueuesUiTest {
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.queue.selectedSavedQueueId == evening.id }
                 assertFalse(controller.state.value.playback.playWhenReady)
                 onNode(hasText("Evening") and hasAnyAncestor(hasTestTag("queue-header"))).assertIsDisplayed()
+                val playing = controller.state.value.queue.entries
+                onNodeWithContentDescription("Saved queues").performClick()
+                onNodeWithText("Manage saved queues").performClick()
+                onNodeWithContentDescription("Saved queue options: Evening").performClick()
+                onNodeWithContentDescription("Remove saved queue: Evening").performClick()
+                waitUntil(timeoutMillis = 5_000) { runBlocking { queue.saved().map { it.name } } == listOf("Morning") }
+                assertEquals(playing, controller.state.value.queue.entries)
                 assertNull(controller.state.value.error)
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }

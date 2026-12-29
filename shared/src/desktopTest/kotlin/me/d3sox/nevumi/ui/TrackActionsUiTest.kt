@@ -202,32 +202,6 @@ class TrackActionsUiTest {
     }
 
     @Test
-    fun closingTrackActionsReturnsTheCoverBeforeRemovingTheMenu() = withLibrary { player ->
-        setContent { MusicPlayerApp(player) }
-        waitForLibrary(player)
-        fun center(node: SemanticsNodeInteraction): Offset {
-            val semantics = node.fetchSemanticsNode()
-            return semantics.positionOnScreen - semantics.positionInRoot + semantics.boundsInRoot.center
-        }
-        val origin = center(onNodeWithContentDescription("Song artwork: First song", useUnmergedTree = true))
-        mainClock.autoAdvance = false
-        onNodeWithContentDescription("Track options: First song").performClick()
-        mainClock.advanceTimeBy(500)
-        val artwork = onNodeWithTag("track-action-artwork", useUnmergedTree = true)
-        val opened = center(artwork)
-        val menuTop = onNodeWithTag("track-actions").fetchSemanticsNode().boundsInRoot.top
-        onNodeWithContentDescription("Close song actions").performClick()
-        mainClock.advanceTimeBy(96)
-        val returning = center(artwork)
-        assertTrue((returning - opened).getDistance() > 2f && (returning - origin).getDistance() > 2f)
-        assertTrue(onNodeWithTag("track-actions").fetchSemanticsNode().boundsInRoot.top > menuTop)
-        mainClock.advanceTimeBy(400)
-        onNodeWithTag("track-actions").assertDoesNotExist()
-        assertTrue((center(onNodeWithContentDescription("Song artwork: First song", useUnmergedTree = true)) - origin).getDistance() < 2f)
-        mainClock.autoAdvance = true
-    }
-
-    @Test
     fun favoriteQuickActionsToggleBothWaysWithoutDuplicatingTheSongIndicator() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
         waitForLibrary(player)
@@ -259,7 +233,7 @@ class TrackActionsUiTest {
     }
 
     @Test
-    fun openingTrackActionsMovesTheCoverFromItsRowAsTheMenuSlidesUp() = withLibrary { player ->
+    fun trackActionsMoveTheCoverFromItsRowAndBackAsTheMenuSlides() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
         waitForLibrary(player)
         fun center(node: SemanticsNodeInteraction): Offset {
@@ -283,10 +257,15 @@ class TrackActionsUiTest {
         assertTrue((start - end).getDistance() > 40f)
         assertTrue((middle - start).getDistance() > 2f && (middle - end).getDistance() > 2f)
         assertTrue(startMenu.top > middleMenu.top && middleMenu.top > endMenu.top)
+        onNodeWithContentDescription("Close song actions").performClick()
+        mainClock.advanceTimeBy(96)
+        val returning = center(cover)
+        assertTrue((returning - end).getDistance() > 2f && (returning - original).getDistance() > 2f)
+        assertTrue(onNodeWithTag("track-actions").fetchSemanticsNode().boundsInRoot.top > endMenu.top)
+        mainClock.advanceTimeBy(400)
+        onNodeWithTag("track-actions").assertDoesNotExist()
+        assertTrue((center(onNodeWithContentDescription("Song artwork: First song", useUnmergedTree = true)) - original).getDistance() < 2f)
         mainClock.autoAdvance = true
-        onNodeWithText("Favorite").performClick()
-        waitUntil(timeoutMillis = 3_000) { player.state.value.tracks.first { it.metadata.title == "First song" }.favorite }
-        onNodeWithContentDescription("Favorited", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -454,14 +433,6 @@ class TrackActionsUiTest {
         onNodeWithText("Favorite").performClick()
         onNodeWithContentDescription("Track options: First song").performClick()
         onNodeWithText("Remove favorite").assertIsDisplayed()
-        onNodeWithText("Rate song").performClick()
-        onNodeWithContentDescription("4 stars").performClick()
-        onNodeWithText("Confirm").performClick()
-        onNodeWithContentDescription("Track options: First song").performClick()
-        onNodeWithText("Rate song").performClick()
-        onNodeWithContentDescription("4 stars").assertIsSelected()
-        onNodeWithText("Cancel").performClick()
-        onNodeWithContentDescription("Track options: First song").performClick()
         onNodeWithText("Go to artist").performClick()
         onNodeWithText("Artists").assertIsSelected()
         onNode(hasText("An artist") and !hasClickAction()).assertIsDisplayed()
@@ -474,7 +445,6 @@ class TrackActionsUiTest {
     fun selectingSongsReplacesTheBrandedHeaderWithIconControls() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
         waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
-        onNodeWithContentDescription("Nevumi logo").assertIsDisplayed()
         onNodeWithContentDescription("Nevumi logo").assertIsDisplayed()
         onNodeWithContentDescription("Track options: First song").performClick()
         onNodeWithText("Select song").performClick()

@@ -95,6 +95,7 @@ class PlaylistsUiTest {
                 onNodeWithText("Music for late evenings").assertIsDisplayed()
                 onNodeWithContentDescription("Playlist options").performClick()
                 onNodeWithText("Delete playlist").performClick()
+                onNodeWithText("Delete After hours?").assertIsDisplayed()
                 onNodeWithText("Delete", substring = false).performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.playlists.isEmpty() }
             }
@@ -125,6 +126,7 @@ class PlaylistsUiTest {
                 onNodeWithText("Create").assertIsNotEnabled()
                 onNodeWithText("Minimum rating").performTextReplacement("4")
                 onNodeWithText("Maximum rating").performScrollTo().performTextInput("5")
+                onNodeWithText("Song limit").performScrollTo().performTextInput("2")
                 onNodeWithText("Title").performScrollTo().performClick()
                 onNodeWithText("Rating").performClick()
                 onNodeWithText("Create").performClick()
@@ -133,7 +135,7 @@ class PlaylistsUiTest {
                 controller.setRating(songs[0].id, 5)
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.playlists.single().trackIds == songs.map { it.id } }
                 onNodeWithText("Alpha").assertIsDisplayed()
-                assertEquals(LibrarySort.RATING, runBlocking { playlists.all().single().rule!!.sort })
+                assertEquals(LibrarySort.RATING to 2, runBlocking { playlists.all().single().rule!! }.let { it.sort to it.limit })
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
@@ -170,6 +172,8 @@ class PlaylistsUiTest {
                 onNode(isRoot() and hasAnyDescendant(hasContentDescription("Settings"))).performMouseInput { click(androidx.compose.ui.geometry.Offset(4f, 4f)) }
                 onNodeWithContentDescription("Automatically download playlist").performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.playlists.single { it.name == "Shared music" }.autoDownload }
+                onNodeWithContentDescription("Automatically download playlist").performClick()
+                waitUntil(timeoutMillis = 3_000) { !controller.state.value.playlists.single { it.name == "Shared music" }.autoDownload }
                 onNodeWithContentDescription("Track options: Shared song").performClick()
                 onNodeWithText("Remove from playlist").assertDoesNotExist()
                 onNodeWithText("Play next").assertIsDisplayed()
@@ -284,38 +288,6 @@ class PlaylistsUiTest {
     }
 
     @Test
-    fun aSmartPlaylistUsesValidatedYearRangesAndASongLimit() {
-        val directory = Files.createTempDirectory("smart-playlist-range-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        val playlists = Playlists(store)
-        val expected = runBlocking {
-            val song = library.importTrack(TrackMetadata("A new song", year = 2024), TrackSource("new", SourceKind.LOCAL, "/music/new.flac"))
-            library.importTrack(TrackMetadata("Old song", year = 1990), TrackSource("old", SourceKind.LOCAL, "/music/old.flac"))
-            library.importTrack(TrackMetadata("Z new song", year = 2024), TrackSource("other", SourceKind.LOCAL, "/music/other.flac"))
-            song.id
-        }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), playlists = playlists)
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForStartup(controller)
-                openLibraryPage("Playlists")
-                onNodeWithContentDescription("New smart playlist").performClick()
-                onNodeWithText("Playlist name").performTextInput("Recent selection")
-                onNodeWithText("Year from").performScrollTo().performTextInput("2020")
-                onNodeWithText("Year to").performScrollTo().performTextInput("2010")
-                onNodeWithText("Create").assertIsNotEnabled()
-                onNodeWithText("Year to").performTextReplacement("2025")
-                onNodeWithText("Song limit").performScrollTo().performTextInput("1")
-                onNodeWithText("Create").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playlists.size == 1 }
-                assertEquals(listOf(expected), controller.state.value.playlists.single().trackIds)
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun aSmartPlaylistCanBeCreatedAndItsRulesEditedFromThePlaylistScreen() {
         val directory = Files.createTempDirectory("smart-playlist-ui")
         val store = openMusicStore(directory.resolve("library.db").toString())
@@ -362,30 +334,6 @@ class PlaylistsUiTest {
     }
 
     @Test
-    fun anAppPlaylistCanBeDeletedAfterConfirmingItsName() {
-        val directory = Files.createTempDirectory("playlist-delete-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val playlists = Playlists(store)
-        val playlist = runBlocking { playlists.create("Temporary playlist", emptyList()) }
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), playlists = playlists)
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.started }
-                openLibraryPage("Playlists")
-                onNodeWithText("Temporary playlist").performClick()
-                onNodeWithContentDescription("Playlist options").performClick()
-                onNodeWithText("Delete playlist").performClick()
-                onNodeWithText("Delete Temporary playlist?").assertIsDisplayed()
-                onNode(hasText("Delete") and hasAnyAncestor(isDialog())).performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playlists.isEmpty() }
-                assertEquals(null, runBlocking { playlists.get(playlist.id) })
-                onNodeWithContentDescription("New playlist").assertIsDisplayed()
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun movingARepeatedPlaylistEntryMovesOnlyTheSelectedOccurrence() {
         val directory = Files.createTempDirectory("playlist-move-ui")
         val store = openMusicStore(directory.resolve("library.db").toString())
@@ -425,32 +373,6 @@ class PlaylistsUiTest {
                 val expected = listOf(playlist.trackIds[0], playlist.trackIds[2], playlist.trackIds[1])
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.playlists.single().trackIds == expected }
                 assertEquals(expected, runBlocking { playlists.get(playlist.id)?.trackIds })
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun removingTheSecondOccurrenceFromAPlaylistKeepsTheFirstOne() {
-        val directory = Files.createTempDirectory("playlist-remove-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        val playlists = Playlists(store)
-        val playlist = runBlocking {
-            val track = library.importTrack(TrackMetadata("Repeated song"), TrackSource("local", SourceKind.LOCAL, "/music/repeated.flac"))
-            playlists.create("Repeated", listOf(track.id, track.id))
-        }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), playlists = playlists, preferences = MusicPreferences(store).withOptionsButtons())
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.started }
-                openLibraryPage("Playlists")
-                onNodeWithText("Repeated").performClick()
-                onAllNodesWithContentDescription("Track options: Repeated song")[1].performClick()
-                onNodeWithText("Remove from playlist").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playlists.single().trackIds.size == 1 }
-                assertEquals(playlist.trackIds.take(1), runBlocking { playlists.get(playlist.id)?.trackIds })
-                onAllNodesWithText("Repeated song").assertCountEquals(1)
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }

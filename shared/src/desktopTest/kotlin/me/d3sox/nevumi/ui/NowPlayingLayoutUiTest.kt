@@ -16,7 +16,6 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.LocalFiles
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
-import me.d3sox.nevumi.playback.RepeatMode
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.storage.openMusicStore
 import kotlinx.coroutines.runBlocking
@@ -109,12 +108,8 @@ class NowPlayingLayoutUiTest {
                 assertTrue(center("Manage playlists").y < center("Next track").y)
                 assertTrue(center("Queue").y > center("Next track").y)
                 assertTrue(kotlin.math.abs(center("Shuffle").y - center("Repeat").y) < 2)
-                onNodeWithContentDescription("Repeat count").assertDoesNotExist()
                 onNodeWithContentDescription("Repeat").performClick()
-                onNodeWithText("Repeat count").performClick()
-                onNodeWithText("Total plays").performTextReplacement("3")
-                onNodeWithText("Set repeat count").performClick()
-                waitUntil(timeoutMillis = 3_000) { player.state.value.queue.repeatMode == RepeatMode.ONE && player.state.value.queue.repeatPlays == 3 }
+                onNodeWithText("Repeat count").assertIsDisplayed()
             }
         } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }

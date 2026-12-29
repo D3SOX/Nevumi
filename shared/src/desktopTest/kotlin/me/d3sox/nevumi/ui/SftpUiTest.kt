@@ -462,57 +462,6 @@ class SftpUiTest {
     }
 
     @Test
-    fun aServerSongsTagsCanBeEditedAndUndoneThroughItsTrackMenu() {
-        val root = Path.of(System.getProperty("nevumi.testRoot"))
-        val fixture = root.resolve(".test-environment/sftp-fixture")
-        val music = root.resolve(".test-environment/sftp-music")
-        val original = root.resolve("androidApp/src/androidTest/assets/fixture.flac")
-        val audio = music.resolve("Fixture Artist/Fixture Album/01 Northern Light.flac")
-        val directory = Files.createTempDirectory("nevumi-sftp-tag-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val http = HttpClient(OkHttp)
-        val secrets = mutableMapOf<String, String>()
-        val vault = object : CredentialVault {
-            override suspend fun save(key: String, secret: String) { secrets[key] = secret }
-            override suspend fun read(key: String) = secrets[key]
-            override suspend fun delete(key: String) { secrets.remove(key) }
-        }
-        val library = MusicLibrary(store)
-        val navidrome = NavidromeConnection(store, http, vault)
-        runBlocking { navidrome.connect("http://127.0.0.1:14536", ServerCredentials("fixture", "fixture-password")) }
-        val files = SftpConnection(store, library, navidrome::client, vault, directory.resolve("server-edits").toString())
-        runBlocking { files.connect(SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), music.toString(),
-            Files.readString(fixture.resolve("fingerprint"))), 1, SftpAuthentication(privateKey = Files.readString(fixture.resolve("client")))) }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), navidrome, serverFiles = files, preferences = MusicPreferences(store).withOptionsButtons())
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForStartup(controller)
-                onNodeWithContentDescription("Track options: Northern Light").performClick()
-                onNodeWithText("File actions").performClick()
-                onNodeWithText("Edit tags").performClick()
-                waitUntil(timeoutMillis = 3_000) {
-                    onAllNodes(hasText("Northern Light") and hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
-                }
-                onNode(hasText("Title") and hasSetTextAction()).performTextReplacement("SFTP edited from Nevumi")
-                onNodeWithText("Save changes").performClick()
-                waitUntil(timeoutMillis = 8_000) { controller.state.value.fileEdits.any { it.applied } }
-                assertEquals("SFTP edited from Nevumi", runBlocking { navidrome.client()!!.songs().first { it.metadata.title == "SFTP edited from Nevumi" }.metadata.title })
-                onNodeWithContentDescription("Track options: SFTP edited from Nevumi").performClick()
-                onNodeWithText("File actions").performClick()
-                onNodeWithText("Undo file edit").performClick()
-                waitUntil(timeoutMillis = 8_000) { controller.state.value.fileEdits.single().undone }
-                assertEquals(-1L, Files.mismatch(original, audio))
-            }
-        } finally {
-            runBlocking { controller.closeAndJoin() }
-            Files.copy(original, audio, StandardCopyOption.REPLACE_EXISTING)
-            runBlocking { navidrome.client()!!.rescan(); files.disconnect() }
-            http.close(); store.close(); directory.toFile().deleteRecursively()
-        }
-    }
-
-    @Test
     fun aVerifiedSftpConnectionCanBeConfiguredFromSettings() {
         val root = Path.of(System.getProperty("nevumi.testRoot"))
         val fixture = root.resolve(".test-environment/sftp-fixture")

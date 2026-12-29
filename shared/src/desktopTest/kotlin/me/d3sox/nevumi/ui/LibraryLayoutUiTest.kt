@@ -138,30 +138,6 @@ class LibraryLayoutUiTest {
     }
 
     @Test
-    fun compactBottomNavigationKeepsTheOtherLibraryPagesReachableThroughMore() {
-        val directory = Files.createTempDirectory("bottom-navigation-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        runBlocking { library.importTrack(TrackMetadata("A song", folder = "Music/Weekend"), TrackSource("local", SourceKind.LOCAL, "/music/song.flac")) }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store).withOptionsButtons())
-        try {
-            runComposeUiTest {
-                setContent { Box(Modifier.size(360.dp, 740.dp)) { MusicPlayerApp(controller) } }
-                waitForStartup(controller)
-                val navigation = onNodeWithTag("library-navigation").fetchSemanticsNode().boundsInRoot
-                assertTrue(navigation.top > onRoot().fetchSemanticsNode().boundsInRoot.height * .8f)
-                onNodeWithText("Folders").assertDoesNotExist()
-                onNodeWithText("More").performClick()
-                onNodeWithText("Folders").performScrollTo().performClick()
-                onNodeWithText("Music/Weekend").assertIsDisplayed()
-                onNodeWithText("More").assertIsSelected()
-                onNodeWithText("Songs").performClick()
-                onNodeWithContentDescription("Track options: A song").assertIsDisplayed()
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun sortDirectionNamesDescribeTheVisibleOrderAndCanBeToggled() {
         val directory = Files.createTempDirectory("song-direction-ui")
         val store = openMusicStore(directory.resolve("library.db").toString())
@@ -196,12 +172,15 @@ class LibraryLayoutUiTest {
         val preferences = me.d3sox.nevumi.settings.MusicPreferences(store)
         val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences)
         val answers = java.util.ArrayDeque<String>().apply { add("/music"); add("/music/Podcasts") }
+        var scanRequests = 0
         try {
             runComposeUiTest {
-                setContent { MusicPlayerApp(controller, folderPicker = FolderPicker { answers.pollFirst() }) }
+                setContent { MusicPlayerApp(controller, onAddMusic = { scanRequests++ }, folderPicker = FolderPicker { answers.pollFirst() }) }
                 waitForStartup(controller)
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Local music").performClick()
+                onNodeWithText("Scan music").performClick()
+                kotlin.test.assertEquals(1, scanRequests)
                 onNodeWithContentDescription("Add included folder").performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.includeFolders == listOf("/music") }
                 onNodeWithContentDescription("Add excluded folder").performScrollTo().performClick()
@@ -215,75 +194,6 @@ class LibraryLayoutUiTest {
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.excludeFolders.isEmpty() }
                 kotlin.test.assertEquals(emptyList(), runBlocking { preferences.load() }.includeFolders)
                 kotlin.test.assertEquals(emptyList(), runBlocking { preferences.load() }.excludeFolders)
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun settingsAreDedicatedCategorizedPagesAndLocalSetupIsReachedFromThem() {
-        val directory = Files.createTempDirectory("settings-pages-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val preferences = me.d3sox.nevumi.settings.MusicPreferences(store)
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences)
-        var addMusicRequests = 0
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller, onAddMusic = { addMusicRequests++ }) }
-                waitForStartup(controller)
-                onNodeWithContentDescription("Settings").performClick()
-                onNodeWithTag("settings-page").assertIsDisplayed()
-                onNodeWithTag("library-pager").assertDoesNotExist()
-                onNodeWithText("Appearance").performClick()
-                onNodeWithContentDescription("Theme").performClick()
-                onNodeWithText("Dark").performClick()
-                onNodeWithContentDescription("AMOLED black").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.amoledBlack }
-                onNodeWithContentDescription("Back").performClick()
-                onNodeWithText("Local music").performClick()
-                onNodeWithText("Scan music").performClick()
-                kotlin.test.assertEquals(1, addMusicRequests)
-                onNodeWithText("Include folders").assertIsDisplayed()
-                onNodeWithText("Exclude folders").assertIsDisplayed()
-                onNodeWithContentDescription("Add included folder").assertIsDisplayed()
-                onNodeWithContentDescription("Add excluded folder").assertIsDisplayed()
-                onNodeWithContentDescription("Back").performClick()
-                onNodeWithContentDescription("Back").performClick()
-                onNodeWithTag("library-pager").assertIsDisplayed()
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun theLibraryKeepsSongsNearTheHeaderAndOpensSearchOnlyWhenRequested() {
-        val directory = Files.createTempDirectory("compact-library-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        runBlocking {
-            listOf("First song", "Second song").forEach {
-                library.importTrack(TrackMetadata(it), TrackSource(it, SourceKind.LOCAL, "/music/$it.flac"))
-            }
-        }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store).withOptionsButtons())
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller, onAddMusic = {}) }
-                waitForStartup(controller)
-                onNodeWithContentDescription("Search your library").assertDoesNotExist()
-                onNodeWithText("Scan music").assertDoesNotExist()
-                onNodeWithText("Music sources").assertDoesNotExist()
-                val firstSong = onNodeWithText("First song").fetchSemanticsNode().boundsInRoot
-                assertTrue(firstSong.top < onRoot().fetchSemanticsNode().boundsInRoot.height * .25f)
-                onNodeWithContentDescription("Search").performClick()
-                onNodeWithText("Your music").assertDoesNotExist()
-                onNodeWithContentDescription("Settings").assertDoesNotExist()
-                onNodeWithContentDescription("Search your library").performTextInput("Second")
-                onNodeWithContentDescription("Track options: First song").assertDoesNotExist()
-                onNodeWithContentDescription("Track options: Second song").assertIsDisplayed()
-                onNodeWithContentDescription("Close search").performClick()
-                onNodeWithContentDescription("Search your library").assertDoesNotExist()
-                onNodeWithContentDescription("Track options: First song").assertIsDisplayed()
-                onNodeWithContentDescription("Music sources").performClick()
-                onNodeWithText("Device").assertIsDisplayed()
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }

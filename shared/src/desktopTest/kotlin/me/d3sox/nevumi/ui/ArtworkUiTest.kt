@@ -25,6 +25,37 @@ import androidx.compose.runtime.getValue
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import me.d3sox.nevumi.settings.MusicPreferences
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import me.d3sox.nevumi.playback.AudioEffects
+import me.d3sox.nevumi.playback.PlaybackEngine
+import me.d3sox.nevumi.queue.QueueAction
+import me.d3sox.nevumi.youtube.YouTubeBrowsePage
+import me.d3sox.nevumi.youtube.YouTubeCollection
+import me.d3sox.nevumi.youtube.YouTubeCollectionKind
+import me.d3sox.nevumi.youtube.YouTubeContinuation
+import me.d3sox.nevumi.youtube.YouTubeLink
+import me.d3sox.nevumi.youtube.YouTubePage
+import me.d3sox.nevumi.youtube.YouTubeSearchKind
+import me.d3sox.nevumi.youtube.YouTubeSource
+import me.d3sox.nevumi.youtube.YouTubeTrack
+import org.jaudiotagger.audio.AudioFileIO
+import org.jaudiotagger.tag.images.ArtworkFactory
 
 @OptIn(ExperimentalTestApi::class)
 class ArtworkUiTest {
@@ -38,11 +69,11 @@ class ArtworkUiTest {
     fun returningToACoverKeepsTheDecodedImageVisibleWithoutReadingTheFileAgain() {
         val directory = Files.createTempDirectory("warm-artwork")
         val file = directory.resolve("cover.png").toFile().apply { writeBytes(image(0xE05040)) }
-        val visible = androidx.compose.runtime.mutableStateOf(true)
+        val visible = mutableStateOf(true)
         try {
             runComposeUiTest {
                 setContent {
-                    if (visible.value) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.size(64.dp)) {
+                    if (visible.value) Box(Modifier.size(64.dp)) {
                         MusicArtwork(file.path, "Cover")
                     }
                 }
@@ -55,7 +86,7 @@ class ArtworkUiTest {
                 file.delete()
                 runOnIdle { visible.value = true }
                 waitForIdle()
-                kotlin.test.assertEquals(Color(0xFFE05040), onNodeWithContentDescription("Cover").captureToImage().toPixelMap().let {
+                assertEquals(Color(0xFFE05040), onNodeWithContentDescription("Cover").captureToImage().toPixelMap().let {
                     it[it.width / 2, it.height / 2]
                 })
             }
@@ -72,8 +103,8 @@ class ArtworkUiTest {
         Files.copy(Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music", "Fixture Artist",
             "Fixture Album", "01 Northern Light.flac"), audio)
         val red = directory.resolve("red.png").toFile().apply { writeBytes(image(0xE05040)) }
-        org.jaudiotagger.audio.AudioFileIO.read(audio.toFile()).also {
-            it.tag.setField(org.jaudiotagger.tag.images.ArtworkFactory.createArtworkFromFile(red)); it.commit()
+        AudioFileIO.read(audio.toFile()).also {
+            it.tag.setField(ArtworkFactory.createArtworkFromFile(red)); it.commit()
         }
         val sources = LocalFiles(library, artwork)
         val track = runBlocking { sources.scan(audio.toString()).single() }
@@ -106,14 +137,10 @@ class ArtworkUiTest {
         val artwork = ArtworkLibrary(directory.resolve("artwork").toString())
         val tracks = runBlocking {
             listOf("Red Cover" to 0x00E05040, "Blue Cover" to 0x003050E0).map { (title, color) ->
-                val image = BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB)
-                for (x in 0..31) for (y in 0..31) image.setRGB(x, y, color)
-                val output = ByteArrayOutputStream()
-                ImageIO.write(image, "png", output)
                 val track = library.importTrack(TrackMetadata(title), TrackSource(title, SourceKind.LOCAL,
                     Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music", "Fixture Artist",
                         "Fixture Album", "01 Northern Light.flac").toString()))
-                artwork.save(track.id, output.toByteArray())
+                artwork.save(track.id, image(color))
                 track
             }
         }
@@ -150,51 +177,17 @@ class ArtworkUiTest {
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
 
-    @Test
-    fun nowPlayingDisplaysTheRetainedAlbumCover() {
-        val directory = Files.createTempDirectory("artwork-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        val artwork = ArtworkLibrary(directory.resolve("artwork").toString())
-        val image = BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB)
-        for (x in 0..31) for (y in 0..31) image.setRGB(x, y, 0x00E05040)
-        val output = ByteArrayOutputStream()
-        ImageIO.write(image, "png", output)
-        runBlocking {
-            val track = library.importTrack(TrackMetadata("Artwork Fixture"), TrackSource("artwork-fixture", SourceKind.LOCAL,
-                Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music", "Fixture Artist",
-                    "Fixture Album", "01 Northern Light.flac").toString()))
-            artwork.save(track.id, output.toByteArray())
-        }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), artwork = artwork)
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.started }
-                onNodeWithText("Artwork Fixture").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.playing }
-                runBlocking { controller.togglePlayback().join() }
-                onNodeWithTag("mini-player").performClick()
-                waitUntil(timeoutMillis = 3_000) {
-                    onAllNodesWithContentDescription("Album artwork: Artwork Fixture").fetchSemanticsNodes().isNotEmpty()
-                }
-                val pixels = onNodeWithContentDescription("Album artwork: Artwork Fixture").captureToImage().toPixelMap()
-                assertEquals(Color(0xFFE05040), pixels[pixels.width / 2, pixels.height / 2])
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
     /** Hands out each cover only once the test releases it. */
-    private class SlowCovers : me.d3sox.nevumi.youtube.YouTubeSource {
-        val covers = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<ByteArray>>()
-        val requests = java.util.concurrent.atomic.AtomicInteger()
-        fun cover(url: String) = covers.getOrPut(url) { kotlinx.coroutines.CompletableDeferred() }
+    private class SlowCovers : YouTubeSource {
+        val covers = ConcurrentHashMap<String, CompletableDeferred<ByteArray>>()
+        val requests = AtomicInteger()
+        fun cover(url: String) = covers.getOrPut(url) { CompletableDeferred() }
         override suspend fun artwork(url: String) = cover(url).also { requests.incrementAndGet() }.await()
-        override suspend fun search(query: String, kind: me.d3sox.nevumi.youtube.YouTubeSearchKind,
-            continuation: me.d3sox.nevumi.youtube.YouTubeContinuation?) = me.d3sox.nevumi.youtube.YouTubePage(emptyList(), null)
-        override suspend fun browse(link: me.d3sox.nevumi.youtube.YouTubeLink) = me.d3sox.nevumi.youtube.YouTubeBrowsePage("")
-        override suspend fun page(videoId: String, kind: me.d3sox.nevumi.youtube.YouTubeCollectionKind): me.d3sox.nevumi.youtube.YouTubeCollection? = null
-        override suspend fun browseMore(continuation: me.d3sox.nevumi.youtube.YouTubeContinuation) = me.d3sox.nevumi.youtube.YouTubePage(emptyList(), null)
+        override suspend fun search(query: String, kind: YouTubeSearchKind,
+            continuation: YouTubeContinuation?) = YouTubePage(emptyList(), null)
+        override suspend fun browse(link: YouTubeLink) = YouTubeBrowsePage("")
+        override suspend fun page(videoId: String, kind: YouTubeCollectionKind): YouTubeCollection? = null
+        override suspend fun browseMore(continuation: YouTubeContinuation) = YouTubePage(emptyList(), null)
         override suspend fun audio(videoId: String, fresh: Boolean) = throw UnsupportedOperationException()
         override fun playbackLocation(videoId: String) = ""
     }
@@ -210,13 +203,13 @@ class ArtworkUiTest {
             artwork.save(track.id, image(0xE05040))
         }
         // Startup applies the audio effects after it shows the songs and before it looks up their covers, so it waits here.
-        val startup = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val startup = CompletableDeferred<Unit>()
         val real = MpvPlaybackEngine("null")
-        val engine = object : me.d3sox.nevumi.playback.PlaybackEngine by real {
-            override suspend fun setAudioEffects(effects: me.d3sox.nevumi.playback.AudioEffects) { startup.await(); real.setAudioEffects(effects) }
+        val engine = object : PlaybackEngine by real {
+            override suspend fun setAudioEffects(effects: AudioEffects) { startup.await(); real.setAudioEffects(effects) }
         }
         val controller = MusicController(library, PlaybackQueue(store), engine, preferences = MusicPreferences(store), artwork = artwork)
-        val loading = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Loading cover")
+        val loading = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Loading cover")
         try {
             runComposeUiTest {
                 setContent { MusicPlayerApp(controller) }
@@ -237,22 +230,22 @@ class ArtworkUiTest {
         val store = openMusicStore(directory.resolve("library.db").toString())
         val covers = SlowCovers()
         val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), youTube = covers)
-        val loading = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Loading cover")
-        val indicator = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)
+        val loading = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Loading cover")
+        val indicator = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
         try {
             runComposeUiTest {
                 setContent {
-                    androidx.compose.foundation.layout.Row {
+                    Row {
                         for (url in listOf("https://covers.test/found", "https://covers.test/broken"))
-                            YouTubeImage(url, controller, androidx.compose.ui.Modifier.size(48.dp))
-                        YouTubeImage("https://covers.test/large", controller, androidx.compose.ui.Modifier.size(200.dp))
+                            YouTubeImage(url, controller, Modifier.size(48.dp))
+                        YouTubeImage("https://covers.test/large", controller, Modifier.size(200.dp))
                     }
                 }
                 waitUntil(timeoutMillis = 3_000) { onAllNodes(indicator, useUnmergedTree = true).fetchSemanticsNodes().size == 3 }
                 onAllNodes(loading, useUnmergedTree = true).assertCountEquals(3)
                 // A large cover keeps the indicator at its standard size instead of filling the slot.
                 onAllNodes(indicator, useUnmergedTree = true).fetchSemanticsNodes().forEach { node ->
-                    kotlin.test.assertTrue(with(density) { node.size.width.toDp() } <= 48.dp, "Indicator is ${node.size}")
+                    assertTrue(with(density) { node.size.width.toDp() } <= 48.dp, "Indicator is ${node.size}")
                 }
                 covers.cover("https://covers.test/large").complete(ByteArray(0))
 
@@ -274,31 +267,31 @@ class ArtworkUiTest {
         val covers = SlowCovers()
         val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences,
             artwork = ArtworkLibrary(directory.resolve("artwork").toString()), youTube = covers)
-        val loading = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Loading cover")
+        val loading = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Loading cover")
         try {
             runComposeUiTest {
                 setContent {
                     val state by controller.state.collectAsState()
                     // A song row, which updates only for the parts of the app state it shows.
-                    androidx.compose.runtime.CompositionLocalProvider(LocalArtworkPicker provides ArtworkPicker { null }) {
+                    CompositionLocalProvider(LocalArtworkPicker provides ArtworkPicker { null }) {
                         state.tracks.firstOrNull()?.let { track -> TrackRow(track, controller) }
                     }
                 }
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.youTube }
                 // No state ever has the song queued with neither its cover nor a download of it.
-                val shownAsMissing = java.util.concurrent.atomic.AtomicBoolean()
-                val watcher = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch {
+                val shownAsMissing = AtomicBoolean()
+                val watcher = CoroutineScope(Dispatchers.Unconfined).launch {
                     controller.state.collect { state ->
                         if (state.queue.entries.any { it.trackId !in state.artwork && it.trackId !in state.downloadingArtwork }) shownAsMissing.set(true)
                     }
                 }
-                val song = me.d3sox.nevumi.youtube.YouTubeTrack("aaaaaaaaaaa", "Night Drive", "Artist",
+                val song = YouTubeTrack("aaaaaaaaaaa", "Night Drive", "Artist",
                     artworkUrl = "https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg", song = true)
-                controller.enqueueYouTube(listOf(song), me.d3sox.nevumi.queue.QueueAction.APPEND)
+                controller.enqueueYouTube(listOf(song), QueueAction.APPEND)
                 // The song is queued while its cover is still on the way.
                 waitUntil(timeoutMillis = 3_000) { covers.covers.isNotEmpty() && onAllNodes(loading, useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
                 // Queuing it again leaves the cover to the download already running, which alone ends the loading state.
-                runBlocking { kotlinx.coroutines.withTimeout(3_000) { controller.enqueueYouTube(listOf(song), me.d3sox.nevumi.queue.QueueAction.APPEND).join() } }
+                runBlocking { withTimeout(3_000) { controller.enqueueYouTube(listOf(song), QueueAction.APPEND).join() } }
                 assertEquals(2, controller.state.value.queue.entries.size)
                 assertEquals(1, covers.requests.get())
 
@@ -329,22 +322,22 @@ class ArtworkUiTest {
         val preferences = MusicPreferences(store)
         runBlocking { preferences.update { it.copy(youTube = true) } }
         // Each request waits on its own answer, so a retry of a failed cover can stay pending.
-        val requests = java.util.concurrent.LinkedBlockingQueue<Pair<String, kotlinx.coroutines.CompletableDeferred<ByteArray>>>()
-        val covers = object : me.d3sox.nevumi.youtube.YouTubeSource by SlowCovers() {
-            override suspend fun artwork(url: String) = kotlinx.coroutines.CompletableDeferred<ByteArray>().also { requests.put(url to it) }.await()
+        val requests = LinkedBlockingQueue<Pair<String, CompletableDeferred<ByteArray>>>()
+        val covers = object : YouTubeSource by SlowCovers() {
+            override suspend fun artwork(url: String) = CompletableDeferred<ByteArray>().also { requests.put(url to it) }.await()
         }
         val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences,
             artwork = ArtworkLibrary(directory.resolve("artwork").toString()), youTube = covers)
-        fun song(id: String) = me.d3sox.nevumi.youtube.YouTubeTrack(id.repeat(11), id, "Artist", artworkUrl = "https://i.ytimg.com/vi/${id.repeat(11)}/hq.jpg", song = true)
-        fun next(id: String) = requests.poll(3, java.util.concurrent.TimeUnit.SECONDS).also { assertEquals(true, it?.first?.contains(id.repeat(11))) }!!.second
+        fun song(id: String) = YouTubeTrack(id.repeat(11), id, "Artist", artworkUrl = "https://i.ytimg.com/vi/${id.repeat(11)}/hq.jpg", song = true)
+        fun next(id: String) = requests.poll(3, TimeUnit.SECONDS).also { assertEquals(true, it?.first?.contains(id.repeat(11))) }!!.second
         try {
             runBlocking {
-                kotlinx.coroutines.withTimeout(3_000) { while (!controller.state.value.preferences.youTube) kotlinx.coroutines.delay(10) }
-                val first = controller.enqueueYouTube(listOf(song("a"), song("b")), me.d3sox.nevumi.queue.QueueAction.APPEND)
+                withTimeout(3_000) { while (!controller.state.value.preferences.youTube) delay(10) }
+                val first = controller.enqueueYouTube(listOf(song("a"), song("b")), QueueAction.APPEND)
                 next("a").completeExceptionally(IllegalStateException("Offline"))
                 val pendingB = next("b")
                 // Another action retries the failed cover while the first action still waits for the other one.
-                controller.enqueueYouTube(listOf(song("a")), me.d3sox.nevumi.queue.QueueAction.APPEND)
+                controller.enqueueYouTube(listOf(song("a")), QueueAction.APPEND)
                 val retry = next("a")
                 pendingB.complete(ByteArray(0))
                 first.join()
@@ -364,18 +357,18 @@ class ArtworkUiTest {
         val covers = SlowCovers()
         val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences,
             artwork = ArtworkLibrary(directory.resolve("artwork").toString()), youTube = covers)
-        val loading = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Loading cover")
+        val loading = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Loading cover")
         try {
             runComposeUiTest {
                 setContent {
                     val state by controller.state.collectAsState()
-                    androidx.compose.runtime.CompositionLocalProvider(LocalArtworkPicker provides ArtworkPicker { null }) {
+                    CompositionLocalProvider(LocalArtworkPicker provides ArtworkPicker { null }) {
                         state.tracks.firstOrNull()?.let { track -> TrackRow(track, controller) }
                     }
                 }
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.youTube }
-                controller.enqueueYouTube(listOf(me.d3sox.nevumi.youtube.YouTubeTrack("aaaaaaaaaaa", "Night Drive", "Artist",
-                    artworkUrl = "https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg", song = true)), me.d3sox.nevumi.queue.QueueAction.APPEND)
+                controller.enqueueYouTube(listOf(YouTubeTrack("aaaaaaaaaaa", "Night Drive", "Artist",
+                    artworkUrl = "https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg", song = true)), QueueAction.APPEND)
                 waitUntil(timeoutMillis = 3_000) { onAllNodes(loading, useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
                 // Only the download state changes, which the row must still follow.
                 covers.covers.values.forEach { it.complete(ByteArray(0)) }

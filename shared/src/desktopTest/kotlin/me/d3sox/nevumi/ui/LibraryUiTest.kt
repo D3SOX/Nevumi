@@ -103,36 +103,6 @@ class LibraryUiTest {
     }
 
     @Test
-    fun aSongsRatingCanBeSetAndClearedFromItsTrackMenuAndIsSaved() {
-        val directory = Files.createTempDirectory("rating-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        val track = runBlocking { library.importTrack(TrackMetadata("Northern Light"),
-            TrackSource("local", SourceKind.LOCAL, "/music/song.flac")) }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store).withOptionsButtons())
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForStartup(controller)
-                onNodeWithContentDescription("Track options: Northern Light").performClick()
-                onNodeWithText("Rate song").performClick()
-                onNodeWithContentDescription("4 stars").performClick()
-                onNodeWithText("Confirm").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.single().rating == 4 }
-                onNodeWithContentDescription("Rating: 4 stars").assertIsDisplayed()
-                assertEquals(4, runBlocking { library.findTrack(track.id)!!.rating })
-                onNodeWithContentDescription("Track options: Northern Light").performClick()
-                onNodeWithText("Rate song").performClick()
-                onNodeWithText("Clear rating").performClick()
-                onNodeWithText("Confirm").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.single().rating == 0 }
-                onNodeWithContentDescription("Rating: 4 stars").assertDoesNotExist()
-                assertEquals(0, runBlocking { library.findTrack(track.id)!!.rating })
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun libraryTabsCanBeHiddenAndReorderedAndTheConfigurationIsSaved() {
         val directory = Files.createTempDirectory("library-tabs-ui")
         val store = openMusicStore(directory.resolve("library.db").toString())

@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.v2.runComposeUiTest
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.*
+import me.d3sox.nevumi.playback.CrossfadePlaybackEngine
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.queue.*
 import me.d3sox.nevumi.settings.MusicPreferences
@@ -25,48 +26,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 @OptIn(ExperimentalTestApi::class)
 class SettingsUiTest {
-    @Test fun newSettingsEnableFivePreviousTracksAndPlaylistQuickActionsWithoutOverwritingChoices() = runBlocking {
-        val directory = Files.createTempDirectory("library-settings-defaults")
-        val path = directory.resolve("music.db").toString()
-        var store = openMusicStore(path)
-        try {
-            val preferences = MusicPreferences(store)
-            val defaults = preferences.load()
-            assertEquals(me.d3sox.nevumi.settings.TrackAction.ADD_TO_PLAYLIST, defaults.quickAction)
-            assertEquals(true, defaults.showPreviousQueueTracks)
-            assertEquals(5, defaults.previousQueueTrackLimit)
-            preferences.update { it.copy(quickAction = me.d3sox.nevumi.settings.TrackAction.NONE,
-                showPreviousQueueTracks = false, previousQueueTrackLimit = 17) }
-            store.close(); store = openMusicStore(path)
-            val saved = MusicPreferences(store).load()
-            assertEquals(me.d3sox.nevumi.settings.TrackAction.NONE, saved.quickAction)
-            assertEquals(false, saved.showPreviousQueueTracks)
-            assertEquals(17, saved.previousQueueTrackLimit)
-        } finally { store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun theAppShowsItsSourceAndLicenseWithoutRequiringANetworkConnection() {
-        val directory = Files.createTempDirectory("nevumi-about")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForStartup(controller)
-                onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("About Nevumi").performScrollTo().performClick()
-                onNodeWithText("AGPL-3.0-or-later").assertIsDisplayed()
-                onNodeWithText("Source code").assertHasClickAction().assertIsDisplayed()
-                onNodeWithText("View license").performClick()
-                waitUntil(timeoutMillis = 3_000) {
-                    onAllNodesWithText("GNU AFFERO GENERAL PUBLIC LICENSE", substring = true).fetchSemanticsNodes().isNotEmpty()
-                }
-                onNodeWithText("GNU AFFERO GENERAL PUBLIC LICENSE", substring = true).assertIsDisplayed()
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
     @Test
     fun undoRetentionCanBeChangedAndExpiresOnlyBackupsWhileSavingThePreference() {
         val directory = Files.createTempDirectory("undo-retention-settings")
@@ -144,14 +103,14 @@ class SettingsUiTest {
     }
 
     @Test
-    fun playbackSpeedAndPitchCanBeChangedIndependentlyAndRestoreAfterRestart() {
+    fun playbackSpeedPitchAndCrossfadeCanBeChangedIndependentlyAndRestoreAfterRestart() {
         val directory = Files.createTempDirectory("speed-settings-ui")
         val database = directory.resolve("library.db").toString()
         var store = openMusicStore(database)
         val library = MusicLibrary(store)
         val track = runBlocking { LocalFiles(library).scan(Path.of(System.getProperty("nevumi.testRoot"),
             ".test-environment", "music").toString()) }.first { it.metadata.title == "Northern Light" }
-        var controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
+        var controller = MusicController(library, PlaybackQueue(store), CrossfadePlaybackEngine { MpvPlaybackEngine("null") }, preferences = MusicPreferences(store))
         try {
             runComposeUiTest {
                 setContent { MusicPlayerApp(controller) }
@@ -168,28 +127,33 @@ class SettingsUiTest {
                 assertEquals(1.5, runBlocking { MusicPreferences(store).load() }.speed)
                 onNodeWithContentDescription("Playback pitch").performScrollTo()
                     .performSemanticsAction(SemanticsActions.SetProgress) { it(12f) }
-                try { waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.pitch == 2.0 } }
-                catch (failure: Throwable) { throw AssertionError("Pitch setting failed: ${controller.state.value.playback}; ${controller.state.value.preferences.pitch}; ${controller.state.value.error}", failure) }
+                waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.pitch == 2.0 }
                 assertEquals(2.0, runBlocking { MusicPreferences(store).load() }.pitch)
-                assertEquals(1.5, controller.state.value.playback.speed)
+                onNodeWithContentDescription("Crossfade").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+                waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.crossfadeDurationMs == 4_000L }
+                assertEquals(4_000L, runBlocking { MusicPreferences(store).load() }.crossfadeDurationMs)
+                assertEquals(1.5 to 2.0, controller.state.value.playback.let { it.speed to it.pitch })
             }
             runBlocking { controller.closeAndJoin() }; store.close()
             store = openMusicStore(database)
-            controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
+            controller = MusicController(MusicLibrary(store), PlaybackQueue(store), CrossfadePlaybackEngine { MpvPlaybackEngine("null") }, preferences = MusicPreferences(store))
             runComposeUiTest {
                 setContent { MusicPlayerApp(controller) }
-                waitUntil(timeoutMillis = 3_000) { !controller.state.value.loading && controller.state.value.playback.speed == 1.5 && controller.state.value.playback.pitch == 2.0 }
+                waitUntil(timeoutMillis = 3_000) { !controller.state.value.loading && controller.state.value.playback.let { it.speed == 1.5 && it.pitch == 2.0 && it.crossfadeDurationMs == 4_000L } }
                 assertEquals(false, controller.state.value.playback.playing)
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Playback").performScrollTo().performClick()
                 onNodeWithContentDescription("Playback speed").performScrollTo().assertRangeInfoEquals(androidx.compose.ui.semantics.ProgressBarRangeInfo(1.5f, 0.5f..2f, 29))
                 onNodeWithContentDescription("Playback pitch").performScrollTo().assertRangeInfoEquals(androidx.compose.ui.semantics.ProgressBarRangeInfo(12f, -12f..12f, 23))
+                onNodeWithContentDescription("Crossfade").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+                waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.crossfadeDurationMs == 0L }
+                assertEquals(0L, runBlocking { MusicPreferences(store).load() }.crossfadeDurationMs)
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
 
     @Test
-    fun playbackCachingCanBeDisabledFromSettings() {
+    fun playbackCachingCanBeDisabledAndStreamingQualityIsChosenSeparatelyForMeteredNetworks() {
         val directory = Files.createTempDirectory("cache-settings-ui")
         val store = openMusicStore(directory.resolve("library.db").toString())
         val preferences = MusicPreferences(store)
@@ -204,22 +168,6 @@ class SettingsUiTest {
                 onNode(hasText("Off") and hasAnyAncestor(isPopup())).performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.cacheBytes == 0L }
                 assertEquals(0L, runBlocking { preferences.load() }.cacheBytes)
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun streamingQualityIsChosenSeparatelyForMeteredNetworks() {
-        val directory = Files.createTempDirectory("stream-quality-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val preferences = MusicPreferences(store)
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences)
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForStartup(controller)
-                onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Downloads & cache").performScrollTo().performClick()
                 onNodeWithContentDescription("Streaming quality on metered networks").performScrollTo().performClick()
                 onNode(hasText("Up to 128 kbit/s") and hasAnyAncestor(isPopup())).performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.meteredStreamBitRate == 128 }

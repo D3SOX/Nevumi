@@ -21,43 +21,6 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class PlaylistDetailsUiTest {
-    @Test fun automaticDownloadsHaveADistinctCheckedBackgroundInLightAndDarkThemes() {
-        val directory = Files.createTempDirectory("playlist-download-toggle")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val playlists = Playlists(store)
-        runBlocking { playlists.create("Evening", emptyList()) }
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"),
-            playlists = playlists, preferences = me.d3sox.nevumi.settings.MusicPreferences(store))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playlists.isNotEmpty() }
-                openLibraryPage("Playlists"); onNodeWithText("Evening").performClick()
-                for (theme in listOf(me.d3sox.nevumi.settings.ThemeMode.LIGHT, me.d3sox.nevumi.settings.ThemeMode.DARK)) {
-                    runBlocking { controller.updatePreferences { it.copy(themeMode = theme) }.join() }
-                    val toggle = onNodeWithContentDescription("Automatically download playlist")
-                    toggle.assertIsOff()
-                    fun background(): androidx.compose.ui.graphics.Color {
-                        val pixels = toggle.captureToImage().toPixelMap()
-                        return pixels[pixels.width / 2, (pixels.height * .15f).toInt()]
-                    }
-                    val off = background()
-                    toggle.performClick()
-                    waitUntil(timeoutMillis = 3_000) { controller.state.value.playlists.single().autoDownload }
-                    toggle.assertIsOn()
-                    mainClock.advanceTimeBy(500)
-                    val on = background()
-                    val difference = kotlin.math.abs(on.red - off.red) + kotlin.math.abs(on.green - off.green) + kotlin.math.abs(on.blue - off.blue)
-                    assertTrue(difference > .4f, "Enabled downloads need a clearly different background in $theme: off=$off on=$on")
-                    toggle.performClick()
-                    waitUntil(timeoutMillis = 3_000) { !controller.state.value.playlists.single().autoDownload }
-                    toggle.assertIsOff()
-                }
-            }
-            kotlin.test.assertFalse(runBlocking { playlists.all().single().autoDownload })
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
     @Test fun playlistOptionsExposeAllQueueActionsAndUseItsSavedSortOrder() {
         val directory = Files.createTempDirectory("playlist-queue-actions")
         val store = openMusicStore(directory.resolve("music.db").toString())

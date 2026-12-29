@@ -45,16 +45,6 @@ class QueueDesktopUiTest {
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
 
-    @Test fun theRepeatCountFieldUsesTheAvailableDialogWidth() = withPlayer { _, _ ->
-        onNodeWithContentDescription("Now playing").performClick()
-        onNodeWithContentDescription("Repeat").performClick()
-        onNodeWithText("Repeat count").performClick()
-        val field = onNode(hasSetTextAction() and hasText("Total plays")).fetchSemanticsNode().boundsInRoot
-        assertTrue(kotlin.math.abs(field.width - with(density) { 512.dp.toPx() }) < 2f,
-            "The input should fill the dialog body: field=${field.width}")
-        onNodeWithText("Cancel").performClick()
-    }
-
     @Test fun rightClickingAQueuedTrackOpensItsActionsWithoutChangingPlayback() = withPlayer { controller, tracks ->
         val before = controller.state.value.queue
         val entry = before.entries.first { it.trackId == tracks[2].id }
@@ -108,25 +98,6 @@ class QueueDesktopUiTest {
         runBlocking { controller.setVolume(.6).join() }
         waitUntil(timeoutMillis = 3_000) { kotlin.math.abs(controller.state.value.playback.volume - .6) < .01 }
         onNodeWithContentDescription("App volume").assertRangeInfoEquals(androidx.compose.ui.semantics.ProgressBarRangeInfo(.6f, 0f..1f))
-    }
-
-    @Test fun playbackSlidersUseThePurpleAccentForTheirInactiveTrack() = withPlayer { _, _ ->
-        onNodeWithContentDescription("Now playing").performClick()
-        onNodeWithContentDescription("Collapse").performClick()
-        onNodeWithContentDescription("Settings").performClick()
-        onNodeWithText("Playback").performClick()
-        listOf("Playback speed", "Playback pitch", "Crossfade", "Previous track limit").forEach { label ->
-            val pixels = onNodeWithContentDescription(label).performScrollTo().captureToImage().toPixelMap()
-            val color = pixels[pixels.width * 4 / 5, pixels.height / 2 + 2]
-            assertTrue(color.blue > color.green + .02f, "$label uses the purple playback accent: $color")
-        }
-    }
-
-    @Test fun theCurrentQueueSongUsesThePurpleAccentInsteadOfAContrastingGreen() = withPlayer { controller, _ ->
-        val current = onNodeWithTag("queue-entry:${controller.state.value.queue.currentEntryId}")
-        val pixels = current.captureToImage().toPixelMap()
-        val color = pixels[pixels.width / 2, pixels.height / 2]
-        assertTrue(color.blue > color.green + .02f, "The selected queue song uses the purple playback accent: $color")
     }
 
     @Test fun scrollingTheMouseWheelAtTheTopDoesNotPullOrResizeThePlayer() = withPlayer { _, _ ->

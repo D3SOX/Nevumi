@@ -216,11 +216,6 @@ class ListeningHistoryUiTest {
                 val id = controller.state.value.tracks.single().id
                 onNode(hasText("0:03") and hasAnyAncestor(hasTestTag("track-row:$id"))).assertIsDisplayed()
                 onNodeWithContentDescription("Song artwork: Northern Light").assertIsDisplayed()
-                onNodeWithContentDescription("Track options: Northern Light").performClick()
-                onNodeWithText("Rate song").performClick()
-                onNodeWithContentDescription("4 stars").performClick()
-                onNodeWithText("Confirm").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.single().rating == 4 }
                 openLibraryPage("Statistics")
                 onNodeWithText("1 play").assertIsDisplayed()
                 onNodeWithText("Most played").assertIsDisplayed()

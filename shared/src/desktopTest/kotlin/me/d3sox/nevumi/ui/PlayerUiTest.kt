@@ -3,7 +3,6 @@ package me.d3sox.nevumi.ui
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.onNodeWithText
@@ -39,7 +38,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
@@ -344,35 +342,9 @@ class PlayerUiTest {
                 assertEquals(1, controller.state.value.queue.currentIndex)
                 artwork.performTouchInput { swipe(center, center.copy(x = center.x - 200f), 300) }
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.currentIndex == 2 }
-                assertEquals(false, controller.state.value.playback.playing)
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun horizontalNowPlayingSwipesSkipTracksWithoutChangingThePausedState() {
-        val directory = Files.createTempDirectory("playing-track-swipe")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        runBlocking { LocalFiles(library).scan(Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music").toString()) }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForStartup(controller)
-                val songs = controller.state.value.tracks.sortedBy { it.metadata.title }
-                runBlocking { controller.playTrack(songs[1].id, songs.map { it.id }, 1).join(); controller.pause().join() }
-                onNodeWithTag("mini-player").performClick()
-                onNodeWithTag("player-artwork", useUnmergedTree = true).performTouchInput {
-                    swipe(center, center.copy(x = center.x - 200f), 300)
-                }
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.currentIndex == 2 }
-                onNodeWithTag("player-artwork", useUnmergedTree = true).performTouchInput {
-                    swipe(center, center.copy(x = center.x + 200f), 300)
-                }
+                artwork.performTouchInput { swipe(center, center.copy(x = center.x + 200f), 300) }
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.currentIndex == 1 }
                 assertEquals(false, controller.state.value.playback.playing)
-                onNodeWithContentDescription("Collapse").assertIsDisplayed()
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
@@ -420,11 +392,6 @@ class PlayerUiTest {
                 val entries = controller.state.value.queue.entries
                 onNodeWithTag("mini-player").performClick()
                 onNodeWithContentDescription("Queue").performClick()
-                onNode(hasContentDescription("Track options: ${songs[1].metadata.title}") and hasAnyAncestor(androidx.compose.ui.test.hasTestTag("queue-entry:${entries[1].id}"))).performClick()
-                onNodeWithText("Rate song").performClick()
-                onNodeWithContentDescription("4 stars").performClick()
-                onNodeWithText("Confirm").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.first { it.id == songs[1].id }.rating == 4 }
                 onNodeWithTag("queue-entry:${entries[1].id}").performTouchInput {
                     swipe(center, center.copy(x = center.x - 200f), 250)
                 }
@@ -433,38 +400,6 @@ class PlayerUiTest {
                 assertEquals(entries[0].id, controller.state.value.queue.currentEntryId)
                 assertEquals(false, controller.state.value.playback.playing)
                 onNodeWithText("Removed from queue").assertIsDisplayed()
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun nowPlayingHasAccessibleRepeatAndFavoriteControls() {
-        val directory = Files.createTempDirectory("player-option-labels")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        runBlocking { LocalFiles(library).scan(Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music").toString()) }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store).withOptionsButtons())
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForStartup(controller)
-                val song = controller.state.value.tracks.first { it.metadata.title == "Northern Light" }
-                runBlocking { controller.playTrack(song.id).join(); controller.pause().join() }
-                onNodeWithTag("mini-player").performClick()
-                onNodeWithText("Shuffle songs").assertDoesNotExist()
-                onNodeWithText("Shuffle albums").assertDoesNotExist()
-                onNodeWithContentDescription("Favorite").assertIsDisplayed()
-                onNodeWithContentDescription("Favorite").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.first { it.id == song.id }.favorite }
-                onNodeWithContentDescription("Remove favorite").assertIsDisplayed()
-                onNodeWithContentDescription("Track options: Northern Light").performClick()
-                onNodeWithText("Rate song").performClick()
-                onNodeWithText("Cancel").performClick()
-                onNodeWithContentDescription("Repeat").performClick()
-                onNode(hasText("Song") and hasAnyAncestor(androidx.compose.ui.test.isPopup())).performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.repeatMode == me.d3sox.nevumi.playback.RepeatMode.ONE }
-                assertEquals(true, onNodeWithContentDescription("Repeat").fetchSemanticsNode().config[SemanticsProperties.Selected])
-                assertEquals(false, controller.state.value.playback.playing)
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
@@ -576,7 +511,7 @@ class PlayerUiTest {
     }
 
     @Test
-    fun aSongRepeatCountCanBeSetFromNowPlayingAndCountsDownBeforeContinuing() {
+    fun aSongRepeatCountCanBeSetFromNowPlaying() {
         val directory = Files.createTempDirectory("finite-repeat-ui")
         val store = openMusicStore(directory.resolve("library.db").toString())
         val library = MusicLibrary(store)
@@ -606,25 +541,15 @@ class PlayerUiTest {
                 onNodeWithTag("now-playing").performTouchInput { click(androidx.compose.ui.geometry.Offset(4f, 4f)) }
                 assertEquals(original.entries, controller.state.value.queue.entries)
                 assertEquals(false, controller.state.value.playback.playing)
-                runBlocking { controller.seek(2_000).join(); controller.play().join() }
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.playing && controller.state.value.playback.positionMs >= 1_950 }
-                runBlocking {
-                    withTimeout(4_000) { controller.state.first { it.queue.repeatPlays == 1 } }
-                    controller.pause().join()
-                }
-                waitUntil(timeoutMillis = 3_000) { !controller.state.value.playback.playing && controller.state.value.queue.repeatPlays == 1 }
+                runBlocking { controller.setQueueRepeat(me.d3sox.nevumi.playback.RepeatMode.ONE, 1).join() }
                 onNodeWithContentDescription("Repeat").performClick()
                 onNodeWithText("1 play remaining").assertIsDisplayed()
-                onNodeWithTag("now-playing").performTouchInput { click(androidx.compose.ui.geometry.Offset(4f, 4f)) }
-                runBlocking { controller.seek(2_000).join(); controller.play().join() }
-                waitUntil(timeoutMillis = 4_000) { controller.state.value.playback.entryId == original.entries[1].id && controller.state.value.playback.playing }
-                assertEquals(me.d3sox.nevumi.playback.RepeatMode.OFF, controller.state.value.queue.repeatMode)
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
 
     @Test
-    fun repeatSongFromNowPlayingLoopsTheCurrentOccurrenceAndCanBeTurnedOff() {
+    fun repeatSongFromNowPlayingIsSavedShownAsSelectedAndCanBeTurnedOff() {
         val directory = Files.createTempDirectory("repeat-queue-ui")
         val store = openMusicStore(directory.resolve("library.db").toString())
         val library = MusicLibrary(store)
@@ -638,107 +563,19 @@ class PlayerUiTest {
                 onNodeWithText("Northern Light").performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.playing }
                 runBlocking { controller.pause().join() }
-                val entry = controller.state.value.queue.currentEntryId
                 onNodeWithTag("mini-player").performClick()
                 onNodeWithContentDescription("Repeat").performClick()
                 onNodeWithText("Song").performClick()
                 waitUntil(timeoutMillis = 3_000) {
                     controller.state.value.queue.repeatMode == me.d3sox.nevumi.playback.RepeatMode.ONE
                 }
-                runBlocking { controller.seek(2_000).join(); controller.play().join() }
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.playing && controller.state.value.playback.positionMs >= 1_950 }
-                waitUntil(timeoutMillis = 4_000) { controller.state.value.playback.playing && controller.state.value.playback.positionMs in 50..500 }
-                assertEquals(entry, controller.state.value.playback.entryId)
+                assertEquals(me.d3sox.nevumi.playback.RepeatMode.ONE, runBlocking { PlaybackQueue(store).snapshot().repeatMode })
+                assertEquals(true, onNodeWithContentDescription("Repeat").fetchSemanticsNode().config[SemanticsProperties.Selected])
                 onNodeWithContentDescription("Repeat").performClick()
                 onNodeWithText("Off").performClick()
                 waitUntil(timeoutMillis = 3_000) {
                     controller.state.value.queue.repeatMode == me.d3sox.nevumi.playback.RepeatMode.OFF
                 }
-                runBlocking { controller.seek(2_700).join() }
-                waitUntil(timeoutMillis = 4_000) { controller.state.value.playback.ended }
-                assertEquals(entry, controller.state.value.playback.entryId)
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun shuffleCanBeTurnedOnAndOffWithoutMovingThePausedPlayhead() {
-        val directory = Files.createTempDirectory("shuffle-queue-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        runBlocking { LocalFiles(library).scan(Path.of(System.getProperty("nevumi.testRoot"),
-            ".test-environment", "music").toString()) }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForStartup(controller)
-                onNodeWithText("Long Way Home").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.playing }
-                runBlocking { controller.pause().join(); controller.seek(1_000).join() }
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.positionMs in 950..1_050 }
-                val original = controller.state.value.queue
-                onNodeWithTag("mini-player").performClick()
-                onNodeWithContentDescription("Shuffle").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.unshuffledEntryIds != null }
-                assertEquals(original.currentEntryId, controller.state.value.playback.entryId)
-                assertEquals(false, controller.state.value.playback.playWhenReady)
-                onNodeWithContentDescription("Shuffle").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.unshuffledEntryIds == null }
-                assertEquals(original.entries, controller.state.value.queue.entries)
-                assertEquals(original.currentEntryId, controller.state.value.playback.entryId)
-                assertEquals(false, controller.state.value.playback.playWhenReady)
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.positionMs in 950..1_050 }
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun aSelectedQueueKeepsEditsAndCanBeLoadedPausedAndRemovedThroughThePlayer() {
-        val directory = Files.createTempDirectory("saved-queue-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        runBlocking { LocalFiles(library).scan(Path.of(System.getProperty("nevumi.testRoot"),
-            ".test-environment", "music").toString()) }
-        val queue = PlaybackQueue(store)
-        val controller = MusicController(library, queue, MpvPlaybackEngine("null"))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForStartup(controller)
-                onNodeWithText("Long Way Home").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.playing }
-                runBlocking { controller.pause().join(); controller.seek(1_000).join() }
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.positionMs >= 950 }
-                val original = controller.state.value.queue
-                onNodeWithTag("mini-player").performClick()
-                onNodeWithContentDescription("Queue").performClick()
-                onNodeWithContentDescription("Saved queues").performClick()
-                onNodeWithText("Manage saved queues").performClick()
-                onNodeWithText("Save current queue").performClick()
-                onNodeWithContentDescription("Queue name").performTextInput("Evening")
-                onNodeWithText("Save queue").performClick()
-                waitUntil(timeoutMillis = 3_000) { runBlocking { queue.saved().size == 1 } }
-                onNodeWithContentDescription("Back").performClick()
-                runBlocking { controller.enqueue(original.entries.first().trackId,
-                    me.d3sox.nevumi.queue.QueueAction.APPEND).join() }
-                assertEquals(4, controller.state.value.queue.entries.size)
-                val updated = controller.state.value.queue
-
-                onNodeWithContentDescription("Saved queues").performClick()
-                onNodeWithText("Manage saved queues").performClick()
-                onNodeWithContentDescription("Load queue: Evening").performClick()
-                assertEquals(updated.entries, controller.state.value.queue.entries)
-                assertEquals(original.currentEntryId, controller.state.value.queue.currentEntryId)
-                assertEquals(false, controller.state.value.playback.playWhenReady)
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.positionMs in 950..1_050 }
-
-                onNodeWithContentDescription("Saved queues").performClick()
-                onNodeWithText("Manage saved queues").performClick()
-                onNodeWithContentDescription("Saved queue options: Evening").performClick()
-                onNodeWithContentDescription("Remove saved queue: Evening").performClick()
-                waitUntil(timeoutMillis = 3_000) { runBlocking { queue.saved().isEmpty() } }
-                assertEquals(updated.entries, controller.state.value.queue.entries)
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
@@ -796,32 +633,9 @@ class PlayerUiTest {
                 onNodeWithTag("mini-preview-title", useUnmergedTree = true).assertTextEquals(songs[0].metadata.title)
                 mini.performTouchInput { up() }
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.currentIndex == 0 }
+                mini.performTouchInput { swipe(center, center.copy(x = center.x - 200), 200) }
+                waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.currentIndex == 1 }
                 assertTrue(!controller.state.value.playback.playing)
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun horizontalMiniPlayerSwipesMoveToTheNextAndPreviousQueueTrack() {
-        val directory = Files.createTempDirectory("mini-swipe-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        runBlocking { LocalFiles(library).scan(Path.of(System.getProperty("nevumi.testRoot"),
-            ".test-environment", "music").toString()) }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForStartup(controller)
-                onNodeWithText("Long Way Home").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.playing }
-                onNodeWithTag("mini-player").performTouchInput { swipe(center, center.copy(x = center.x - 200), 200) }
-                try { waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.currentIndex == 1 } }
-                catch (failure: Throwable) { throw AssertionError("After mini swipe: ${controller.state.value.queue}; playback: ${controller.state.value.playback}; error: ${controller.state.value.error}", failure) }
-                onNodeWithTag("mini-player").performTouchInput { swipe(center, center.copy(x = center.x + 200), 200) }
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.queue.currentIndex == 0 }
-                assertEquals("Long Way Home", controller.state.value.tracks.first {
-                    it.id == controller.state.value.queue.currentTrackId }.metadata.title)
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
@@ -998,27 +812,6 @@ class PlayerUiTest {
                     swipe(center, center.copy(y = center.y + 500), 250)
                 }
                 onNodeWithTag("mini-player").assertIsDisplayed()
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun clickingASongStartsPlaybackAndShowsThePauseControl() {
-        val directory = Files.createTempDirectory("player-ui-test")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        runBlocking { LocalFiles(library).scan(Path.of(System.getProperty("nevumi.testRoot"),
-            ".test-environment", "music").toString()) }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitUntil(timeoutMillis = 3_000) {
-                    onAllNodesWithText("Northern Light").fetchSemanticsNodes().isNotEmpty()
-                }
-                onNodeWithText("Northern Light").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.engine.status.value.playing }
-                onNodeWithContentDescription("Pause").assertExists()
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }

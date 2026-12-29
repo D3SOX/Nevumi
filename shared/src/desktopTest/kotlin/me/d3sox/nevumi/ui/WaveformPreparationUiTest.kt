@@ -49,27 +49,6 @@ class WaveformPreparationUiTest {
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
 
-    @Test fun waveformsAreAPlaybackSubpageAndBackReturnsToPlayback() {
-        val directory = Files.createTempDirectory("waveform-settings-navigation")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForLibrary(controller)
-                onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Song analysis").assertDoesNotExist()
-                onNodeWithText("Playback").performScrollTo().performClick()
-                onNodeWithText("Song analysis").performScrollTo().performClick()
-                onNodeWithText("Prepare all songs").assertIsDisplayed()
-                onNodeWithContentDescription("Back").performClick()
-                onNodeWithContentDescription("Playback speed").assertExists()
-                onNodeWithContentDescription("Back").performClick()
-                onNodeWithText("Appearance").assertIsDisplayed()
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
     @Test fun usersCanPrepareAllWaveformsWithAutomaticPreparationOffAndReuseThemAfterRestart() {
         val directory = Files.createTempDirectory("waveform-settings")
         val store = openMusicStore(directory.resolve("music.db").toString())
@@ -97,6 +76,7 @@ class WaveformPreparationUiTest {
                     waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("3 of 3 prepared").fetchSemanticsNodes().isNotEmpty() }
                     assertEquals(3, decodes.get(), "Restart $restart must reuse cached waveforms")
                     onNodeWithContentDescription("Back").performClick()
+                    onNodeWithContentDescription("Playback speed").assertExists()
                     onNodeWithContentDescription("Back").performClick()
                     onNodeWithContentDescription("Back").performClick()
                     runBlocking { controller.playTrack(tracks[0].id, tracks.map { it.id }).join() }

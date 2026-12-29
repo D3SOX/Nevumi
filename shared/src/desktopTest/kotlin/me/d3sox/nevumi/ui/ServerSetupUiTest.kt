@@ -157,44 +157,10 @@ class ServerSetupUiTest {
                 waitUntil(timeoutMillis = 5_000) {
                     onAllNodesWithText("Northern Light").fetchSemanticsNodes().isNotEmpty()
                 }
+                onNodeWithContentDescription("Songs, 3 songs").assertExists()
                 onNodeWithText("Northern Light").performClick()
                 waitUntil(timeoutMillis = 5_000) { controller.engine.status.value.playing }
                 onNodeWithContentDescription("Pause").assertExists()
-            }
-        } finally {
-            runBlocking { controller.closeAndJoin(); vault.delete("navidrome") }
-            store.close(); http.close()
-            directory.toFile().deleteRecursively()
-        }
-    }
-
-    @Test
-    fun connectingToNavidromeFromSettingsAddsItsSongsToTheLibrary() {
-        val directory = Files.createTempDirectory("server-setup-test")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val http = HttpClient(OkHttp)
-        val vault = SecretServiceVault("me.d3sox.nevumi.tests.${Uuid.random()}")
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"),
-            NavidromeConnection(store, http, vault))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitUntil(timeoutMillis = 5_000) {
-                    onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isNotEmpty()
-                }
-                onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Music server").performScrollTo().performClick()
-                onNodeWithText("Server address").performTextInput(
-                    System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533")
-                onNodeWithText("Username").performTextInput("fixture")
-                onNodeWithText("Password").performTextInput("fixture-password")
-                onNodeWithText("Connect").performClick()
-                waitUntil(timeoutMillis = 5_000) { controller.state.value.server != null && !controller.state.value.loading }
-                onNodeWithContentDescription("Back").performClick()
-                waitUntil(timeoutMillis = 5_000) {
-                    onAllNodesWithText("Northern Light").fetchSemanticsNodes().isNotEmpty()
-                }
-                onNodeWithContentDescription("Songs, 3 songs").assertExists()
             }
         } finally {
             runBlocking { controller.closeAndJoin(); vault.delete("navidrome") }

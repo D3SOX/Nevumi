@@ -79,7 +79,7 @@ class GlobalSearchUiTest {
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
 
-    @Test fun restoringSearchKeepsTheCursorAtTheEndOfTheQuery() {
+    @Test fun pastedLinesJoinAndRestoringSearchKeepsTheCursorAtTheirEnd() {
         val directory = Files.createTempDirectory("search-cursor-ui")
         val store = openMusicStore(directory.resolve("library.db").toString())
         val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
@@ -93,35 +93,17 @@ class GlobalSearchUiTest {
                 waitForLibrary(controller)
                 onNodeWithContentDescription("Search").performClick()
                 onNodeWithText("Enter a search term").assertIsDisplayed()
-                onNodeWithContentDescription("Search your library").performTextInput("Signal")
+                onNodeWithContentDescription("Search your library").performTextInput("Signal\r\n  song\nmix")
                 onNodeWithText("Enter a search term").assertDoesNotExist()
                 runOnIdle { visible = false }
                 waitForIdle()
                 runOnIdle { visible = true }
                 onNodeWithTag("library-search-page").assertIsDisplayed()
                 onNodeWithContentDescription("Search your library")
-                    .assertTextEquals("Signal")
-                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(6)))
-                    .performTextInput(" song")
-                onNodeWithContentDescription("Search your library").assertTextEquals("Signal song")
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test fun pastedLinesJoinIntoOneLine() {
-        val directory = Files.createTempDirectory("search-paste-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
-        try {
-            runSkikoComposeUiTest(size = Size(420f, 900f)) {
-                setContent { MusicPlayerApp(controller) }
-                waitForLibrary(controller)
-                onNodeWithContentDescription("Search").performClick()
-                onNodeWithContentDescription("Search your library").performTextInput("Signal\r\n  song\nmix")
-                captureSearch("search-pasted-lines")
-                onNodeWithContentDescription("Search your library")
                     .assertTextEquals("Signal song mix")
                     .assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(15)))
+                    .performTextInput(" two")
+                onNodeWithContentDescription("Search your library").assertTextEquals("Signal song mix two")
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
