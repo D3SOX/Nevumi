@@ -27,7 +27,7 @@ adb push .test-environment/sftp-fixture/android-fixture.properties /data/local/t
 ./gradlew :androidApp:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.d3sox.nevumi.AndroidLocalNetworkUiTest
 ```
 
-Pull requests run the app suites when app, build, fixture or desktop-packaging inputs change, including edits to the test workflow itself. Only nightly and release builds check the scripts for the Arch package, the AppImage, F-Droid and signing. Website-only PRs check JavaScript syntax and site packaging instead. CodeQL scans the languages affected by a change; scheduled and manual security scans cover every language. Release and manual acceptance runs always run both app suites.
+Pull requests run the Linux desktop tests, Android lint and detekt when app, build, fixture or desktop-packaging inputs change, including edits to the test workflow itself. The Android instrumentation tests and the Windows and macOS packages run after each push to `master`, where one run can cover several merges. To run everything on a branch before merging, use `gh workflow run tests.yml --ref <branch>`. Only nightly and release builds check the scripts for the Arch package, the AppImage, F-Droid and signing. Website-only PRs check JavaScript syntax and site packaging instead. CodeQL scans the languages affected by a change; scheduled and manual security scans cover every language. Nightly, release and manual runs always run every suite.
 
 ```sh
 ./gradlew :shared:desktopTest
