@@ -74,9 +74,6 @@
     <string name="library_open">Open</string>
     <string name="library_overwrite_saved_queue">Overwrite saved queue</string>
     <string name="library_remove_saved_queue">Remove saved queue</string>
-    <string name="library_overwrite_named">Overwrite %1$s?</string>
-    <string name="library_overwrite_description">Replace this saved queue with the current songs and playback position, and select it for automatic saving.</string>
-    <string name="library_overwrite">Overwrite</string>
 
     <!-- Playlists -->
     <string name="library_playlist">Playlist</string>
@@ -103,13 +100,9 @@
     <string name="library_publish_named">Publish %1$s?</string>
     <string name="library_publish_description">Create this playlist on your music server and sync future changes to it.</string>
     <string name="library_publish_to_server">Publish to your music server</string>
-    <string name="library_publish_to_server_question">Publish to your music server?</string>
-    <string name="library_publish_named_to_server">Publish %1$s to your connected server.</string>
     <string name="library_delete_named">Delete %1$s?</string>
     <string name="library_delete_server_playlist_description">This playlist will also be deleted from your music server when connected. The music files will stay in your library.</string>
     <string name="library_delete_playlist_description">The music files will stay in your library.</string>
-    <string name="library_songs_remain">Your songs remain in the library.</string>
-    <string name="library_songs_remain_server">Your songs remain in the library. The playlist will also be deleted from your music server.</string>
     <string name="library_edit_playlist">Edit playlist</string>
     <string name="library_delete_playlist">Delete playlist</string>
     <string name="library_resolve_conflict">Resolve playlist conflict</string>
@@ -120,12 +113,9 @@
     <!-- Playlist name, then its song count -->
     <string name="library_server_version">Server version: %1$s · %2$s</string>
     <string name="library_choose_version">Choose which version to keep.</string>
-    <string name="library_choose_version_named">Choose which version of %1$s to keep.</string>
     <string name="library_delete_server_playlist">Delete server playlist</string>
     <string name="library_keep_my_version">Keep my version</string>
     <string name="library_use_server_version">Use server version</string>
-    <string name="library_keep_this_device">Keep this device</string>
-    <string name="library_use_server">Use server</string>
     <string name="library_recently_updated">Recently updated</string>
     <string name="library_alphabetical">Alphabetical</string>
     <string name="library_recently_played">Recently played</string>

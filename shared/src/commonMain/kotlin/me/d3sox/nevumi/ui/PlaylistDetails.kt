@@ -13,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,59 +36,7 @@ import me.d3sox.nevumi.playlists.title
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.album
-import me.d3sox.nevumi.resources.artist
-import me.d3sox.nevumi.resources.ascending
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.descending
-import me.d3sox.nevumi.resources.disabled
-import me.d3sox.nevumi.resources.edit_rules
-import me.d3sox.nevumi.resources.enabled
-import me.d3sox.nevumi.resources.export_m3u
-import me.d3sox.nevumi.resources.library_artwork_open_failed
-import me.d3sox.nevumi.resources.library_auto_download_playlist
-import me.d3sox.nevumi.resources.library_change_cover
-import me.d3sox.nevumi.resources.library_changes_waiting_to_sync
-import me.d3sox.nevumi.resources.library_create
-import me.d3sox.nevumi.resources.library_custom_order
-import me.d3sox.nevumi.resources.library_delete_playlist
-import me.d3sox.nevumi.resources.library_description
-import me.d3sox.nevumi.resources.library_edit_playlist
-import me.d3sox.nevumi.resources.library_finish_rearranging
-import me.d3sox.nevumi.resources.library_folder_name
-import me.d3sox.nevumi.resources.library_inside_folder
-import me.d3sox.nevumi.resources.library_new_folder
-import me.d3sox.nevumi.resources.library_no_folder
-import me.d3sox.nevumi.resources.library_play_playlist
-import me.d3sox.nevumi.resources.library_playlist
-import me.d3sox.nevumi.resources.library_playlist_artwork
-import me.d3sox.nevumi.resources.library_playlist_cover_preview
-import me.d3sox.nevumi.resources.library_playlist_description
-import me.d3sox.nevumi.resources.library_playlist_folder
-import me.d3sox.nevumi.resources.library_playlist_in_folder
-import me.d3sox.nevumi.resources.library_playlist_options
-import me.d3sox.nevumi.resources.library_playlist_song_order
-import me.d3sox.nevumi.resources.library_playlist_sort_direction
-import me.d3sox.nevumi.resources.library_playlist_title
-import me.d3sox.nevumi.resources.library_publish_to_server
-import me.d3sox.nevumi.resources.library_rearrange
-import me.d3sox.nevumi.resources.library_search_playlist
-import me.d3sox.nevumi.resources.library_resolve_conflict
-import me.d3sox.nevumi.resources.library_server_playlist
-import me.d3sox.nevumi.resources.library_shuffle_playlist
-import me.d3sox.nevumi.resources.library_smart_playlist
-import me.d3sox.nevumi.resources.library_smart_playlist_in_folder
-import me.d3sox.nevumi.resources.library_youtube_playlist
-import me.d3sox.nevumi.resources.library_youtube_playlist_follows
-import me.d3sox.nevumi.resources.sources_open_on_youtube_music
-import me.d3sox.nevumi.resources.sources_remove_from_library
-import me.d3sox.nevumi.resources.library_use_generated_cover
-import me.d3sox.nevumi.resources.library_use_song_artwork
-import me.d3sox.nevumi.resources.recently_added
-import me.d3sox.nevumi.resources.save
-import me.d3sox.nevumi.resources.songs
-import me.d3sox.nevumi.resources.title
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.getString
 
@@ -99,9 +46,9 @@ internal fun Playlist.artworkPath(state: AppState, custom: Boolean = true): Stri
 
 @Composable
 internal fun PlaylistHero(playlist: Playlist, state: AppState, controller: MusicController,
-    orderedIds: List<String>, edit: () -> Unit, delete: () -> Unit, export: () -> Unit, editRules: () -> Unit,
-    publish: (() -> Unit)?, resolve: () -> Unit, busy: Boolean, rearrange: (() -> Unit)? = null,
-    finishRearranging: (() -> Unit)? = null, search: (() -> Unit)? = null) {
+    tracks: List<Track>, open: (PlaylistDialog) -> Unit, unfollow: () -> Unit, export: () -> Unit, busy: Boolean,
+    rearrange: (() -> Unit)? = null, finishRearranging: (() -> Unit)? = null, search: (() -> Unit)? = null) {
+    val orderedIds = tracks.map { it.id }
     val path = playlist.artworkPath(state)
     val origin = LocalLibraryOrigin.current
     val bitmap = rememberArtwork(path, 128)
@@ -137,21 +84,7 @@ internal fun PlaylistHero(playlist: Playlist, state: AppState, controller: Music
                     fun close(action: () -> Unit) { options = false; action() }
                     QueueActionMenuItems(orderedIds, controller) { options = false }
                     HorizontalDivider()
-                    val youTube = playlist.youTube
-                    if (youTube != null) {
-                        val browser = LocalUriHandler.current
-                        AppMenuItem({ Text(stringResource(Res.string.sources_open_on_youtube_music)) }, { close { runCatching { browser.openUri(youTube.url) } } },
-                            leadingIcon = { Icon(AppIcon.OPEN_EXTERNAL.vector, null) })
-                        AppMenuItem({ Text(stringResource(Res.string.sources_remove_from_library)) }, { close(delete) }, leadingIcon = { Icon(AppIcon.REMOVE.vector, null) })
-                    } else if (playlist.server?.canEditMetadata(state.server) != false) {
-                        AppMenuItem({ Text(stringResource(Res.string.library_edit_playlist)) }, { close(edit) }, leadingIcon = { Icon(AppIcon.EDIT.vector, null) })
-                        AppMenuItem({ Text(stringResource(Res.string.library_delete_playlist)) }, { close(delete) }, leadingIcon = { Icon(AppIcon.REMOVE.vector, null) })
-                    }
-                    AppMenuItem({ Text(stringResource(Res.string.export_m3u)) }, { close(export) }, enabled = !busy, leadingIcon = { Icon(AppIcon.DOWNLOAD.vector, null) })
-                    if (rearrange != null) AppMenuItem({ Text(stringResource(Res.string.library_rearrange)) }, { close(rearrange) }, leadingIcon = { Icon(AppIcon.DRAG.vector, null) })
-                    if (playlist.rule != null) AppMenuItem({ Text(stringResource(Res.string.edit_rules)) }, { close(editRules) }, leadingIcon = { Icon(AppIcon.EDIT.vector, null) })
-                    if (publish != null) AppMenuItem({ Text(stringResource(Res.string.library_publish_to_server)) }, { close(publish) }, leadingIcon = { Icon(AppIcon.CLOUD.vector, null) })
-                    if (playlist.conflict != null) AppMenuItem({ Text(stringResource(Res.string.library_resolve_conflict)) }, { close(resolve) }, leadingIcon = { Icon(AppIcon.UNDO.vector, null) })
+                    PlaylistMenuItems(playlist, tracks, state, controller, exporting = busy, ::close, export, open, unfollow, rearrange)
                 }
             }
             // Songs streamed from YouTube are saved one by one from their own menus instead.

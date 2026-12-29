@@ -24,20 +24,18 @@ internal expect fun appVersion(): String
 internal fun AboutNevumi(controller: MusicController, dismiss: () -> Unit) {
     val openLink = rememberLinkOpener(controller)
     val source = "https://github.com/D3SOX/Nevumi"
-    var showLicense by remember { mutableStateOf(false) }
-    var showCrashes by remember { mutableStateOf(false) }
+    var subpage by remember { mutableStateOf<String?>(null) }
     val crashReports = LocalCrashReports.current
     val crashCount = crashReports?.reports?.collectAsState()?.value?.size ?: 0
     var license by remember { mutableStateOf("") }
-    LaunchedEffect(showLicense) {
-        if (showLicense) license = Res.readBytes("files/LICENSE").decodeToString()
+    LaunchedEffect(subpage) {
+        if (subpage == "license") license = Res.readBytes("files/LICENSE").decodeToString()
     }
-    val subpage = when { showLicense -> "license"; showCrashes -> "crashes"; else -> null }
-    AnimatedNavigation(subpage, null, canGoBack = subpage != null, onBack = { showLicense = false; showCrashes = false },
+    AnimatedNavigation(subpage, null, canGoBack = subpage != null, onBack = { subpage = null },
         depth = { if (it != null) 1 else 0 }) { shown ->
-    if (shown == "crashes" && crashReports != null) CrashReportsPage(crashReports) { showCrashes = false }
+    if (shown == "crashes" && crashReports != null) CrashReportsPage(crashReports) { subpage = null }
     else if (shown == "license") {
-        SettingsScreen(onDismissRequest = { showLicense = false }, title = { Text(stringResource(Res.string.settings_license)) },
+        SettingsScreen(onDismissRequest = { subpage = null }, title = { Text(stringResource(Res.string.settings_license)) },
             text = { Text(license, Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall) })
     } else SettingsScreen(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.about_nevumi)) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
@@ -52,10 +50,10 @@ internal fun AboutNevumi(controller: MusicController, dismiss: () -> Unit) {
             FilledTonalButton(onClick = { openLink(source) }, Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp)) {
                 Icon(AppIcon.CODE.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.settings_source_code))
             }
-            OutlinedButton(onClick = { showLicense = true }, Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp)) {
+            OutlinedButton(onClick = { subpage = "license" }, Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp)) {
                 Icon(AppIcon.LICENSE.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.settings_view_license))
             }
-            if (crashCount > 0) OutlinedButton(onClick = { showCrashes = true }, Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp)) {
+            if (crashCount > 0) OutlinedButton(onClick = { subpage = "crashes" }, Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp)) {
                 Icon(AppIcon.BUG_REPORT.vector, null); Spacer(Modifier.width(8.dp)); Text("${stringResource(Res.string.crash_reports)} ($crashCount)")
             }
         }

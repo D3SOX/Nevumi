@@ -49,70 +49,7 @@ import me.d3sox.nevumi.settings.CollectionLayout
 import me.d3sox.nevumi.settings.PlaylistPickerSort
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.apply
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.delete
-import me.d3sox.nevumi.resources.done
-import me.d3sox.nevumi.resources.edit_rules
-import me.d3sox.nevumi.resources.library_added_to
-import me.d3sox.nevumi.resources.library_alphabetical
-import me.d3sox.nevumi.resources.library_choose_version
-import me.d3sox.nevumi.resources.library_clear_search
-import me.d3sox.nevumi.resources.library_contains_selected_songs
-import me.d3sox.nevumi.resources.library_contains_this_song
-import me.d3sox.nevumi.resources.library_create
-import me.d3sox.nevumi.resources.library_create_playlist_hint
-import me.d3sox.nevumi.resources.library_delete_named
-import me.d3sox.nevumi.resources.library_delete_playlist_description
-import me.d3sox.nevumi.resources.library_delete_server_playlist
-import me.d3sox.nevumi.resources.library_delete_server_playlist_description
-import me.d3sox.nevumi.resources.library_deletion_requested
-import me.d3sox.nevumi.resources.library_import
-import me.d3sox.nevumi.resources.library_import_m3u
-import me.d3sox.nevumi.resources.library_keep_my_version
-import me.d3sox.nevumi.resources.library_new
-import me.d3sox.nevumi.resources.library_new_playlist
-import me.d3sox.nevumi.resources.library_new_smart_playlist
-import me.d3sox.nevumi.resources.library_no_playlists_match
-import me.d3sox.nevumi.resources.library_only_server_songs
-import me.d3sox.nevumi.resources.library_other_playlists
-import me.d3sox.nevumi.resources.library_playlist_artwork
-import me.d3sox.nevumi.resources.library_playlist_changed_on_server
-import me.d3sox.nevumi.resources.library_playlist_export_failed
-import me.d3sox.nevumi.resources.library_playlist_exported
-import me.d3sox.nevumi.resources.library_playlist_import_failed
-import me.d3sox.nevumi.resources.library_playlist_imported
-import me.d3sox.nevumi.resources.library_playlist_membership
-import me.d3sox.nevumi.resources.library_playlist_name
-import me.d3sox.nevumi.resources.library_publish
-import me.d3sox.nevumi.resources.library_publish_description
-import me.d3sox.nevumi.resources.library_publish_named
-import me.d3sox.nevumi.resources.library_read_only
-import me.d3sox.nevumi.resources.library_recently_played
-import me.d3sox.nevumi.resources.library_recently_updated
-import me.d3sox.nevumi.resources.library_same_as_playlists_tab
-import me.d3sox.nevumi.resources.library_search_playlists
-import me.d3sox.nevumi.resources.library_selected_songs_partial
-import me.d3sox.nevumi.resources.library_server_version
-import me.d3sox.nevumi.resources.library_smart
-import me.d3sox.nevumi.resources.library_smart_playlist
-import me.d3sox.nevumi.resources.library_youtube_playlist
-import me.d3sox.nevumi.resources.library_smart_playlist_hint
-import me.d3sox.nevumi.resources.library_sort_by
-import me.d3sox.nevumi.resources.library_unresolved_entries
-import me.d3sox.nevumi.resources.library_unresolved_entries_description
-import me.d3sox.nevumi.resources.library_use_server_version
-import me.d3sox.nevumi.resources.library_your_version
-import me.d3sox.nevumi.resources.manage_playlists
-import me.d3sox.nevumi.resources.matching_songs
-import me.d3sox.nevumi.resources.playlists
-import me.d3sox.nevumi.resources.recently_added
-import me.d3sox.nevumi.resources.save
-import me.d3sox.nevumi.resources.songs
-import me.d3sox.nevumi.resources.library_search_playlist
-import me.d3sox.nevumi.resources.sources_close_search
-import me.d3sox.nevumi.resources.sources_no_results_for
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.getString
 
@@ -139,11 +76,8 @@ internal fun PlaylistsScreen(state: AppState, controller: MusicController, backE
     }
     OnLibraryTabReselected { selected = null; folder = null }
     var creating by remember { mutableStateOf(false) }
-    var smartEditor by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf(false) }
-    var resolving by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
-    var publishing by remember { mutableStateOf(false) }
+    var creatingSmart by remember { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<PlaylistDialog?>(null) }
     var fileBusy by remember { mutableStateOf(false) }
     var fileMessage by remember { mutableStateOf<String?>(null) }
     var imported by remember { mutableStateOf<PlaylistImport?>(null) }
@@ -217,7 +151,7 @@ internal fun PlaylistsScreen(state: AppState, controller: MusicController, backE
         } else if (playlist == null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PlaylistCreationButton(stringResource(Res.string.library_new), stringResource(Res.string.library_new_playlist), AppIcon.PLUS, Modifier.weight(1f)) { creating = true }
-                PlaylistCreationButton(stringResource(Res.string.library_smart), stringResource(Res.string.library_new_smart_playlist), AppIcon.RECOMMENDATIONS, Modifier.weight(1f)) { smartEditor = true }
+                PlaylistCreationButton(stringResource(Res.string.library_smart), stringResource(Res.string.library_new_smart_playlist), AppIcon.RECOMMENDATIONS, Modifier.weight(1f)) { creatingSmart = true }
                 PlaylistCreationButton(stringResource(Res.string.library_import), stringResource(Res.string.library_import_m3u), AppIcon.FOLDER, Modifier.weight(1f), !fileBusy) {
                 scope.launch {
                     fileBusy = true; fileMessage = null
@@ -234,29 +168,19 @@ internal fun PlaylistsScreen(state: AppState, controller: MusicController, backE
         } else {
             val catalog = remember(state.tracks) { state.tracks.associateBy { it.id } }
             val ordered = remember(playlist, catalog) { playlist.orderedTracks(catalog) }
-            val server = state.server
-            val publishable = playlist.server == null && playlist.rule == null && playlist.youTube == null && server != null &&
-                playlist.trackIds.all { id -> catalog[id]?.sources?.any { it.isOnServer(server.serverId) } == true }
             val editable = playlist.rule == null && playlist.server?.readOnly != true && playlist.youTube == null
             // A followed YouTube Music playlist catches up with YouTube Music each time it opens or comes back into view.
             val shownPage = LocalNavigationActive.current
             LaunchedEffect(playlist.id, shownPage) { if (shownPage && playlist.youTube != null) controller.refreshYouTubePlaylist(playlist.id) }
             val header: @Composable () -> Unit = {
-                    PlaylistHero(playlist, state, controller, ordered.map { it.value.id }, edit = { renaming = true }, delete = {
-                        // Removing a followed playlist offers to undo it instead of asking first; YouTube Music keeps it either way.
-                        if (playlist.youTube != null) { controller.unfollowYouTubePlaylist(playlist.id); closePlaylist() } else deleting = true
-                    }, export = {
-                        scope.launch {
-                            fileBusy = true; fileMessage = null
-                            try {
-                                val filename = playlist.name.map { if (it in "/\\" || it.code < 32) '_' else it }.joinToString("").take(120) + ".m3u8"
-                                if (files.save(filename, controller.exportM3u(playlist.id))) fileMessage = getString(Res.string.library_playlist_exported)
-                            } catch (cancelled: CancellationException) { throw cancelled }
-                            catch (error: Exception) { fileMessage = error.message ?: getString(Res.string.library_playlist_export_failed) }
-                            finally { fileBusy = false }
-                        }
-                    }, editRules = { smartEditor = true }, publish = if (publishable) ({ publishing = true }) else null,
-                        resolve = { resolving = true }, busy = fileBusy,
+                    PlaylistHero(playlist, state, controller, ordered.map { it.value }, open = { dialog = it },
+                        unfollow = { controller.unfollowYouTubePlaylist(playlist.id); closePlaylist() }, export = {
+                            scope.launch {
+                                fileBusy = true; fileMessage = null
+                                if (files.export(playlist, controller) { fileMessage = it }) fileMessage = getString(Res.string.library_playlist_exported)
+                                fileBusy = false
+                            }
+                        }, busy = fileBusy,
                         rearrange = if (editable && playlist.trackIds.size > 1) ({
                             controller.setPlaylistSort(playlist.id, me.d3sox.nevumi.playlists.PlaylistSort.CUSTOM, false)
                             rearrangingSongs = true
@@ -307,34 +231,8 @@ internal fun PlaylistsScreen(state: AppState, controller: MusicController, backE
         }, confirmButton = { TextButton(onClick = { imported = null }) { Text(stringResource(Res.string.done)) } })
     }
     if (creating) CreatePlaylistDialog(controller) { creating = false }
-    if (publishing && playlist != null) AlertDialog(onDismissRequest = { publishing = false },
-        title = { Text(stringResource(Res.string.library_publish_named, playlist.name)) },
-        text = { Text(stringResource(Res.string.library_publish_description)) },
-        confirmButton = { TextButton(onClick = { controller.publishPlaylist(playlist.id); publishing = false }) { Text(stringResource(Res.string.library_publish)) } },
-        dismissButton = { TextButton(onClick = { publishing = false }) { Text(stringResource(Res.string.cancel)) } })
-    if (smartEditor) SmartPlaylistDialog(state, controller, playlist) { smartEditor = false }
-    if (deleting && playlist != null) AlertDialog(onDismissRequest = { deleting = false },
-        title = { Text(stringResource(Res.string.library_delete_named, playlist.name)) }, text = { Text(stringResource(if (playlist.server != null)
-            Res.string.library_delete_server_playlist_description else Res.string.library_delete_playlist_description)) },
-        confirmButton = { TextButton(onClick = {
-            controller.deletePlaylist(playlist.id); deleting = false; closePlaylist()
-        }) { Text(stringResource(Res.string.delete)) } }, dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(Res.string.cancel)) } })
-    val conflict = playlist?.conflict
-    if (resolving && playlist != null && conflict != null) {
-        AlertDialog(onDismissRequest = { resolving = false }, title = { Text(stringResource(Res.string.library_playlist_changed_on_server)) }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (conflict.deletionRequested) stringResource(Res.string.library_deletion_requested)
-                    else stringResource(Res.string.library_your_version, playlist.name, countLabel(playlist.trackIds.size, Res.plurals.songs)))
-                Text(stringResource(Res.string.library_server_version, conflict.name, countLabel(conflict.trackIds.size, Res.plurals.songs)))
-                Text(stringResource(Res.string.library_choose_version))
-            }
-        }, confirmButton = { TextButton(onClick = {
-            controller.resolvePlaylistConflict(playlist.id, true); resolving = false
-        }) { Text(stringResource(if (conflict.deletionRequested) Res.string.library_delete_server_playlist else Res.string.library_keep_my_version)) } }, dismissButton = { TextButton(onClick = {
-            controller.resolvePlaylistConflict(playlist.id, false); resolving = false
-        }) { Text(stringResource(Res.string.library_use_server_version)) } })
-    }
-    if (renaming && playlist != null) EditPlaylistDialog(playlist, state, controller) { renaming = false }
+    if (creatingSmart) SmartPlaylistDialog(state, controller, null) { creatingSmart = false }
+    if (playlist != null) PlaylistDialogs(dialog, playlist, state, controller, deleted = ::closePlaylist) { dialog = null }
 }
 
 /** The search field above an open playlist's songs; it closes with its close button or Back. */

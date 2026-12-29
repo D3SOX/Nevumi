@@ -1,5 +1,7 @@
 package me.d3sox.nevumi.ui
 
+import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+
+/** A menu item with only a label and an icon. */
+@Composable
+internal fun AppMenuItem(label: String, icon: AppIcon, enabled: Boolean = true, onClick: () -> Unit) =
+    AppMenuItem({ Text(label) }, onClick, leadingIcon = { Icon(icon.vector, null) }, enabled = enabled)
 
 @Composable
 internal fun AppMenuItem(text: @Composable () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier,
