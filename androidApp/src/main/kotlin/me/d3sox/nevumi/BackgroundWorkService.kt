@@ -21,24 +21,22 @@ import me.d3sox.nevumi.playback.WaveformPreparation
 /** Work that is still running, as its notification describes it; [stoppable] work gets a button to stop it. */
 data class BackgroundWork(val title: String, val done: Int = 0, val total: Int = 0, val stoppable: Boolean = false)
 
-private data class AppWork(val state: AppState, val waveforms: WaveformPreparation, val syncing: Boolean) {
-    /** The first of the running tasks, those that need the network before those that only need this device. */
-    fun current(): BackgroundWork? {
-        val refresh = state.serverRefresh?.takeIf { it.running }
-        val history = state.scrobbling.serviceHistory.firstOrNull { it.importing && it.reading }
-        val scan = state.localScan
-        return when {
-            refresh != null -> BackgroundWork(if (refresh.stage == ServerRefreshStage.ARTWORK) "Updating artwork" else "Refreshing library",
-                refresh.processed, refresh.total ?: 0, stoppable = true)
-            state.activeUploads > 0 -> BackgroundWork("Uploading to your server")
-            syncing -> BackgroundWork("Syncing with a paired device")
-            history != null -> BackgroundWork("Importing listening history", history.plays, history.expected)
-            state.readingSpotify -> BackgroundWork("Importing listening history")
-            scan != null -> BackgroundWork("Scanning music", scan.processed, scan.total)
-            waveforms.analyzing -> BackgroundWork("Analyzing songs", waveforms.analyzed, waveforms.analyzable, stoppable = true)
-            waveforms.running -> BackgroundWork("Preparing waveforms", waveforms.prepared, waveforms.total, stoppable = true)
-            else -> null
-        }
+/** The first of the running tasks, those that need the network before those that only need this device. */
+private fun currentWork(state: AppState, waveforms: WaveformPreparation, syncing: Boolean): BackgroundWork? {
+    val refresh = state.serverRefresh?.takeIf { it.running }
+    val history = state.scrobbling.serviceHistory.firstOrNull { it.importing && it.reading }
+    val scan = state.localScan
+    return when {
+        refresh != null -> BackgroundWork(if (refresh.stage == ServerRefreshStage.ARTWORK) "Updating artwork" else "Refreshing library",
+            refresh.processed, refresh.total ?: 0, stoppable = true)
+        state.activeUploads > 0 -> BackgroundWork("Uploading to your server")
+        syncing -> BackgroundWork("Syncing with a paired device")
+        history != null -> BackgroundWork("Importing listening history", history.plays, history.expected)
+        state.readingSpotify -> BackgroundWork("Importing listening history")
+        scan != null -> BackgroundWork("Scanning music", scan.processed, scan.total)
+        waveforms.analyzing -> BackgroundWork("Analyzing songs", waveforms.analyzed, waveforms.analyzable, stoppable = true)
+        waveforms.running -> BackgroundWork("Preparing waveforms", waveforms.prepared, waveforms.total, stoppable = true)
+        else -> null
     }
 }
 
@@ -48,9 +46,7 @@ fun MusicController.backgroundWork(): Flow<BackgroundWork?> = combine(
     state.distinctUntilChanged { a, b -> a.serverRefresh == b.serverRefresh && a.localScan == b.localScan &&
         a.activeUploads == b.activeUploads && a.scrobbling === b.scrobbling && a.readingSpotify == b.readingSpotify },
     waveformPreparation.flatMapLatest { it?.preparation ?: flowOf(WaveformPreparation()) },
-    pairedDevices?.state?.map { it.busy || it.answering > 0 }?.distinctUntilChanged() ?: flowOf(false)) { state, waveforms, syncing ->
-    AppWork(state, waveforms, syncing).current()
-}.distinctUntilChanged()
+    pairedDevices?.state?.map { it.busy || it.answering > 0 }?.distinctUntilChanged() ?: flowOf(false), ::currentWork).distinctUntilChanged()
 
 /**
  * Keeps work going after the user leaves the app. Android cuts a background app off from the network within seconds and then

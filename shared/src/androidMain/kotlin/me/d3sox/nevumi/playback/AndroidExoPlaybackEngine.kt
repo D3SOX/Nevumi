@@ -78,7 +78,6 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
         }
     }
     private var player: ExoPlayer? = null
-    private val pending = mutableListOf<ExoPlayer.() -> Unit>()
     private var closed = false
     private var playbackId: String? = null
     private var playbackEntry: String? = null
@@ -141,10 +140,7 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
     init {
         onMain {
             if (!closed) try {
-                val created = createPlayer()
-                player = created
-                pending.forEach { it(created) }
-                pending.clear()
+                player = createPlayer()
                 progress.run()
             } catch (_: Exception) {
                 mutableStatus.update { it.copy(error = "Could not start the audio decoder") }
@@ -365,7 +361,7 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
         }
     }
     private fun command(operation: ExoPlayer.() -> Unit) = onMain {
-        if (!closed) player?.let { operation(it); publish(it) } ?: run { pending += operation }
+        if (!closed) player?.let { operation(it); publish(it) }
     }
     private fun onMain(operation: () -> Unit) {
         if (Looper.myLooper() == main.looper) operation() else main.post { operation() }
@@ -376,7 +372,6 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
             appContext.getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(dacs)
             detailsScope.cancel()
             main.removeCallbacks(progress)
-            pending.clear()
             player?.release()
             player = null
         }

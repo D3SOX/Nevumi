@@ -10,7 +10,6 @@ import me.d3sox.nevumi.system.DesktopSystem
 import me.d3sox.nevumi.system.mpvLibrary
 import java.io.File
 import java.net.URI
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -117,7 +116,6 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
     private var playWhenReady = false
     private var playbackId: String? = null
     private var bufferedRepeatId: String? = null
-    private var explicitSeek = false
     private var repeatMode = RepeatMode.OFF
     private var repeatPlays: Int? = null
     private var repeatedEntryId: String? = null
@@ -210,7 +208,6 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                                 stringProperty("metadata/by-key/icy-title")?.trim()?.takeIf { it.isNotEmpty() } else null)
                     }
                 } }
-                catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { }
                 // A paused player's properties only change through commands, which are applied at once; poll it slowly.
                 delay(if (busy) 50 else 250)
@@ -295,7 +292,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                 origin = working.lastIndex
             }
             if (origin != destination) {
-                command("playlist-move", origin.toString(), (if (origin < destination) destination + 1 else destination).toString())
+                command("playlist-move", origin.toString(), destination.toString())
                 working.add(destination, working.removeAt(origin))
             }
         }
@@ -336,7 +333,6 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
             if (mutableStatus.value.ended) playWhenReady = false
             mutableStatus.update { it.copy(positionMs = positionMs.coerceAtLeast(0), ended = false, playWhenReady = playWhenReady) }
         } else {
-            explicitSeek = true
             // mpv may start the next file between the event check and the command; then the seek waits for it as well.
             val result = if (loadingFile) -1 else native.mpv_command(handle, StringArray(arrayOf("seek",
                 (positionMs.coerceAtLeast(0) / 1_000.0).toString(), "absolute+exact"), MPV_ENCODING))
@@ -499,7 +495,6 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
 
     private fun command(vararg arguments: String) = checked(native.mpv_command(handle, StringArray(arguments, MPV_ENCODING)))
     private fun resumeAt(positionMs: Long) {
-        explicitSeek = true
         if (repeatMode == RepeatMode.ONE && repeatPlays != null)
             checked(native.mpv_set_property_string(handle, "loop-file", if (repeatPlays == 1) "no" else (repeatPlays!! - 1).toString()))
         // Run both numeric commands together so EOF handling cannot discard a short buffered tail between them.
@@ -535,7 +530,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                     loadingFile = false
                     seekAfterLoad?.let { position ->
                         seekAfterLoad = null
-                        if (pendingLoad == null) { explicitSeek = true; command("seek", (position / 1_000.0).toString(), "absolute+exact") }
+                        if (pendingLoad == null) command("seek", (position / 1_000.0).toString(), "absolute+exact")
                     }
                     pendingLoad?.let { pending -> if (pending.nativeEntryId == startedNativeEntryId) {
                         if (pending.play) {
@@ -548,7 +543,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                         pendingLoad = null
                     } }
                 }
-                21 -> { filterGains = null; if (!flagProperty("seeking")) explicitSeek = false }
+                21 -> filterGains = null
             }
         }
     }
@@ -557,9 +552,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         val value = native.mpv_get_property_string(handle, name) ?: return null
         return try { value.getString(0, MPV_ENCODING) } finally { native.mpv_free(value) }
     }
-    private fun doubleProperty(name: String): Double = Memory(8).use { value ->
-        if (native.mpv_get_property(handle, name, 5, value) >= 0) value.getDouble(0) else 0.0
-    }
+    private fun doubleProperty(name: String): Double = doublePropertyOrNull(name) ?: 0.0
     private fun doublePropertyOrNull(name: String): Double? = Memory(8).use { value ->
         if (native.mpv_get_property(handle, name, 5, value) >= 0) value.getDouble(0) else null
     }

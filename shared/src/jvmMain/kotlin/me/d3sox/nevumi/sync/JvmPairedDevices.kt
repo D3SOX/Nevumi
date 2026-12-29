@@ -181,7 +181,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
             secret = secret, expiresAt = clock() + 300_000)
         offer.set(invitation)
         val link = "nevumi://pair/" + Base64.getUrlEncoder().withoutPadding().encodeToString(wire.encodeToString(invitation).toByteArray(Charsets.UTF_8))
-        mutableState.update { it.copy(invitation = link, invitationExpiresAt = invitation.expiresAt) }
+        mutableState.update { it.copy(invitation = link) }
         scope.launch {
             delay(300_000)
             endInvitation(invitation)
@@ -195,7 +195,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         lifecycle.withLock {
             if (expected != null && !offer.compareAndSet(expected, null)) return@withLock
             offer.set(null)
-            mutableState.update { it.copy(invitation = null, invitationExpiresAt = null) }
+            mutableState.update { it.copy(invitation = null) }
             if (state.value.peers.isEmpty()) stopListening()
         }
     }
@@ -396,7 +396,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
                     require(state.value.peers.none { it.deviceId == request.deviceId && it.certificateSha256 != pin }) { "Remove the previous pairing first" }
                     require(offer.compareAndSet(invitation, null)) { "Pairing was not authorized" }
                     savePeer(SyncPeer(request.deviceId, request.name, socket.inetAddress.hostAddress, request.listeningPort, pin, pairedAt = clock()))
-                    mutableState.update { it.copy(invitation = null, invitationExpiresAt = null) }
+                    mutableState.update { it.copy(invitation = null) }
                     write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort))
                 }
                 "prepare-playback", "activate-playback", "return-playback", "cancel-playback" -> answerPlayback(socket, pin, request)

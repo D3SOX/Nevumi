@@ -9,7 +9,6 @@ import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.SocketException
 import java.net.URI
 import java.util.concurrent.Executors
 import kotlin.uuid.Uuid
@@ -108,9 +107,7 @@ internal class YouTubeStreamProxy(private val chunkBytes: Long = 1L shl 20,
                 } finally { connection.disconnect() }
             }
             output.flush()
-        } catch (_: SocketException) { /* The player closed the connection, such as to seek elsewhere. */ }
-        catch (_: IOException) { }
-        catch (_: Exception) { }
+        } catch (_: Exception) { /* Most often the player closed the connection, such as to seek elsewhere. */ }
     }
 
     private fun upstream(url: String, first: Long, last: Long) = (URI(url).toURL().openConnection() as HttpURLConnection).apply {

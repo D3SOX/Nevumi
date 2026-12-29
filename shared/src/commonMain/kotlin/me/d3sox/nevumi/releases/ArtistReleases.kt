@@ -33,7 +33,7 @@ enum class ReleaseType { ALBUM, SINGLE, EP, OTHER }
 /** An artist whose releases are tracked by MusicBrainz [id]; [libraryName] names the library's artist page it was followed from. */
 @Serializable
 data class FollowedArtist(val id: String, val name: String, val disambiguation: String = "", val libraryName: String = name,
-    val followedAt: Long = 0, val checkedAt: Long? = null)
+    val checkedAt: Long? = null)
 
 /** A MusicBrainz artist found by name, for the user to confirm. */
 data class ArtistCandidate(val id: String, val name: String, val disambiguation: String = "", val type: String = "",
@@ -201,7 +201,7 @@ class ArtistReleases(private val store: MusicStore, private val musicBrainz: Mus
         require(artists.all { it.id.matches(musicBrainzId) }) { "Not a MusicBrainz artist ID" }
         store.transaction {
             artists.distinctBy { it.id.lowercase() }.filter { store.read<FollowedArtist>(followedKey(it.id)) == null }
-                .map { it.copy(id = it.id.lowercase(), followedAt = now(), checkedAt = null) }
+                .map { it.copy(id = it.id.lowercase(), checkedAt = null) }
                 .onEach { store.put(followedKey(it.id), FOLLOWED_KIND, it) }
         }
     }
