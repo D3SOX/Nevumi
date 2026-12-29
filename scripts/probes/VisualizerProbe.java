@@ -9,7 +9,7 @@ public class VisualizerProbe {
         nativeApi.initialize();
         long handle = nativeApi.create(320, 240, true, preset.getParent().toString());
         try {
-            nativeApi.load(handle, preset.toString(), false);
+            nativeApi.loadPreset(handle, preset.toFile(), false);
             float[] pcm = new float[2048];
             for (int i = 0; i < pcm.length; i++) pcm[i] = (float)Math.sin((i / 2) * 0.1) * 0.7f;
             for (int frame = 0; frame < 12; frame++) {

@@ -93,7 +93,7 @@ class MilkDropTest {
                 val handle = ProjectMNative.create(320, 240, true, library.textures.path)
                 try {
                     for (preset in samples) {
-                        ProjectMNative.load(handle, preset.file.path, false)
+                        ProjectMNative.loadPreset(handle, preset.file, false)
                         var frames = 0
                         fun draw() = repeat(24) {
                             val pcm = FloatArray(2048) { sin((it / 2 + frames * 1024) * .12).toFloat() * .7f }
@@ -130,7 +130,7 @@ class MilkDropTest {
                             assertContentEquals(paused, screen(), "Paused rendering must keep the previous picture")
                         }
                     }
-                    assertFailsWith<IllegalStateException> { ProjectMNative.load(handle, File(directory, "missing.milk").path, false) }
+                    assertFailsWith<IllegalStateException> { ProjectMNative.loadPreset(handle, File(directory, "missing.milk"), false) }
                 } finally { ProjectMNative.destroy(handle) }
             }
         } finally { directory.deleteRecursively() }
@@ -149,10 +149,11 @@ class MilkDropTest {
                 for (name in listOf("Idiot24-7-mindbender7(superbendmix1)",
                     "Liquid Glowsticks - ATwisted Pre Set Mix By AdamFX 2 martin - disco mix Ft Hexocollie 27")) {
                     val preset = library.presets.single { it.name == name }
-                    assertFailsWith<IllegalStateException> { ProjectMNative.load(handle, preset.file.path, false) }
+                    assertFailsWith<IllegalStateException> { ProjectMNative.loadData(handle, preset.file.readBytes(), false) }
                     ProjectMNative.loadPreset(handle, preset.file, false)
                     assertEquals(0, ProjectMNative.render(handle, FloatArray(2048), 320, 240))
                 }
+                ProjectMNative.loadPreset(handle, File(directory, "Grüße.milk").apply { writeText("[preset00]\nfDecay=0.9\n") }, false)
             } finally { ProjectMNative.destroy(handle) }
         } finally { directory.deleteRecursively() }
     }

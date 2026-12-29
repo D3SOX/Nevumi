@@ -167,20 +167,6 @@ Java_me_d3sox_nevumi_visualizer_ProjectMNative_create(JNIEnv* env, jobject, jint
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_me_d3sox_nevumi_visualizer_ProjectMNative_load(JNIEnv* env, jobject, jlong handle, jstring path, jboolean smooth) {
-    try {
-        auto& visualizer = instance(handle);
-        const char* value = env->GetStringUTFChars(path, nullptr);
-        if (!value) return;
-        std::string filename(value);
-        env->ReleaseStringUTFChars(path, value);
-        visualizer.error.clear();
-        projectm_load_preset_file(visualizer.engine, filename.c_str(), smooth);
-        if (!visualizer.error.empty()) throw std::runtime_error(visualizer.error);
-    } catch (const std::exception& error) { fail(env, error); }
-}
-
-extern "C" JNIEXPORT void JNICALL
 Java_me_d3sox_nevumi_visualizer_ProjectMNative_loadData(JNIEnv* env, jobject, jlong handle, jbyteArray preset, jboolean smooth) {
     try {
         auto& visualizer = instance(handle);
