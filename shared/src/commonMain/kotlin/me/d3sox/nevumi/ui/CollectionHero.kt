@@ -21,29 +21,19 @@ import me.d3sox.nevumi.queue.QueueAction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.add_to_queue
-import me.d3sox.nevumi.resources.download
-import me.d3sox.nevumi.resources.library_collection_artwork
-import me.d3sox.nevumi.resources.library_collection_options
-import me.d3sox.nevumi.resources.library_play_collection
-import me.d3sox.nevumi.resources.library_shuffle_collection
-import me.d3sox.nevumi.resources.manage_playlists
-import me.d3sox.nevumi.resources.play_after
-import me.d3sox.nevumi.resources.play_next
-import me.d3sox.nevumi.resources.songs
+import me.d3sox.nevumi.resources.*
 
 @Composable
 internal fun CollectionHero(collection: TrackCollection, tab: LibraryTab, state: AppState, controller: MusicController,
     kind: String = stringResource(tab.collectionNouns().kind), icon: AppIcon = tab.icon(),
-    artwork: String? = collection.tracks.firstNotNullOfOrNull { state.artwork[it.id] }) {
+    artwork: String? = collection.tracks.firstNotNullOfOrNull { state.artwork[it.id] }, startShuffled: Boolean = false) {
     val origin = LocalLibraryOrigin.current
     val bitmap = rememberArtwork(artwork, 128)
     val fallback = MaterialTheme.colorScheme.primary
     val color by produceState(fallback, bitmap) {
         value = if (bitmap == null) fallback else withContext(Dispatchers.Default) { bitmap.themeColor(fallback) }
     }
-    var shuffle by rememberSaveable(collection.id) { mutableStateOf(false) }
+    var shuffle by rememberSaveable(collection.id) { mutableStateOf(startShuffled) }
     var options by remember { mutableStateOf(false) }
     var playlists by remember { mutableStateOf(false) }
     val ids = remember(collection.tracks) { collection.tracks.map { it.id } }

@@ -114,8 +114,8 @@ class LibraryHeaderUiTest {
                 onNodeWithText("Empty mixes").performClick()
                 header("Empty mixes, 0 songs")
                 openLibraryPage("Home")
-                waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("Open mix: Favorites mix").fetchSemanticsNodes().isNotEmpty() }
-                onNodeWithContentDescription("Open mix: Favorites mix").performClick()
+                waitUntil(timeoutMillis = 5_000) { onAllNodes(hasClickLabel("Open mix: Favorites mix")).fetchSemanticsNodes().isNotEmpty() }
+                onNode(hasClickLabel("Open mix: Favorites mix")).performClick()
                 header("Favorites mix, 1 song")
                 assertLibraryBackInHeader()
                 assertLibraryTitle("Favorites mix")

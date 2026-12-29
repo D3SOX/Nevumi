@@ -315,7 +315,7 @@ private fun HomeCollectionCard(title: String, subtitle: String, tracks: List<Tra
     val entry = CollectionItem(id, title, subtitle, artwork, icon, tracks.size, trackIds = tracks.map { it.id })
     CollectionActionHost(entry, tab, state, controller, open) { menu ->
     Card(Modifier.width(168.dp).clip(MaterialTheme.shapes.medium)
-        .combinedClickable(onClick = open, onLongClick = menu).semantics { contentDescription = label }) {
+        .combinedClickable(onClick = open, onLongClick = menu, onClickLabel = label)) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val covers = tracks.distinctBy { albumCollectionId(it.metadata) }.take(4)
             if (artwork != null || covers.size < 4) CollectionArtwork(artwork ?: tracks.firstNotNullOfOrNull { state.artwork[it.id] },

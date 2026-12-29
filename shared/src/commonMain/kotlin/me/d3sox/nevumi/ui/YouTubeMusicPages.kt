@@ -472,10 +472,10 @@ private fun YouTubeCardContent(item: YouTubeItem, controller: MusicController, m
     // A grid sizes its cards; in a carousel, videos are wider than the square covers.
     Column((modifier ?: Modifier.width(if (wide) 256.dp else 160.dp)).clip(RoundedCornerShape(12.dp))
         .combinedClickable(onClick = { if (item is YouTubeTrack) controller.playYouTube(item, page = page) else open(item as YouTubeCollection) },
-            onLongClick = openMenu)
+            onLongClick = openMenu, onClickLabel = description.takeIf { item is YouTubeCollection })
         // The press highlight is rounded; space below the text keeps its corners from clipping the subtitle's first letter.
         .padding(bottom = 8.dp)
-        .semantics(mergeDescendants = true) { contentDescription = description }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        .semantics(mergeDescendants = true) { if (item is YouTubeTrack) contentDescription = description }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val kind = (item as? YouTubeCollection)?.kind
         YouTubeImage(item.artworkUrl()?.let { sizedArtwork(it, 400) }, controller, Modifier.fillMaxWidth().aspectRatio(if (wide) 16 / 9f else 1f),
             kind?.shape() ?: RoundedCornerShape(12.dp), kind?.icon() ?: AppIcon.YOUTUBE, 320)
@@ -499,7 +499,7 @@ internal fun YouTubeCollectionRow(collection: YouTubeCollection, state: AppState
 private fun YouTubeCollectionRowContent(collection: YouTubeCollection, controller: MusicController, openMenu: () -> Unit) {
     val open = LocalOpenYouTubePage.current
     val description = collection.description()
-    ListItem(modifier = Modifier.combinedClickable(onClick = { open(collection) }, onLongClick = openMenu).semantics { contentDescription = description },
+    ListItem(modifier = Modifier.combinedClickable(onClick = { open(collection) }, onLongClick = openMenu, onClickLabel = description),
         headlineContent = { Text(collection.title, maxLines = 2) },
         supportingContent = { if (collection.subtitle.isNotEmpty()) Text(collection.subtitle, maxLines = 1) },
         leadingContent = {

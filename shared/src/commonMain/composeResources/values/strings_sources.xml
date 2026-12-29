@@ -453,11 +453,6 @@
     <string name="sources_enter_valid_duration">Enter a valid duration</string>
     <string name="sources_search_text">Search text</string>
     <string name="sources_favorites_only">Favorites only</string>
-    <string name="sources_all_sources">All sources</string>
-    <string name="sources_device">Device</string>
-    <string name="sources_song_order">Song order</string>
-    <string name="sources_rating">Rating</string>
-    <string name="sources_last_played">Last played</string>
     <string name="sources_reverse">Reverse</string>
     <string name="sources_folder">Folder</string>
     <string name="sources_year_from">Year from</string>
