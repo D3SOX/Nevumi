@@ -3,6 +3,7 @@ package me.d3sox.nevumi.downloads
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.navidrome.*
 import me.d3sox.nevumi.playlists.Playlists
+import me.d3sox.nevumi.storage.MusicStore
 import me.d3sox.nevumi.storage.openMusicStore
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -77,7 +78,7 @@ class OfflineMusicTest {
                 library.setFavorite(current.id, true)
                 withTimeout(5_000) { downloads.state.first { it[current.id]?.status == DownloadStatus.COMPLETE } }
             }
-            downloads.enforceCacheBudget(0)
+            downloads.emptyCache(store)
             assertEquals(listOf("Night Walk"), library.tracks().filter {
                 SourceResolver.resolve(it.sources, online = false) != null
             }.map { it.metadata.title })
@@ -116,7 +117,7 @@ class OfflineMusicTest {
             assertEquals(DownloadStatus.COMPLETE, recovered.status)
             assertEquals(true, Files.isRegularFile(Path.of(recovered.path!!)))
             assertEquals(song.sizeBytes, Files.size(Path.of(recovered.path)))
-            restored.enforceCacheBudget(0)
+            restored.emptyCache(store)
             assertEquals(recovered.path, SourceResolver.resolve(restoredLibrary.findTrack(track.id)!!.sources, online = false)?.location)
         } finally { offline?.closeAndJoin(); http.close(); store.close(); directory.toFile().deleteRecursively() }
     }
@@ -183,7 +184,7 @@ class OfflineMusicTest {
             val complete = restored.state.value.getValue(track.id)
             assertEquals(DownloadStatus.COMPLETE, complete.status)
             assertEquals(song.sizeBytes, Files.size(Path.of(complete.path!!)))
-            restored.enforceCacheBudget(0)
+            restored.emptyCache(store)
             assertEquals(SourceKind.DOWNLOAD, SourceResolver.resolve(restoredLibrary.findTrack(track.id)!!.sources, online = false)?.kind)
         } finally { offline?.closeAndJoin(); http.close(); store.close(); scheduled.close(); directory.toFile().deleteRecursively() }
     }
@@ -282,7 +283,7 @@ class OfflineMusicTest {
             val restoredLibrary = MusicLibrary(store)
             val restored = OfflineMusic(store, restoredLibrary, { null }, directory.resolve("audio").toString(), Playlists(store))
             offline = restored
-            restored.enforceCacheBudget(0)
+            restored.emptyCache(store)
             assertEquals(downloaded.path, SourceResolver.resolve(restoredLibrary.findTrack(track.id)!!.sources, online = false)?.location)
             assertEquals(song.sizeBytes, Files.size(Path.of(downloaded.path!!)))
         } finally { offline?.closeAndJoin(); http.close(); store.close(); directory.toFile().deleteRecursively() }
@@ -537,7 +538,7 @@ class OfflineMusicTest {
             withTimeout(3_000) { worker.state.first { it[tracks.getValue("Northern Light").id]?.status == DownloadStatus.COMPLETE } }
             playlists.replaceTracks(playlist.id, listOf(tracks.getValue("Long Way Home").id))
             withTimeout(3_000) { worker.state.first { it[tracks.getValue("Long Way Home").id]?.status == DownloadStatus.COMPLETE } }
-            worker.enforceCacheBudget(0)
+            worker.emptyCache(store)
             assertEquals(listOf("Long Way Home"), library.tracks().filter {
                 SourceResolver.resolve(it.sources, online = false) != null
             }.map { it.metadata.title })
@@ -570,7 +571,7 @@ class OfflineMusicTest {
             val restored = OfflineMusic(store, restoredLibrary, { client }, directory.resolve("audio").toString(), Playlists(store))
             offline = restored
             val complete = withTimeout(5_000) { restored.state.first { it[track.id]?.status == DownloadStatus.COMPLETE } }.getValue(track.id)
-            restored.enforceCacheBudget(0)
+            restored.emptyCache(store)
             assertEquals(SourceKind.DOWNLOAD, SourceResolver.resolve(restoredLibrary.findTrack(track.id)!!.sources, online = false)?.kind)
             val original = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music",
                 "Fixture Artist", "Fixture Album", "01 Northern Light.flac")
@@ -845,7 +846,7 @@ class OfflineMusicTest {
             }
             val downloaded = server("Downloaded")
             val copy = downloadedCopy(downloaded)
-            AudioDownloads(store, library, null, audio.toString()).pin(downloaded.id, "manual")
+            store.put("pins:${downloaded.id}", "pins", TrackPins(downloaded.id, setOf("manual")))
             // A local file that differs from the server file, such as a damaged copy, keeps its downloaded fallback.
             val different = server("Different")
             val fallback = downloadedCopy(different)
@@ -881,10 +882,16 @@ class OfflineMusicTest {
         try {
             store.put("excluded:${track.id}", "offline-exclusions", OfflineRequest(track.id))
             val undo = offline.requestUndoable(listOf(track.id))
-            AudioDownloads(store, library, null, directory.resolve("audio").toString()).pin(track.id, "playlist:evening")
+            store.put("pins:${track.id}", "pins", TrackPins(track.id, setOf("playlist:evening")))
             undo()
             kotlin.test.assertNotNull(store.read<OfflineRequest>("excluded:${track.id}"), "Undo must keep the song the user removed out of downloads")
             Unit
         } finally { offline.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
     }
+}
+
+/** Turns the rolling cache off as Settings does, so the next pass deletes everything that is neither pinned nor in use. */
+internal suspend fun OfflineMusic.emptyCache(store: MusicStore) {
+    MusicPreferences(store).update { it.copy(cacheBytes = 0) }
+    runPending()
 }

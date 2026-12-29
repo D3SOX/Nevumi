@@ -1,8 +1,6 @@
 package me.d3sox.nevumi.navidrome
 
 import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsChannel
-import io.ktor.utils.io.readAvailable
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -17,24 +15,15 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.okio.decodeFromBufferedSource
-import okio.Buffer
+import me.d3sox.nevumi.artwork.readBuffer
 
 /**
  * Reads a response with a playlist or play queue, keeping only the ID of each song. Servers send every tag of every song, which
  * for a playlist of several thousand takes more memory than Android leaves an app next to its library.
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
-internal suspend fun readSongList(response: HttpResponse): JsonObject {
-    val body = Buffer()
-    val channel = response.bodyAsChannel()
-    val chunk = ByteArray(32 * 1024)
-    while (true) {
-        val count = channel.readAvailable(chunk)
-        if (count < 0) break
-        body.write(chunk, 0, count)
-    }
-    return songListJson.decodeFromBufferedSource(SongListResponse, body)
-}
+internal suspend fun readSongList(response: HttpResponse): JsonObject =
+    songListJson.decodeFromBufferedSource(SongListResponse, response.readBuffer())
 
 private val songListJson = Json { ignoreUnknownKeys = true }
 

@@ -28,5 +28,5 @@ data class ServerSong(
     val fileLibraryId: Long? = null,
 )
 
-data class NavidromeMusicFile(val songId: String, val path: String, val libraryId: Long, val libraryName: String)
+data class NavidromeMusicFile(val songId: String, val path: String, val libraryId: Long)
 data class NavidromeMusicDirectory(val id: Long, val name: String)

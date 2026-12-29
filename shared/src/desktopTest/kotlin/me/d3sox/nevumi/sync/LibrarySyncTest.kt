@@ -66,12 +66,11 @@ class LibrarySyncTest {
             val desktop = (1..4).map { second.importTrack(TrackMetadata("Song $it"), TrackSource("server:fixture:$it", SourceKind.SERVER, "$it")).id }
             val queue = PlaybackQueue(firstStore)
             queue.replace(listOf(phone[0], phone[1], phone[1], phone[2], phone[3]))
-            queue.shuffleAlbums(listOf(phone.take(2), phone.drop(2)), kotlin.random.Random(4))
-            val saved = queue.save("Album shuffle")
+            queue.shuffle(true, kotlin.random.Random(4))
+            val saved = queue.save("Shuffled")
             val desktopQueue = PlaybackQueue(secondStore)
             LibrarySync(secondStore, second).merge(LibrarySync(firstStore, first).snapshot())
             val copied = desktopQueue.saved().single()
-            assertEquals(true, copied.snapshot.albumShuffled)
             kotlin.test.assertNotNull(copied.snapshot.unshuffledEntryIds)
             desktopQueue.restoreSaved(saved.id)
             desktopQueue.shuffle(false)
@@ -162,9 +161,9 @@ class LibrarySyncTest {
             val desktopSync = LibrarySync(secondStore, second)
             desktopSync.merge(phoneSync.snapshot())
             phoneSync.merge(desktopSync.snapshot())
-            phonePlaylists.rename(original.id, "Phone edit")
-            desktopPlaylists.rename(original.id, "Desktop edit")
-            desktopPlaylists.append(original.id, desktop.id)
+            phonePlaylists.edit(original.id, "Phone edit", "")
+            desktopPlaylists.edit(original.id, "Desktop edit", "")
+            desktopPlaylists.append(original.id, listOf(desktop.id))
             val phoneChanges = phoneSync.snapshot()
             val desktopChanges = desktopSync.snapshot()
             desktopSync.merge(phoneChanges)
@@ -180,7 +179,7 @@ class LibrarySyncTest {
             assertEquals(listOf(1, 2), phoneLists.map { it.trackIds.size }.sorted())
             assertEquals(listOf(1, 2), desktopLists.map { it.trackIds.size }.sorted())
             assertEquals(setOf("Phone edit", "Desktop edit"), phoneLists.map { it.name.removeSuffix(" (conflict copy)") }.toSet())
-            phonePlaylists.rename(original.id, "After syncing")
+            phonePlaylists.edit(original.id, "After syncing", "")
             desktopSync.merge(phoneSync.snapshot())
             assertEquals(2, desktopPlaylists.all().size)
             assertEquals("After syncing", desktopPlaylists.get(original.id)!!.name)
@@ -208,8 +207,8 @@ class LibrarySyncTest {
             sync()
             assertEquals(listOf(saved.id to phone.third.reversed()), phone.second.all().map { it.id to it.trackIds })
             // When both change it at once, the copy that keeps the other version does not become the recap.
-            phone.second.rename(saved.id, "Phone name")
-            desktop.second.rename(saved.id, "Desktop name")
+            phone.second.edit(saved.id, "Phone name", "")
+            desktop.second.edit(saved.id, "Desktop name", "")
             sync()
             for (playlists in listOf(phone.second.all(), desktop.second.all())) assertEquals(2 to saved.id, playlists.size to playlists.recapOf(2026)?.id)
         } finally { stores.forEach { it.close() }; directory.toFile().deleteRecursively() }
@@ -427,7 +426,7 @@ class LibrarySyncTest {
             assertEquals(listOf(desktop.id), desktopPlaylists.get(smart.id)!!.trackIds)
             assertFalse(Json.encodeToString(snapshot).contains("autoDownload"))
             desktopPlaylists.setAutoDownload(mixed.id, true)
-            phonePlaylists.rename(mixed.id, "Changed on the phone")
+            phonePlaylists.edit(mixed.id, "Changed on the phone", "")
             phonePlaylists.replaceTracks(mixed.id, listOf(phone.id, phoneServer.id))
             desktopSync.merge(phoneSync.snapshot())
             assertEquals("Changed on the phone", desktopPlaylists.get(mixed.id)!!.name)
@@ -717,8 +716,6 @@ class LibrarySyncTest {
             // A listen received from another device after the last sync is new to this peer even though it started long ago.
             assertEquals(setOf("running", "new", "from-third-device"), sync.snapshot(syncedAt = 100 * day).listens.map { it.id }.toSet())
             assertTrue(sync.snapshot().listens.all { it.importedAt == null }, "Import times stay on this device")
-            val wire = Json { encodeDefaults = true }.encodeToString(sync.snapshot())
-            assertFalse(wire.contains("importedAt"), "Shared snapshots keep the wire format previous versions accept")
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
 

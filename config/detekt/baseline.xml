@@ -37,9 +37,7 @@
     <ID>ComplexCondition:NavidromeChanges.kt$NavidromeChanges$(!known || linkTo != null) &amp;&amp; track.rating &gt; 0 &amp;&amp; track.rating != song.rating &amp;&amp; track.sources.any { it.kind == SourceKind.LOCAL }</ID>
     <ID>ComplexCondition:NavidromeChanges.kt$NavidromeChanges$previous != null &amp;&amp; previous.updatedAt != 0L &amp;&amp; previous.name == remote.name &amp;&amp; previous.trackIds == ids &amp;&amp; previous.description == remote.description</ID>
     <ID>ComplexCondition:NavidromeChanges.kt$NavidromeChanges$remote != null &amp;&amp; (remote.name != link.baselineName || remote.songIds != link.baselineSongIds || remote.description != link.baselineDescription)</ID>
-    <ID>ComplexCondition:NavidromeChanges.kt$NavidromeChanges$request.connectionFailure || status != null &amp;&amp; (status in setOf(401, 403, 429) || status &gt;= 500)</ID>
     <ID>ComplexCondition:NavidromeClient.kt$NavidromeClient$seen || status == null || status.lastScan() != started?.lastScan() || waitingSince.elapsedNow().inWholeSeconds &gt;= 10</ID>
-    <ID>ComplexCondition:NavidromeConnection.kt$NavidromeConnection$cachedProfile != profile || cachedPassword != password || cachedRequestUrl != requestUrl || cachedClient == null</ID>
     <ID>ComplexCondition:PlaybackController.kt$PlaybackController$entryId == playback.entryId &amp;&amp; positionMs &gt;= 0 &amp;&amp; (playback.durationMs &lt;= 0 || positionMs &lt;= playback.durationMs)</ID>
     <ID>ComplexCondition:PlaybackController.kt$PlaybackController$generation == library.songPositionGeneration &amp;&amp; (playback.playbackId == null || playback.playbackId != seekedPlay) &amp;&amp; context.state.value.preferences.resumeLongSongsMinutes &gt; 0 &amp;&amp; entryId == playback.entryId &amp;&amp; positionMs &gt;= 0 &amp;&amp; (playback.durationMs &lt;= 0 || positionMs &lt; playback.durationMs) &amp;&amp; playback.positionMs - startMs &lt; RESUME_WINDOW_MS &amp;&amp; queue.snapshot().positionMs - startMs &lt; RESUME_WINDOW_MS</ID>
     <ID>ComplexCondition:PlaybackController.kt$PlaybackController$offline != null &amp;&amp; playback.playing &amp;&amp; playback.entryId != cachedEntryId &amp;&amp; snapshot.currentEntryId == playback.entryId</ID>
@@ -135,7 +133,7 @@
     <ID>CyclomaticComplexMethod:MusicLibrary.kt$MusicLibrary$private suspend fun matchingTrack(metadata: TrackMetadata, source: TrackSource): Track?</ID>
     <ID>CyclomaticComplexMethod:MusicLibrary.kt$fun filterTracks(tracks: List&lt;Track&gt;, query: LibraryQuery, statistics: Map&lt;String, ListeningStatistics&gt; = emptyMap(), now: Long = Clock.System.now().toEpochMilliseconds(), playlisted: Set&lt;String&gt; = emptySet()): List&lt;Track&gt;</ID>
     <ID>CyclomaticComplexMethod:MusicPlayerApp.kt$@Composable private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -&gt; Unit)?, artworkPicker: ArtworkPicker?, playlistFiles: PlaylistFiles?, equalizerFiles: EqualizerFiles?, folderPicker: FolderPicker?, audioWaveforms: me.d3sox.nevumi.playback.AudioWaveforms?, backupFiles: BackupFiles?, shortcuts: AppShortcuts?, paneWidth: androidx.compose.ui.unit.Dp)</ID>
-    <ID>CyclomaticComplexMethod:NavidromeChanges.kt$NavidromeChanges$private suspend fun importPlaylistsWaiting(connection: NavidromeClient, changedOnly: Boolean, onProgress: (ServerRefreshProgress) -&gt; Unit = {}, skipped: SkippedItems = SkippedItems()): Boolean</ID>
+    <ID>CyclomaticComplexMethod:NavidromeChanges.kt$NavidromeChanges$suspend fun importPlaylists(connection: NavidromeClient, changedOnly: Boolean = false, onProgress: (ServerRefreshProgress) -&gt; Unit = {}, skipped: SkippedItems = SkippedItems()): Boolean</ID>
     <ID>CyclomaticComplexMethod:NavidromeChanges.kt$NavidromeChanges$suspend fun importSong(connection: NavidromeClient, song: ServerSong, linkTo: String? = null): Track</ID>
     <ID>CyclomaticComplexMethod:NavidromeChanges.kt$NavidromeChanges$suspend fun synchronize()</ID>
     <ID>CyclomaticComplexMethod:NavidromeClient.kt$NavidromeClient$private suspend fun downloadSong(http: HttpClient, songId: String, offset: Long, ifRange: String?, onValidator: suspend (String?) -&gt; Unit, onStart: suspend (Long) -&gt; Unit, onChunk: suspend (ByteArray) -&gt; Unit): Long?</ID>
@@ -167,7 +165,6 @@
     <ID>CyclomaticComplexMethod:ScrobblingClients.kt$LastFmClient$private suspend fun request(method: String, values: Map&lt;String, String&gt; = emptyMap()): JsonObject</ID>
     <ID>CyclomaticComplexMethod:ScrobblingSettings.kt$@Composable internal fun ScrobblingSettingsContent(state: AppState, controller: MusicController, connect: (ScrobblingService) -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:ServerCatalogue.kt$internal suspend fun NavidromeClient.catalogueFallback(releases: MutableMap&lt;String, String&gt;, onProgress: (ServerRefreshProgress) -&gt; Unit): List&lt;ServerSong&gt;</ID>
-    <ID>CyclomaticComplexMethod:ServerDiscovery.kt$ServerDiscovery$suspend fun artist(name: String, songIds: List&lt;String&gt; = emptyList()): ServerArtistDetails?</ID>
     <ID>CyclomaticComplexMethod:ServerMediaController.kt$ServerMediaController$private suspend fun followEpisodePositions()</ID>
     <ID>CyclomaticComplexMethod:ServerMediaPages.kt$@Composable private fun EpisodeRow(episode: PodcastEpisode, state: AppState, media: ServerMedia, controller: MusicController, showChannel: Boolean)</ID>
     <ID>CyclomaticComplexMethod:ServerQueueController.kt$ServerQueueController$private suspend fun check(force: Boolean = false)</ID>
@@ -247,7 +244,7 @@
     <ID>LongMethod:MusicApplication.kt$MusicApplication$@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class) override fun onCreate()</ID>
     <ID>LongMethod:MusicBackup.kt$MusicBackup$suspend fun restore(file: BackupFile, sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet()): RestoreSummary</ID>
     <ID>LongMethod:MusicPlayerApp.kt$@Composable private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -&gt; Unit)?, artworkPicker: ArtworkPicker?, playlistFiles: PlaylistFiles?, equalizerFiles: EqualizerFiles?, folderPicker: FolderPicker?, audioWaveforms: me.d3sox.nevumi.playback.AudioWaveforms?, backupFiles: BackupFiles?, shortcuts: AppShortcuts?, paneWidth: androidx.compose.ui.unit.Dp)</ID>
-    <ID>LongMethod:NavidromeChanges.kt$NavidromeChanges$private suspend fun importPlaylistsWaiting(connection: NavidromeClient, changedOnly: Boolean, onProgress: (ServerRefreshProgress) -&gt; Unit = {}, skipped: SkippedItems = SkippedItems()): Boolean</ID>
+    <ID>LongMethod:NavidromeChanges.kt$NavidromeChanges$suspend fun importPlaylists(connection: NavidromeClient, changedOnly: Boolean = false, onProgress: (ServerRefreshProgress) -&gt; Unit = {}, skipped: SkippedItems = SkippedItems()): Boolean</ID>
     <ID>LongMethod:NavidromeChanges.kt$NavidromeChanges$suspend fun synchronize()</ID>
     <ID>LongMethod:PairingCamera.android.kt$@Composable internal actual fun PairingCameraPreview(modifier: Modifier, onScanned: (String) -&gt; Unit, onError: (String) -&gt; Unit)</ID>
     <ID>LongMethod:PairingSettings.kt$@Composable internal fun PairingSettings(devices: PairedDevices, tracks: List&lt;Track&gt;, dismiss: () -&gt; Unit, artwork: Map&lt;String, String&gt; = emptyMap())</ID>
@@ -313,7 +310,7 @@
     <ID>NestedBlockDepth:Mp4Defragmenter.kt$Mp4Defragmenter$fun defragment(input: File, output: File)</ID>
     <ID>NestedBlockDepth:MpvPlaybackEngine.kt$MpvPlaybackEngine$private fun drainEvents()</ID>
     <ID>NestedBlockDepth:MusicBackup.kt$MusicBackup$suspend fun restore(file: BackupFile, sections: Set&lt;BackupSection&gt; = BackupSection.entries.toSet()): RestoreSummary</ID>
-    <ID>NestedBlockDepth:NavidromeChanges.kt$NavidromeChanges$private suspend fun importPlaylistsWaiting(connection: NavidromeClient, changedOnly: Boolean, onProgress: (ServerRefreshProgress) -&gt; Unit = {}, skipped: SkippedItems = SkippedItems()): Boolean</ID>
+    <ID>NestedBlockDepth:NavidromeChanges.kt$NavidromeChanges$suspend fun importPlaylists(connection: NavidromeClient, changedOnly: Boolean = false, onProgress: (ServerRefreshProgress) -&gt; Unit = {}, skipped: SkippedItems = SkippedItems()): Boolean</ID>
     <ID>NestedBlockDepth:OfflineMusic.kt$OfflineMusic$private suspend fun pass(): PassResult</ID>
     <ID>NestedBlockDepth:PlaylistDownloads.kt$PlaylistDownloads$suspend fun synchronize(excluded: Set&lt;String&gt; = emptySet()): Boolean</ID>
     <ID>NestedBlockDepth:SftpFiles.kt$SftpFiles$private fun &lt;T&gt; connected(operation: (SFTPClient) -&gt; T): T</ID>
@@ -335,7 +332,6 @@
     <ID>ThrowsCount:Main.kt$private suspend fun openPlayer(arguments: Array&lt;String&gt;, raise: () -&gt; Unit, quit: () -&gt; Unit): DesktopPlayer</ID>
     <ID>ThrowsCount:NavidromeChanges.kt$NavidromeChanges$suspend fun attempt(block: suspend () -&gt; Unit)</ID>
     <ID>ThrowsCount:Scrobbling.kt$Scrobbling$private suspend fun sendNavidrome(client: NavidromeClient, songId: String, startedAt: Long, submission: Boolean = true)</ID>
-    <ID>ThrowsCount:ServerDiscovery.kt$ServerDiscovery$suspend fun artist(name: String, songIds: List&lt;String&gt; = emptyList()): ServerArtistDetails?</ID>
     <ID>ThrowsCount:SftpFiles.kt$SftpFiles$private fun &lt;T&gt; connected(operation: (SFTPClient) -&gt; T): T</ID>
     <ID>ThrowsCount:SftpSettings.kt$@Composable internal fun SftpSettings(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>
     <ID>ThrowsCount:TagLayout.kt$TagLayout.Companion$fun of(name: String, size: Long, read: (Long, Int) -&gt; ByteArray): TagLayout</ID>
@@ -347,7 +343,6 @@
     <ID>TooManyFunctions:ArtistReleases.kt$ArtistReleases</ID>
     <ID>TooManyFunctions:ArtistReleases.kt$MusicBrainzClient</ID>
     <ID>TooManyFunctions:ArtworkLibrary.kt$ArtworkLibrary</ID>
-    <ID>TooManyFunctions:AudioDownloads.kt$AudioDownloads</ID>
     <ID>TooManyFunctions:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine : PlaybackEngine</ID>
     <ID>TooManyFunctions:FileEditAccess.kt$FileEditAccess</ID>
     <ID>TooManyFunctions:FileEditAccess.kt$FileSystemEditAccess : FileEditAccess</ID>

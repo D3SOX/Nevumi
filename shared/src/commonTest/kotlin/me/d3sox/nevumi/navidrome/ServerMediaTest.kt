@@ -80,7 +80,7 @@ class ServerMediaTest {
         val shares = parseShares(envelope(""""shares":{"share":[{"id":"s1","url":"https://music.test/share/s1","description":"For you",
             "created":"2026-11-16T21:16:56Z","expires":"2027-11-16T21:16:56Z","visitCount":3,"entry":[{"id":"a","title":"Song A"},{"id":"b","title":"Song B"}]},
             {"id":"s2"}]}"""))
-        assertEquals(listOf(ServerShare("s1", "https://music.test/share/s1", "For you", "2026-11-16T21:16:56Z", "2027-11-16T21:16:56Z", 3,
+        assertEquals(listOf(ServerShare("s1", "https://music.test/share/s1", "For you", "2027-11-16T21:16:56Z", 3,
             listOf("Song A", "Song B"))), shares)
         assertEquals(ServerRoles(admin = false, podcast = true, share = false),
             parseRoles(envelope(""""user":{"username":"me","adminRole":false,"podcastRole":true,"shareRole":false}""")))

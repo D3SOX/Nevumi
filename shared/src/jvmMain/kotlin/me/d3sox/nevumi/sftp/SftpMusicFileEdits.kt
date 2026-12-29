@@ -50,7 +50,7 @@ private class SftpFileEditAccess(val remote: SftpFiles, configuration: SftpConfi
     // A song the server no longer has at this location, such as a deleted file, takes a full refresh.
     private suspend fun changedSong(location: String): ServerSong? {
         val songId = library.tracks().firstNotNullOfOrNull { track -> track.sources.firstOrNull {
-            it.kind == SourceKind.SERVER && it.id.startsWith("server:$serverId:") && it.fileLibraryId == libraryId && it.filePath == location
+            it.isOnServer(serverId) && it.fileLibraryId == libraryId && it.filePath == location
         } }?.location ?: return null
         val file = client.musicFile(songId)?.takeIf { it.path == location && it.libraryId == libraryId } ?: return null
         return client.song(songId).copy(filePath = file.path, fileLibraryId = file.libraryId)
@@ -70,7 +70,7 @@ private class SftpFileEditAccess(val remote: SftpFiles, configuration: SftpConfi
     override val providerId = configuration.id
     override val atomicWrites = true
     override fun sourceLocation(source: TrackSource): String? = source.filePath.takeIf {
-        source.kind == SourceKind.SERVER && source.available && source.id.startsWith("server:$serverId:") && source.fileLibraryId == libraryId
+        source.isOnServer(serverId) && source.available && source.fileLibraryId == libraryId
     }
     override fun normalize(location: String): String {
         require(isServerPath(location)) { "Choose a file inside the server music directory" }

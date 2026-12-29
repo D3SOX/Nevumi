@@ -86,7 +86,7 @@ class PlaylistDownloadsTest {
             val added = tracks.getValue("Long Way Home")
             val downloads = AudioDownloads(store, library, client, directory.resolve("audio").toString())
             downloads.download(manual.id, songs.getValue("Northern Light"))
-            downloads.pin(manual.id, "manual")
+            store.put("pins:${manual.id}", "pins", TrackPins(manual.id, setOf("manual")))
             val playlists = Playlists(store)
             val playlist = playlists.create("Evening", listOf(manual.id, removed.id))
             playlists.setAutoDownload(playlist.id, true)

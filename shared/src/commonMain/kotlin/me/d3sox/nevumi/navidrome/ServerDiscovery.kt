@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.navidrome
 
+import me.d3sox.nevumi.app.orNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -17,7 +18,7 @@ data class ServerArtistRef(val id: String? = null, val name: String)
 
 @Serializable
 data class ServerArtistInfo(val biography: String = "", val musicBrainzId: String = "", val lastFmUrl: String = "",
-    val imageUrls: List<String> = emptyList(), val similarArtists: List<ServerArtistRef> = emptyList())
+    val similarArtists: List<ServerArtistRef> = emptyList())
 
 /** What discovery remembers about one artist on one server: its server ID, its information and its top songs' server IDs. */
 @Serializable
@@ -31,7 +32,6 @@ internal fun JsonObject.text(key: String): String = (this[key] as? JsonPrimitive
 
 internal fun parseArtistInfo(info: JsonObject) = ServerArtistInfo(
     biography = plainBiography(info.text("biography")), musicBrainzId = info.text("musicBrainzId"), lastFmUrl = info.text("lastFmUrl"),
-    imageUrls = listOf("largeImageUrl", "mediumImageUrl", "smallImageUrl").map(info::text).filter { it.isNotBlank() },
     similarArtists = (info["similarArtist"] as? JsonArray).orEmpty().map { it.jsonObject }
         .filter { it.text("name").isNotBlank() }.map { ServerArtistRef(it.text("id").ifBlank { null }, it.text("name")) })
 
@@ -55,17 +55,13 @@ class ServerDiscovery(private val store: MusicStore, private val client: suspend
         if (name.isBlank()) return null
         val client = connected() ?: return null
         val key = "$ARTIST_INFO_KIND:${client.serverId}:${name.trim().lowercase()}"
-        val cached = try { store.read<ServerArtistDetails>(key) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null }
+        val cached = orNull { store.read<ServerArtistDetails>(key) }
         if (cached != null && now() - cached.fetchedAt in 0 until ARTIST_INFO_TTL_MS) return cached
         return try {
             val id = client.artistId(name, songIds.firstOrNull())
             val info = id?.let { client.artistInfo(it) }
             // Top songs come from a separate request, so their failure must not discard the artist's details.
-            val topSongs = try { client.topSongs(name)?.map { it.id } }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { null }
+            val topSongs = orNull { client.topSongs(name)?.map { it.id } }
             val details = ServerArtistDetails(id, info, topSongs ?: cached?.topSongIds.orEmpty(), now())
             // An artist the server cannot find yet, or knows nothing about, is asked for again next time instead of for a week.
             if (id != null && (info != null || topSongs != null)) store.put(key, ARTIST_INFO_KIND, details)
@@ -83,9 +79,7 @@ class ServerDiscovery(private val store: MusicStore, private val client: suspend
 
     private suspend fun connected(): NavidromeClient? = attempt { it }
 
-    private suspend fun <T> attempt(block: suspend (NavidromeClient) -> T?): T? = try { client()?.let { block(it) } }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { null }
+    private suspend fun <T> attempt(block: suspend (NavidromeClient) -> T?): T? = orNull { client()?.let { block(it) } }
 }
 
 // Discovery: these endpoints are optional, so each returns null when the server does not offer it.

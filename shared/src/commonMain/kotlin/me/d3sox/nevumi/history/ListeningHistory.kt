@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.count
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,8 +27,8 @@ import kotlin.uuid.Uuid
 data class Listen(val id: String, val trackId: String, val playbackId: String, val startedAt: Long,
     val metadata: TrackMetadata, val listenedMs: Long = 0, val playedMs: Long = 0, val durationMs: Long = 0, val ended: Boolean = false,
     val originDeviceId: String? = null,
-    /** When this device first received the listen from a paired device; local, never shared. Omitted when absent so
-     *  shared snapshots keep the wire format that previous versions accept. */
+    /** When this device first received the listen from a paired device; local, never shared. Omitted when absent to save space,
+     *  as most listens have none. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val importedAt: Long? = null) {
     val qualified: Boolean get() = playedMs >= (if (durationMs > 0) minOf(durationMs / 2, 240_000) else 240_000).coerceAtLeast(1)
     internal val hasValidTimes: Boolean get() = listenedMs >= 0 && playedMs >= 0 && durationMs >= 0 && startedAt >= 0
@@ -67,8 +66,7 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
     /** Years of listens repeat the same songs. Tags and IDs of their own for each would take most of the memory Android allows. */
     private fun Listen.shared() = copy(trackId = sharedIds.getOrPut(trackId) { trackId }, playbackId = if (playbackId == id) id else playbackId,
         metadata = sharedSongs.getOrPut(metadata) { metadata })
-    private var loadedRevision: Long? = null
-    private var loaded = false
+    private var unsorted = emptyList<Listen>()
     private var sorted = emptyList<Listen>()
     // Plays from scrobbling services are linked to songs again only when they or the library change, which takes a moment for years of them.
     private val servicePlays = me.d3sox.nevumi.storage.decodedRecords<ServicePlays>(store.json)
@@ -78,13 +76,9 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
     private var merged: Merged? = null
     private fun List<Listen>.newestFirst() = sortedWith(compareByDescending<Listen> { it.startedAt }.thenBy { it.id })
     private suspend fun load(): List<Listen> = decoding.withLock {
-        val revision = store.revision("listens")
-        if (loaded && revision == loadedRevision) return@withLock sorted
-        sorted = decoded.read(store, "listens").newestFirst()
-        if (sorted.isEmpty()) { sharedSongs.clear(); sharedIds.clear() }
-        loadedRevision = revision
-        // A transaction may roll back after this read, so its result is checked against the store again outside it.
-        loaded = !store.inTransaction()
+        val listens = decoded.read(store, "listens")
+        if (listens !== unsorted) { sorted = listens.newestFirst(); unsorted = listens }
+        if (listens.isEmpty()) { sharedSongs.clear(); sharedIds.clear() }
         sorted
     }
     /** The recorded listens together with those from scrobbling services that Nevumi did not record itself. */
@@ -188,13 +182,9 @@ class ListeningHistory(private val store: MusicStore, private val library: Music
         }
         sessions.clear()
     }
-    fun observe(): Flow<List<Listen>> = combine(store.database.records().observeRevision("listens").distinctUntilChanged(),
-        store.database.records().observeRevision(SERVICE_PLAYS).distinctUntilChanged()) { _, _ -> }.map { loadAll() }
+    fun observe(): Flow<List<Listen>> = combine(store.database.records().observeRevision("listens"),
+        store.database.records().observeRevision(SERVICE_PLAYS)) { _, _ -> }.map { loadAll() }
     suspend fun statistics(): Map<String, ListeningStatistics> = listeningStatistics(all())
-    suspend fun report(tracks: List<Track>, period: ListeningPeriod = ListeningPeriod.ALL_TIME): ListeningReport =
-        listeningReport(all(), tracks, period, wallClock())
-    suspend fun recommendations(tracks: List<Track>, limit: Int = 20): List<ListeningRecommendation> =
-        listeningRecommendations(all(), tracks, limit, wallClock())
 
     private companion object {
         const val RUNNING_CHECKPOINT_MS = 60_000L

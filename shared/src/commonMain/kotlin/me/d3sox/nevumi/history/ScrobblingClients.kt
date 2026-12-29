@@ -159,8 +159,7 @@ class LastFmClient(private val http: HttpClient, private val apiKey: String, pri
         // Last.fm's JSON turns a list of one into a bare object.
         val artists = (chart as? JsonArray)?.mapNotNull { it as? JsonObject } ?: listOfNotNull(chart as? JsonObject)
         artists.mapNotNull { artist ->
-            fun text(key: String) = artist[key]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
-            LastFmArtist(text("name").ifBlank { return@mapNotNull null }, text("mbid"), text("playcount").toIntOrNull() ?: 0)
+            LastFmArtist(artist.text("name").ifBlank { return@mapNotNull null }, artist.text("mbid"), artist.text("playcount").toIntOrNull() ?: 0)
         }
     }
 

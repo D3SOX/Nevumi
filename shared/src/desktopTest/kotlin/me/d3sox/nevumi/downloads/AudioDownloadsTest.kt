@@ -140,7 +140,7 @@ class AudioDownloadsTest {
             val server = library.importTrack(metadata, TrackSource("server:song", SourceKind.SERVER, "song"))
             val downloads = AudioDownloads(store, library, client, directory.resolve("audio").toString())
             downloads.download(server.id, ServerSong("song", metadata, "flac", audio.size.toLong()))
-            downloads.pin(server.id, "manual")
+            store.put("pins:${server.id}", "pins", TrackPins(server.id, setOf("manual")))
             library.linkTracks(local.id, server.id)
             store.close(); store = openMusicStore(database)
             val reopened = MusicLibrary(store)
@@ -224,7 +224,7 @@ class AudioDownloadsTest {
             var library = MusicLibrary(store)
             var downloads = AudioDownloads(store, library, client, directory.resolve("audio").toString())
             val ids = mutableMapOf<String, String>()
-            // markUsed must make a-replayed newer than b-old, independent of download timing.
+            // Playing a-replayed again makes it newer than b-old, independent of download timing.
             for ((index, id) in listOf("a-replayed", "b-old").withIndex()) {
                 val song = ServerSong(id, TrackMetadata(id), "flac", 4)
                 val track = library.importTrack(song.metadata, TrackSource(id, SourceKind.SERVER, id))
@@ -232,7 +232,7 @@ class AudioDownloadsTest {
                 val record = downloads.download(track.id, song)
                 store.put("download:${track.id}", "downloads", record.copy(lastUsedAt = index.toLong()))
             }
-            downloads.markUsed(ids.getValue("a-replayed"))
+            store.put("download:${ids.getValue("a-replayed")}", "downloads", downloads.state(ids.getValue("a-replayed"))!!.copy(lastUsedAt = 2))
             val newest = ServerSong("c-new", TrackMetadata("c-new"), "flac", 4)
             val newTrack = library.importTrack(newest.metadata, TrackSource(newest.id, SourceKind.SERVER, newest.id))
             downloads.download(newTrack.id, newest)
@@ -244,36 +244,6 @@ class AudioDownloadsTest {
             assertEquals(listOf("a-replayed", "c-new"), library.tracks().filter {
                 SourceResolver.resolve(it.sources, online = false) != null
             }.map { it.metadata.title }.sorted())
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun cacheEvictionKeepsAManualDownloadWhenItsPlaylistProtectionIsRemoved() = runBlocking {
-        val directory = Files.createTempDirectory("audio-cache-test")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val audio = File(System.getProperty("nevumi.testRoot"),
-            ".test-environment/music/Fixture Artist/Fixture Album/01 Northern Light.flac").readBytes()
-        val http = HttpClient(MockEngine { respond(audio, headers = headersOf(HttpHeaders.ContentType, "audio/flac")) })
-        try {
-            val library = MusicLibrary(store)
-            val downloads = AudioDownloads(store, library,
-                NavidromeClient(http, "https://music.example.test", ServerCredentials("test", "test")),
-                directory.resolve("audio").toString())
-            val ids = mutableMapOf<String, String>()
-            for (id in listOf("protected", "rolling-cache")) {
-                val song = ServerSong(id, TrackMetadata(id), "flac", audio.size.toLong())
-                val track = library.importTrack(song.metadata, TrackSource(id, SourceKind.SERVER, id))
-                ids[id] = track.id
-                downloads.download(track.id, song)
-            }
-            downloads.pin(ids.getValue("protected"), "manual")
-            downloads.pin(ids.getValue("protected"), "playlist:evening")
-            downloads.unpinOwner("playlist:evening")
-            downloads.enforceCacheBudget(0)
-
-            assertEquals(listOf("protected"), library.tracks().filter {
-                SourceResolver.resolve(it.sources, online = false) != null
-            }.map { it.metadata.title })
         } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
     }
 

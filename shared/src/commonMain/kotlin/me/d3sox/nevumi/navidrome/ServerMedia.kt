@@ -32,8 +32,7 @@ data class PodcastChannel(val id: String, val url: String, val title: String, va
     val episodes: List<PodcastEpisode> = emptyList())
 
 /** A public link to songs, an album or a playlist; [url] opens a page anyone can listen on. */
-data class ServerShare(val id: String, val url: String, val description: String = "", val created: String = "",
-    val expires: String? = null, val visitCount: Int = 0, val entryTitles: List<String> = emptyList())
+data class ServerShare(val id: String, val url: String, val description: String = "", val expires: String? = null, val visitCount: Int = 0, val entryTitles: List<String> = emptyList())
 
 /** What the account may do on the server, from `getUser`; a server that does not say grants everything it supports. */
 data class ServerRoles(val admin: Boolean = true, val podcast: Boolean = true, val share: Boolean = true)
@@ -87,7 +86,7 @@ internal fun parseShares(envelope: JsonObject): List<ServerShare> = envelope["sh
 internal fun parseShare(share: JsonObject): ServerShare? {
     val id = share.string("id").ifBlank { return null }
     val url = share.string("url").webAddress() ?: return null
-    return ServerShare(id, url, share.string("description"), share.string("created"), share.string("expires").ifBlank { null },
+    return ServerShare(id, url, share.string("description"), share.string("expires").ifBlank { null },
         (share["visitCount"] as? JsonPrimitive)?.longOrNull?.toInt() ?: 0,
         share.entries("entry").map { it.string("title").ifBlank { it.string("name") } }.filter { it.isNotBlank() })
 }

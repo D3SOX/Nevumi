@@ -1,7 +1,6 @@
 package me.d3sox.nevumi.history
 
 import me.d3sox.nevumi.library.ArtistSplitting
-import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.inLibrary
 
@@ -105,6 +104,6 @@ fun listeningRecap(listens: List<Listen>, tracks: List<Track>, year: Int, now: L
 /** The recap's most played songs that the library can still play, for its playlist. One on the music server [serverId] takes only the songs of that server. */
 fun ListeningRecap.playlistTrackIds(tracks: List<Track>, serverId: String? = null, limit: Int = 100): List<String> {
     val playable = tracks.filter { track -> track.inLibrary && track.sources.any { it.available } &&
-        (serverId == null || track.sources.any { it.kind == SourceKind.SERVER && it.id.startsWith("server:$serverId:") }) }.mapTo(HashSet()) { it.id }
+        (serverId == null || track.sources.any { it.isOnServer(serverId) }) }.mapTo(HashSet()) { it.id }
     return songs.map { it.trackIds.single() }.filter { it in playable }.take(limit)
 }

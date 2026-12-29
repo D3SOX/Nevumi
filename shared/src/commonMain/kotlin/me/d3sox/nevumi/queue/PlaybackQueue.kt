@@ -6,7 +6,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlin.uuid.Uuid
 import kotlin.random.Random
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import me.d3sox.nevumi.playback.RepeatMode
 import me.d3sox.nevumi.library.LibraryTab
@@ -64,7 +63,6 @@ data class QueueSnapshot(
     val positionMs: Long = 0,
     val lastInsertedEntryId: String? = null,
     val unshuffledEntryIds: List<String>? = null,
-    val albumShuffled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val repeatPlays: Int? = null,
     val contextName: String = "Library",
@@ -88,8 +86,8 @@ data class QueueSnapshot(
 
 private data class DecodedQueue(val revision: Long, val json: String?, val snapshot: QueueSnapshot, val verified: Boolean)
 
-class PlaybackQueue(private val store: MusicStore, private val queueId: String = "main") {
-    private val key = "queue:$queueId"
+class PlaybackQueue(private val store: MusicStore) {
+    private val key = "queue:main"
     /**
      * The last decoded queue with its stored JSON and the revision of the stored queues. Playback reads the queue many
      * times per second, so a verified entry is trusted while the revision is unchanged. An entry written or read inside a
@@ -146,7 +144,7 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
         val current = snapshot()
         val anchor = current.entries.indexOfFirst { it.id == current.lastInsertedEntryId && it.section == QueueSection.MANUAL }
         val destination = when (action) {
-            QueueAction.PLAY_NEXT -> (current.currentIndex + 1).coerceAtLeast(0)
+            QueueAction.PLAY_NEXT -> current.currentIndex + 1
             QueueAction.PLAY_AFTER -> maxOf(anchor, current.currentIndex) + 1
             QueueAction.APPEND -> current.entries.indexOfFirstAfter(current.currentIndex) { it.section == QueueSection.CONTEXT }
         }
@@ -155,10 +153,7 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
         val entries = current.entries.toMutableList().apply { addAll(destination, inserted) }
         write(current.copy(entries = entries,
             currentEntryId = current.currentEntryId ?: inserted.first().id, lastInsertedEntryId = inserted.last().id,
-            unshuffledEntryIds = current.unshuffledEntryIds?.toMutableList()?.apply {
-                val index = (indexOf(before) + 1).coerceAtLeast(0)
-                addAll(index, inserted.map { it.id })
-            }))
+            unshuffledEntryIds = current.unshuffledEntryIds?.inserting(inserted.map { it.id }, after = before)))
     }
 
     suspend fun setRepeat(mode: RepeatMode, playCount: Int? = null) = store.transaction {
@@ -169,11 +164,11 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
     /** Shuffles what plays after Up next; [weight] gives smart shuffle's weight for each song ID, or null for a uniform shuffle. */
     suspend fun shuffle(enabled: Boolean, random: Random = Random.Default, weight: ((String) -> Double)? = null) = store.transaction {
         val current = snapshot()
-        if (enabled && (current.unshuffledEntryIds == null || current.albumShuffled)) {
-            val upcoming = (current.currentIndex + 1).coerceAtLeast(0)
+        if (enabled && current.unshuffledEntryIds == null) {
+            val upcoming = current.currentIndex + 1
             write(current.copy(
                 entries = current.entries.take(upcoming) + current.upNext + current.context.shuffledWith(random, weight),
-                unshuffledEntryIds = current.unshuffledEntryIds ?: current.entries.map { it.id }, albumShuffled = false))
+                unshuffledEntryIds = current.entries.map { it.id }))
         } else if (!enabled && current.unshuffledEntryIds != null) {
             val entries = current.entries.associateBy { it.id }
             val original = current.unshuffledEntryIds.mapNotNull(entries::get)
@@ -184,24 +179,8 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
                     restored.take(split) + restored.drop(split).filter { it.section == QueueSection.MANUAL } +
                         restored.drop(split).filter { it.section == QueueSection.CONTEXT }
                 },
-                unshuffledEntryIds = null, albumShuffled = false))
+                unshuffledEntryIds = null))
         }
-    }
-
-    suspend fun shuffleAlbums(albums: List<List<String>>, random: Random = Random.Default) = store.transaction {
-        val current = snapshot()
-        val albumByTrack = albums.flatMapIndexed { index, tracks -> tracks.map { it to index } }.toMap()
-        val trackOrder = albums.flatMap { tracks -> tracks.mapIndexed { index, id -> id to index } }.toMap()
-        fun group(entry: QueueEntry): String = albumByTrack[entry.trackId]?.toString() ?: entry.id
-        val upcoming = (current.currentIndex + 1).coerceAtLeast(0)
-        val groups = current.context.groupBy(::group).mapValues { (_, entries) ->
-            entries.sortedBy { trackOrder[it.trackId] ?: 0 }
-        }
-        val currentGroup = current.entries.getOrNull(current.currentIndex)?.let(::group)
-        val remaining = groups.filterKeys { it != currentGroup }.values.toList().shuffled(random).flatten()
-        write(current.copy(
-            entries = current.entries.take(upcoming) + current.upNext + groups[currentGroup].orEmpty() + remaining,
-            unshuffledEntryIds = current.unshuffledEntryIds ?: current.entries.map { it.id }, albumShuffled = true))
     }
 
     /** Puts the upcoming songs of [section] into the order of [arranged]; see [QueueSnapshot.arranged]. */
@@ -213,11 +192,8 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
     }
 
     suspend fun save(name: String, select: Boolean = false, kind: SavedQueueKind = SavedQueueKind.LIVE): SavedQueue = store.transaction {
-        require(name.isNotBlank()) { "Enter a queue name" }
-        require(kind != SavedQueueKind.RECOVERY && (!select || kind == SavedQueueKind.LIVE)) { "Only live queues can save edits automatically" }
-        val saved = SavedQueue(Uuid.random().toString(), name.trim(), snapshot().copy(selectedSavedQueueId = null), kind,
-            kotlin.time.Clock.System.now().toEpochMilliseconds())
-        store.put("saved-queue:${saved.id}", "saved-queues", saved)
+        require(!select || kind == SavedQueueKind.LIVE) { "Only live queues can save edits automatically" }
+        val saved = addSaved(name, snapshot(), kind, now())
         if (select) write(saved.snapshot.copy(selectedSavedQueueId = saved.id))
         saved
     }
@@ -231,7 +207,7 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
         store.put("saved-queue:${saved.id}", "saved-queues", saved)
         return saved
     }
-    fun observeSaved() = store.database.records().observeRevision("saved-queues").distinctUntilChanged().map { Unit }
+    fun observeSaved() = store.database.records().observeRevision("saved-queues").map { Unit }
 
     suspend fun renameSaved(id: String, name: String) = store.transaction {
         require(name.isNotBlank()) { "Enter a queue name" }
@@ -244,7 +220,7 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
         val saved = requireNotNull(store.read<SavedQueue>("saved-queue:$id")) { "Saved queue is missing" }
         val copy = saved.copy(id = Uuid.random().toString(), name = name.trim(),
             kind = if (saved.kind == SavedQueueKind.RECOVERY) SavedQueueKind.SNAPSHOT else saved.kind,
-            capturedAt = kotlin.time.Clock.System.now().toEpochMilliseconds())
+            capturedAt = now())
         store.put("saved-queue:${copy.id}", "saved-queues", copy)
         copy
     }
@@ -257,9 +233,9 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
     }
 
     /** Fifteen unique queue contents; playback checkpoints update an existing recovery copy. */
-    suspend fun captureRecovery(now: Long = kotlin.time.Clock.System.now().toEpochMilliseconds()) = captureRecovery(stored(), now)
+    suspend fun captureRecovery(now: Long = now()) = captureRecovery(stored(), now)
 
-    suspend fun captureRecovery(snapshot: QueueSnapshot, now: Long = kotlin.time.Clock.System.now().toEpochMilliseconds()) = store.transaction {
+    suspend fun captureRecovery(snapshot: QueueSnapshot, now: Long = now()) = store.transaction {
         if (snapshot.entries.isEmpty()) return@transaction
         val recoveries = saved().filter { it.kind == SavedQueueKind.RECOVERY }
         val capturedAt = maxOf(now, (recoveries.maxOfOrNull { it.capturedAt } ?: 0) + 1)
@@ -275,7 +251,7 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
     suspend fun overwriteSaved(id: String) = store.transaction {
         val saved = requireNotNull(store.read<SavedQueue>("saved-queue:$id")) { "Saved queue is missing" }
         val updated = saved.copy(snapshot = snapshot().copy(selectedSavedQueueId = null),
-            capturedAt = kotlin.time.Clock.System.now().toEpochMilliseconds())
+            capturedAt = now())
         store.put("saved-queue:$id", "saved-queues", updated)
         if (saved.kind == SavedQueueKind.LIVE) write(updated.snapshot.copy(selectedSavedQueueId = id))
     }
@@ -329,9 +305,8 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
         val playing = QueueEntry(Uuid.random().toString(), trackId, QueueSection.MANUAL, origin)
         val entries = current.entries.toMutableList().apply { add(current.currentIndex + 1, playing) }
         write(current.copy(entries = entries, currentEntryId = playing.id,
-            positionMs = 0, repeatPlays = null, unshuffledEntryIds = current.unshuffledEntryIds?.toMutableList()?.apply {
-                add((indexOf(current.currentEntryId) + 1).coerceAtLeast(0), playing.id)
-            }))
+            positionMs = 0, repeatPlays = null,
+            unshuffledEntryIds = current.unshuffledEntryIds?.inserting(listOf(playing.id), after = current.currentEntryId)))
     }
 
     suspend fun restore(snapshot: QueueSnapshot) {
@@ -363,7 +338,7 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
         val original = current.unshuffledEntryIds?.filter { it in ids }
         write(current.copy(
             entries = entries, lastInsertedEntryId = current.lastInsertedEntryId?.takeIf { it in ids },
-            unshuffledEntryIds = original, albumShuffled = original != null && current.albumShuffled), replacement = true)
+            unshuffledEntryIds = original), replacement = true)
     }
 
     suspend fun playNext(trackId: String) = enqueue(listOf(trackId), QueueAction.PLAY_NEXT)
@@ -378,11 +353,7 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
         val destinationSection = section ?: if (destination > current.currentIndex) entries[destination].section else entries[origin].section
         val moved = entries.removeAt(origin)
         entries.add(destination, moved.copy(section = destinationSection))
-        val originalOrder = current.unshuffledEntryIds?.toMutableList()?.apply {
-            remove(entryId)
-            val preceding = entries.getOrNull(destination - 1)?.id
-            add((indexOf(preceding) + 1).coerceAtLeast(0), entryId)
-        }
+        val originalOrder = current.unshuffledEntryIds?.minus(entryId)?.inserting(listOf(entryId), after = entries.getOrNull(destination - 1)?.id)
         val insertion = when {
             moved.section != QueueSection.MANUAL && destinationSection == QueueSection.MANUAL -> entryId
             entryId == current.lastInsertedEntryId && destinationSection != QueueSection.MANUAL ->
@@ -431,16 +402,19 @@ class PlaybackQueue(private val store: MusicStore, private val queueId: String =
  * after Up next. Shuffle leaves Up next alone, so there the new order stays, as when songs are dragged.
  */
 internal fun QueueSnapshot.arranged(songs: List<QueueEntry>, section: QueueSection): QueueSnapshot {
-    val played = entries.take((currentIndex + 1).coerceAtLeast(0))
+    val played = entries.take(currentIndex + 1)
     if (section == QueueSection.CONTEXT) return copy(entries = played + upNext + songs,
-        unshuffledEntryIds = unshuffledEntryIds ?: entries.map { it.id }, albumShuffled = false)
+        unshuffledEntryIds = unshuffledEntryIds ?: entries.map { it.id })
     val ids = songs.mapTo(HashSet()) { it.id }
     val order = songs.iterator()
     return copy(entries = played + songs + context, unshuffledEntryIds = unshuffledEntryIds?.map { if (it in ids) order.next().id else it })
 }
 
-private fun QueueSnapshot.recoveryContents(): List<Any?> {
-    val indices = entries.withIndex().associate { it.value.id to it.index }
-    return listOf(entries.map { it.trackId to it.section }, unshuffledEntryIds?.map { indices[it] }, albumShuffled,
+private fun now() = kotlin.time.Clock.System.now().toEpochMilliseconds()
+
+/** This order of entry IDs with [added] behind the entry [after], or at the start without it. */
+private fun List<String>.inserting(added: List<String>, after: String?) = toMutableList().apply { addAll(indexOf(after) + 1, added) }
+
+private fun QueueSnapshot.recoveryContents(): List<Any?> =
+    listOf(entries.map { it.trackId to it.section }, unshuffledEntryIds?.map(::indexOf),
         repeatMode, repeatPlays, contextName, origin)
-}
