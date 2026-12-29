@@ -254,6 +254,10 @@ class SettingsUiTest {
                 onNodeWithText("Swipe right", useUnmergedTree = true).performMouseInput { click() }
                 onNodeWithText("Play after").performClick()
                 onNodeWithContentDescription("Back").performClick()
+                onNodeWithText("Downloads & cache").performScrollTo().performClick()
+                onNodeWithContentDescription("Move Downloads up").performScrollTo().performClick()
+                waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.sourcePriority.first() == SourceKind.DOWNLOAD }
+                onNodeWithContentDescription("Back").performClick()
                 onNodeWithContentDescription("Back").performClick()
                 assertEquals(Color.Black, onRoot().captureToImage().toPixelMap()[5, 5])
             }
@@ -265,6 +269,7 @@ class SettingsUiTest {
                 waitForStartup(controller)
                 assertEquals(Color.Black, onRoot().captureToImage().toPixelMap()[5, 5])
                 assertEquals(2.0, controller.state.value.preferences.marqueeSpeed)
+                assertEquals(listOf(SourceKind.DOWNLOAD, SourceKind.LOCAL, SourceKind.SERVER), controller.state.value.preferences.sourcePriority)
                 onNodeWithText("Northern Light").performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.playing }
                 runBlocking { controller.togglePlayback().join(); controller.enqueue(tracks.getValue("Night Walk").id, QueueAction.APPEND).join() }

@@ -2,9 +2,6 @@
 # and keeps those that catch complexity, unused code and likely bugs.
 # Findings in existing code are listed in baseline.xml; regenerate it with ./gradlew detektBaseline.
 
-build:
-  maxIssues: 0
-
 complexity:
   CyclomaticComplexMethod:
     excludes: &tests ['**/*Test/**']
@@ -22,6 +19,13 @@ complexity:
   TooManyFunctions:
     excludes: *tests
 
+empty-blocks:
+  # Reports one-line ifs without an else.
+  EmptyElseBlock:
+    active: false
+  EmptyFunctionBlock:
+    ignoreOverridden: true
+
 exceptions:
   # Callers turn any failure into a message for the listener and rethrow cancellation first.
   TooGenericExceptionCaught:
@@ -30,7 +34,13 @@ exceptions:
 naming:
   FunctionNaming:
     ignoreAnnotated: ['Composable']
+    # libmpv and D-Bus look these functions up by name.
+    excludeClassPattern: 'LibMpv|Mpris.*|Portal.*'
     excludes: *tests
+
+performance:
+  SpreadOperator:
+    active: false
 
 style:
   LoopWithTooManyJumpStatements:

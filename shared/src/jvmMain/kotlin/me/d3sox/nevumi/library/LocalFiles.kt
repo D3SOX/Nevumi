@@ -189,5 +189,8 @@ private fun File.musicFiles() = walkMusicFolders().filter { it.isFile && it.exte
 // A symbolic link back to a parent folder would otherwise be walked again and again.
 private fun File.walkMusicFolders(): FileTreeWalk {
     val entered = mutableSetOf<String>()
-    return walkTopDown().onEnter { it.name != ".nevumi-edits" && entered.add(it.canonicalPath) }
+    return walkTopDown().onEnter { it.name != ".nevumi-edits" && entered.add(it.realPath()) }
 }
+
+/** The path without links. On Windows, [File.getCanonicalPath] resolves none before Java 24; some network drives only support that one. */
+private fun File.realPath(): String = try { toPath().toRealPath().toString() } catch (_: java.io.IOException) { canonicalPath }

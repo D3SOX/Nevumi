@@ -12,9 +12,7 @@ import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.playback.PlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.notice_already_available_offline
-import me.d3sox.nevumi.resources.notice_download_queued
+import me.d3sox.nevumi.resources.*
 
 /** Tracks offline downloads: requests, pausing, retries and the batch and playlist progress shown in the app. */
 class DownloadController internal constructor(private val context: ControllerContext, private val loader: AppStateLoader,

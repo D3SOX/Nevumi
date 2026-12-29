@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Prepare or serve the owned, loopback-only OpenSSH integration fixture."""
+"""Prepare and serve the owned, loopback-only OpenSSH integration fixture."""
 
-import argparse
 import getpass
 import os
 from pathlib import Path
@@ -42,11 +41,6 @@ def prepare():
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("prepare", "serve"))
-    action = parser.parse_args().action
     prepare()
-    if action == "serve":
-        print("Owned SFTP fixture listening on 127.0.0.1:14534", flush=True)
-        os.execv(SSHD, [SSHD, "-D", "-e", "-f", str(DIRECTORY / "sshd_config")])
-    print("SFTP fixture keys and configuration prepared")
+    print("Owned SFTP fixture listening on 127.0.0.1:14534", flush=True)
+    os.execv(SSHD, [SSHD, "-D", "-e", "-f", str(DIRECTORY / "sshd_config")])

@@ -1,6 +1,7 @@
 package me.d3sox.nevumi.library
 
 import me.d3sox.nevumi.storage.openMusicStore
+import me.d3sox.nevumi.system.DesktopSystem
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -12,6 +13,7 @@ import kotlin.test.assertEquals
 class LocalFilesTest {
     @Test
     fun theWatcherScansOnlyTheChangedFolderAndFollowsARenamedOne() = runBlocking {
+        org.junit.Assume.assumeTrue("SystemServicesTest covers the other systems", DesktopSystem.current == DesktopSystem.LINUX)
         val directory = Files.createTempDirectory("watched-music-folder")
         val store = openMusicStore(directory.resolve("library.db").toString())
         val fixture = Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets", "fixture.flac")

@@ -169,7 +169,6 @@
     <ID>CyclomaticComplexMethod:ScrobblingClients.kt$LastFmClient$private suspend fun request(method: String, values: Map&lt;String, String&gt; = emptyMap()): JsonObject</ID>
     <ID>CyclomaticComplexMethod:ScrobblingSettings.kt$@Composable internal fun ScrobblingSettingsContent(state: AppState, controller: MusicController, connect: (ScrobblingService) -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:ServerCatalogue.kt$internal suspend fun NavidromeClient.catalogueFallback(releases: MutableMap&lt;String, String&gt;, onProgress: (ServerRefreshProgress) -&gt; Unit): List&lt;ServerSong&gt;</ID>
-    <ID>CyclomaticComplexMethod:ServerController.kt$ServerController$private suspend fun importServer(client: NavidromeClient): ServerRefreshProgress</ID>
     <ID>CyclomaticComplexMethod:ServerDiscovery.kt$ServerDiscovery$suspend fun artist(name: String, songIds: List&lt;String&gt; = emptyList()): ServerArtistDetails?</ID>
     <ID>CyclomaticComplexMethod:ServerMediaController.kt$ServerMediaController$private suspend fun followEpisodePositions()</ID>
     <ID>CyclomaticComplexMethod:ServerMediaPages.kt$@Composable private fun EpisodeRow(episode: PodcastEpisode, state: AppState, media: ServerMedia, controller: MusicController, showChannel: Boolean)</ID>
@@ -209,65 +208,13 @@
     <ID>CyclomaticComplexMethod:YouTubeStreamProxy.kt$YouTubeStreamProxy$private fun serve(client: Socket)</ID>
     <ID>DestructuringDeclarationWithTooManyEntries:LibraryScreens.kt$val (tracks, unfilteredTracks, favoriteTracks, listenedTracks) = rememberDerived(null, trackChoices, listOf(state.tracks, playlisted, rankedStatistics, filterTime)) { val folders = state.preferences.localFolderRules() fun localAllowed(track: Track) = folders.allows(track) val unfiltered = state.tracks.filter { track -&gt; track.inLibrary &amp;&amp; (localAllowed(track) || track.sources.any { it.kind != SourceKind.LOCAL &amp;&amp; !it.kind.external }) } val visible = if (sources == SourceKind.LOCAL) unfiltered.filter(::localAllowed) else unfiltered val streamed = state.tracks.filterNot { it.inLibrary } val query = state.preferences.libraryFilter.copy(sort = order, descending = reversed, sourceKind = sources) val shown = filterTracks(visible, query, statistics, now, playlisted) // One pass over both, so a song limit counts streamed songs and library songs together. val listened = if (streamed.isEmpty()) shown else filterTracks(visible + streamed, query, statistics, now, playlisted) listOf(shown, unfiltered + streamed.filter { it.favorite }, listened.filter { it.favorite }, listened) }</ID>
     <ID>DestructuringDeclarationWithTooManyEntries:PlaylistsUiTest.kt$PlaylistsUiTest$val (morning, night, slash, dawn) = runBlocking { listOf("Road ▸ Morning", "Road▸Night", "AC/DC", "Road ▸ Coast ▸ Dawn").map { playlists.create(it, emptyList()).id } }</ID>
-    <ID>EmptyElseBlock:AndroidSessionPlayer.kt$AndroidSessionPlayer$if (preview !== decoded) preview.recycle()</ID>
-    <ID>EmptyElseBlock:ArtistReleases.kt$ArtistReleases$if (failure == null) failure = error</ID>
-    <ID>EmptyElseBlock:ArtworkPreview.kt$if (preview !== decoded) preview.recycle()</ID>
-    <ID>EmptyElseBlock:FileLyrics.kt$FileLyrics$if (count &lt; 0) break</ID>
-    <ID>EmptyElseBlock:JvmPairedDevices.kt$JvmPairedDevices$if (saved == 0) throw error</ID>
-    <ID>EmptyElseBlock:LibraryFilters.kt$if (active.isNotEmpty()) change(LibraryQuery())</ID>
-    <ID>EmptyElseBlock:LibrarySearchScreen.kt$if (value.text != query) openedId = null</ID>
-    <ID>EmptyElseBlock:MilkDropVisualizer.android.kt$MilkDropRenderer$if (handle != 0L) ProjectMNative.destroy(handle)</ID>
-    <ID>EmptyElseBlock:NavidromeChanges.kt$NavidromeChanges$if (rejected.code in setOf(40, 41, 50)) throw rejected</ID>
-    <ID>EmptyElseBlock:OfflineMusic.kt$OfflineMusic$if (gone.code != 70) replaced = false</ID>
-    <ID>EmptyElseBlock:QueuePanel.kt$if (allowed) controller.moveQueueEntry(entry.id, index - 1)</ID>
-    <ID>EmptyElseBlock:SftpConnection.kt$SftpConnection$if (size &lt; 0) break</ID>
-    <ID>EmptyElseBlock:SftpFiles.kt$SftpFiles$if (size &lt; 0) break</ID>
-    <ID>EmptyElseBlock:Tailscale.kt$Tailscale$if (created) directory.deleteRecursively()</ID>
-    <ID>EmptyFunctionBlock:AndroidBitPerfectOutputTest.kt$FakeDac.RecordingOutput${}</ID>
-    <ID>EmptyFunctionBlock:AndroidPlaybackSettingsTest.kt$AndroidPlaybackSettingsTest.&lt;no name provided&gt;${}</ID>
-    <ID>EmptyFunctionBlock:AndroidReplayGainOutputTest.kt$AndroidReplayGainOutputTest.&lt;no name provided&gt;${}</ID>
-    <ID>EmptyFunctionBlock:BitPerfectOutputTest.kt$RecordingEngine${}</ID>
-    <ID>EmptyFunctionBlock:CrossfadeBitPerfectTest.kt$FakeDecoder${}</ID>
-    <ID>EmptyFunctionBlock:CrossfadeQueueTest.kt$CrossfadeQueueTest.&lt;no name provided&gt;${}</ID>
-    <ID>EmptyFunctionBlock:CrossfadeQueueTest.kt$CrossfadeQueueTest.PostedEngine${}</ID>
     <ID>EmptyFunctionBlock:LibraryPosition.desktop.kt${ }</ID>
-    <ID>EmptyFunctionBlock:PlayPauseFadeTest.kt$PlayPauseFadeTest.RecordingEngine${}</ID>
-    <ID>EmptyFunctionBlock:ServerAddressChangeTest.kt$ServerAddressChangeTest.&lt;no name provided&gt;${}</ID>
-    <ID>EmptyFunctionBlock:ServerQueueSyncTest.kt$SilentEngine${}</ID>
-    <ID>EmptyFunctionBlock:ServerRefreshTest.kt$ServerRefreshTest.&lt;no name provided&gt;${}</ID>
     <ID>EmptyFunctionBlock:SftpFiles.kt$SftpCrypto${}</ID>
-    <ID>EmptyFunctionBlock:SftpMusicFileEdits.kt$SftpFileEditAccess${}</ID>
-    <ID>EmptyFunctionBlock:TunnelUiTest.kt$TunnelUiTest.&lt;no name provided&gt;${}</ID>
     <ID>ForEachOnRange:CollectionViews.kt$2..6</ID>
     <ID>ForEachOnRange:GlobalSearchUiTest.kt$GlobalSearchUiTest$1..25</ID>
     <ID>ForEachOnRange:LibraryLayoutUiTest.kt$LibraryLayoutUiTest$'A'..'F'</ID>
     <ID>ForEachOnRange:LibraryLayoutUiTest.kt$LibraryLayoutUiTest$'A'..'H'</ID>
     <ID>FunctionNaming:ActionSnackbar.kt$internal suspend fun ActionSnackbarVisuals(notice: ActionNotice)</ID>
-    <ID>FunctionNaming:LinuxMediaSession.kt$MprisApplication$fun Quit()</ID>
-    <ID>FunctionNaming:LinuxMediaSession.kt$MprisApplication$fun Raise()</ID>
-    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun Next()</ID>
-    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun Pause()</ID>
-    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun Play()</ID>
-    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun PlayPause()</ID>
-    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun Previous()</ID>
-    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun Seek(offset: Long)</ID>
-    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun SetPosition(trackId: DBusPath, position: Long)</ID>
-    <ID>FunctionNaming:LinuxMediaSession.kt$MprisPlayer$fun Stop()</ID>
-    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_command(context: Pointer, arguments: Pointer): Int</ID>
-    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_command_string(context: Pointer, arguments: String): Int</ID>
-    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_create(): Pointer?</ID>
-    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_error_string(error: Int): String</ID>
-    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_free(value: Pointer)</ID>
-    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_get_property(context: Pointer, name: String, format: Int, value: Pointer): Int</ID>
-    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_get_property_string(context: Pointer, name: String): Pointer?</ID>
-    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_initialize(context: Pointer): Int</ID>
-    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_set_option_string(context: Pointer, name: String, value: String): Int</ID>
-    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_set_property_string(context: Pointer, name: String, value: String): Int</ID>
-    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_terminate_destroy(context: Pointer)</ID>
-    <ID>FunctionNaming:MpvPlaybackEngine.kt$LibMpv$fun mpv_wait_event(context: Pointer, timeout: Double): Pointer</ID>
-    <ID>FunctionNaming:PortalFileChooser.kt$PortalChooser$fun OpenFile(parent: String, title: String, options: Map&lt;String, Variant&lt;*&gt;&gt;): DBusPath</ID>
-    <ID>FunctionNaming:PortalFileChooser.kt$PortalChooser$fun SaveFile(parent: String, title: String, options: Map&lt;String, Variant&lt;*&gt;&gt;): DBusPath</ID>
-    <ID>FunctionNaming:PortalFileChooser.kt$PortalRequest$fun Close()</ID>
     <ID>FunctionOnlyReturningConstant:MusicStore.kt$fun stamp()</ID>
     <ID>InstanceOfCheckForException:AudioDownloads.kt$AudioDownloads$error is InsufficientDownloadSpace</ID>
     <ID>InstanceOfCheckForException:NavidromeChanges.kt$NavidromeChanges$error is NavidromeRequestException</ID>
@@ -378,15 +325,6 @@
     <ID>NestedBlockDepth:TagLayout.kt$TagLayout.Companion$fun of(name: String, size: Long, read: (Long, Int) -&gt; ByteArray): TagLayout</ID>
     <ID>NestedBlockDepth:YouTubeDownloads.kt$YouTubeDownloads$private suspend fun fetchRanges(found: YouTubeJob)</ID>
     <ID>NestedBlockDepth:YouTubeStreamProxy.kt$YouTubeStreamProxy$private fun serve(client: Socket)</ID>
-    <ID>SpreadOperator:ActionSnackbar.kt$(it.message, *it.arguments.toTypedArray())</ID>
-    <ID>SpreadOperator:LibrarySearchResults.kt$(title, artist, album, albumArtist, *artists.toTypedArray(), *genres.toTypedArray())</ID>
-    <ID>SpreadOperator:Mp4Defragmenter.kt$Mp4Defragmenter$("mdia", *mdiaChildren.map { when (it.type) { "minf" -&gt; minfBox; "mdhd" -&gt; withDuration(mdhd, 24, 32, mediaDuration); else -&gt; read(file, it) } }.toTypedArray())</ID>
-    <ID>SpreadOperator:Mp4Defragmenter.kt$Mp4Defragmenter$("minf", *minfChildren.map { if (it.type == "stbl") table(offsets) else read(file, it) }.toTypedArray())</ID>
-    <ID>SpreadOperator:Mp4Defragmenter.kt$Mp4Defragmenter$("moov", *moovChildren.filter { it.type != "mvex" }.map { when (it.type) { "trak" -&gt; trakBox; "mvhd" -&gt; withDuration(mvhd, 24, 32, movieDuration); else -&gt; read(file, it) } }.toTypedArray())</ID>
-    <ID>SpreadOperator:Mp4Defragmenter.kt$Mp4Defragmenter$("stbl", *kept.toTypedArray(), box("stts", stts.toByteArray()), box("stsc", stsc.toByteArray()), box("stsz", stsz.toByteArray()), box("stco", stco.toByteArray()))</ID>
-    <ID>SpreadOperator:Mp4Defragmenter.kt$Mp4Defragmenter$("trak", *trackChildren.filter { it.type != "edts" || closedEdits(file, it) }.map { when (it.type) { "mdia" -&gt; mdiaBox; "tkhd" -&gt; withDuration(read(file, it), 28, 36, movieDuration); else -&gt; read(file, it) } }.toTypedArray())</ID>
-    <ID>SpreadOperator:NevumiAudioRenderersFactory.kt$NevumiAudioRenderersFactory$(*listOfNotNull(effectsProcessor, energyMonitor).toTypedArray())</ID>
-    <ID>SpreadOperator:PlaybackTransferTest.kt$PlaybackTransferTest$(moved.message, *moved.arguments.toTypedArray())</ID>
     <ID>SwallowedException:BackupController.kt$BackupController$error: BackupFormatException</ID>
     <ID>SwallowedException:MilkDropVisualizer.android.kt$MilkDropRenderer$failure: IllegalStateException</ID>
     <ID>SwallowedException:MilkDropVisualizer.desktop.kt$failure: IllegalStateException</ID>
@@ -400,7 +338,6 @@
     <ID>ThrowsCount:Main.kt$private suspend fun openPlayer(arguments: Array&lt;String&gt;, raise: () -&gt; Unit, quit: () -&gt; Unit): DesktopPlayer</ID>
     <ID>ThrowsCount:NavidromeChanges.kt$NavidromeChanges$suspend fun attempt(block: suspend () -&gt; Unit)</ID>
     <ID>ThrowsCount:Scrobbling.kt$Scrobbling$private suspend fun sendNavidrome(client: NavidromeClient, songId: String, startedAt: Long, submission: Boolean = true)</ID>
-    <ID>ThrowsCount:ServerController.kt$ServerController$private suspend fun importServer(client: NavidromeClient): ServerRefreshProgress</ID>
     <ID>ThrowsCount:ServerDiscovery.kt$ServerDiscovery$suspend fun artist(name: String, songIds: List&lt;String&gt; = emptyList()): ServerArtistDetails?</ID>
     <ID>ThrowsCount:SftpFiles.kt$SftpFiles$private fun &lt;T&gt; connected(operation: (SFTPClient) -&gt; T): T</ID>
     <ID>ThrowsCount:SftpSettings.kt$@Composable internal fun SftpSettings(state: AppState, controller: MusicController, dismiss: () -&gt; Unit)</ID>

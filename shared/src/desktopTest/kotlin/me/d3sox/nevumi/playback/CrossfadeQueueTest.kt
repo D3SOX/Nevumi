@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.nio.file.Path
 import java.nio.file.Files
@@ -102,6 +103,11 @@ class CrossfadeQueueTest {
         PlayableTrack("song-$index", file.toString())
     }
 
+    /** The first status in which [track] fades in. It runs unconfined to see every update, as a slow machine could miss a short fade otherwise. */
+    private suspend fun switchTo(engine: PlaybackEngine, track: PlayableTrack) = withContext(Dispatchers.Unconfined) {
+        withTimeout(5_000) { engine.status.first { it.entryId == track.entryId && it.fadingOut != null } }
+    }
+
     @Test
     fun anIncomingSongWithALongLeadingSilenceGetsAFadeThatFitsItsSound() = runBlocking {
         val directory = Files.createTempDirectory("nevumi-silent-intro")
@@ -113,7 +119,7 @@ class CrossfadeQueueTest {
         try {
             engine.setCrossfadeDuration(2_000)
             engine.loadQueue(tracks)
-            val switched = withTimeout(5_000) { engine.status.first { it.entryId == tracks[1].entryId } }
+            val switched = switchTo(engine, tracks[1])
             assertTrue(switched.positionMs >= 2_400, "The incoming song must start at its sound: $switched")
             assertTrue(requireNotNull(switched.fadingOut).positionMs >= 2_600,
                 "The fade must fit the incoming song's half second of sound: ${switched.fadingOut}")
@@ -162,7 +168,7 @@ class CrossfadeQueueTest {
         try {
             engine.setCrossfadeDuration(2_000)
             engine.loadQueue(tracks)
-            val switched = withTimeout(5_000) { engine.status.first { it.entryId == tracks[1].entryId } }
+            val switched = switchTo(engine, tracks[1])
             assertTrue(requireNotNull(switched.fadingOut).positionMs >= 1_650,
                 "The fade must fit the outgoing song's half second of sound: ${switched.fadingOut}")
         } finally { engine.close(); directory.toFile().deleteRecursively() }

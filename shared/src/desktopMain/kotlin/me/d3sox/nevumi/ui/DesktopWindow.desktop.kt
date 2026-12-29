@@ -26,8 +26,7 @@ import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.app.playRequested
 import me.d3sox.nevumi.library.localMusicExtensions
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.drop_music
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.system.DesktopSystem
 import org.jetbrains.compose.resources.stringResource
 import java.io.File

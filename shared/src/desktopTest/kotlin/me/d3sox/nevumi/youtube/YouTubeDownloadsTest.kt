@@ -23,10 +23,7 @@ import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.notice_soundcloud_check_tags
-import me.d3sox.nevumi.resources.notice_soundcloud_failed
-import me.d3sox.nevumi.resources.notice_soundcloud_saved_outside
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.soundcloud.DirectoryMusicFiles
 import me.d3sox.nevumi.soundcloud.ScGateTagChoice

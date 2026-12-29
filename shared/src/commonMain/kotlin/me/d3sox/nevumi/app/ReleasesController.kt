@@ -18,13 +18,7 @@ import me.d3sox.nevumi.releases.ArtistReleases
 import me.d3sox.nevumi.releases.FollowedArtist
 import me.d3sox.nevumi.releases.ImportableArtist
 import me.d3sox.nevumi.library.musicBrainzId
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.notice_following_artist
-import me.d3sox.nevumi.resources.notice_imported_artists
-import me.d3sox.nevumi.resources.notice_imported_artists_unmatched
-import me.d3sox.nevumi.resources.notice_unfollowed_artist
-import me.d3sox.nevumi.resources.releases_notification_many
-import me.d3sox.nevumi.resources.releases_notification_one
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 import kotlin.time.Clock

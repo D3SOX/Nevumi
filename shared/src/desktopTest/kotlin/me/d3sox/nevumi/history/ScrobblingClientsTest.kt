@@ -172,6 +172,7 @@ class ScrobblingClientsTest {
             assertFalse(submissions.last().getValue("payload").jsonArray.single().jsonObject.containsKey("listened_at"))
             assertFalse(submissions.toString().contains("/private"))
             assertFalse(submissions.toString().contains("canonical"))
+            assertFalse(submissions.toString().contains("fixture-token"))
         } finally { http.close() }
     }
 

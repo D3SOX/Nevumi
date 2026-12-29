@@ -9,11 +9,7 @@ import me.d3sox.nevumi.library.TrackSource
 import me.d3sox.nevumi.library.artistSplitting
 import me.d3sox.nevumi.navidrome.ServerDiscovery
 import me.d3sox.nevumi.navidrome.ServerSong
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.discovery_nothing_similar
-import me.d3sox.nevumi.resources.discovery_playing_similar_song
-import me.d3sox.nevumi.resources.discovery_playing_similar_songs
-import me.d3sox.nevumi.resources.discovery_similar_to
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 
 /**

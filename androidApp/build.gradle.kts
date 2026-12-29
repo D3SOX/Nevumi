@@ -41,11 +41,6 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
-        create("performance") {
-            initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
-            matchingFallbacks += "release"
-        }
         create("development") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".dev"
@@ -62,17 +57,19 @@ android {
     }
 }
 
-// Every build, including F-Droid's, uses the committed profiles in src/main/generated; only generateBaselineProfile replaces them.
+// Every build uses the committed profiles in src/main/generated; only generateBaselineProfile replaces them.
 // R8 also places the classes the startup profile lists first in the dex files, so starting the app loads fewer pages.
 baselineProfile {
     mergeIntoMain = true
     dexLayoutOptimization = true
 }
 
+@CacheableTask
 abstract class TailscaleLibraries : DefaultTask() {
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val source: DirectoryProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE) abstract val script: RegularFileProperty
     @get:Internal abstract val ndk: DirectoryProperty
+    @get:Input abstract val ndkVersion: Property<String>
     @get:Input abstract val abis: ListProperty<String>
     @get:OutputDirectory abstract val output: DirectoryProperty
     @get:OutputDirectory abstract val licenses: DirectoryProperty
@@ -90,6 +87,7 @@ val tailscaleLibraries = tasks.register<TailscaleLibraries>("tailscaleLibraries"
     source.set(rootProject.layout.projectDirectory.dir("native/tailscale"))
     script.set(rootProject.layout.projectDirectory.file("scripts/build-tailscale.py"))
     ndk.set(androidComponents.sdkComponents.ndkDirectory)
+    ndkVersion.set(android.ndkVersion)
     abis.set(listOf("arm64-v8a", "x86_64"))
     output.set(layout.buildDirectory.dir("generated/tailscale/jniLibs"))
     licenses.set(layout.buildDirectory.dir("generated/tailscale/assets"))
@@ -120,9 +118,7 @@ dependencies {
     androidTestImplementation(libs.android.test.runner)
     androidTestImplementation(libs.android.test.core)
     androidTestImplementation(libs.android.test.junit)
-    androidTestImplementation(libs.coroutines)
     androidTestImplementation(libs.compose.ui.test.junit4)
-    androidTestImplementation(libs.ktor.client.okhttp)
     androidTestImplementation(libs.jaudiotagger)
     androidTestUtil(libs.android.test.orchestrator)
 }

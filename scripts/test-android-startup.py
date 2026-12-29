@@ -40,9 +40,6 @@ try:
         if not re.search(r"OK\s*\(1 test\)", result):
             raise RuntimeError(result)
         print("Passed " + method)
-        for line in result.splitlines():
-            if "STARTUP_CACHE_VISIBLE_MS=" in line:
-                print(line)
         adb("shell", "am", "force-stop", "--user", "0", APP)
 finally:
     adb("shell", "pm", "clear", "--user", "0", APP)

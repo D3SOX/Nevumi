@@ -12,8 +12,7 @@ import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.queue.QueueAction
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.notice_soundcloud_check_tags
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.storage.openMusicStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking

@@ -15,9 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.notice_redone
-import me.d3sox.nevumi.resources.notice_undone
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.StringResource
 
 /** What every domain controller shares: the coroutine scope, the app state, the operation lock and the action helpers. */

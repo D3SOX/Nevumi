@@ -26,9 +26,7 @@ import me.d3sox.nevumi.navidrome.ServerPlayQueue
 import me.d3sox.nevumi.playback.PlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.queue.QueueSnapshot
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.notice_continue_queue_from
-import me.d3sox.nevumi.resources.notice_continue_server_queue
+import me.d3sox.nevumi.resources.*
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark

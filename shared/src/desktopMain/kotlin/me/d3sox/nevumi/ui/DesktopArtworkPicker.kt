@@ -4,9 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_choose_artwork
-import me.d3sox.nevumi.resources.sources_images
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 
 @Composable

@@ -26,9 +26,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.open_needs_permission
-import me.d3sox.nevumi.resources.open_not_on_device
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 
 class AndroidLocalSources(private val context: Context, private val library: MusicLibrary,

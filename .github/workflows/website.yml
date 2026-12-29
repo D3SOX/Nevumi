@@ -1,7 +1,7 @@
 name: Website
 on:
   pull_request:
-    paths:
+    paths: &paths
       - website/**
       - packaging/nevumi.svg
       - packaging/fdroid-qr-*.png
@@ -10,13 +10,7 @@ on:
       - .github/workflows/website.yml
   push:
     branches: [master]
-    paths:
-      - website/**
-      - packaging/nevumi.svg
-      - packaging/fdroid-qr-*.png
-      - packaging/screenshots/**
-      - scripts/package-website.py
-      - .github/workflows/website.yml
+    paths: *paths
   workflow_dispatch:
   workflow_call:
 permissions:
@@ -32,7 +26,10 @@ jobs:
           persist-credentials: false
       - run: node --check website/script.js
       - name: Check website packaging
-        run: python3 scripts/package-website.py --output "$RUNNER_TEMP/site" --signing-key 5948F17F1611CC2B995BC6121F0D542126D514AB
+        run: |
+          fingerprint=0123456789ABCDEF0123456789ABCDEF01234567
+          python3 scripts/package-website.py --output "$RUNNER_TEMP/site" --signing-key "$fingerprint"
+          grep -q "$fingerprint" "$RUNNER_TEMP/site/index.html"
   deploy:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
@@ -44,7 +41,6 @@ jobs:
     # Build and deploy in one job so a slower, older run cannot replace a newer deployment.
     concurrency:
       group: pages
-      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}

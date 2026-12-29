@@ -41,7 +41,6 @@ def request(endpoint, **extra):
         return json.load(response)["subsonic-response"]
 
 # gonic downloads podcasts itself, so the feed is served inside its container, where only gonic reaches it.
-FEED = "http://127.0.0.1:8080/podcast.xml"
 EPISODES = [("episode-1", "Fixture episode one", "Sat, 02 Nov 2024 10:00:00 GMT"),
             ("episode-2", "Fixture episode two", "Sat, 09 Nov 2024 10:00:00 GMT")]
 FEED_SERVER = r"""#!/bin/sh

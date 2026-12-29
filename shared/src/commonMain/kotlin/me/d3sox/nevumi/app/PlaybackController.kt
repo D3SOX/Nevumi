@@ -33,12 +33,8 @@ import me.d3sox.nevumi.queue.QueueSnapshot
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.TrackSource
 import me.d3sox.nevumi.queue.QueueEntry
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.notice_paired_device
-import me.d3sox.nevumi.resources.notice_playback_moved
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
-import me.d3sox.nevumi.resources.notice_playback_moved_skipped_song
-import me.d3sox.nevumi.resources.notice_playback_moved_skipped_songs
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.settings.bitPerfect
 import me.d3sox.nevumi.settings.forEngine

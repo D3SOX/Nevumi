@@ -116,6 +116,14 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 compose.resources { packageOfResClass = "me.d3sox.nevumi.resources" }
 
+/** The songs of scripts/test-navidrome.py, for tests that run without its server. */
+val testMusic = tasks.register<Copy>("testMusic") {
+    val names = mapOf("fixture.flac" to "01 Northern Light.flac", "fixture.mp3" to "02 Long Way Home.mp3", "fixture.wav" to "03 Night Walk.wav")
+    from(rootProject.file("androidApp/src/androidTest/assets")) { include(names.keys) }
+    rename { names.getValue(it) }
+    into(rootProject.file(".test-environment/music/Fixture Artist/Fixture Album"))
+}
+
 val visualizerNative = tasks.register<Exec>("buildVisualizerNative") {
     inputs.property("buildType", providers.environmentVariable("NEVUMI_NATIVE_BUILD_TYPE").orElse("Release"))
     inputs.dir(rootProject.file("native"))
@@ -136,12 +144,15 @@ tasks.withType<Test>().configureEach {
         if (org.gradle.internal.os.OperatingSystem.current().isLinux) systemProperty("java.library.path", runtime.resolve("native").absolutePath)
         else systemProperty("compose.application.resources.dir", runtime.absolutePath)
         if (providers.gradleProperty("portableTests").isPresent) {
+            dependsOn(testMusic)
+            // Tests compare temporary folders with real paths. macOS reaches its folder through a link, and Windows can shorten its name.
+            systemProperty("java.io.tmpdir", File(System.getProperty("java.io.tmpdir")).canonicalPath)
             // What can differ between desktop systems. Other UI and controller tests run the same code everywhere.
             listOf("artwork", "backup", "downloads", "library", "playback", "playlists", "security", "soundcloud", "storage", "sync", "system",
                 "visualizer", "youtube").forEach { filter.includeTestsMatching("me.d3sox.nevumi.$it.*") }
             listOf("AppShortcutsUiTest", "DesktopCamerasTest", "PairingCameraUiTest").forEach { filter.includeTestsMatching("*.$it") }
             // Windows and macOS runners have neither the servers of scripts/ci-tests.sh nor Linux's desktop services.
-            val needs = Regex("""\.test-environment|MUSICPLAYER_TEST_|127\.0\.0\.1:145|freedesktop|SecretServiceVault\(|"(pactl|/bin/sh|bash|mkfifo)"|#!/bin/sh""")
+            val needs = Regex("""\.test-environment(?!(/|", ")music\b)|MUSICPLAYER_TEST_|127\.0\.0\.1:145|freedesktop|SecretServiceVault\(|"(pactl|/bin/sh|bash|mkfifo)"|#!/bin/sh""")
             fileTree("src/desktopTest/kotlin").filter { needs.containsMatchIn(it.readText()) }
                 .forEach { filter.excludeTestsMatching("*.${it.nameWithoutExtension}") }
         }

@@ -2,8 +2,7 @@ package me.d3sox.nevumi.app
 
 import kotlinx.coroutines.flow.first
 import me.d3sox.nevumi.library.inLibrary
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.songs
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 
 /**

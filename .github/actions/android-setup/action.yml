@@ -1,0 +1,26 @@
+name: Set up the Android build
+description: Installs Java, Go, the pinned Android SDK packages and Gradle with its cache.
+inputs:
+  cache-read-only:
+    description: Whether to restore the Gradle cache without saving it
+    # The same default as setup-gradle.
+    default: ${{ github.event.repository != null && github.ref_name != github.event.repository.default_branch }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '21'
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: native/tailscale/go.mod
+        cache-dependency-path: native/tailscale/go.sum
+    - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      with:
+        log-accepted-android-sdk-licenses: false
+    - shell: bash
+      run: bash scripts/sdkmanager-retry.sh --package_file=scripts/android-sdk-packages
+    - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      with:
+        cache-read-only: ${{ inputs.cache-read-only }}

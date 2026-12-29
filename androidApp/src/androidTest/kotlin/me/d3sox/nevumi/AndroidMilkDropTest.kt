@@ -65,7 +65,7 @@ class AndroidMilkDropTest {
                         val handle = ProjectMNative.create(320, 240, false, library.textures.path)
                         try {
                             for (preset in presets + websitePresets) {
-                                ProjectMNative.load(handle, preset.file.path, false)
+                                ProjectMNative.loadPreset(handle, preset.file, false)
                                 repeat(24) { ProjectMNative.render(handle, samples, 320, 240); Thread.sleep(10) }
                                 val pixels = ProjectMNative.pixels(handle)
                                 assertEquals(320 * 240 * 4, pixels.size)

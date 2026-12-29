@@ -22,15 +22,7 @@ import me.d3sox.nevumi.playlists.Playlist
 import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.queue.QueueOrigin
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.notice_soundcloud_added
-import me.d3sox.nevumi.resources.notice_soundcloud_check_tags
-import me.d3sox.nevumi.resources.notice_soundcloud_downloading
-import me.d3sox.nevumi.resources.notice_soundcloud_failed
-import me.d3sox.nevumi.resources.notice_soundcloud_saved_outside
-import me.d3sox.nevumi.resources.notice_youtube_downloading_songs
-import me.d3sox.nevumi.resources.notice_youtube_playlist_removed
-import me.d3sox.nevumi.resources.notice_youtube_playlist_saved
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.soundcloud.ScGateTagChoice
 import me.d3sox.nevumi.youtube.*
 

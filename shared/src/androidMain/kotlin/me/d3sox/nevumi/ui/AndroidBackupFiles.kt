@@ -10,10 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.backup.BackupFile
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.backup_error_picker_open
-import me.d3sox.nevumi.resources.backup_error_unreadable
-import me.d3sox.nevumi.resources.backup_error_unwritable
+import me.d3sox.nevumi.resources.*
 import okio.BufferedSink
 import okio.Source
 import okio.buffer

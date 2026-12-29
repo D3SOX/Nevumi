@@ -12,23 +12,27 @@ cleanup() {
     wait 2>/dev/null || true
     python scripts/test-navidrome.py stop --sftp
     python scripts/test-navidrome.py stop
-    python scripts/test-subsonic.py stop
-    if [[ "$mode" == android ]]; then bash scripts/stop-emulator.sh; fi
+    if [[ "$mode" == android ]]; then bash scripts/stop-emulator.sh; else python scripts/test-subsonic.py stop; fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 python scripts/test-navidrome.py start
-python scripts/test-subsonic.py start
 python scripts/test-navidrome.py start --sftp
-python scripts/test-sftp.py serve > .test-environment/sftp.log 2>&1 &
-services+=("$!")
-python scripts/test-listenbrainz.py > .test-environment/listenbrainz.log 2>&1 &
-services+=("$!")
-python scripts/test-sc-gate.py > .test-environment/sc-gate.log 2>&1 &
-services+=("$!")
-python scripts/test-radio-stream.py > .test-environment/radio-stream.log 2>&1 &
-services+=("$!")
+python scripts/test-sftp.py > .test-environment/sftp.log 2>&1 &
+sftp="$!"
+services+=("$sftp")
+# The server opens its port only after it has written the keys that the devices need.
+for _attempt in {1..60}; do
+    if (exec 3<>/dev/tcp/127.0.0.1/14534) 2>/dev/null; then break; fi
+    kill -0 "$sftp" || { cat .test-environment/sftp.log; exit 1; }
+    sleep 1
+done
 if [[ "$mode" == desktop ]]; then
+    python scripts/test-subsonic.py start
+    python scripts/test-sc-gate.py > .test-environment/sc-gate.log 2>&1 &
+    services+=("$!")
+    python scripts/test-radio-stream.py > .test-environment/radio-stream.log 2>&1 &
+    services+=("$!")
     # Hosted runners have no desktop session or unlocked credential collection.
     keyring_environment="$(printf 'nevumi-ci-only' | gnome-keyring-daemon --unlock --components=secrets)"
     export GNOME_KEYRING_CONTROL
@@ -51,23 +55,26 @@ if [[ "$mode" == desktop ]]; then
     xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24 -nolisten tcp' ./gradlew --configure-on-demand :shared:desktopTest --console=plain
 else
     export ANDROID_SERIAL=emulator-5554
-    # A replacement emulator gets a new fixture, so do not reuse the ports the previous one wrote.
-    rm -rf .test-environment/paired-fixture
-    setsid ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx512m --max-workers=2 \
-        -Pkotlin.compiler.execution.strategy=in-process :shared:pairedFixture --console=plain > .test-environment/pairing.log 2>&1 &
-    pairing_group="$!"
-    for _attempt in {1..600}; do
-        if [[ -f .test-environment/paired-fixture/control-port ]]; then break; fi
-        kill -0 "$pairing_group"
-        sleep 1
-    done
-    [[ -f .test-environment/paired-fixture/control-port ]]
-    for port in 14533 14534 14535 14536 14537 14538 "$(cat .test-environment/paired-fixture/port)" "$(cat .test-environment/paired-fixture/control-port)"; do
+    ports=(14533 14534 14536)
+    if [[ "${NEVUMI_ANDROID_PAIRING:-}" == true ]]; then
+        # A replacement emulator gets a new fixture, so do not reuse the ports the previous one wrote.
+        rm -rf .test-environment/paired-fixture
+        setsid ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx512m --max-workers=2 \
+            -Pkotlin.compiler.execution.strategy=in-process :shared:pairedFixture --console=plain > .test-environment/pairing.log 2>&1 &
+        pairing_group="$!"
+        for _attempt in {1..600}; do
+            if [[ -f .test-environment/paired-fixture/control-port ]]; then break; fi
+            kill -0 "$pairing_group"
+            sleep 1
+        done
+        ports+=("$(cat .test-environment/paired-fixture/port)" "$(cat .test-environment/paired-fixture/control-port)")
+        adb -s "$ANDROID_SERIAL" push .test-environment/paired-fixture/control-port /data/local/tmp/nevumi-sync-control-port
+    fi
+    for port in "${ports[@]}"; do
         adb -s "$ANDROID_SERIAL" reverse "tcp:$port" "tcp:$port"
     done
     adb -s "$ANDROID_SERIAL" push .test-environment/sftp-fixture/client /data/local/tmp/nevumi-sftp-client
     adb -s "$ANDROID_SERIAL" push .test-environment/sftp-fixture/android-fixture.properties /data/local/tmp/nevumi-sftp-fixture.properties
-    adb -s "$ANDROID_SERIAL" push .test-environment/paired-fixture/control-port /data/local/tmp/nevumi-sync-control-port
     shard="${NEVUMI_ANDROID_SHARD:-1/1}"
     resume=()
     # The previous emulator in this job stopped mid-suite; run only the classes it left.

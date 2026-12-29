@@ -72,7 +72,9 @@ if arguments.matrix:
         count += 1
     if count > 128:
         raise SystemExit("Android suite exceeds GitHub's 256-job matrix limit across two API levels")
-    print(json.dumps([{"index": index, "total": count} for index in range(1, count + 1)]))
+    # Only the shard with the pairing test starts the desktop app it pairs with.
+    print(json.dumps([{"index": index, "total": count, "pairing": "AndroidPairingUiTest" in group}
+                      for index, group in enumerate(distribute(count)[0], start=1)]))
     raise SystemExit(0)
 
 # Classes that had not passed when the emulator stopped, for a new emulator to run, and how many emulators ran before.
@@ -96,6 +98,7 @@ shutil.rmtree(output, ignore_errors=True)
 output.mkdir(parents=True)
 api = int(subprocess.run(["adb", "-s", serial, "shell", "getprop", "ro.build.version.sdk"],
                          capture_output=True, text=True, check=True, timeout=30).stdout.strip())
+classes = [name for name in classes if expected_cases(name, api)]
 
 
 failed = []

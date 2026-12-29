@@ -211,6 +211,8 @@ class SavedQueuesUiTest {
                 onNodeWithContentDescription("Recovery settings").performClick()
                 onNodeWithContentDescription("Every").assertExists()
                 onNodeWithText("2 minutes").assertExists()
+                onNodeWithContentDescription("Capture automatically").assertIsOff().performClick()
+                waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.queueRecoveryEnabled }
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }

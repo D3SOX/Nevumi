@@ -1,6 +1,7 @@
 package me.d3sox.nevumi.library
 
 import me.d3sox.nevumi.storage.openMusicStore
+import me.d3sox.nevumi.system.DesktopSystem
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.nio.file.Files
@@ -15,6 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class LocalFileEditsTest {
     @Test
     fun tagsCanBeReadFromMusicInAReadOnlyFolder() = runBlocking {
+        org.junit.Assume.assumeTrue("Requires POSIX permissions", DesktopSystem.current != DesktopSystem.WINDOWS)
         val directory = Files.createTempDirectory("nevumi-read-only-tags")
         val music = Files.createDirectory(directory.resolve("music"))
         val store = openMusicStore(directory.resolve("library.db").toString())
@@ -37,6 +39,7 @@ class LocalFileEditsTest {
 
     @Test
     fun editedFilesKeepTheirGroupAndPermissions() = runBlocking {
+        org.junit.Assume.assumeTrue("Requires POSIX permissions", DesktopSystem.current != DesktopSystem.WINDOWS)
         val directory = Files.createTempDirectory("nevumi-edit-ownership")
         val store = openMusicStore(directory.resolve("library.db").toString())
         try {

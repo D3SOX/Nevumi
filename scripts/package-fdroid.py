@@ -70,8 +70,6 @@ def repository(apk: Path, output: Path, keystore: Path):
                             screenshots / f"{position}-{name}.png")
         shutil.copyfile(ROOT / "packaging/nevumi.png", directory / "icon.png")
         metadata = yaml.safe_load((ROOT / ".fdroid.yml").read_text())
-        for field in ["Builds", "RepoType", "Repo", "AutoUpdateMode", "UpdateCheckMode"]:
-            metadata.pop(field, None)
         metadata.update(Name="Nevumi", WebSite="https://nevumi.app",
                         Summary="Local music, Navidrome and Subsonic in one library",
                         CurrentVersion=package.get_androidversion_name(),
@@ -94,7 +92,7 @@ def repository(apk: Path, output: Path, keystore: Path):
         # The repository tool stores these locally; they are not public repository files.
         for name in ["status", "tmp"]:
             shutil.rmtree(output / "repo" / name, ignore_errors=True)
-        shutil.copyfile(ROOT / "packaging/fdroid-qr.png", output / "fdroid-qr.png")
+        shutil.copyfile(ROOT / "packaging/fdroid-qr-light.png", output / "fdroid-qr.png")
         (output / "index.html").write_text(f'''<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nevumi F-Droid repository</title>
@@ -103,7 +101,7 @@ def repository(apk: Path, output: Path, keystore: Path):
 <p><a href="{REPO_DEEP_LINK}?fingerprint={fingerprint}">Add the Nevumi repository to F-Droid</a></p>
 <a href="{REPO_DEEP_LINK}?fingerprint={fingerprint}"><img src="fdroid-qr.png" width="280" height="280" alt="Scan to add Nevumi to F-Droid"></a>
 <p>Repository: <code>{REPO_URL}</code><br>SHA-256 fingerprint: <code>{fingerprint}</code></p>
-<p><a href="https://github.com/D3SOX/Nevumi#android">APK downloads and Obtainium</a> · <a href="/">Linux installation</a></p>
+<p><a href="https://github.com/D3SOX/Nevumi#android">APK downloads and Obtainium</a> · <a href="/">Desktop installation</a></p>
 </html>''')
     print(f"Created F-Droid repository at {output}; SHA-256 fingerprint {fingerprint}")
 

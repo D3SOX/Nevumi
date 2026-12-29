@@ -48,6 +48,8 @@ class BulkFavoritesPerformanceTest {
             undo().join()
             assertTrue(library.tracks().all { it.favorite })
             assertEquals(5_500, changes.pendingCount())
+            controller.setRating(ids.first(), 4).join()
+            assertEquals(5_501, changes.pendingCount(), "A rating must also reach the server")
         } finally {
             observer.cancelAndJoin(); controller.closeAndJoin(); changes.closeAndJoin()
             store.close(); directory.toFile().deleteRecursively()

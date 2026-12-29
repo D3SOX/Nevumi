@@ -2,8 +2,7 @@ package me.d3sox.nevumi.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_choose_music_folder
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 
 @Composable
