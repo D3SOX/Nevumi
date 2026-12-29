@@ -3,26 +3,7 @@ package me.d3sox.nevumi.ui
 import me.d3sox.nevumi.settings.TrackAction
 import me.d3sox.nevumi.library.LibraryTab
 import androidx.compose.runtime.*
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.add_to_queue
-import me.d3sox.nevumi.resources.download
-import me.d3sox.nevumi.resources.play
-import me.d3sox.nevumi.resources.play_after
-import me.d3sox.nevumi.resources.play_next
-import me.d3sox.nevumi.resources.player_action_none
-import me.d3sox.nevumi.resources.player_add_to_playlist
-import me.d3sox.nevumi.resources.player_available_offline
-import me.d3sox.nevumi.resources.player_favorite
-import me.d3sox.nevumi.resources.player_go_to_album
-import me.d3sox.nevumi.resources.player_go_to_album_artist
-import me.d3sox.nevumi.resources.player_go_to_artist
-import me.d3sox.nevumi.resources.player_go_to_folder
-import me.d3sox.nevumi.resources.player_go_to_genre
-import me.d3sox.nevumi.resources.player_go_to_playlist
-import me.d3sox.nevumi.resources.player_rate_song
-import me.d3sox.nevumi.resources.player_remove_favorite
-import me.d3sox.nevumi.resources.player_song_sources
-import me.d3sox.nevumi.resources.select_song
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -31,7 +12,6 @@ internal fun TrackAction.labelResource(favorite: Boolean = false, availableOffli
     TrackAction.PLAY_NEXT -> Res.string.play_next
     TrackAction.PLAY_AFTER -> Res.string.play_after
     TrackAction.APPEND -> Res.string.add_to_queue
-    TrackAction.PLAY -> Res.string.play
     TrackAction.FAVORITE -> if (favorite) Res.string.player_remove_favorite else Res.string.player_favorite
     TrackAction.RATE -> Res.string.player_rate_song
     TrackAction.ADD_TO_PLAYLIST -> Res.string.player_add_to_playlist
@@ -55,7 +35,6 @@ internal fun TrackAction.icon(favorite: Boolean = false, rating: Int = 0, inPlay
     TrackAction.PLAY_NEXT -> AppIcon.PLAY_NEXT
     TrackAction.PLAY_AFTER -> AppIcon.PLAY_AFTER
     TrackAction.APPEND -> AppIcon.APPEND
-    TrackAction.PLAY -> AppIcon.PLAY
     TrackAction.FAVORITE -> if (favorite) AppIcon.FAVORITE_FILLED else AppIcon.FAVORITE
     TrackAction.RATE -> if (rating > 0) AppIcon.RATING_FILLED else AppIcon.RATING
     TrackAction.ADD_TO_PLAYLIST -> if (inPlaylist) AppIcon.PLAYLIST_CHECK else AppIcon.PLAYLIST_PLUS

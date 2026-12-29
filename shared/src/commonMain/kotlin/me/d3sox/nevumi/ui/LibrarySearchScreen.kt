@@ -200,10 +200,10 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
                             }
                         }
                         if (type == SearchType.ALL && state.soundCloud != null) item(key = "search-soundcloud") {
-                            SearchSoundCloudRow(query) { type = SearchType.SOUNDCLOUD; stopTyping() }
+                            SearchSourceRow(SearchSource.SOUNDCLOUD, query) { type = SearchType.SOUNDCLOUD; stopTyping() }
                         }
                         if (type == SearchType.ALL && youTube) item(key = "search-youtube") {
-                            SearchYouTubeRow(query) { type = SearchType.YOUTUBE; stopTyping() }
+                            SearchSourceRow(SearchSource.YOUTUBE, query) { type = SearchType.YOUTUBE; stopTyping() }
                         }
                     }
                     }

@@ -8,21 +8,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.MusicController
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.play
-import me.d3sox.nevumi.resources.retry
-import me.d3sox.nevumi.resources.sources_action_for_item
-import me.d3sox.nevumi.resources.sources_add_folder_to_library
-import me.d3sox.nevumi.resources.sources_cancel_download
-import me.d3sox.nevumi.resources.sources_check_tags
-import me.d3sox.nevumi.resources.sources_job_excluded_folder
-import me.d3sox.nevumi.resources.sources_job_failed
-import me.d3sox.nevumi.resources.sources_remove_from_list
-import me.d3sox.nevumi.resources.sources_to_device_and_server
-import me.d3sox.nevumi.resources.sources_to_this_device
-import me.d3sox.nevumi.resources.sources_youtube_download_description
-import me.d3sox.nevumi.resources.sources_youtube_job_needs_tags
-import me.d3sox.nevumi.resources.sources_youtube_tags_intro
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.youtube.YouTubeDestination
 import me.d3sox.nevumi.youtube.YouTubeJob
 import me.d3sox.nevumi.youtube.YouTubeJobState
@@ -68,12 +54,6 @@ internal fun YouTubeJobItem(job: YouTubeJob, controller: MusicController, librar
                 JobButton(stringResource(Res.string.sources_remove_from_list), title, AppIcon.REMOVE) { controller.dismissYouTubeDownload(job.id) }
         }
     }
-}
-
-@Composable
-private fun JobButton(label: String, title: String, icon: AppIcon, style: ActionStyle = ActionStyle.OUTLINED, onClick: () -> Unit) {
-    val description = stringResource(Res.string.sources_action_for_item, label, title)
-    ActionButton(label, icon, Modifier.semantics { contentDescription = description }, style = style, onClick = onClick)
 }
 
 /** Checks a YouTube download's tags and cover before Nevumi writes them and saves the song. */

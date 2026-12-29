@@ -22,13 +22,6 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun PlaybackQuickSettings(state: AppState, controller: MusicController, audioEffects: () -> Unit, close: () -> Unit) {
-    val deadline = state.sleepTimerEndsAt
-    val remaining by produceState(0L, deadline) {
-        while (deadline != null) {
-            value = (deadline - Clock.System.now().toEpochMilliseconds()).coerceAtLeast(0)
-            delay(1_000)
-        }
-    }
     // Opt out of the platform's narrow default width so the sliders get room on phones.
     AlertDialog(onDismissRequest = close, modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).fillMaxWidth(),
         properties = DialogProperties(usePlatformDefaultWidth = false), title = { Text(stringResource(Res.string.player_playback_settings)) }, text = {
@@ -63,13 +56,20 @@ internal fun PlaybackQuickSettings(state: AppState, controller: MusicController,
                         input = SliderInput.Percent, format = { "${(it * 100).roundToInt()}%" }) { blur -> visualizer { it.copy(backgroundBlur = blur) } }
                 }
             }
-            SleepTimerControls(state, controller, deadline, remaining)
+            SleepTimerControls(state, controller)
         }
     }, confirmButton = { TextButton(onClick = close) { Text(stringResource(Res.string.done)) } })
 }
 
 @Composable
-private fun SleepTimerControls(state: AppState, controller: MusicController, deadline: Long?, remaining: Long) {
+private fun SleepTimerControls(state: AppState, controller: MusicController) {
+    val deadline = state.sleepTimerEndsAt
+    val remaining by produceState(0L, deadline) {
+        while (deadline != null) {
+            value = (deadline - Clock.System.now().toEpochMilliseconds()).coerceAtLeast(0)
+            delay(1_000)
+        }
+    }
     var customMinutes by remember { mutableStateOf<String?>(null) }
     // Fixed rows of equal buttons fit a phone's dialog without wrapping.
     val compact = PaddingValues(horizontal = 4.dp)

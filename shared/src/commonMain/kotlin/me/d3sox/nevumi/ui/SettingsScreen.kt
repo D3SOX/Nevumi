@@ -15,9 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.back
-import me.d3sox.nevumi.resources.settings_search_settings
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable

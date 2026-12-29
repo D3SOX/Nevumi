@@ -1,7 +1,6 @@
 package me.d3sox.nevumi.ui
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
@@ -28,12 +26,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.app.YOUTUBE_SOURCE
@@ -266,31 +262,10 @@ internal fun YouTubeTrackRow(track: YouTubeTrack, owned: Set<String>, state: App
     if (menu) YouTubeSongMenu(track, state, controller, menuOrigin, { artworkPlaced = true }, select) { menu = false }
 }
 
-// Recently shown YouTube images, so scrolling back or returning to a page does not fetch them again.
-private val youTubeImages = mutableMapOf<String, ImageBitmap>()
-
 /** An image from YouTube's image servers, at most [maxDimension] pixels wide or high once decoded. */
 @Composable
-internal fun rememberYouTubeImage(url: String?, maxDimension: Int, controller: MusicController): ArtworkImage {
-    val key = url?.let { "$maxDimension:$it" }
-    fun cached() = key?.let(youTubeImages::get).let { ArtworkImage(it, it == null && key != null) }
-    val image by produceState(cached(), key) {
-        // A reused row or card keeps the previous image until it learns this one's.
-        value = cached()
-        if (url == null || key == null || value.image != null) return@produceState
-        val fetched = try {
-            val bytes = controller.youTubeArtwork(url)
-            withContext(Dispatchers.Default) { decodeArtwork(bytes, maxDimension) }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { null }
-        fetched?.let { image ->
-            youTubeImages[key] = image
-            if (youTubeImages.size > 200) youTubeImages.remove(youTubeImages.keys.first())
-        }
-        value = ArtworkImage(fetched, loading = false)
-    }
-    return image
-}
+internal fun rememberYouTubeImage(url: String?, maxDimension: Int, controller: MusicController): ArtworkImage =
+    rememberRemoteImage(url?.let { "youtube:$maxDimension:$it" }, maxDimension) { controller.youTubeArtwork(url.orEmpty()) }
 
 @Composable
 internal fun YouTubeImage(url: String?, controller: MusicController, modifier: Modifier, shape: Shape = RoundedCornerShape(12.dp),
@@ -300,15 +275,6 @@ internal fun YouTubeImage(url: String?, controller: MusicController, modifier: M
         artwork.image?.let { Image(it, null, Modifier.fillMaxSize().testTag("youtube-artwork"), contentScale = ContentScale.Crop) }
             ?: ArtworkPlaceholder(artwork.loading, icon, null, Modifier.size(28.dp))
     }
-}
-
-/** Offers a YouTube search for [query] at the end of the library results. */
-@Composable
-internal fun SearchYouTubeRow(query: String, open: () -> Unit) {
-    ListItem(modifier = Modifier.clickable(onClick = open).testTag("search-youtube"),
-        headlineContent = { Text(stringResource(Res.string.sources_search_youtube_for, query.trim())) },
-        supportingContent = { Text(stringResource(Res.string.sources_search_youtube_description)) },
-        leadingContent = { Icon(AppIcon.YOUTUBE.vector, null) })
 }
 
 /** The first artist [artist] credits that the library has songs by, so going to the artist opens their library page. */
@@ -337,28 +303,18 @@ internal fun YouTubeSongMenu(track: YouTubeTrack, state: AppState, controller: M
     val openLink = rememberLinkOpener(controller)
     val navigate = LocalLibraryNavigate.current
     val openPage = LocalOpenYouTubeLinkedPage.current
-    val reviewTags = state.preferences.youTubeReviewTags
     val actions = rememberYouTubeTrackActions(track, controller, state, select)
     val currentPage = LocalYouTubePage.current?.link
     val options = buildList {
-        // The menu closes before an option runs.
-        fun option(label: String, icon: AppIcon, detail: String? = null, click: () -> Unit) = add(TrackOption(label, icon, detail) { dismiss(); click() })
         listOf(TrackAction.PLAY_NEXT, TrackAction.PLAY_AFTER, TrackAction.APPEND, TrackAction.GO_ARTIST)
             .filter(actions::available).forEach { action -> option(action.displayLabel(), action.icon()) { actions.perform(action) } }
         option(stringResource(Res.string.sources_go_to_youtube_music_artist), AppIcon.YOUTUBE) { openPage(track.videoId, YouTubeCollectionKind.ARTIST) }
         // Only songs belong to an album; on an album's own page, its songs would only open it again.
         if (track.song && currentPage?.browseId?.startsWith("MPRE") != true) option(stringResource(Res.string.sources_go_to_youtube_music_album),
             AppIcon.ALBUM) { openPage(track.videoId, YouTubeCollectionKind.ALBUM) }
-        songRadioOption(YOUTUBE_SOURCE + track.videoId, dismiss)
+        songRadioOption(YOUTUBE_SOURCE + track.videoId)
         if (actions.available(TrackAction.SELECT)) option(TrackAction.SELECT.displayLabel(), TrackAction.SELECT.icon()) { actions.perform(TrackAction.SELECT) }
-        option(stringResource(Res.string.sources_save_to_this_device), AppIcon.DEVICE) {
-            controller.downloadFromYouTube(track, YouTubeDestination.DEVICE, reviewTags)
-        }
-        val sftp = state.sftp
-        if (sftp != null)
-            option(stringResource(Res.string.sources_youtube_save_to_server), AppIcon.SERVER, sftp.libraryName) {
-                controller.downloadFromYouTube(track, YouTubeDestination.SERVER, reviewTags)
-            }
+        youTubeSaveOptions(state) { controller.downloadFromYouTube(track, it, state.preferences.youTubeReviewTags) }
         option(stringResource(Res.string.sources_open_on_youtube), AppIcon.OPEN_EXTERNAL) { openLink(track.url) }
     }
     val artworkDescription = stringResource(Res.string.player_song_menu_artwork, track.title)

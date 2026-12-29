@@ -270,7 +270,7 @@ private fun HomeSongs(title: String, songs: List<Track>, state: AppState, contro
         LazyRow(Modifier.testTag("home-songs:$title"), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(songs, key = { _, track -> track.id }) { index, track ->
                 var bounds by remember(track.id) { mutableStateOf<Rect?>(null) }
-                SongActionHost(track, state, controller, ids, index, contextName = title, artworkOrigin = { bounds }) { _, _, menu, menuOpen ->
+                SongActionHost(track, state, controller, artworkOrigin = { bounds }) { _, _, menu, menuOpen ->
                     Card(Modifier.width(152.dp).testTag("home-song:$title:${track.id}").clip(RoundedCornerShape(16.dp))
                         .combinedClickable(onClick = { controller.playTrack(track.id, ids, index, title, origin = QueueOrigin(LibraryTab.HOME), preserveManualQueue = true) }, onLongClick = menu)) {
                         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

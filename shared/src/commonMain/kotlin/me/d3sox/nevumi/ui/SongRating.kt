@@ -24,18 +24,10 @@ import org.jetbrains.compose.resources.pluralStringResource
 
 @Composable
 internal fun SongRating(track: Track, controller: MusicController, dismiss: () -> Unit) {
-    var closed by remember(track.id) { mutableStateOf(false) }
-    fun close() { closed = true; dismiss() }
     var draft by remember(track.id) { mutableIntStateOf(track.rating) }
-    fun confirm() {
-        if (closed) return
-        closed = true
-        controller.setRating(track.id, draft)
-        dismiss()
-    }
     var preview by remember(track.id) { mutableStateOf<Int?>(null) }
     val selectedRating = preview ?: draft
-    AlertDialog(onDismissRequest = ::close, title = { Text(stringResource(Res.string.player_rate_song)) }, text = {
+    AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.player_rate_song)) }, text = {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(track.metadata.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -52,7 +44,7 @@ internal fun SongRating(track: Track, controller: MusicController, dismiss: () -
                             change.consume()
                             preview = ratingAt(change.position.x)
                             if (!change.pressed) {
-                                if (!closed) draft = requireNotNull(preview)
+                                draft = requireNotNull(preview)
                                 break
                             }
                         }
@@ -72,7 +64,7 @@ internal fun SongRating(track: Track, controller: MusicController, dismiss: () -
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             ActionButton(stringResource(Res.string.player_clear_rating), AppIcon.CLOSE, style = ActionStyle.OUTLINED) { draft = 0 }
         }
-    }, confirmButton = { Button(onClick = ::confirm) {
+    }, confirmButton = { Button(onClick = { controller.setRating(track.id, draft); dismiss() }) {
         Icon(AppIcon.CHECK.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.player_confirm))
-    } }, dismissButton = { TextButton(onClick = ::close) { Text(stringResource(Res.string.cancel)) } })
+    } }, dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })
 }

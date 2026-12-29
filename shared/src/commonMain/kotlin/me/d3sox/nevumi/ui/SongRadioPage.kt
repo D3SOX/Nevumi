@@ -93,15 +93,13 @@ private fun YouTubeRadioSwitch(seedId: String, radio: SongRadio?, state: AppStat
 
 /** Adds "Go to song radio" to a song's menu; stations and podcast episodes have no similar songs. */
 @Composable
-internal fun MutableList<TrackOption>.songRadioOption(track: Track, dismiss: () -> Unit) {
-    if (!track.isRadio && !track.isPodcastEpisode) songRadioOption(track.youTubeVideoId?.takeIf { !track.inLibrary }?.let { YOUTUBE_SOURCE + it } ?: track.id, dismiss)
+internal fun MutableList<TrackOption>.songRadioOption(track: Track) {
+    if (!track.isRadio && !track.isPodcastEpisode) songRadioOption(track.youTubeVideoId?.takeIf { !track.inLibrary }?.let { YOUTUBE_SOURCE + it } ?: track.id)
 }
 
 /** Adds "Go to song radio" for the song [seedId], the ID of a track or of a song's source. */
 @Composable
-internal fun MutableList<TrackOption>.songRadioOption(seedId: String, dismiss: () -> Unit) {
+internal fun MutableList<TrackOption>.songRadioOption(seedId: String) {
     val navigate = LocalLibraryNavigate.current
-    add(TrackOption(stringResource(Res.string.discovery_go_to_radio), AppIcon.RECOMMENDATIONS) {
-        dismiss(); navigate(LibraryTab.HOME, SONG_RADIO_ORIGIN + seedId)
-    })
+    option(stringResource(Res.string.discovery_go_to_radio), AppIcon.RECOMMENDATIONS) { navigate(LibraryTab.HOME, SONG_RADIO_ORIGIN + seedId) }
 }

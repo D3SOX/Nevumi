@@ -44,15 +44,13 @@ import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.file_actions
-import me.d3sox.nevumi.resources.player_back_to_song_actions
-import me.d3sox.nevumi.resources.player_close_song_actions
-import me.d3sox.nevumi.resources.unknown_artist
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 internal data class TrackOption(val label: String, val icon: AppIcon, val detail: String? = null, val click: () -> Unit)
+internal fun MutableList<TrackOption>.option(label: String, icon: AppIcon, detail: String? = null, click: () -> Unit) = add(TrackOption(label, icon, detail, click))
 
+/** A song menu, which calls [dismiss] before the chosen option runs. */
 @Composable
 internal fun TrackActionDialog(title: String, artist: String, artwork: @Composable (maxDimension: Int) -> Unit, options: List<TrackOption>,
     dismiss: () -> Unit,
@@ -68,7 +66,8 @@ internal fun TrackActionDialog(title: String, artist: String, artwork: @Composab
         closing = true
         scope.launch {
             progress.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
-            if (action != null) action() else currentDismiss()
+            currentDismiss()
+            action?.invoke()
         }
     }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }

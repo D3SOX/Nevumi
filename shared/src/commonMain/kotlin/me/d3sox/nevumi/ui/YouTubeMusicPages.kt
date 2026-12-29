@@ -43,7 +43,6 @@ import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.queue.QueueAction
-import me.d3sox.nevumi.settings.TrackAction
 import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.youtube.*
 import org.jetbrains.compose.resources.stringResource
@@ -325,18 +324,11 @@ private fun YouTubeCollectionMenuHost(collection: YouTubeCollection, state: AppS
         val openLink = rememberLinkOpener(controller)
         val actions = if (collection.kind == YouTubeCollectionKind.LIST) null else controller.collectionActions(collection, state)
         val options = buildList {
-            // The menu closes before an option runs.
-            fun option(label: String, icon: AppIcon, detail: String? = null, click: () -> Unit) = add(TrackOption(label, icon, detail) { dismiss(); click() })
             if (actions != null) {
                 option(stringResource(Res.string.play), AppIcon.PLAY) { actions.play(false) }
                 option(stringResource(Res.string.library_shuffle_collection), AppIcon.SHUFFLE) { actions.play(true) }
-                listOf(TrackAction.PLAY_NEXT to QueueAction.PLAY_NEXT, TrackAction.PLAY_AFTER to QueueAction.PLAY_AFTER, TrackAction.APPEND to QueueAction.APPEND)
-                    .forEach { (track, queue) -> option(track.displayLabel(), track.icon()) { actions.enqueue(queue) } }
-                option(stringResource(Res.string.sources_save_to_this_device), AppIcon.DEVICE) { actions.download(YouTubeDestination.DEVICE) }
-                val sftp = state.sftp
-                if (sftp != null) option(stringResource(Res.string.sources_youtube_save_to_server), AppIcon.SERVER, sftp.libraryName) {
-                    actions.download(YouTubeDestination.SERVER)
-                }
+                QueueAction.entries.forEach { action -> option(action.label(), action.icon()) { actions.enqueue(action) } }
+                youTubeSaveOptions(state, actions.download)
             }
             if (collection.kind == YouTubeCollectionKind.PLAYLIST) {
                 val followed = state.followedPlaylist(collection.link)

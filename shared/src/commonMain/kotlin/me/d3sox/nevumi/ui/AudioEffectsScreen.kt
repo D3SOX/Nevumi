@@ -54,7 +54,7 @@ internal fun AudioEffectsScreen(state: AppState, controller: MusicController, di
             EffectSwitch(stringResource(Res.string.settings_mono_audio), effects.mono) { mono -> update { it.copy(mono = mono) } }
             if (catalog != null) {
                 val selected = saved.firstOrNull { it.effects.copy(enabled = effects.enabled, mono = effects.mono) == effects }?.id
-                SettingChoice(Res.string.settings_equalizer_profile, selected,
+                SettingChoice(stringResource(Res.string.settings_equalizer_profile), selected,
                     listOf(null to stringResource(Res.string.settings_custom_settings)) + saved.map { it.id as String? to it.name }, icon = AppIcon.HEADPHONES) { id ->
                     if (id == null) update { it.copy(profileName = null) }
                     saved.firstOrNull { it.id == id }?.let { profile -> update {

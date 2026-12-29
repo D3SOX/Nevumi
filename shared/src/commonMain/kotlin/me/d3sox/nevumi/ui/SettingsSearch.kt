@@ -31,10 +31,10 @@ internal fun SettingsSearch(query: String, onQuery: (String) -> Unit, back: () -
         SettingResult(def, stringResource(def.title), page, def.keywords?.let { stringResource(it) }.orEmpty())
     }
     val terms = query.trim().lowercase().split(' ').filter { it.isNotBlank() }
-    val results = remember(query, index) { if (terms.isEmpty()) emptyList() else index.filter { result ->
+    val results = if (terms.isEmpty()) emptyList() else index.filter { result ->
         val text = "${result.title} ${result.page} ${result.keywords}".lowercase()
         terms.all(text::contains)
-    } }
+    }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }

@@ -35,11 +35,7 @@ import me.d3sox.nevumi.app.AppState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.player_interrupt_up_next_text
-import me.d3sox.nevumi.resources.player_interrupt_up_next_title
-import me.d3sox.nevumi.resources.player_keep_queue
-import me.d3sox.nevumi.resources.player_play_instead
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** The app state without playback progress, shared so song rows do not each wake on every position update. */

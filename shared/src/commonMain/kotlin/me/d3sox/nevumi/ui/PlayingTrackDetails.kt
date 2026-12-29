@@ -75,5 +75,5 @@ internal fun PlayingTrackDetails(state: AppState, controller: MusicController, c
             }
         }
     }
-    managingPlaylist?.let { PlaylistPicker(controller, it) { managingPlaylist = null } }
+    managingPlaylist?.let { PlaylistPicker(controller, listOf(it)) { managingPlaylist = null } }
 }

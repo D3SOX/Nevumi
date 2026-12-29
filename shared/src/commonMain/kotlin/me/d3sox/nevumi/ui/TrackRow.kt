@@ -53,8 +53,7 @@ internal fun TrackRow(track: Track, controller: MusicController, contextTrackIds
     var artworkBounds by remember(track.id) { mutableStateOf<Rect?>(null) }
     val availableOffline = track.sources.any { it.kind == SourceKind.LOCAL && it.available }
     val lastEdit = state.fileEdits.lastOrNull { it.trackId == track.id && it.applied && !it.undone }
-    SongActionHost(track, state, controller, contextTrackIds, contextIndex, playlistId, onSelect, contextName = contextName,
-        playlistPosition = playlistPosition, shuffleContext = shuffleContext, artworkOrigin = { artworkBounds },
+    SongActionHost(track, state, controller, playlistId, onSelect, playlistPosition = playlistPosition, artworkOrigin = { artworkBounds },
         hiddenAction = if (selectionMode) TrackAction.NONE else state.preferences.quickAction) { available, perform, openMenu, menuOpen ->
     val strings = LocalTrackRowStrings.current ?: trackRowStrings()
     fun label(action: TrackAction) = strings.actionLabel(action, track.favorite, availableOffline)

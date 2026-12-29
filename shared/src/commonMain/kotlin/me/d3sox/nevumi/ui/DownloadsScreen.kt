@@ -184,7 +184,7 @@ private fun DownloadedSongMenu(trackId: String, title: String, controller: Music
             AppMenuItem(TrackAction.ADD_TO_PLAYLIST.displayLabel(), TrackAction.ADD_TO_PLAYLIST.icon()) { expanded = false; picking = true }
         }
     }
-    if (picking) PlaylistPicker(controller, trackId) { picking = false }
+    if (picking) PlaylistPicker(controller, listOf(trackId)) { picking = false }
 }
 
 private val SOUNDCLOUD_NEEDS_USER = setOf(SoundCloudJobState.NEEDS_LINK, SoundCloudJobState.NEEDS_TRACK, SoundCloudJobState.NEEDS_TAGS,

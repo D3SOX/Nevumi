@@ -127,7 +127,7 @@ internal fun LocalMusicSettings(state: AppState, controller: MusicController, on
 
 @Composable
 internal fun LibrarySettings(settings: MusicSettings, controller: MusicController, open: (SettingsPage) -> Unit, back: () -> Unit) {
-    val trackActions = TrackAction.entries.filter { it != TrackAction.PLAY }.map { it to it.displayLabel() }
+    val trackActions = TrackAction.entries.map { it to it.displayLabel() }
     SettingsCategory(SettingsPage.LIBRARY, back) {
         SettingsSection(stringResource(Res.string.library)) {
             SettingChoice(SettingDefs.onLaunch, settings.startupTab,
@@ -294,8 +294,7 @@ private fun SourcePriority(order: List<SourceKind>, change: (List<SourceKind>) -
     SettingsSection(stringResource(SettingDefs.sourcePriority.title)) {
         order.forEachIndexed { index, source ->
             val name = names[source] ?: source.name
-            SettingsCard(when (source) { SourceKind.LOCAL -> AppIcon.DEVICE; SourceKind.DOWNLOAD -> AppIcon.DOWNLOAD; else -> AppIcon.CLOUD },
-                def = SettingDefs.sourcePriority) {
+            SettingsCard(source.sourceIcon(), def = SettingDefs.sourcePriority) {
                 Text("${index + 1}. $name", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 AppIconButton(AppIcon.UP, stringResource(Res.string.settings_move_section_up, name), enabled = index > 0) { change(moved(index, index - 1)) }
                 AppIconButton(AppIcon.DOWN, stringResource(Res.string.settings_move_section_down, name), enabled = index < order.lastIndex) { change(moved(index, index + 1)) }
@@ -330,8 +329,7 @@ internal fun FilesSettings(state: AppState, controller: MusicController, open: (
         SettingsLink(SettingDefs.reviewInterruptedEdit, stringResource(Res.string.settings_review_interrupted_edit_description)) { open(SettingsPage.FILE_RECOVERY) }
     }
     SettingsSection(stringResource(Res.string.settings_section_undo_backups)) {
-        SettingChoice(SettingDefs.keepUndoBackups, settings.undoRetentionDays, listOf(7, 30, 90).map { it to pluralStringResource(Res.plurals.settings_days, it, it) },
-            choiceIcon = { AppIcon.YEAR }) { days -> controller.updatePreferences { it.copy(undoRetentionDays = days) } }
+        SettingChoice(SettingDefs.keepUndoBackups, settings.undoRetentionDays, listOf(7, 30, 90).map { it to pluralStringResource(Res.plurals.settings_days, it, it) }) { days -> controller.updatePreferences { it.copy(undoRetentionDays = days) } }
         SettingChoice(SettingDefs.undoBackupStorage, settings.undoBackupBytes, listOf(268_435_456L to "256 MiB",
             1_073_741_824L to "1 GiB", 5_368_709_120L to "5 GiB")) { bytes -> controller.updatePreferences { it.copy(undoBackupBytes = bytes) } }
     }

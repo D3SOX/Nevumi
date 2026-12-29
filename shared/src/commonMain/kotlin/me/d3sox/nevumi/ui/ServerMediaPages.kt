@@ -49,9 +49,10 @@ private fun playingSource(controller: MusicController, kind: SourceKind): String
     return source.collectAsState(null).value
 }
 
+/** Stands in for a Home section without content; [open] runs on a tap. */
 @Composable
-private fun MediaHint(text: String, icon: AppIcon) {
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+internal fun MediaHint(text: String, icon: AppIcon, modifier: Modifier = Modifier, open: (() -> Unit)? = null) {
+    Card(modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(CardDefaults.shape).then(if (open != null) Modifier.clickable(onClick = open) else Modifier)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Icon(icon.vector, null, tint = MaterialTheme.colorScheme.primary)
             Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -108,7 +109,7 @@ internal fun HomePodcasts(title: String, state: AppState, media: ServerMedia, al
 }
 
 @Composable
-private fun PageHeading(text: String) {
+internal fun PageHeading(text: String) {
     Text(text, Modifier.padding(top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 }
 

@@ -25,16 +25,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import me.d3sox.nevumi.library.LibrarySort
-import me.d3sox.nevumi.library.LibraryTab
 import me.d3sox.nevumi.library.SourceKind
-import me.d3sox.nevumi.playlists.PlaylistSort
-import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.settings.ColorMode
 import me.d3sox.nevumi.settings.PlaylistPickerSort
-import me.d3sox.nevumi.settings.ThemeMode
 import me.d3sox.nevumi.settings.TrackAction
 import me.d3sox.nevumi.soundcloud.ScGateBrowser
-import me.d3sox.nevumi.soundcloud.ScGateFormat
 import me.d3sox.nevumi.soundcloud.SoundCloudDestination
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -193,10 +188,6 @@ internal fun <T> SettingChoice(def: SettingDef, selected: T, choices: List<Pair<
     SettingChoice(stringResource(def.title), selected, choices, icon = def.icon, enabled = enabled, def = def, choiceIcon = choiceIcon, change = change)
 
 @Composable
-internal fun <T> SettingChoice(label: StringResource, selected: T, choices: List<Pair<T, String>>, card: Boolean = true, icon: AppIcon = AppIcon.SETTINGS,
-    change: (T) -> Unit) = SettingChoice(stringResource(label), selected, choices, card, icon, change = change)
-
-@Composable
 internal fun <T> SettingChoice(label: String, selected: T, choices: List<Pair<T, String>>, card: Boolean = true, icon: AppIcon = AppIcon.SETTINGS,
     enabled: Boolean = true, def: SettingDef? = null, choiceIcon: ((T) -> AppIcon?)? = null, change: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
@@ -237,23 +228,17 @@ internal fun <T> SettingChoice(label: String, selected: T, choices: List<Pair<T,
 }
 
 private fun defaultChoiceIcon(value: Any?): AppIcon? = when (value) {
-    is QueueAction -> value.icon()
-    is PlaylistSort -> value.icon()
     is PlaylistPickerSort -> value.icon()
     is TrackAction -> value.icon()
     is LibrarySort -> value.icon()
-    is LibraryTab -> value.icon()
-    is ThemeMode -> when (value) { ThemeMode.SYSTEM -> AppIcon.SYSTEM_THEME; ThemeMode.LIGHT -> AppIcon.LIGHT_THEME; ThemeMode.DARK -> AppIcon.DARK_THEME }
     is ColorMode -> when (value) { ColorMode.SYSTEM -> AppIcon.SYSTEM_COLORS; ColorMode.ARTWORK -> AppIcon.ARTWORK_COLORS; ColorMode.CUSTOM -> AppIcon.THEME }
-    is ScGateFormat -> AppIcon.MUSIC
     is ScGateBrowser -> when (value) { ScGateBrowser.HEADLESS -> AppIcon.CODE; ScGateBrowser.XVFB -> AppIcon.HIDDEN; ScGateBrowser.HEADED -> AppIcon.VISIBLE }
     is SoundCloudDestination -> when (value) {
         SoundCloudDestination.ASK -> AppIcon.CONFIRM
         SoundCloudDestination.SERVER -> AppIcon.SERVER
         SoundCloudDestination.DEVICE -> AppIcon.DEVICE
     }
-    is SourceKind -> when (value) { SourceKind.LOCAL -> AppIcon.DEVICE; SourceKind.DOWNLOAD -> AppIcon.DOWNLOAD; SourceKind.SERVER -> AppIcon.CLOUD
-        SourceKind.YOUTUBE -> AppIcon.YOUTUBE; SourceKind.SOUNDCLOUD -> AppIcon.CLOUD; SourceKind.RADIO -> AppIcon.RADIO; SourceKind.PODCAST -> AppIcon.PODCAST }
+    is SourceKind -> value.sourceIcon()
     is me.d3sox.nevumi.history.ListeningPeriod -> if (value.days == null) AppIcon.HISTORY else AppIcon.YEAR
     else -> null
 }

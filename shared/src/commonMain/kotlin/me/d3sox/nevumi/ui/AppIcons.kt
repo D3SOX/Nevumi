@@ -99,8 +99,6 @@ import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.LibraryAddCheck
-import androidx.compose.material.icons.rounded.BrightnessAuto
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Image
@@ -218,8 +216,6 @@ internal enum class AppIcon(val vector: ImageVector) {
     CONFIRM(Icons.AutoMirrored.Rounded.HelpOutline),
     ARTIST(Icons.Rounded.Person),
     THEME(Icons.Rounded.Palette),
-    SYSTEM_THEME(Icons.Rounded.BrightnessAuto),
-    LIGHT_THEME(Icons.Rounded.LightMode),
     DARK_THEME(Icons.Rounded.DarkMode),
     SYSTEM_COLORS(Icons.Rounded.Wallpaper),
     ARTWORK_COLORS(Icons.Rounded.Image),

@@ -314,11 +314,6 @@ internal fun pickerRows(playlists: List<Playlist>, sort: PlaylistPickerSort, lay
 }
 
 @Composable
-internal fun PlaylistPicker(controller: MusicController, trackId: String, dismiss: () -> Unit) {
-    PlaylistPicker(controller, listOf(trackId), dismiss)
-}
-
-@Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun PlaylistPicker(controller: MusicController, trackIds: List<String>, dismiss: () -> Unit) {
     // Song rows keep a state that skips library updates, so read the songs' current sources here.

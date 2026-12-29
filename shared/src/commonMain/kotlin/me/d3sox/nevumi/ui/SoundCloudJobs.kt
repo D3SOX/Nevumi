@@ -138,8 +138,9 @@ internal fun SoundCloudJobItem(job: SoundCloudJob, controller: MusicController, 
         confirmButton = { TextButton(onClick = { choosingTrack = false }) { Text(stringResource(Res.string.cancel)) } })
 }
 
+/** A button of a download in the Downloads page, whose description also names the song's [title]. */
 @Composable
-private fun JobButton(label: String, title: String, icon: AppIcon, style: ActionStyle = ActionStyle.OUTLINED, onClick: () -> Unit) {
+internal fun JobButton(label: String, title: String, icon: AppIcon, style: ActionStyle = ActionStyle.OUTLINED, onClick: () -> Unit) {
     val description = stringResource(Res.string.sources_action_for_item, label, title)
     ActionButton(label, icon, Modifier.semantics { contentDescription = description }, style = style, onClick = onClick)
 }
