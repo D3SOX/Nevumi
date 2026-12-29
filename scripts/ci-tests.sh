@@ -19,7 +19,14 @@ trap 'exit 130' INT TERM
 python scripts/test-navidrome.py start
 python scripts/test-navidrome.py start --sftp
 python scripts/test-sftp.py > .test-environment/sftp.log 2>&1 &
-services+=("$!")
+sftp="$!"
+services+=("$sftp")
+# The server opens its port only after it has written the keys that the devices need.
+for _attempt in {1..60}; do
+    if (exec 3<>/dev/tcp/127.0.0.1/14534) 2>/dev/null; then break; fi
+    kill -0 "$sftp" || { cat .test-environment/sftp.log; exit 1; }
+    sleep 1
+done
 if [[ "$mode" == desktop ]]; then
     python scripts/test-subsonic.py start
     python scripts/test-sc-gate.py > .test-environment/sc-gate.log 2>&1 &
