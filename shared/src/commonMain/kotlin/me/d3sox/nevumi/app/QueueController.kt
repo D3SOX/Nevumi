@@ -214,8 +214,9 @@ class QueueController internal constructor(private val context: ControllerContex
     /** Orders the upcoming songs of [section] so each mixes well into the next, by what is known of their beats so far. */
     fun sortQueueForMixing(section: QueueSection) = context.action(serialized = false) {
         val catalog = context.state.value.tracks.associateBy { it.id }
+        // The queue the listener sees: a moved one is stored before it is shown, and nobody asked to sort that.
+        val asked = context.state.value.queue
         // Reading them takes a moment, in which the next song may start, so the queue is only locked afterwards.
-        val asked = queue.snapshot()
         val rhythms = (asked.upcoming(section).map { it.trackId } + listOfNotNull(asked.trackBefore(section))).distinct()
             .mapNotNull { id -> catalog[id]?.let { track -> rhythm(track)?.let { id to it } } }.toMap()
         context.operations.withLock {
