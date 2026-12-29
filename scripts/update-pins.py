@@ -33,10 +33,10 @@ def sha256(url: str) -> str:
         return hashlib.file_digest(response, "sha256").hexdigest()
 
 
-def edit(path: Path, pattern: str, replacement: str, count: int = 1):
+def edit(path: Path, pattern: str, replacement: str):
     text, found = re.subn(pattern, replacement, path.read_text(), flags=re.MULTILINE)
-    if found != count:
-        raise RuntimeError(f"Expected {count} match(es) of {pattern!r} in {path.relative_to(ROOT)}, found {found}")
+    if found != 1:
+        raise RuntimeError(f"Expected one match of {pattern!r} in {path.relative_to(ROOT)}, found {found}")
     path.write_text(text)
 
 

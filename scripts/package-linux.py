@@ -14,14 +14,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def package(image: Path, output: Path, version: str, pkgrel: str = "1", release_tag: str | None = None):
+def package(image: Path, output: Path, version: str, pkgrel: str = "1"):
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Use a three-part release version")
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", pkgrel):
         raise ValueError("Use a numeric package release")
-    tag = release_tag or f"v{version}"
-    if not re.fullmatch(r"[A-Za-z0-9._-]+", tag):
-        raise ValueError("Invalid release tag")
     if not (image / "bin/nevumi").is_file():
         raise ValueError("Run :desktopApp:createDistributable first")
     output.mkdir(parents=True, exist_ok=True)
@@ -59,7 +56,7 @@ license=('AGPL-3.0-or-later')
 depends=('mpv>=0.40' 'ffmpeg' 'libsecret' 'libpulse' 'sdl2' 'glib2' 'fontconfig' 'libxrender' 'libxtst' 'xdg-desktop-portal' 'xdg-desktop-portal-impl')
 optdepends=('networkmanager: automatic metered-network detection')
 options=('!strip' '!debug')
-source=('{archive_name}::https://github.com/D3SOX/Nevumi/releases/download/{tag}/{archive_name}')
+source=('{archive_name}')
 sha256sums=('{checksum}')
 
 package() {{
@@ -80,7 +77,6 @@ package() {{
         if len(packages) != 1:
             raise RuntimeError("Expected one Arch package")
         shutil.copyfile(packages[0], output / packages[0].name)
-        shutil.copyfile(build / "PKGBUILD", output / "PKGBUILD")
     print(f"Created {archive.name} and {packages[0].name}")
 
 
@@ -90,6 +86,5 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--pkgrel", default="1")
-    parser.add_argument("--release-tag")
     arguments = parser.parse_args()
-    package(arguments.image.resolve(), arguments.output.resolve(), arguments.version, arguments.pkgrel, arguments.release_tag)
+    package(arguments.image.resolve(), arguments.output.resolve(), arguments.version, arguments.pkgrel)

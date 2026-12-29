@@ -4,7 +4,6 @@
 Searches return fixed songs. A job finishes after one status poll; library jobs copy the
 fixture MP3 into the music server's library folder, client jobs serve it once.
 """
-import argparse
 import json
 import shutil
 import threading
@@ -23,7 +22,7 @@ SONGS = [
 ]
 jobs = {}
 lock = threading.Lock()
-library = Path()
+LIBRARY = ROOT / ".test-environment/sftp-music/SoundCloud"
 
 
 def status(job):
@@ -37,11 +36,11 @@ def status(job):
 def finish(job):
     name = f'{job["song"]["artist"]} - {job["song"]["title"]}.mp3'
     if job["destination"] == "library":
-        library.mkdir(parents=True, exist_ok=True)
-        target = library / name
+        LIBRARY.mkdir(parents=True, exist_ok=True)
+        target = LIBRARY / name
         index = 2
         while target.exists():
-            target = library / f'{job["song"]["artist"]} - {job["song"]["title"]} ({index}).mp3'
+            target = LIBRARY / f'{job["song"]["artist"]} - {job["song"]["title"]} ({index}).mp3'
             index += 1
         shutil.copyfile(AUDIO, target)
         job["libraryFilename"] = target.name
@@ -153,10 +152,4 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=14538)
-    parser.add_argument("--library", type=Path, default=ROOT / ".test-environment/sftp-music/SoundCloud",
-                        help="Library folder of the music server fixture")
-    options = parser.parse_args()
-    library = options.library
-    ThreadingHTTPServer(("127.0.0.1", options.port), Handler).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", 14538), Handler).serve_forever()
