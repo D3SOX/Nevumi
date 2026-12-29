@@ -110,6 +110,9 @@ class ScrobblingThresholdTest {
         scrobbling.enqueueEligible()
         assertEquals(emptyList(), scrobbling.submissions(), "The song is not on the server yet")
         store.database.records().delete("listen:deleted")
+        // Examines the history without the deleted listen, so that below only the song has changed.
+        scrobbling.enqueueEligible()
+        assertEquals(emptyList(), scrobbling.submissions())
         // A server refresh links the song; neither the listen nor the scrobbling rules change.
         store.put("track:${track.id}", "tracks", track.copy(sources = track.sources +
             TrackSource("server:fixture:song", SourceKind.SERVER, "server-song")))

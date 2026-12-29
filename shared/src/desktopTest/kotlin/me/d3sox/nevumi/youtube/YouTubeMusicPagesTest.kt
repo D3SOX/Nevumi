@@ -79,7 +79,8 @@ class YouTubeMusicPagesTest {
         assertEquals("Buckethead", page.title)
         val grid = page.shelves.single()
         assertEquals(YouTubeShelfLayout.GRID, grid.layout)
-        assertTrue(grid.items.isNotEmpty() && grid.items.all { it is YouTubeCollection && it.kind == YouTubeCollectionKind.ALBUM })
+        assertEquals(listOf("Metal Health", "Smelting of Ores").map { it to YouTubeCollectionKind.ALBUM },
+            grid.items.map { (it as YouTubeCollection).title to it.kind })
         // Signed out, YouTube Music only continues a discography for the visitor it answered first.
         assertEquals("CgtaZGZVZkFKUm9WSSjVr9zXBjIKCgJERRIEEgAgEQ%3D%3D", (page.next?.value as YouTubeMusicPages.Next).visitor)
         val more = YouTubeMusicPages.continued(response("discography-continued"))
