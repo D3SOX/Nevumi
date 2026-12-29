@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.sqrt
@@ -34,6 +35,11 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
     override suspend fun sound(source: TrackSource, durationMs: Long): SoundProfile? {
         if (source.kind.streams || !source.available) return null
         return withContext(currentCoroutineContext()[WaveformPreparationContext]?.dispatcher ?: Dispatchers.IO) {
+            // A descriptor can be moved to the middle of the file, which a stream from a content provider cannot always.
+            val heard = context.contentResolver.openFileDescriptor(uri(source.location), "r")?.use { file ->
+                FileInputStream(file.fileDescriptor).use { mp3Sound(it, durationMs) }
+            }
+            if (heard != null) return@withContext heard.finish()
             var listener: SoundListener? = null
             decode(source.location, durationMs, excerpt = true) { rate, samples, count ->
                 (listener ?: SoundListener(rate).also { listener = it }).add(samples, count)

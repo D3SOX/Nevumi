@@ -2,7 +2,9 @@ package me.d3sox.nevumi.playback
 
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.TrackSource
+import me.d3sox.nevumi.storage.openMusicStore
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import java.nio.file.Files
 import kotlin.test.*
 
@@ -157,5 +159,38 @@ class PreparedAudioWaveformsTest {
             assertEquals(rhythm, reader().rhythm(source, 120_000))
             assertEquals(listOf(false, true), requests, "The song was decoded more often than needed")
         } finally { directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun analyzingSongsForANewFeatureKeepsTheirWaveformsPrepared() = runBlocking {
+        val directory = Files.createTempDirectory("waveform-analysis")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val sources = List(3) { TrackSource("song$it", SourceKind.LOCAL, "/song$it.flac") }
+        val files = CachedAudioWaveforms(directory.resolve("waveforms").toString()) { _, _, rhythm ->
+            AudioAnalysis(List(128) { .5f }, rhythm = SongRhythm(MusicalKey(9, minor = true), BeatGrid(500.0, 0.0, 120_000.0)).takeIf { rhythm })
+        }
+        // The first two songs were prepared before their sound mattered.
+        sources.take(2).forEach { files.load(it, 120_000) }
+        val listen = CompletableDeferred<Unit>()
+        val reader = object : AudioWaveforms by files {
+            override suspend fun sound(source: TrackSource, durationMs: Long): SoundProfile? { listen.await(); return null }
+        }
+        val prepared = PreparedAudioWaveforms(reader, idleDelayMs = 0, parallelism = 1, sounds = SongSounds(store, reader))
+        try {
+            val songs = sources.map { it to 120_000L }
+            prepared.prepare(songs, allowed = false)
+            val before = withTimeout(5_000) { prepared.preparation.first { it.total == 3 } }
+            assertEquals(2 to 0, before.prepared to before.analyzed)
+            prepared.prepare(songs, allowed = true)
+            val analyzing = withTimeout(5_000) { prepared.preparation.first { it.analyzing } }
+            assertEquals(3 to 0, analyzing.prepared to analyzing.analyzed)
+            listen.complete(Unit)
+            withTimeout(5_000) { prepared.preparation.first { it.analyzed == 3 && !it.running } }
+            // Turning on Automix needs the beat of every song, but no new waveform.
+            prepared.prepare(songs, allowed = false, rhythms = true)
+            assertEquals(3, withTimeout(5_000) { prepared.preparation.first { it.analyzed == 0 } }.prepared)
+            prepared.prepare(songs, allowed = true, rhythms = true)
+            withTimeout(5_000) { prepared.preparation.first { it.analyzed == 3 && !it.running } }
+            sources.forEach { assertNotNull(files.rhythm(it)) }
+        } finally { prepared.close(); store.close(); directory.toFile().deleteRecursively() }
     }
 }

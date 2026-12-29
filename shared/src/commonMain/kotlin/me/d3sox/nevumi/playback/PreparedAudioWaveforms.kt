@@ -4,13 +4,17 @@ import me.d3sox.nevumi.library.TrackSource
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-data class WaveformPreparation(val total: Int = 0, val prepared: Int = 0, val failed: Int = 0,
-    val running: Boolean = false, val currentSourceId: String? = null)
+/** How many of the [total] songs have a waveform, and how many of those were [analyzed]. [analyzing] tells which of the two is [running]. */
+data class WaveformPreparation(val total: Int = 0, val prepared: Int = 0, val failed: Int = 0, val analyzed: Int = 0,
+    val running: Boolean = false, val analyzing: Boolean = false, val currentSourceId: String? = null) {
+    /** Songs without a waveform cannot be analyzed either. */
+    val analyzable get() = total - failed
+}
 
 /** Bounded low-priority decoders share their persistent cache with Now Playing. */
 class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idleDelayMs: Long = 1_000,
     private val parallelism: Int = waveformPreparationParallelism(),
-    /** Listened to along with the waveforms, for song radios. */
+    /** Listened to once the waveforms are prepared, for song radios. */
     private val sounds: SongSounds? = null) : AudioWaveforms, AutoCloseable {
     private data class Work(val sources: List<Pair<TrackSource, Long>>, val allowed: Boolean, val rhythms: Boolean = false)
     private val work = MutableStateFlow(Work(emptyList(), false))
@@ -27,12 +31,14 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
     private val scope = CoroutineScope(SupervisorJob() + coordinator + WaveformPreparationContext(thread.dispatcher))
     private val completed = mutableSetOf<TrackSource>()
     private val failed = mutableSetOf<TrackSource>()
-    // Sources whose disk cache already missed, so later passes do not probe them again; a decode moves them to completed.
-    private val uncached = mutableSetOf<TrackSource>()
+    /** Kept apart from [completed], so that analyzing songs for a new feature does not make their waveforms look lost. */
+    private val analyzed = mutableSetOf<TrackSource>()
+    // Sources already looked up on disk, so later passes do not probe them again.
+    private val checked = mutableSetOf<TrackSource>()
     private data class Decoding(val source: TrackSource, val result: CompletableDeferred<List<Float>>)
     private val decoding = MutableStateFlow<Map<TrackSource, Decoding>>(emptyMap())
     private var lastManualRequest: ManualRequest? = null
-    /** Whether [completed] counts songs whose rhythm is known too. */
+    /** Whether [analyzed] counts only songs whose rhythm is known. */
     private var withRhythms = false
     private val worker = scope.launch {
         // Moving the queue's songs to the front only reorders the work, which the running workers pick up without a restart.
@@ -44,73 +50,106 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
             if (manual != null && manual !== lastManualRequest) { failed.clear(); lastManualRequest = manual }
             if (withRhythms != pending.rhythms) {
                 withRhythms = pending.rhythms
-                completed.clear(); uncached.clear(); failed.clear()
+                analyzed.clear(); checked.clear()
             }
             // Check disk once per pass, then update counts in constant time as workers finish.
             for ((source, _) in pending.sources) {
-                if (source in completed || source in uncached) continue
-                val decoded = reader.cached(source)?.isNotEmpty() == true && (!pending.rhythms || reader.rhythm(source) != null)
-                if (decoded && sounds?.prepared(source) != false) completed += source
-                else uncached += source
+                if (source in checked) continue
+                if (reader.cached(source)?.isNotEmpty() == true) {
+                    completed += source
+                    if ((!pending.rhythms || reader.rhythm(source) != null) && sounds?.prepared(source) != false) analyzed += source
+                }
+                checked += source
             }
-            var preparedCount = pending.sources.count { it.first in completed }
-            var failedCount = pending.sources.count { it.first in failed }
-            fun publish(running: Boolean) {
-                progress.value = WaveformPreparation(pending.sources.size, preparedCount, failedCount, running,
-                    decoding.value.keys.firstOrNull()?.id)
-            }
-            publish(false)
+            val pass = Pass(pending)
+            pass.publish(false)
             if (!allowed) return@collectLatest
             if (manual == null) delay(idleDelayMs)
             try {
-                var ordered: Work? = null
-                var remaining = emptyList<Pair<TrackSource, Long>>()
-                var next = 0
-                // Runs on the single coordinator thread, so the workers share the cursor safely.
-                fun take(): Pair<TrackSource, Long>? {
-                    val current = work.value
-                    if (current !== ordered) {
-                        ordered = current
-                        remaining = current.sources.filter { it.first !in completed && it.first !in failed }
-                        next = 0
-                    }
-                    while (true) {
-                        val candidate = remaining.getOrNull(next++) ?: return null
-                        if (candidate.first !in completed && candidate.first !in failed && candidate.first !in decoding.value) return candidate
-                    }
+                pass.run(analyzing = false)
+                pass.run(analyzing = true)
+            } finally { pass.publish(false) }
+            // A request made right after the start may meet the still empty list, and has to wait for the songs that follow.
+            if (pending.sources.isNotEmpty() || work.value.sources.isEmpty()) requested.compareAndSet(manual, null)
+        }
+    }
+    /** Works through the songs of [pending], in two steps: their waveforms, then the analysis of the songs that have one. */
+    private inner class Pass(private val pending: Work) {
+        private var preparedCount = pending.sources.count { it.first in completed }
+        private var failedCount = pending.sources.count { it.first in failed }
+        private var analyzedCount = pending.sources.count { it.first in analyzed }
+
+        fun publish(running: Boolean, analyzing: Boolean = false) {
+            progress.value = WaveformPreparation(pending.sources.size, preparedCount, failedCount, analyzedCount, running, analyzing,
+                decoding.value.keys.firstOrNull()?.id)
+        }
+
+        private fun missing(source: TrackSource, analyzing: Boolean) = if (analyzing) source in completed && source !in analyzed
+            else source !in completed && source !in failed
+
+        suspend fun run(analyzing: Boolean) {
+            var ordered: Work? = null
+            var remaining = emptyList<Pair<TrackSource, Long>>()
+            var next = 0
+            // Runs on the single coordinator thread, so the workers share the cursor safely.
+            fun take(): Pair<TrackSource, Long>? {
+                val current = work.value
+                if (current !== ordered) {
+                    ordered = current
+                    remaining = current.sources.filter { missing(it.first, analyzing) }
+                    next = 0
                 }
-                coroutineScope {
-                    repeat(minOf(parallelism, pending.sources.count { it.first !in completed && it.first !in failed })) {
-                        launch {
-                            while (true) {
-                                ensureActive()
-                                if (foreground.value > 0) break
-                                // Coordination runs on one dispatcher; blocking decodes run in the pool.
-                                val (source, duration) = take() ?: break
-                                val request = Decoding(source, CompletableDeferred())
-                                decoding.value = decoding.value + (source to request)
-                                publish(true)
-                                try {
-                                    val result = try { decode(source, duration, pending.rhythms).also { if (it.isNotEmpty()) sounds?.prepare(source, duration) } }
-                                    catch (cancelled: CancellationException) { throw cancelled }
-                                    catch (_: Exception) { emptyList() }
-                                    uncached -= source
-                                    if (result.isNotEmpty()) { if (completed.add(source)) preparedCount++ }
-                                    else if (failed.add(source)) failedCount++
-                                    request.result.complete(result)
-                                } finally {
-                                    request.result.complete(emptyList())
-                                    decoding.value = decoding.value - source
-                                }
-                                publish(true)
-                                yield()
-                            }
+                while (true) {
+                    val candidate = remaining.getOrNull(next++) ?: return null
+                    if (missing(candidate.first, analyzing) && candidate.first !in decoding.value) return candidate
+                }
+            }
+            coroutineScope {
+                repeat(minOf(parallelism, pending.sources.count { missing(it.first, analyzing) })) {
+                    launch {
+                        while (true) {
+                            ensureActive()
+                            if (foreground.value > 0) break
+                            // Coordination runs on one dispatcher; blocking decodes run in the pool.
+                            val (source, duration) = take() ?: break
+                            process(source, duration, analyzing)
+                            yield()
                         }
                     }
                 }
-            } finally { publish(false) }
-            // A request made right after the start may meet the still empty list, and has to wait for the songs that follow.
-            if (pending.sources.isNotEmpty() || work.value.sources.isEmpty()) requested.compareAndSet(manual, null)
+            }
+        }
+
+        private suspend fun process(source: TrackSource, durationMs: Long, analyzing: Boolean) {
+            val request = Decoding(source, CompletableDeferred())
+            decoding.value = decoding.value + (source to request)
+            publish(true, analyzing)
+            try {
+                if (analyzing) analyze(source, durationMs) else request.result.complete(prepare(source, durationMs))
+            } finally {
+                request.result.complete(emptyList())
+                decoding.value = decoding.value - source
+            }
+            publish(true, analyzing)
+        }
+
+        private suspend fun prepare(source: TrackSource, durationMs: Long): List<Float> {
+            val points = try { decode(source, durationMs, pending.rhythms) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { emptyList() }
+            if (points.isNotEmpty()) { if (completed.add(source)) preparedCount++ }
+            else if (failed.add(source)) failedCount++
+            return points
+        }
+
+        /** Counts songs whose sound cannot be analyzed as well, since trying again right away would not help. */
+        private suspend fun analyze(source: TrackSource, durationMs: Long) {
+            try {
+                if (pending.rhythms) reader.rhythm(source, durationMs)
+                sounds?.prepare(source, durationMs)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { }
+            if (analyzed.add(source)) analyzedCount++
         }
     }
     /** Prepares [sources] in their order, with their [rhythms] when Automix needs them. */
@@ -140,10 +179,8 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
                 // Let collectLatest cancel every native decoder before giving playback priority.
                 decoding.first { it.isEmpty() }
             }
-            val rhythm = work.value.rhythms
-            decode(source, durationMs, rhythm).also { points ->
-                // Automix may have been turned on meanwhile, and then the rhythm is still missing.
-                if (points.isNotEmpty() && sounds?.prepared(source) != false) withContext(coordinator) { if (rhythm || !withRhythms) { uncached -= source; completed += source } }
+            decode(source, durationMs, work.value.rhythms).also { points ->
+                if (points.isNotEmpty()) withContext(coordinator) { completed += source }
             }
         } finally {
             if (registered) withContext(NonCancellable + coordinator) { foreground.update { it - 1 } }

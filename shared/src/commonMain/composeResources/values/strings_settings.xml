@@ -161,10 +161,13 @@
     <!-- Waveforms -->
     <string name="settings_prepare_automatically">Prepare automatically</string>
     <string name="settings_prepare_automatically_description">Prepare local and downloaded music in the background, starting with upcoming songs</string>
-    <string name="settings_waveforms_prepared">%1$d of %2$d prepared</string>
+    <string name="settings_waveforms_prepared">%1$d of %2$d waveforms prepared</string>
+    <string name="settings_songs_analyzed">%1$d of %2$d songs analyzed</string>
     <string name="settings_waveforms_failed">%1$d could not be prepared</string>
-    <string name="settings_waveforms_cache_note">Prepared waveforms are cached and reused when you play a song or reopen Nevumi. Crossfades also use them to skip the silence between songs, and Automix to find the beat. Nevumi also compares how your songs sound to fill song radios. Server tracks need to be downloaded first.</string>
+    <string name="settings_waveforms_cache_note">Prepared waveforms are cached and reused when you play a song or reopen Nevumi. Crossfades also use them to skip the silence between songs. Nevumi then analyzes your songs to find similar ones for song radios, and their beat if you use Automix. Your waveforms stay as they are. Server tracks need to be downloaded first.</string>
     <string name="settings_pause_preparation">Pause preparation</string>
+    <string name="settings_pause_analysis">Pause analysis</string>
+    <string name="settings_analyze_songs">Analyze songs</string>
     <string name="settings_prepare_all_waveforms">Prepare all waveforms</string>
 
     <!-- Audio effects -->
@@ -323,7 +326,7 @@
     <string name="settings_keywords_pause_at_zero_volume">mute volume zero silent down automatic resume continue</string>
     <string name="settings_keywords_keep_playing">background close window hide minimize quit tray</string>
     <string name="settings_keywords_tray_icon">system tray status notifier panel background quit</string>
-    <string name="settings_keywords_prepare_all_waveforms">audio waveform background cache precompute progress</string>
+    <string name="settings_keywords_prepare_all_waveforms">audio waveform background cache precompute progress analyze analysis song radio automix</string>
     <string name="settings_keywords_prepare_automatically">audio waveform background cache precompute</string>
     <string name="settings_keywords_waveforms">audio waveform seekbar progress bar cache</string>
     <string name="settings_keywords_audio_effects">equalizer headphone profiles mono balance limiter preamp</string>

@@ -94,7 +94,7 @@ class WaveformPreparationUiTest {
                     onNodeWithText("Playback").performScrollTo().performClick()
                     onNodeWithText("Waveforms").performScrollTo().performClick()
                     onNodeWithText("Prepare all waveforms").assertIsDisplayed().performClick()
-                    waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("3 of 3 prepared").fetchSemanticsNodes().isNotEmpty() }
+                    waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("3 of 3 waveforms prepared").fetchSemanticsNodes().isNotEmpty() }
                     assertEquals(3, decodes.get(), "Restart $restart must reuse cached waveforms")
                     onNodeWithContentDescription("Back").performClick()
                     onNodeWithContentDescription("Back").performClick()

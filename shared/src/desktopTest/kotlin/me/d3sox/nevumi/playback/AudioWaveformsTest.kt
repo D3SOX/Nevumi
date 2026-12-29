@@ -131,8 +131,13 @@ class AudioWaveformsTest {
                 val edges = assertNotNull(reader.soundEdges(source))
                 assertEquals(edges.startMs.toDouble(), measured.edges!!.startMs.toDouble(), 100.0, "${file.name} start")
                 assertEquals(edges.endMs.toDouble(), measured.edges!!.endMs.toDouble(), 100.0, "${file.name} end")
+                val sound = assertNotNull(file.inputStream().use { mp3Sound(it, durationMs) }?.finish(), "${file.name} must not need a decoder to be heard")
+                val heard = assertNotNull(decodedSound(file, durationMs, if (file == mp3("joint") || file == long) 8_268 else if (file == mp3("vbr")) 8_000 else 7_500))
+                val likeness = sound.rhythm.indices.sumOf { (sound.rhythm[it] * heard.rhythm[it]).toDouble() }
+                assertTrue(likeness > .98, "${file.name} has another rhythm: $likeness")
             }
             assertNull(mp3("low").inputStream().use { mp3Loudness(it, 20_000) }, "MPEG-2 needs a decoder")
+            assertNull(mp3("low").inputStream().use { mp3Sound(it, 20_000) }, "MPEG-2 needs a decoder")
             assertNull(mp3("short").inputStream().use { mp3Loudness(it, 2_000) }, "A short song has too few frames for its bars")
         } finally { directory.deleteRecursively() }
     }
@@ -146,5 +151,15 @@ class AudioWaveformsTest {
         repeat(40) { silent.add(it.toLong(), 0.0, 400) }
         assertNull(silent.edges())
         assertNull(SoundEnvelope().edges())
+    }
+
+    /** What a decoder hears at the low sample [rate] that the fast reader gets out of an MP3, since profiles vary a little with it. */
+    private fun decodedSound(file: java.io.File, durationMs: Long, rate: Int): SoundProfile? {
+        val start = ((durationMs - SOUND_EXCERPT_MS) / 2).coerceAtLeast(0)
+        val decoder = ProcessBuilder("ffmpeg", "-v", "error", "-ss", "${start}ms", "-t", "${SOUND_EXCERPT_MS}ms", "-i", file.path,
+            "-ac", "1", "-ar", rate.toString(), "-f", "f32le", "pipe:1").start()
+        val pcm = java.nio.ByteBuffer.wrap(decoder.inputStream.readAllBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+        assertEquals(0, decoder.waitFor())
+        return SoundListener(rate).apply { add(FloatArray(pcm.remaining()) { pcm.get() }) }.finish()
     }
 }
