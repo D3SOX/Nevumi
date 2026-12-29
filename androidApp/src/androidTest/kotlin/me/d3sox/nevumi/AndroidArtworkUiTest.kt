@@ -27,12 +27,13 @@ class AndroidArtworkUiTest {
     fun aLocalEmbeddedCoverReachesThePublicAndroidMediaControls() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val file = instrumentation.fixtureFile("fixture-cover.flac")
+        instrumentation.grantAudioPermission()
+        val uri = instrumentation.addDeviceSong("fixture-cover.flac", "Music/MusicPlayer-Cover-${UUID.randomUUID()}")
         var reader: androidx.media3.session.MediaController? = null
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
-                app.controller.importSource(file.path).join()
-                val track = app.controller.state.value.songAt(file.canonicalPath)!!
+                app.controller.importSource(uri.toString()).join()
+                val track = app.controller.state.value.songAt(uri.toString())!!
                 val controls = instrumentation.connectMediaController()
                 reader = controls
                 app.controller.playTrack(track.id, listOf(track.id, track.id, track.id), 1).join()
@@ -45,13 +46,18 @@ class AndroidArtworkUiTest {
                     }
                 }
                 val notifications = app.getSystemService(android.app.NotificationManager::class.java)
-                kotlinx.coroutines.withTimeout(5_000) {
-                    while (notifications.activeNotifications.none { it.notification.extras.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION) })
+                val notification = kotlinx.coroutines.withTimeout(5_000) {
+                    var paused: android.app.Notification? = null
+                    while (paused == null) {
                         kotlinx.coroutines.delay(25)
+                        paused = notifications.activeNotifications.map { it.notification }.firstOrNull { notification ->
+                            notification.extras.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION) &&
+                                notification.actions?.map { it.title.toString() } == listOf("Previous", "Play", "Next")
+                        }
+                    }
+                    paused
                 }
-                val notification = notifications.activeNotifications.first { it.notification.extras.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION) }.notification
                 assertEquals(R.drawable.ic_launcher_monochrome, notification.smallIcon.resId)
-                assertEquals(listOf("Previous", "Play", "Next"), notification.actions.map { it.title.toString() })
                 val bytes = requireNotNull(cover)
                 org.junit.Assert.assertTrue(bytes.size < 256 * 1024)
                 val bitmap = requireNotNull(android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
@@ -63,7 +69,7 @@ class AndroidArtworkUiTest {
         } finally {
             app.controller.pause().join()
             instrumentation.runOnMainSync { reader?.release() }
-            file.delete()
+            app.contentResolver.delete(uri, null, null)
         }
     }
 
