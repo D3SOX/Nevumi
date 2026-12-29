@@ -83,9 +83,11 @@ class AndroidSessionPlayer(private val context: Context, soundEdges: suspend (Pl
                     playback.entryId != null && current.entryId == playback.entryId &&
                         playback.playbackId != null && current.playbackId != null && current.playbackId != playback.playbackId
                 }
+                // Only the end itself stops playback. Later reports of it can still arrive after the same song was asked to play again.
+                val justEnded = current.ended && !(playback.ended && playback.playbackId == current.playbackId)
                 playback = current
                 refreshArtwork()
-                if (current.ended && current.repeatMode == RepeatMode.OFF && items.lastOrNull()?.mediaId == current.entryId) {
+                if (justEnded && current.repeatMode == RepeatMode.OFF && items.lastOrNull()?.mediaId == current.entryId) {
                     wantedPlaying = false
                     abandonFocus()
                 }
