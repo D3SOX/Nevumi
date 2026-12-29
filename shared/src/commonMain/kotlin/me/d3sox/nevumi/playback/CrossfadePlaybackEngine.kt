@@ -24,6 +24,7 @@ import kotlin.time.TimeSource
  * or returns null, so a crossfade ends where the outgoing song falls silent and the incoming song starts at its first sound.
  * [rhythms] analyzes a song's beat for Automix, or returns null when it cannot, as for a stream.
  */
+@OptIn(ExperimentalAtomicApi::class)
 class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges? = { null },
     rhythms: suspend (PlayableTrack) -> SongRhythm? = { null }, private val factory: () -> PlaybackEngine) : PlaybackEngine {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -46,7 +47,7 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
     /** Android's decoder reports a load only once its main thread runs it, so until then the worker uses the loaded entry. */
     private var loadingEntry: String? = null
     // Set by callers and cleared by the worker once the decoder reports the requested entry.
-    @kotlin.concurrent.Volatile private var pendingLoad: PendingLoad? = null
+    private val pendingLoad = AtomicReference<PendingLoad?>(null)
     private val requestedRepeat = Requested<Pair<RepeatMode, Int?>>()
     private val requestedSpeed = Requested<Double>()
     private val requestedPitch = Requested<Double>()
@@ -73,6 +74,8 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
     private var effects = AudioEffects()
     private var replayGain = ReplayGain()
     private var bitPerfect = false
+    /** What callers last chose for [bitPerfect], which the worker may still have to apply. */
+    @kotlin.concurrent.Volatile private var requestedBitPerfect = false
     private var playPauseFade = false
     private var skipSilence = false
     /** The play/pause fade's share of the volume: 0 while paused with the fade on, otherwise 1 once a fade-in finishes. */
@@ -97,7 +100,7 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
     // Starts before the recent-command window; Long.MIN_VALUE would overflow the subtraction and keep the fast cadence.
     private var commandedAtMs = -COMMAND_CADENCE_MS
     /** Fades and loads need the fast cadence; a paused or idle player only has to notice commands, which wake it at once. */
-    private fun tickDelayMs(): Long = if (requestedPlaying.value || pausePending || outgoing != null || pendingLoad != null || active.status.value.playing ||
+    private fun tickDelayMs(): Long = if (requestedPlaying.value || pausePending || outgoing != null || pendingLoad.load() != null || active.status.value.playing ||
         clock.elapsedNow().inWholeMilliseconds - commandedAtMs < COMMAND_CADENCE_MS) TICK_MS else 250
     // A closed player just drops the answers.
     private val edges = SongLookup(scope, timeout = 5.seconds, retry = 10.seconds, onWorker = { commands.trySend { it() } }, soundEdges)
@@ -197,7 +200,12 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
         command { this.replayGain = replayGain; engines().forEach { it.setReplayGain(replayGain) } }
     }
 
-    override fun setBitPerfectOutput(enabled: Boolean) = command {
+    override fun setBitPerfectOutput(enabled: Boolean) {
+        requestedBitPerfect = enabled
+        command { applyBitPerfectOutput(enabled) }
+    }
+
+    private suspend fun applyBitPerfectOutput(enabled: Boolean) {
         bitPerfect = enabled
         if (enabled) {
             // Android reserves a bit-perfect mixer for the app, not for one decoder, so a waiting decoder must not claim it.
@@ -234,7 +242,7 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
         require(startIndex in tracks.indices)
         requestedPlaying.value = play
         val pending = PendingLoad(tracks[startIndex], positionMs.coerceAtLeast(0))
-        pendingLoad = pending
+        pendingLoad.store(pending)
         // Report the requested song immediately so observers never see the previous song selected again.
         mutableStatus.update { pendingStatus(it, pending).copy(playWhenReady = play) }
         command {
@@ -258,7 +266,7 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
                 active.loadQueue(decoderQueue(startIndex), if (nativeQueue()) startIndex else 0, positionMs, play)
             } catch (failure: Exception) {
                 // The decoder never adopts the entry, so stop reporting it as loading and let the failure surface.
-                if (pendingLoad === pending) pendingLoad = null
+                pendingLoad.clear(pending)
                 loadingEntry = null
                 throw failure
             }
@@ -267,9 +275,9 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
 
     override fun updateQueue(tracks: List<PlayableTrack>) {
         // Looked up now, because a later load may replace it before the command runs.
-        val removed = pendingLoad?.takeIf { pending -> tracks.none { it.entryId == pending.track.entryId } }
+        val removed = pendingLoad.load()?.takeIf { pending -> tracks.none { it.entryId == pending.track.entryId } }
         command {
-            if (removed != null && pendingLoad === removed) pendingLoad = null
+            if (removed != null) pendingLoad.clear(removed)
             applyQueue(tracks)
         }
     }
@@ -355,6 +363,7 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
     override fun setSpeed(speed: Double) {
         require(speed in 0.5..2.0) { "Playback speed must be between 0.5 and 2" }
         // A headset or watch reaches the engine without the app's settings, so bit-perfect output keeps the neutral speed here.
+        if (requestedBitPerfect) return
         val apply = requestedSpeed.ask(speed)
         mutableStatus.update { it.copy(speed = speed) }
         command { apply(); if (!bitPerfect) changeSpeed { this.speed = speed; engines().forEach { it.setSpeed(speed) } } }
@@ -362,6 +371,7 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
 
     override fun setPitch(pitch: Double) {
         require(pitch in 0.5..2.0) { "Playback pitch must be between 0.5 and 2" }
+        if (requestedBitPerfect) return
         val apply = requestedPitch.ask(pitch)
         mutableStatus.update { it.copy(pitch = pitch) }
         command { apply(); if (!bitPerfect) changeSpeed { this.pitch = pitch; engines().forEach { it.setPitch(pitch) } } }
@@ -500,10 +510,10 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
         if (!gapless && activeCrossfadeMs == 0L && current.ended && current.entryId == selectedEntry && requestedPlaying.value) {
             nextTrack()?.let(::loadNext)
         }
-        if (pendingLoad?.track?.entryId == active.status.value.entryId) pendingLoad = null
+        pendingLoad.load()?.takeIf { it.track.entryId == active.status.value.entryId }?.let(pendingLoad::clear)
         val playback = reported(active.status.value)
         val tail = outgoing?.status?.value?.takeIf { !it.ended }
-        val rhythm = if (mixes && pendingLoad == null) tracks.getOrNull(currentIndex())?.let(rhythms::known) else null
+        val rhythm = if (mixes && pendingLoad.load() == null) tracks.getOrNull(currentIndex())?.let(rhythms::known) else null
         mutableAudioLevel.value = if (audioLevelEnabled && requestedPlaying.value && playback.playing) {
             val beat = active.audioLevel.value * activeFade
             val tailBeat = if (tail == null) 0.0 else (outgoing?.audioLevel?.value ?: 0f) * outgoingFade
@@ -694,7 +704,7 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
     }
 
     /** The [playback] of the decoder, or the song it was asked to load until it reports that. */
-    private fun reported(playback: PlaybackStatus) = pendingLoad?.takeIf { it.track.entryId != playback.entryId }?.let { pendingStatus(playback, it) } ?: playback
+    private fun reported(playback: PlaybackStatus) = pendingLoad.load()?.takeIf { it.track.entryId != playback.entryId }?.let { pendingStatus(playback, it) } ?: playback
 
     private fun applyGains() {
         val volume = masterVolume * transportGain
@@ -755,6 +765,10 @@ private fun pendingStatus(current: PlaybackStatus, pending: PendingLoad) = curre
     entryId = pending.track.entryId, sourceId = pending.track.sourceId, positionMs = pending.positionMs, durationMs = 0,
     playing = false, ended = false, error = null, playbackId = null, fadingOut = null, audioInfo = null, streamTitle = null, bpm = null, key = null)
 
+/** Removes [value], but leaves a newer one that another thread set meanwhile. */
+@OptIn(ExperimentalAtomicApi::class)
+private fun <T : Any> AtomicReference<T?>.clear(value: T) { val _ = compareAndSet(value, null) }
+
 /**
  * What a caller asked for and the worker has not applied yet. The status reports it at once, as the old value would look like a
  * change by the player, which the queue and the settings would take over.
@@ -765,7 +779,7 @@ private class Requested<T : Any> {
     private val request = AtomicReference<Request<T>?>(null)
     val value: T? get() = request.load()?.value
     /** Notes [value]; the worker calls the result when it applies it, which keeps a later request. */
-    fun ask(value: T): () -> Unit = Request(value).let { asked -> request.store(asked); { request.compareAndSet(asked, null) } }
+    fun ask(value: T): () -> Unit = Request(value).let { asked -> request.store(asked); { request.clear(asked) } }
 }
 
 /** Whether speed and pitch change together, as on a turntable. A pitch in semitones never matches a speed exactly. */

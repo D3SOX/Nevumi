@@ -354,7 +354,7 @@ class ServerMediaController internal constructor(private val context: Controller
             val cover = channel.coverArt ?: continue
             val key = channelArtworkKey(client.serverId, channel.id)
             orNull {
-                artwork.fetchChanged(listOf(key), client, cover)
+                artwork.fetchChanged(listOf(key), client, cover, replaceUnknown = true)
                 val path = artwork.path(key)
                 if (path != null && path != context.state.value.artwork[key]) context.update { it.copy(artwork = it.artwork + (key to path)) }
             }
