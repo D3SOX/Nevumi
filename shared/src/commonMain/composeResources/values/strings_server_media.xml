@@ -63,7 +63,7 @@
     <string name="shares_delete">Delete link</string>
     <string name="shares_delete_named">Delete the link to %1$s?</string>
     <string name="shares_delete_description">People who have the link can no longer listen.</string>
-    <string name="shares_visits">Opened %1$d times</string>
+    <string name="shares_visits">Opens: %1$d</string>
     <string name="shares_expires">Expires %1$s</string>
     <string name="shares_untitled">Shared music</string>
     <string name="shares_unsupported">This music server can't share links, or sharing is turned off in its settings.</string>

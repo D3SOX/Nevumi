@@ -18,9 +18,7 @@ import me.d3sox.nevumi.playlists.Playlist
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.library_reorder_position
-import me.d3sox.nevumi.resources.library_scroll_playlist
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 private data class PlaylistDragRow(val key: Int, val trackId: String)

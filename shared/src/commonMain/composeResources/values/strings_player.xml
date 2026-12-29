@@ -170,7 +170,6 @@
     <string name="player_capture_automatically_text">Keep up to 15 unique queues on this device</string>
     <string name="player_capture">Capture</string>
     <string name="player_every">Every</string>
-    <string name="player_minutes">%1$d minutes</string>
     <string name="player_recovery_capture_text">Enabled capture also keeps a copy before replacing or clearing a queue. Repeated queue contents update their existing recovery checkpoint. Manual snapshots and live queues are never removed by the recovery limit.</string>
     <string name="player_recovery_privacy_text">Recovery history and playback positions stay on this device. Manual snapshots share their songs with paired devices.</string>
     <string name="player_could_not_export_queue">Could not export this queue</string>

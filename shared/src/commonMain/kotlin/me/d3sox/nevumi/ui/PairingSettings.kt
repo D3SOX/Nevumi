@@ -20,41 +20,7 @@ import me.d3sox.nevumi.sync.SyncFolderRequest
 import me.d3sox.nevumi.library.Track
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.paired_devices
-import me.d3sox.nevumi.resources.remove
-import me.d3sox.nevumi.resources.songs
-import me.d3sox.nevumi.resources.sources_all_shared_songs_matched
-import me.d3sox.nevumi.resources.sources_cancel_invitation
-import me.d3sox.nevumi.resources.sources_choose_folder_for_playlist
-import me.d3sox.nevumi.resources.sources_choose_folder_for_playlist_description
-import me.d3sox.nevumi.resources.sources_choose_smart_playlist_folder
-import me.d3sox.nevumi.resources.sources_create_invitation
-import me.d3sox.nevumi.resources.sources_device_network_address
-import me.d3sox.nevumi.resources.sources_device_sync_failed
-import me.d3sox.nevumi.resources.sources_enter_code
-import me.d3sox.nevumi.resources.sources_enter_pairing_code
-import me.d3sox.nevumi.resources.sources_folder_for_playlist
-import me.d3sox.nevumi.resources.sources_invitation_hint
-import me.d3sox.nevumi.resources.sources_library_synced
-import me.d3sox.nevumi.resources.sources_pair_another_device
-import me.d3sox.nevumi.resources.sources_pair_device
-import me.d3sox.nevumi.resources.sources_pairing_intro
-import me.d3sox.nevumi.resources.sources_pairing_invitation
-import me.d3sox.nevumi.resources.sources_pairing_sync_hint
-import me.d3sox.nevumi.resources.sources_paste_pairing_invitation
-import me.d3sox.nevumi.resources.sources_ready_to_sync
-import me.d3sox.nevumi.resources.sources_remove_device
-import me.d3sox.nevumi.resources.sources_remove_device_description
-import me.d3sox.nevumi.resources.sources_remove_device_named
-import me.d3sox.nevumi.resources.sources_remove_device_question
-import me.d3sox.nevumi.resources.sources_scan_qr_code
-import me.d3sox.nevumi.resources.sources_songs_need_your_copy
-import me.d3sox.nevumi.resources.sources_songs_to_match
-import me.d3sox.nevumi.resources.sources_sync_now
-import me.d3sox.nevumi.resources.sources_sync_with_device
-import me.d3sox.nevumi.resources.sources_your_invitation
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -101,7 +67,7 @@ internal fun PairingSettings(devices: PairedDevices, tracks: List<Track>, dismis
                 }
             }
             SettingsLink(stringResource(Res.string.sources_songs_to_match), AppIcon.LINK,
-                if (unmatched.isEmpty()) stringResource(Res.string.sources_all_shared_songs_matched) else stringResource(Res.string.sources_songs_need_your_copy, countLabel(unmatched.size, Res.plurals.songs))) { matching = true }
+                if (unmatched.isEmpty()) stringResource(Res.string.sources_all_shared_songs_matched) else stringResource(Res.string.sources_songs_need_your_copy, unmatched.size)) { matching = true }
             folders.forEach { request ->
                 val chooseFolderDescription = stringResource(Res.string.sources_choose_folder_for_playlist_description, request.playlistName)
                 ActionButton(stringResource(Res.string.sources_choose_folder_for_playlist, request.playlistName), AppIcon.FOLDER, Modifier.semantics {

@@ -2,9 +2,7 @@ package me.d3sox.nevumi.ui
 
 import androidx.compose.runtime.Composable
 import me.d3sox.nevumi.app.MusicController
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.lyrics_setting_netease_description
-import me.d3sox.nevumi.resources.lyrics_setting_online_description
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.settings.MusicSettings
 import org.jetbrains.compose.resources.stringResource
 
