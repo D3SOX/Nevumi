@@ -11,6 +11,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.playlists.Playlist
 import me.d3sox.nevumi.resources.*
+import me.d3sox.nevumi.youtube.playlistFileName
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -78,7 +79,6 @@ internal fun PlaylistDialogs(dialog: PlaylistDialog?, playlist: Playlist, state:
 
 /** Saves [playlist] as an M3U file and returns whether there is one now. [failed] gets a message to show. */
 internal suspend fun PlaylistFiles.export(playlist: Playlist, controller: MusicController, failed: (String) -> Unit): Boolean = try {
-    val filename = playlist.name.map { if (it in "/\\" || it.code < 32) '_' else it }.joinToString("").take(120) + ".m3u8"
-    save(filename, controller.exportM3u(playlist.id))
+    save(playlistFileName(playlist.name, "Playlist"), controller.exportM3u(playlist.id))
 } catch (cancelled: CancellationException) { throw cancelled }
 catch (error: Exception) { failed(error.message ?: getString(Res.string.library_playlist_export_failed)); false }

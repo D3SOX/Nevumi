@@ -88,6 +88,10 @@ internal fun youTubeFileName(tags: ScGateTags, artistTitle: Boolean): String {
     return (if (artistTitle) "${fileNamePart(tags.artist).ifEmpty { "Unknown Artist" }} - $title" else title).takeUtf8(200).trimEnd() + ".m4a"
 }
 
+/** The name an exported playlist or queue is saved with, or [fallback] when nothing of [name] is allowed in a file name. */
+internal fun playlistFileName(name: String, fallback: String): String =
+    fileNamePart(name).takeUtf8(200).trimEnd().ifEmpty { fallback } + ".m3u8"
+
 // File systems such as ext4 limit names to 255 bytes, which non-Latin titles reach with far fewer characters.
 private fun String.takeUtf8(maxBytes: Int): String = encodeUtf8().let { bytes ->
     if (bytes.size <= maxBytes) this else bytes.substring(0, maxBytes).utf8().trimEnd('\uFFFD')

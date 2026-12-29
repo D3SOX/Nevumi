@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
+import me.d3sox.nevumi.history.listeningStatistics
 import me.d3sox.nevumi.library.LibraryQuery
 import me.d3sox.nevumi.library.filterTracks
 import me.d3sox.nevumi.library.recentAt
@@ -79,7 +80,8 @@ internal fun PlaylistsScreen(state: AppState, controller: MusicController, backE
     var creatingSmart by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<PlaylistDialog?>(null) }
     var fileBusy by remember { mutableStateOf(false) }
-    var fileMessage by remember { mutableStateOf<String?>(null) }
+    // The result belongs to the page that imported or exported the file.
+    var fileMessage by remember(selected, folder) { mutableStateOf<String?>(null) }
     var imported by remember { mutableStateOf<PlaylistImport?>(null) }
     val files = LocalPlaylistFiles.current
     val scope = rememberCoroutineScope()
@@ -168,7 +170,6 @@ internal fun PlaylistsScreen(state: AppState, controller: MusicController, backE
         } else {
             val catalog = remember(state.tracks) { state.tracks.associateBy { it.id } }
             val ordered = remember(playlist, catalog) { playlist.orderedTracks(catalog) }
-            val editable = playlist.rule == null && playlist.server?.readOnly != true && playlist.youTube == null
             // A followed YouTube Music playlist catches up with YouTube Music each time it opens or comes back into view.
             val shownPage = LocalNavigationActive.current
             LaunchedEffect(playlist.id, shownPage) { if (shownPage && playlist.youTube != null) controller.refreshYouTubePlaylist(playlist.id) }
@@ -181,7 +182,7 @@ internal fun PlaylistsScreen(state: AppState, controller: MusicController, backE
                                 fileBusy = false
                             }
                         }, busy = fileBusy,
-                        rearrange = if (editable && playlist.trackIds.size > 1) ({
+                        rearrange = if (playlist.editable && playlist.trackIds.size > 1) ({
                             controller.setPlaylistSort(playlist.id, me.d3sox.nevumi.playlists.PlaylistSort.CUSTOM, false)
                             rearrangingSongs = true
                         }) else null, finishRearranging = if (rearrangingSongs) ({ rearrangingSongs = false }) else null,
@@ -198,13 +199,13 @@ internal fun PlaylistsScreen(state: AppState, controller: MusicController, backE
                 else ordered.filter { entry -> searchTexts[entry.value.id]?.let(search::matches) == true }
             } }
             CompositionLocalProvider(LocalLibraryOrigin provides me.d3sox.nevumi.queue.QueueOrigin(me.d3sox.nevumi.library.LibraryTab.PLAYLISTS, playlist.id)) {
-            if (rearrangingSongs && editable) {
+            if (rearrangingSongs && playlist.editable) {
                 ReportLibraryHeader(playlist.title, ordered.size, onBack = { closePlaylist() })
                 PlaylistRearrangeList(playlist, state, controller, Modifier.weight(1f), header)
             }
             else {
                 songSearch?.let { search -> PlaylistSongSearch(search, { songSearch = it }) { songSearch = null } }
-                SongList(shown.map { it.value }, controller, Modifier.weight(1f).imePadding(), playlist.id.takeIf { editable },
+                SongList(shown.map { it.value }, controller, Modifier.weight(1f).imePadding(), playlist.id.takeIf { playlist.editable },
                     scrollIndicator = { "${it + 1} / ${shown.size}" }, contextName = playlist.name,
                     playlistPositions = shown.map { it.index }, shuffleContext = playlist.shuffle,
                     // While searching, the songs found take the place of the playlist's header.
@@ -365,7 +366,7 @@ internal fun PlaylistPicker(controller: MusicController, trackIds: List<String>,
                     val initial = when (contained) { 0 -> ToggleableState.Off; selected.size -> ToggleableState.On; else -> ToggleableState.Indeterminate }
                     val checked = choices[playlist.id]?.let { if (it) ToggleableState.On else ToggleableState.Off } ?: initial
                     val eligible = playlist.server == null || selected.all { id -> catalog[id]?.sources?.any { it.isOnServer(playlist.server.serverId) } == true }
-                    val editable = playlist.rule == null && playlist.server?.readOnly != true && playlist.youTube == null && eligible
+                    val editable = playlist.editable && eligible
                     val membershipDescription = stringResource(Res.string.library_playlist_membership, playlist.name)
                     val artworkDescription = stringResource(Res.string.library_playlist_artwork, playlist.name)
                     Row(indent.fillMaxWidth().triStateToggleable(checked, enabled = editable, role = Role.Checkbox,
@@ -415,8 +416,9 @@ internal fun PlaylistPicker(controller: MusicController, trackIds: List<String>,
 internal fun SmartPlaylistDialog(state: AppState, controller: MusicController, playlist: Playlist?, dismiss: () -> Unit) {
     var name by remember { mutableStateOf(playlist?.name.orEmpty()) }
     var rule by remember { mutableStateOf<LibraryQuery?>(playlist?.rule ?: LibraryQuery()) }
-    val count = remember(state.tracks, state.playlists, rule) {
-        rule?.let { filterTracks(state.tracks.filter { track -> track.inLibrary }, it, playlisted = playlistedTrackIds(state.playlists)).size }
+    val statistics = remember(state.listens) { listeningStatistics(state.listens) }
+    val count = remember(state.tracks, state.playlists, statistics, rule) {
+        rule?.let { filterTracks(state.tracks.filter { track -> track.inLibrary }, it, statistics, playlisted = playlistedTrackIds(state.playlists)).size }
     }
     KeyboardAlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(if (playlist == null) Res.string.library_new_smart_playlist else Res.string.edit_rules)) },
         text = {

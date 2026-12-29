@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import me.d3sox.nevumi.resources.*
+import me.d3sox.nevumi.youtube.playlistFileName
 
 @Composable
 internal fun QueueExportDialog(snapshot: QueueSnapshot, title: String, controller: MusicController, dismiss: () -> Unit) {
@@ -29,8 +30,7 @@ internal fun QueueExportDialog(snapshot: QueueSnapshot, title: String, controlle
         scope.launch {
             try {
                 if (toFile) {
-                    val safe = name.trim().replace(Regex("[\\\\/:*?\"<>|\\r\\n]"), "_").ifBlank { fallbackName }
-                    if (files.save("$safe.m3u", controller.exportQueueM3u(snapshot, selection))) dismiss()
+                    if (files.save(playlistFileName(name, fallbackName), controller.exportQueueM3u(snapshot, selection))) dismiss()
                 } else {
                     controller.createQueuePlaylist(name.trim(), snapshot, selection)
                     dismiss()
