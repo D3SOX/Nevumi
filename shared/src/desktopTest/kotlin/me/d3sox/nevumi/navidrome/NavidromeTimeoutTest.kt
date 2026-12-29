@@ -40,6 +40,20 @@ class NavidromeTimeoutTest {
     }
 
     @Test
+    fun answersThatAreNoUseNameTheirProblemInsteadOfTheConnection() = runBlocking {
+        val http = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath.endsWith("download.view")) respond("Not found", HttpStatusCode.NotFound)
+            else respond("""{"subsonic-response":{"status":"ok","searchResult3":{"song":[{"id":"song","title":"Song"}]}}}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        })
+        try {
+            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("user", "password"))
+            assertEquals("Server returned a repeated catalogue page", assertFailsWith<NavidromeRequestException> { client.songs() }.message)
+            assertEquals("Music server request failed: HTTP 404", assertFailsWith<NavidromeRequestException> { client.downloadSong("song") {} }.message)
+        } finally { http.close() }
+    }
+
+    @Test
     fun aLargeResponseThatKeepsArrivingIsNotCutOffByTheIdleTimeout() = runBlocking {
         val entries = (1..3_000).joinToString(",") { """{"id":"song-$it","title":"Song $it"}""" }
         val body = """{"subsonic-response":{"status":"ok","playlist":{"id":"favs","name":"Current favs","owner":"user","entry":[$entries]}}}"""
@@ -206,19 +220,5 @@ class NavidromeTimeoutTest {
         }
 
         override fun close() { server.stop(0); threads.shutdownNow() }
-    }
-
-    @Test
-    fun answersThatAreNoUseNameTheirProblemInsteadOfTheConnection() = runBlocking {
-        val http = HttpClient(MockEngine { request ->
-            if (request.url.encodedPath.endsWith("download.view")) respond("Not found", HttpStatusCode.NotFound)
-            else respond("""{"subsonic-response":{"status":"ok","searchResult3":{"song":[{"id":"song","title":"Song"}]}}}""",
-                headers = headersOf(HttpHeaders.ContentType, "application/json"))
-        })
-        try {
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("user", "password"))
-            assertEquals("Server returned a repeated catalogue page", assertFailsWith<NavidromeRequestException> { client.songs() }.message)
-            assertEquals("Music server request failed: HTTP 404", assertFailsWith<NavidromeRequestException> { client.downloadSong("song") {} }.message)
-        } finally { http.close() }
     }
 }

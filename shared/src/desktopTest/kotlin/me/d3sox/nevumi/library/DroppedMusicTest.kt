@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.library
 
+import me.d3sox.nevumi.testing.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -10,13 +11,12 @@ import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.storage.openMusicStore
 import me.d3sox.nevumi.ui.droppedMusic
 import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class DroppedMusicTest {
-    private val fixtures = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets")
+    private val fixtures = testAssets
 
     @Test fun droppedFoldersJoinTheLibraryAndDroppedSongsPlayFromOutsideIt() = runBlocking {
         val directory = Files.createTempDirectory("dropped-music").toRealPath()
@@ -33,7 +33,7 @@ class DroppedMusicTest {
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), localSources = WatchingLocalFiles(library),
             preferences = preferences)
         try {
-            withTimeout(3_000) { controller.state.first { it.libraryReady } }
+            controller.awaitStartup()
             val dropped = listOf(album, loose, downloads.resolve("notes.txt"), directory.resolve("missing.flac"))
             val (folders, songs) = droppedMusic(dropped.map { it.toUri().toString() })
             assertEquals(listOf(album.toString()), folders)
@@ -70,7 +70,7 @@ class DroppedMusicTest {
             val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), localSources = LocalFiles(library),
                 preferences = preferences)
             try {
-                withTimeout(3_000) { controller.state.first { it.libraryReady } }
+                controller.awaitStartup()
                 controller.importSource(music.toString()).join()
                 val song = Files.copy(fixtures.resolve("fixture.flac"), album.resolve("new.flac"))
                 controller.addMusic(listOf(album.toString()), emptyList()).join()
@@ -90,7 +90,7 @@ class DroppedMusicTest {
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), localSources = WatchingLocalFiles(library),
             preferences = preferences)
         try {
-            withTimeout(3_000) { controller.state.first { it.libraryReady } }
+            controller.awaitStartup()
             controller.addMusic(listOf(excluded.toString()), emptyList()).join()
             assertEquals("Your excluded folder ${directory.resolve("Excluded")} also hides $excluded. " +
                 "Remove that exclusion in Settings › Local music to add it.", controller.state.value.error)

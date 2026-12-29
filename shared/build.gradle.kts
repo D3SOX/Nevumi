@@ -151,8 +151,8 @@ tasks.withType<Test>().configureEach {
             listOf("artwork", "backup", "downloads", "library", "playback", "playlists", "security", "soundcloud", "storage", "sync", "system",
                 "visualizer", "youtube").forEach { filter.includeTestsMatching("me.d3sox.nevumi.$it.*") }
             listOf("AppShortcutsUiTest", "DesktopCamerasTest", "PairingCameraUiTest").forEach { filter.includeTestsMatching("*.$it") }
-            // Windows and macOS runners have neither the servers of scripts/ci-tests.sh nor Linux's desktop services.
-            val needs = Regex("""\.test-environment(?!(/|", ")music\b)|MUSICPLAYER_TEST_|127\.0\.0\.1:145|freedesktop|SecretServiceVault\(|"(pactl|/bin/sh|bash|mkfifo)"|#!/bin/sh""")
+            // Windows and macOS runners have no servers of scripts/ci-tests.sh, no desktop services of Linux and no sound card.
+            val needs = Regex("""\.test-environment(?!(/|", ")music\b)|fixtureNavidrome|FIXTURE_|sftpProfile|MpvPlaybackEngine\(\)|127\.0\.0\.1:145|freedesktop|SecretServiceVault\(|"(pactl|/bin/sh|bash|mkfifo)"|#!/bin/sh""")
             fileTree("src/desktopTest/kotlin").filter { needs.containsMatchIn(it.readText()) }
                 .forEach { filter.excludeTestsMatching("*.${it.nameWithoutExtension}") }
         }

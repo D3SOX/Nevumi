@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.sync
 
+import me.d3sox.nevumi.testing.*
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.playback.*
@@ -9,7 +10,6 @@ import me.d3sox.nevumi.storage.openMusicStore
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.test.*
 
 class PlaybackTransferTest {
@@ -19,7 +19,7 @@ class PlaybackTransferTest {
         val libraries = stores.map(::MusicLibrary)
         val songs = libraries.mapIndexed { index, library ->
             listOf("fixture.flac", "fixture.mp3").mapIndexed { number, name ->
-                val source = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets", name)
+                val source = testAssets.resolve(name)
                 val path = directory.resolve("$index-$name")
                 Files.copy(source, path)
                 library.importTrack(TrackMetadata("Song $number", durationMs = 3_000),
@@ -47,7 +47,7 @@ class PlaybackTransferTest {
             MusicController(libraries[index], PlaybackQueue(store), MpvPlaybackEngine("null"), pairedDevices = devices[index])
         }
         try {
-            players.forEach { withTimeout(5_000) { it.state.first { state -> state.libraryReady } } }
+            players.forEach { it.awaitStartup() }
             devices[0].pair(devices[1].createInvitation("127.0.0.1"))
             val source = players[0]; val target = players[1]
             source.playTrack(songs[0][0].id, listOf(songs[0][0].id, missing.id), contextName = "Local songs").join()
@@ -78,10 +78,11 @@ class PlaybackTransferTest {
         val directory = Files.createTempDirectory("nevumi-playback-transfer")
         val stores = (0..1).map { openMusicStore(directory.resolve("$it.db").toString()) }
         val libraries = stores.map(::MusicLibrary)
-        val path = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment/music/Fixture Artist/Fixture Album/01 Northern Light.flac").toString()
+        // Long enough to never start over while a busy machine moves it.
+        val path = writeWav(directory.resolve("song.wav"), 8_000 * 60).toString()
         val songs = libraries.mapIndexed { index, library ->
             listOf("First", "Context next", "Manual next").mapIndexed { number, title ->
-                library.importTrack(TrackMetadata(title, "Fixture Artist", "Fixture Album", durationMs = 3_000,
+                library.importTrack(TrackMetadata(title, "Fixture Artist", "Fixture Album", durationMs = 60_000,
                     recordingId = "11111111-1111-4111-8111-11111111111${number}", releaseId = "22222222-2222-4222-8222-222222222222",
                     trackNumber = number + 1, discNumber = 1),
                     TrackSource("local:$index:$title", SourceKind.LOCAL, path))
@@ -102,14 +103,19 @@ class PlaybackTransferTest {
             })
         }
         val slowTarget = java.util.concurrent.atomic.AtomicBoolean(false)
-        val players = stores.mapIndexed { index, store -> MusicController(libraries[index], PlaybackQueue(store), MpvPlaybackEngine("null"), pairedDevices = devices[index],
+        val sourceWhenPrepared = java.util.concurrent.atomic.AtomicLong()
+        lateinit var players: List<MusicController>
+        players = stores.mapIndexed { index, store -> MusicController(libraries[index], PlaybackQueue(store), MpvPlaybackEngine("null"), pairedDevices = devices[index],
             sourceAccessible = { location ->
-                if (index == 1 && slowTarget.compareAndSet(true, false)) Thread.sleep(800)
+                if (index == 1 && slowTarget.compareAndSet(true, false)) {
+                    Thread.sleep(800)
+                    sourceWhenPrepared.set(players[0].engine.status.value.positionMs)
+                }
                 FileAudioAccess.available(location)
             }) }
         val phone = players[0]; val desktop = players[1]
         try {
-            players.forEach { withTimeout(5_000) { it.state.first { state -> state.libraryReady } } }
+            players.forEach { it.awaitStartup() }
             devices[0].pair(devices[1].createInvitation("127.0.0.1"))
             phone.playTrack(songs[0][0].id, songs[0].take(2).map { it.id }, contextName = "Fixture Album").join()
             phone.pause().join()
@@ -151,13 +157,13 @@ class PlaybackTransferTest {
             withTimeout(3_000) { phone.state.first { it.playback.playing } }
             slowTarget.set(true)
             phone.transferPlayback(devices[0].state.value.peers.single().deviceId).join()
-            withTimeout(3_000) { desktop.engine.status.first { it.playing } }
+            val target = withTimeout(3_000) { desktop.engine.status.first { it.playing } }.positionMs
             assertFalse(phone.engine.status.value.playWhenReady)
-            // The receiver keeps playing after the handover, so on a loaded machine it can be well ahead; only a rewind is wrong.
-            val source = phone.engine.status.value.positionMs
-            val target = desktop.engine.status.value.positionMs
-            assertTrue(target >= source - 250 && target - source < 5_000,
-                "Preparing a slow receiver must not rewind playback: source=$source, target=$target")
+            // This device plays on until the receiver has started, so the receiver may be behind it, but never behind its position after the preparation.
+            val prepared = sourceWhenPrepared.get()
+            assertTrue(prepared >= 700, "This device must play on while the receiver prepares: $prepared")
+            assertTrue(target >= prepared - 50 && target - phone.engine.status.value.positionMs < 5_000,
+                "Preparing a slow receiver must not rewind playback: prepared=$prepared, target=$target")
         } finally {
             connected.complete(Unit)
             players.forEach { it.closeAndJoin() }; stores.forEach { it.close() }; directory.toFile().deleteRecursively()

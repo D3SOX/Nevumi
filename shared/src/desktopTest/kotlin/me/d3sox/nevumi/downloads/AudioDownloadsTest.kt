@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.downloads
 
+import me.d3sox.nevumi.testing.*
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.SourceResolver
@@ -24,31 +25,24 @@ import kotlin.test.assertEquals
 
 class AudioDownloadsTest {
     @Test
-    fun aDownloadOfUnknownSizeStopsBeforeConsumingTheReservedFreeSpace() = runBlocking {
-        val directory = Files.createTempDirectory("unknown-download-size")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun aDownloadOfUnknownSizeStopsBeforeConsumingTheReservedFreeSpace() = withLibrary {
         val reserved = 64L * 1024 * 1024
         val space = java.util.concurrent.atomic.AtomicLong(reserved + 128)
         val http = HttpClient(MockEngine {
             space.set(reserved + 4)
             respond(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), headers = headersOf(HttpHeaders.ContentType, "audio/flac"))
-        })
-        try {
-            val library = MusicLibrary(store)
-            val song = ServerSong("unknown-size", TrackMetadata("Unknown size"), "flac", 0)
-            val track = library.importTrack(song.metadata, TrackSource("server:song", SourceKind.SERVER, song.id))
-            val client = NavidromeClient(http, "https://music.example", ServerCredentials("fixture", "test"))
-            val result = AudioDownloads(store, library, client, directory.resolve("audio").toString(),
-                availableSpace = { space.get() }).download(track.id, song)
-            assertEquals(DownloadStatus.FAILED to DownloadProblem.INSUFFICIENT_SPACE, result.status to result.problem)
-            assertEquals(null, SourceResolver.resolve(library.findTrack(track.id)!!.sources, online = false))
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        }).closing()
+        val song = ServerSong("unknown-size", TrackMetadata("Unknown size"), "flac", 0)
+        val track = library.importTrack(song.metadata, TrackSource("server:song", SourceKind.SERVER, song.id))
+        val client = NavidromeClient(http, "https://music.example", ServerCredentials("fixture", "test"))
+        val result = AudioDownloads(store, library, client, directory.resolve("audio").toString(),
+            availableSpace = { space.get() }).download(track.id, song)
+        assertEquals(DownloadStatus.FAILED to DownloadProblem.INSUFFICIENT_SPACE, result.status to result.problem)
+        assertEquals(null, SourceResolver.resolve(library.findTrack(track.id)!!.sources, online = false))
     }
 
     @Test
-    fun changingAServerFileRestartsTheDownloadUsingItsHttpValidator() = runBlocking {
-        val directory = Files.createTempDirectory("validated-audio-resume")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun changingAServerFileRestartsTheDownloadUsingItsHttpValidator() = withLibrary {
         val oldAudio = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
         val newAudio = byteArrayOf(11, 12, 13, 14, 15, 16, 17, 18)
         var attempts = 0
@@ -70,27 +64,21 @@ class AudioDownloadsTest {
                 else respond(newAudio, headers = headersOf(HttpHeaders.ContentType to listOf("audio/flac"),
                     HttpHeaders.LastModified to listOf(newDate), HttpHeaders.Date to listOf("Sat, 10 Oct 2026 14:50:08 GMT")))
             }
-        })
-        try {
-            val song = ServerSong("song", TrackMetadata("Changed audio"), "flac", 8)
-            val library = MusicLibrary(store)
-            val track = library.importTrack(song.metadata, TrackSource("server:song", SourceKind.SERVER, song.id))
-            val client = NavidromeClient(http, "https://music.example", ServerCredentials("fixture", "test"))
-            val downloads = AudioDownloads(store, library, client, directory.resolve("audio").toString())
-            assertEquals(DownloadStatus.FAILED, downloads.download(track.id, song).status)
-            assertEquals(DownloadStatus.FAILED, downloads.download(track.id, song).status)
-            val result = downloads.download(track.id, song)
-            assertEquals(DownloadStatus.COMPLETE, result.status)
-            assertEquals(oldDate, resumedValidator, "A failed attempt must keep the validator of the partial file")
-            assertEquals(newAudio.toList(), File(result.path!!).readBytes().toList())
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        }).closing()
+        val song = ServerSong("song", TrackMetadata("Changed audio"), "flac", 8)
+        val track = library.importTrack(song.metadata, TrackSource("server:song", SourceKind.SERVER, song.id))
+        val client = NavidromeClient(http, "https://music.example", ServerCredentials("fixture", "test"))
+        val downloads = AudioDownloads(store, library, client, directory.resolve("audio").toString())
+        assertEquals(DownloadStatus.FAILED, downloads.download(track.id, song).status)
+        assertEquals(DownloadStatus.FAILED, downloads.download(track.id, song).status)
+        val result = downloads.download(track.id, song)
+        assertEquals(DownloadStatus.COMPLETE, result.status)
+        assertEquals(oldDate, resumedValidator, "A failed attempt must keep the validator of the partial file")
+        assertEquals(newAudio.toList(), File(result.path!!).readBytes().toList())
     }
 
     @Test
-    fun changingTheServerAccountRestartsAPartialDownloadRatherThanMixingItsAudio() = runBlocking {
-        val directory = Files.createTempDirectory("source-bound-resume")
-        val database = directory.resolve("library.db").toString()
-        var store = openMusicStore(database)
+    fun changingTheServerAccountRestartsAPartialDownloadRatherThanMixingItsAudio() = withLibrary {
         val aliceAudio = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
         val bobAudio = byteArrayOf(11, 12, 13, 14, 15, 16, 17, 18)
         val bobRanges = mutableListOf<String?>()
@@ -105,89 +93,74 @@ class AudioDownloadsTest {
                     headersOf(HttpHeaders.ContentType to listOf("audio/flac"), HttpHeaders.ContentRange to listOf("bytes 4-7/8")))
                 else respond(bobAudio, headers = headersOf(HttpHeaders.ContentType, "audio/flac"))
             }
-        })
-        try {
-            val song = ServerSong("same-song-id", TrackMetadata("Different account audio"), "flac", 8)
-            val library = MusicLibrary(store)
-            val track = library.importTrack(song.metadata, TrackSource("server:alice:song", SourceKind.SERVER, song.id))
-            val alice = NavidromeClient(http, "https://music.example", ServerCredentials("alice", "test"))
-            val initial = AudioDownloads(store, library, alice, directory.resolve("audio").toString()).download(track.id, song)
-            assertEquals(DownloadStatus.FAILED, initial.status)
-            store.close(); store = openMusicStore(database)
-            val bob = NavidromeClient(http, "https://music.example", ServerCredentials("bob", "test"))
-            val result = AudioDownloads(store, MusicLibrary(store), bob, directory.resolve("audio").toString()).download(track.id, song)
-            assertEquals(DownloadStatus.COMPLETE, result.status)
-            assertEquals(bobAudio.toList(), File(result.path!!).readBytes().toList())
-            assertEquals(listOf<String?>(null), bobRanges)
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        }).closing()
+        val song = ServerSong("same-song-id", TrackMetadata("Different account audio"), "flac", 8)
+        val track = library.importTrack(song.metadata, TrackSource("server:alice:song", SourceKind.SERVER, song.id))
+        val alice = NavidromeClient(http, "https://music.example", ServerCredentials("alice", "test"))
+        val initial = AudioDownloads(store, library, alice, directory.resolve("audio").toString()).download(track.id, song)
+        assertEquals(DownloadStatus.FAILED, initial.status)
+        reopen()
+        val bob = NavidromeClient(http, "https://music.example", ServerCredentials("bob", "test"))
+        val result = AudioDownloads(store, library, bob, directory.resolve("audio").toString()).download(track.id, song)
+        assertEquals(DownloadStatus.COMPLETE, result.status)
+        assertEquals(bobAudio.toList(), File(result.path!!).readBytes().toList())
+        assertEquals(listOf<String?>(null), bobRanges)
     }
 
     @Test
-    fun linkingAServerCopyKeepsItsDownloadedAudioAndManualProtectionAfterRestart() = runBlocking {
-        val directory = Files.createTempDirectory("linked-offline-audio")
-        val database = directory.resolve("library.db").toString()
-        var store = openMusicStore(database)
-        val audio = File(System.getProperty("nevumi.testRoot"), ".test-environment/music/Fixture Artist/Fixture Album/01 Northern Light.flac").readBytes()
-        val http = HttpClient(MockEngine { respond(audio, headers = headersOf(HttpHeaders.ContentType, "audio/flac")) })
+    fun linkingAServerCopyKeepsItsDownloadedAudioAndManualProtectionAfterRestart() = withLibrary {
+        val audio = northernLight.toFile().readBytes()
+        val http = HttpClient(MockEngine { respond(audio, headers = headersOf(HttpHeaders.ContentType, "audio/flac")) }).closing()
         val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("test", "test"))
-        try {
-            val library = MusicLibrary(store)
-            val metadata = TrackMetadata("Northern Light")
-            val local = library.importTrack(metadata, TrackSource("local:song", SourceKind.LOCAL, "/music/song.flac", available = false))
-            val server = library.importTrack(metadata, TrackSource("server:song", SourceKind.SERVER, "song"))
-            val downloads = AudioDownloads(store, library, client, directory.resolve("audio").toString())
-            downloads.download(server.id, ServerSong("song", metadata, "flac", audio.size.toLong()))
-            store.put("pins:${server.id}", "pins", TrackPins(server.id, setOf("manual")))
-            library.linkTracks(local.id, server.id)
-            store.close(); store = openMusicStore(database)
-            val reopened = MusicLibrary(store)
-            val restored = AudioDownloads(store, reopened, client, directory.resolve("audio").toString())
-            restored.enforceCacheBudget(0)
-            val record = kotlin.test.assertNotNull(restored.state(local.id))
-            assertEquals(DownloadStatus.COMPLETE, record.status)
-            assertEquals(null, restored.state(server.id))
-            kotlin.test.assertTrue(File(record.path!!).readBytes().contentEquals(audio))
-            val offline = kotlin.test.assertNotNull(SourceResolver.resolve(reopened.tracks().single().sources, online = false))
-            assertEquals("download:${local.id}", offline.id)
-            assertEquals(record.path, offline.location)
-            restored.remove(local.id)
-            assertEquals(null, SourceResolver.resolve(reopened.tracks().single().sources, online = false))
-            assertEquals(false, File(record.path).exists())
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        val metadata = TrackMetadata("Northern Light")
+        val local = library.importTrack(metadata, TrackSource("local:song", SourceKind.LOCAL, "/music/song.flac", available = false))
+        val server = library.importTrack(metadata, TrackSource("server:song", SourceKind.SERVER, "song"))
+        val downloads = AudioDownloads(store, library, client, directory.resolve("audio").toString())
+        downloads.download(server.id, ServerSong("song", metadata, "flac", audio.size.toLong()))
+        store.put("pins:${server.id}", "pins", TrackPins(server.id, setOf("manual")))
+        library.linkTracks(local.id, server.id)
+        reopen()
+        val restored = AudioDownloads(store, library, client, directory.resolve("audio").toString())
+        restored.enforceCacheBudget(0)
+        val record = kotlin.test.assertNotNull(restored.state(local.id))
+        assertEquals(DownloadStatus.COMPLETE, record.status)
+        assertEquals(null, restored.state(server.id))
+        kotlin.test.assertTrue(File(record.path!!).readBytes().contentEquals(audio))
+        val offline = kotlin.test.assertNotNull(SourceResolver.resolve(library.tracks().single().sources, online = false))
+        assertEquals("download:${local.id}", offline.id)
+        assertEquals(record.path, offline.location)
+        restored.remove(local.id)
+        assertEquals(null, SourceResolver.resolve(library.tracks().single().sources, online = false))
+        assertEquals(false, File(record.path).exists())
     }
 
     @Test
-    fun filesNoDownloadUsesAreDeletedWhileResumableOnesStay() = runBlocking {
-        val directory = Files.createTempDirectory("unused-download-files")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun filesNoDownloadUsesAreDeletedWhileResumableOnesStay() = withLibrary {
         val audio = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
         val http = HttpClient(MockEngine { request ->
             val bytes = if (request.url.parameters["id"] == "partial") audio.copyOfRange(0, 4) else audio
             respond(bytes, headers = headersOf(HttpHeaders.ContentType, "audio/flac"))
-        })
-        try {
-            val library = MusicLibrary(store)
-            val client = NavidromeClient(http, "https://music.example", ServerCredentials("fixture", "test"))
-            val root = directory.resolve("audio")
-            val downloads = AudioDownloads(store, library, client, root.toString())
-            suspend fun download(id: String): DownloadRecord {
-                val song = ServerSong(id, TrackMetadata(id), "flac", audio.size.toLong())
-                val track = library.importTrack(song.metadata, TrackSource("server:$id", SourceKind.SERVER, id))
-                return downloads.download(track.id, song)
-            }
-            val kept = download("kept")
-            val linked = download("linked")
-            assertEquals(DownloadStatus.FAILED, download("partial").status)
-            val resumable = root.toFile().listFiles()!!.single { it.name.endsWith(".part") }
-            val abandoned = root.resolve("abandoned.flac.part").toFile().apply { writeBytes(audio) }
-            // Linking two downloaded songs keeps one download; the other's audio is no longer used.
-            library.linkTracks(kept.trackId, linked.trackId)
-            downloads.removeUnusedFiles()
-            kotlin.test.assertTrue(File(kept.path!!).exists())
-            kotlin.test.assertFalse(File(linked.path!!).exists())
-            kotlin.test.assertTrue(resumable.exists(), "A failed download keeps its partial file to resume")
-            kotlin.test.assertFalse(abandoned.exists())
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        }).closing()
+        val client = NavidromeClient(http, "https://music.example", ServerCredentials("fixture", "test"))
+        val root = directory.resolve("audio")
+        val downloads = AudioDownloads(store, library, client, root.toString())
+        suspend fun download(id: String): DownloadRecord {
+            val song = ServerSong(id, TrackMetadata(id), "flac", audio.size.toLong())
+            val track = library.importTrack(song.metadata, TrackSource("server:$id", SourceKind.SERVER, id))
+            return downloads.download(track.id, song)
+        }
+        val kept = download("kept")
+        val linked = download("linked")
+        assertEquals(DownloadStatus.FAILED, download("partial").status)
+        val resumable = root.toFile().listFiles()!!.single { it.name.endsWith(".part") }
+        val abandoned = root.resolve("abandoned.flac.part").toFile().apply { writeBytes(audio) }
+        // Linking two downloaded songs keeps one download; the other's audio is no longer used.
+        library.linkTracks(kept.trackId, linked.trackId)
+        downloads.removeUnusedFiles()
+        kotlin.test.assertTrue(File(kept.path!!).exists())
+        kotlin.test.assertFalse(File(linked.path!!).exists())
+        kotlin.test.assertTrue(resumable.exists(), "A failed download keeps its partial file to resume")
+        kotlin.test.assertFalse(abandoned.exists())
     }
 
     @Test
@@ -202,7 +175,7 @@ class AudioDownloadsTest {
             var library = MusicLibrary(store)
             var downloads = AudioDownloads(store, library, client, directory.resolve("audio").toString())
             val ids = mutableMapOf<String, String>()
-            // Playing a-replayed must make it newer than b-old, independent of download timing.
+            // Playing a-replayed again makes it newer than b-old, independent of download timing.
             for ((index, id) in listOf("a-replayed", "b-old").withIndex()) {
                 val song = ServerSong(id, TrackMetadata(id), "flac", 4)
                 val track = library.importTrack(song.metadata, TrackSource(id, SourceKind.SERVER, id))
@@ -229,31 +202,26 @@ class AudioDownloadsTest {
     }
 
     @Test
-    fun aPartialDownloadWithoutAValidatorRestartsWithoutAskingForARange() = runBlocking {
-        val directory = Files.createTempDirectory("audio-download-test")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun aPartialDownloadWithoutAValidatorRestartsWithoutAskingForARange() = withLibrary {
         val audio = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
         val ranges = mutableListOf<String?>()
         val http = HttpClient(MockEngine { request ->
             ranges += request.headers[HttpHeaders.Range]
             val bytes = if (ranges.size == 1) audio.copyOfRange(0, 4) else audio
             respond(bytes, headers = headersOf(HttpHeaders.ContentType, "audio/flac"))
-        })
-        try {
-            val song = ServerSong("opaque-id", TrackMetadata("Northern Light"), "flac", 8)
-            val library = MusicLibrary(store)
-            val track = library.importTrack(song.metadata,
-                TrackSource("server:opaque-id", SourceKind.SERVER, song.id))
-            val downloads = AudioDownloads(store, library,
-                NavidromeClient(http, "https://music.example.test", ServerCredentials("test", "test")),
-                directory.resolve("audio").toString())
-            downloads.download(track.id, song)
-            val result = downloads.download(track.id, song)
+        }).closing()
+        val song = ServerSong("opaque-id", TrackMetadata("Northern Light"), "flac", 8)
+        val track = library.importTrack(song.metadata,
+            TrackSource("server:opaque-id", SourceKind.SERVER, song.id))
+        val downloads = AudioDownloads(store, library,
+            NavidromeClient(http, "https://music.example.test", ServerCredentials("test", "test")),
+            directory.resolve("audio").toString())
+        downloads.download(track.id, song)
+        val result = downloads.download(track.id, song)
 
-            assertEquals(DownloadStatus.COMPLETE to audio.toList(),
-                result.status to result.path?.let { File(it).readBytes().toList() })
-            assertEquals(listOf<String?>(null, null), ranges)
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        assertEquals(DownloadStatus.COMPLETE to audio.toList(),
+            result.status to result.path?.let { File(it).readBytes().toList() })
+        assertEquals(listOf<String?>(null, null), ranges)
     }
 
     @Test

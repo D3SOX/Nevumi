@@ -1,21 +1,18 @@
 package me.d3sox.nevumi.navidrome
 
+import me.d3sox.nevumi.testing.*
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.*
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
-import java.nio.file.Files
 import me.d3sox.nevumi.security.CredentialVault
-import me.d3sox.nevumi.storage.openMusicStore
 import kotlin.test.*
 
 class NavidromePrivacyTest {
     @Test
-    fun theConnectedAccountReusesItsNativeSessionButStillRequiresAnUnlockedVault() = runBlocking {
-        val directory = Files.createTempDirectory("nevumi-native-session")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun theConnectedAccountReusesItsNativeSessionButStillRequiresAnUnlockedVault() = withLibrary {
         var logins = 0
         val http = HttpClient(MockEngine { request ->
             val body = when {
@@ -25,27 +22,24 @@ class NavidromePrivacyTest {
                 else -> """{"subsonic-response":{"status":"ok","type":"navidrome","searchResult3":{"song":[]}}}"""
             }
             respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
-        })
+        }).closing()
         var password: String? = null
         val vault = object : CredentialVault {
             override suspend fun save(key: String, secret: String) { password = secret }
             override suspend fun read(key: String) = password
             override suspend fun delete(key: String) { password = null }
         }
-        try {
-            val connection = NavidromeConnection(store, http, vault)
-            connection.connect("https://music.example.test", ServerCredentials("fixture", "private-password"))
-            repeat(3) { assertTrue(connection.client()!!.musicFiles().isEmpty()) }
-            assertEquals(1, logins)
-            password = null
-            assertFailsWith<IllegalStateException> { connection.client() }
-            connection.connect("https://music.example.test", ServerCredentials("other-account", "other-password"))
-            assertTrue(connection.client()!!.musicFiles().isEmpty())
-            assertEquals(2, logins)
-            connection.disconnect()
-            assertNull(connection.client())
-            Unit
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        val connection = NavidromeConnection(store, http, vault)
+        connection.connect("https://music.example.test", ServerCredentials("fixture", "private-password"))
+        repeat(3) { assertTrue(connection.client()!!.musicFiles().isEmpty()) }
+        assertEquals(1, logins)
+        password = null
+        assertFailsWith<IllegalStateException> { connection.client() }
+        connection.connect("https://music.example.test", ServerCredentials("other-account", "other-password"))
+        assertTrue(connection.client()!!.musicFiles().isEmpty())
+        assertEquals(2, logins)
+        connection.disconnect()
+        assertNull(connection.client())
     }
 
     @Test
@@ -70,7 +64,6 @@ class NavidromePrivacyTest {
             assertTrue(client.musicFiles().isEmpty())
             assertEquals(2, logins)
             assertEquals(3, reads)
-            Unit
         } finally { http.close() }
     }
 
@@ -126,45 +119,35 @@ class NavidromePrivacyTest {
             assertEquals(listOf("music.example.test", "music.example.test", "music.example.test"), requests)
             assertNull(failure.cause)
             assertFalse(failure.stackTraceToString().contains("private-native-session"))
-            Unit
         } finally { http.close() }
     }
 
     @Test
-    fun serverAddressesCannotStoreEmbeddedCredentialsQueriesOrFragments() = runBlocking {
-        val directory = Files.createTempDirectory("server-address-privacy")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun serverAddressesCannotStoreEmbeddedCredentialsQueriesOrFragments() = withLibrary {
         var requests = 0
         val http = HttpClient(MockEngine {
             requests++
             respond("""{"subsonic-response":{"status":"ok","type":"navidrome","searchResult3":{"song":[]}}}""",
                 headers = headersOf(HttpHeaders.ContentType, "application/json"))
-        })
-        val secrets = mutableMapOf<String, String>()
-        val vault = object : CredentialVault {
-            override suspend fun save(key: String, secret: String) { secrets[key] = secret }
-            override suspend fun read(key: String) = secrets[key]
-            override suspend fun delete(key: String) { secrets.remove(key) }
+        }).closing()
+        val vault = MemoryVault()
+        val credentials = ServerCredentials("private-account", "private-password")
+        val connection = NavidromeConnection(store, http, vault)
+        for (address in listOf("https://private-account:private-password@music.example.test",
+            "https://music.example.test/?token=private-password", "https://music.example.test/#private-password",
+            "ftp://music.example.test", "not a server private-password")) {
+            val failure = assertFailsWith<IllegalArgumentException> { NavidromeClient(http, address, credentials) }
+            assertEquals("Enter the server's HTTP or HTTPS address without credentials, a query, or a fragment", failure.message)
+            assertFalse(failure.stackTraceToString().contains("private-password"))
+            assertFailsWith<IllegalArgumentException> { connection.connect(address, credentials) }
+            assertNull(connection.profile())
         }
-        try {
-            val credentials = ServerCredentials("private-account", "private-password")
-            val connection = NavidromeConnection(store, http, vault)
-            for (address in listOf("https://private-account:private-password@music.example.test",
-                "https://music.example.test/?token=private-password", "https://music.example.test/#private-password",
-                "ftp://music.example.test", "not a server private-password")) {
-                val failure = assertFailsWith<IllegalArgumentException> { NavidromeClient(http, address, credentials) }
-                assertEquals("Enter the server's HTTP or HTTPS address without credentials, a query, or a fragment", failure.message)
-                assertFalse(failure.stackTraceToString().contains("private-password"))
-                assertFailsWith<IllegalArgumentException> { connection.connect(address, credentials) }
-                assertNull(connection.profile())
-            }
-            assertEquals(0, requests)
-            assertTrue(secrets.isEmpty())
-            connection.connect(" https://music.example.test/subpath/ ", credentials)
-            assertEquals("https://music.example.test/subpath", connection.profile()!!.baseUrl)
-            assertEquals(connection.profile()!!.serverId, connection.client()!!.serverId)
-            assertEquals("/subpath/rest/stream.view", Url(connection.client()!!.streamUrl("song")).encodedPath)
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        assertEquals(0, requests)
+        assertTrue(vault.secrets.isEmpty())
+        connection.connect(" https://music.example.test/subpath/ ", credentials)
+        assertEquals("https://music.example.test/subpath", connection.profile()!!.baseUrl)
+        assertEquals(connection.profile()!!.serverId, connection.client()!!.serverId)
+        assertEquals("/subpath/rest/stream.view", Url(connection.client()!!.streamUrl("song")).encodedPath)
     }
 
     @Test
