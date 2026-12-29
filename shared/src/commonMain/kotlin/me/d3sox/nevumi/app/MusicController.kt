@@ -1,6 +1,7 @@
 package me.d3sox.nevumi.app
 
 import me.d3sox.nevumi.library.MusicLibrary
+import me.d3sox.nevumi.library.inLibrary
 import me.d3sox.nevumi.history.Listen
 import me.d3sox.nevumi.history.ListeningHistory
 import me.d3sox.nevumi.history.Scrobbling
@@ -25,6 +26,7 @@ import me.d3sox.nevumi.navidrome.ServerProfile
 import me.d3sox.nevumi.library.LocalSources
 import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.queue.QueueSection
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.d3sox.nevumi.downloads.OfflineMusic
@@ -251,6 +253,17 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
         val ids = libraryController.addMusic(emptyList(), listOf(libraryController.openedSong(uri)))
         if (ids.isEmpty()) error(getString(Res.string.open_unsupported))
         playTrack(ids.first(), ids, 0, contextName = getString(Res.string.open_queue_name)).join()
+    }
+    /** Shuffles every song in the library, once startup has loaded it. */
+    fun shuffleLibrary() = context.action(serialized = false) {
+        val ids = state.first { it.started && it.libraryReady }.tracks.filter { it.inLibrary }.map { it.id }
+        if (ids.isEmpty()) return@action
+        val index = shuffleStart(ids)
+        playTrack(ids[index], ids, index, getString(Res.string.songs), shuffleContext = true)
+    }
+    /** Continues the queue, once startup has restored it. */
+    fun resumeQueue() = context.action(serialized = false) {
+        if (state.first { it.started }.queue.currentEntryId != null) play()
     }
     fun dismissError(error: String) = context.dismissError(error)
     /** Tells the user that the library filters hide a song they asked to see. */

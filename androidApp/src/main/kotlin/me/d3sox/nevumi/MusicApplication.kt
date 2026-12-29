@@ -65,8 +65,6 @@ class MusicApplication : Application() {
         private set
     lateinit var crashLog: me.d3sox.nevumi.diagnostics.CrashLog
         private set
-    /** Launcher shortcut requests already handed to the controller; it outlives activities, so a restored request runs once. */
-    val dispatchedShortcuts = mutableSetOf<String>()
     private val visible = MutableStateFlow(false)
     val windowVisible = visible.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
