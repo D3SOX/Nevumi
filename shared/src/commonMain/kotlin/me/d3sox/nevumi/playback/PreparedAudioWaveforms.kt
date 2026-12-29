@@ -33,6 +33,8 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
     private val failed = mutableSetOf<TrackSource>()
     /** Kept apart from [completed], so that analyzing songs for a new feature does not make their waveforms look lost. */
     private val analyzed = mutableSetOf<TrackSource>()
+    /** Those of [analyzed] whose analysis failed, which a manual request tries again. */
+    private val unanalyzable = mutableSetOf<TrackSource>()
     // Sources already looked up on disk, so later passes do not probe them again.
     private val checked = mutableSetOf<TrackSource>()
     private data class Decoding(val source: TrackSource, val result: CompletableDeferred<List<Float>>)
@@ -47,10 +49,13 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
         combine(members, foreground, requested, paused) { pending, requests, manual, stopped ->
             Triple(pending, requests == 0 && !stopped && (pending.allowed || manual != null), manual)
         }.collectLatest { (pending, allowed, manual) ->
-            if (manual != null && manual !== lastManualRequest) { failed.clear(); lastManualRequest = manual }
+            if (manual != null && manual !== lastManualRequest) {
+                failed.clear(); analyzed -= unanalyzable; unanalyzable.clear()
+                lastManualRequest = manual
+            }
             if (withRhythms != pending.rhythms) {
                 withRhythms = pending.rhythms
-                analyzed.clear(); checked.clear()
+                failed.clear(); analyzed.clear(); unanalyzable.clear(); checked.clear()
             }
             // Check disk once per pass, then update counts in constant time as workers finish.
             for ((source, _) in pending.sources) {
@@ -148,7 +153,7 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
                 if (pending.rhythms) reader.rhythm(source, durationMs)
                 sounds?.prepare(source, durationMs)
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { }
+            catch (_: Exception) { unanalyzable += source }
             if (analyzed.add(source)) analyzedCount++
         }
     }

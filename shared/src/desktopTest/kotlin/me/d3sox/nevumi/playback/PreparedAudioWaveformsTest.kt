@@ -193,4 +193,30 @@ class PreparedAudioWaveformsTest {
             sources.forEach { assertNotNull(files.rhythm(it)) }
         } finally { prepared.close(); store.close(); directory.toFile().deleteRecursively() }
     }
+
+    @Test fun aSongThatFailedOnceIsTriedAgain() = runBlocking {
+        val source = TrackSource("song", SourceKind.LOCAL, "/song.flac")
+        var waveforms = 0
+        var rhythms = 0
+        val prepared = PreparedAudioWaveforms(object : AudioWaveforms {
+            override suspend fun load(source: TrackSource, durationMs: Long) = if (waveforms++ == 0) emptyList() else List(128) { .5f }
+            override suspend fun rhythm(source: TrackSource, durationMs: Long?): SongRhythm? {
+                if (durationMs != null) check(rhythms++ > 0) { "The storage was full" }
+                return null
+            }
+        }, idleDelayMs = 0, parallelism = 1)
+        suspend fun until(done: (WaveformPreparation) -> Boolean) = withTimeout(5_000) { prepared.preparation.first { !it.running && done(it) } }
+        try {
+            prepared.prepare(listOf(source to 1_000L), allowed = true)
+            until { it.failed == 1 }
+            // Automix needs the song's beat, which takes a waveform.
+            prepared.prepare(listOf(source to 1_000L), allowed = true, rhythms = true)
+            until { it.prepared == 1 && it.failed == 0 && it.analyzed == 1 }
+            assertEquals(1, rhythms)
+            prepared.prepareAll()
+            withTimeout(5_000) { while (rhythms < 2) delay(10) }
+            until { it.analyzed == 1 }
+            assertEquals(2, waveforms, "The finished waveform was prepared again")
+        } finally { prepared.close() }
+    }
 }
