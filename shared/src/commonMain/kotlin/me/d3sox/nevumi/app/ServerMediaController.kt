@@ -131,8 +131,19 @@ class ServerMediaController internal constructor(private val context: Controller
         mutableMedia.value = ServerMedia(serverId, false, stations, podcasts, newest, shares, roles, bookmarks,
             listOfNotNull(radioError, podcastError, shareError).firstOrNull())
         podcasts?.let { saveChannelCovers(client, it) }
-        if (podcasts.orEmpty().any { channel -> channel.episodes.any { it.status == PodcastStatus.DOWNLOADING } }) pollPodcasts()
+        if (podcasts.orEmpty().downloading()) pollPodcasts()
     }
+
+    /** Reads only the podcasts again, without showing the page as loading. */
+    private suspend fun reloadPodcasts(serverId: String) = loads.withLock {
+        val client = client()?.takeIf { it.serverId == serverId } ?: return@withLock
+        val podcasts = optional(null) { client.podcasts() }.first ?: return@withLock
+        val newest = optional(mutableMedia.value.newestEpisodes) { client.newestPodcasts(20, podcasts) }.first.orEmpty()
+        mutableMedia.update { if (it.serverId == serverId) it.copy(podcasts = podcasts, newestEpisodes = newest) else it }
+        saveChannelCovers(client, podcasts)
+    }
+
+    private fun List<PodcastChannel>.downloading() = any { channel -> channel.episodes.any { it.status == PodcastStatus.DOWNLOADING } }
 
     /** Asks the server again for its stations, podcasts and share links. */
     fun refresh() = context.action(serialized = false) { context.state.value.server?.serverId?.let { load(it) } }
@@ -158,13 +169,16 @@ class ServerMediaController internal constructor(private val context: Controller
     fun deleteStation(serverId: String?, id: String) = change(serverId) { it.deleteRadioStation(id) }
 
     /** Plays [station] with the other stations as the queue, so skipping changes the station. */
-    fun playStation(station: RadioStation): Job = context.action(serialized = false) {
-        val client = requireClient()
-        val stations = mutableMedia.value.stations.orEmpty().ifEmpty { listOf(station) }
-        val ids = libraryTracks(stations.map { radioTrack(client.serverId, it) })
-        val index = stations.indexOfFirst { it.id == station.id }.coerceAtLeast(0)
-        queueController.playTrack(ids[index], ids, index, getString(Res.string.radio_title),
-            origin = QueueOrigin(LibraryTab.HOME, RADIO_ORIGIN)).join()
+    fun playStation(station: RadioStation): Job {
+        val request = context.reservePlayRequest()
+        return context.action(serialized = false) {
+            val client = requireClient()
+            val stations = mutableMedia.value.stations.orEmpty().ifEmpty { listOf(station) }
+            val ids = libraryTracks(stations.map { radioTrack(client.serverId, it) })
+            val index = stations.indexOfFirst { it.id == station.id }.coerceAtLeast(0)
+            queueController.playTrack(ids[index], ids, index, getString(Res.string.radio_title),
+                origin = QueueOrigin(LibraryTab.HOME, RADIO_ORIGIN), request = request).join()
+        }
     }
 
     // The station's site names it under its title, such as in the queue.
@@ -181,19 +195,22 @@ class ServerMediaController internal constructor(private val context: Controller
         catch (slow: NavidromeRequestException) { if (!slow.connectionFailure || slow.unreachable) throw slow }
     }
     fun unsubscribe(serverId: String?, channelId: String) = change(serverId) { it.deletePodcastChannel(channelId) }
-    fun refreshPodcasts() = change(context.state.value.server?.serverId) { it.refreshPodcasts(); pollPodcasts() }
+    fun refreshPodcasts() = change(context.state.value.server?.serverId) { it.refreshPodcasts(); pollPodcasts(FEED_CHECK_POLLS) }
     fun downloadEpisode(serverId: String?, episodeId: String) = change(serverId) { it.downloadPodcastEpisode(episodeId); pollPodcasts() }
     fun deleteEpisode(serverId: String?, episodeId: String) = change(serverId) { it.deletePodcastEpisode(episodeId) }
 
-    /** Reads the podcasts again every few seconds while the server downloads episodes or checks feeds, for up to five minutes. */
-    private fun pollPodcasts() {
-        if (podcastPoll?.isActive == true) return
+    /**
+     * Reads the podcasts again every five seconds while the server downloads episodes, for up to five minutes. The server does not
+     * say when it finished checking the feeds, so a check asks for a fixed number of reads with [atLeast].
+     */
+    private fun pollPodcasts(atLeast: Int = 1) {
+        if (atLeast == 1 && podcastPoll?.isActive == true) return
+        podcastPoll?.cancel()
         podcastPoll = context.scope.launch {
-            repeat(60) {
+            repeat(60) { read ->
                 delay(5_000)
-                val serverId = context.state.value.server?.serverId ?: return@launch
-                load(serverId)
-                if (mutableMedia.value.podcasts.orEmpty().none { channel -> channel.episodes.any { it.status == PodcastStatus.DOWNLOADING } }) return@launch
+                reloadPodcasts(context.state.value.server?.serverId ?: return@launch)
+                if (read + 1 >= atLeast && !mutableMedia.value.podcasts.orEmpty().downloading()) return@launch
             }
         }
     }
@@ -202,18 +219,21 @@ class ServerMediaController internal constructor(private val context: Controller
      * Plays [episode] with the channel's other downloaded episodes after it, oldest first, from where it was left. An episode the
      * server has not downloaded cannot play yet.
      */
-    fun playEpisode(episode: PodcastEpisode): Job = context.action(serialized = false) {
-        require(episode.playable) { "Download this episode to the server first" }
-        val client = requireClient()
-        val channel = mutableMedia.value.podcasts.orEmpty().firstOrNull { it.id == episode.channelId }
-        val episodes = (channel?.episodes.orEmpty().filter { it.playable }.ifEmpty { listOf(episode) }).sortedBy { it.publishDate }
-        val ids = libraryTracks(episodes.map { episodeTrack(client.serverId, it, channel) })
-        val index = episodes.indexOfFirst { it.id == episode.id }.coerceAtLeast(0)
-        episode.coverArt?.let { cover -> saveCovers(client, ids, cover) }
-        queueController.playTrack(ids[index], ids, index, channel?.title ?: getString(Res.string.podcasts_title),
-            origin = QueueOrigin(LibraryTab.HOME, PODCAST_ORIGIN + episode.channelId)).join()
-        val resume = mutableMedia.value.bookmarks[episode.streamId] ?: 0
-        if (resume > 0 && context.state.value.playback.trackId == ids[index]) playback.seek(resume).join()
+    fun playEpisode(episode: PodcastEpisode): Job {
+        val request = context.reservePlayRequest()
+        return context.action(serialized = false) {
+            require(episode.playable) { "Download this episode to the server first" }
+            val client = requireClient()
+            val channel = mutableMedia.value.podcasts.orEmpty().firstOrNull { it.id == episode.channelId }
+            val episodes = (channel?.episodes.orEmpty().filter { it.playable }.ifEmpty { listOf(episode) }).sortedBy { it.publishDate }
+            val ids = libraryTracks(episodes.map { episodeTrack(client.serverId, it, channel) })
+            val index = episodes.indexOfFirst { it.id == episode.id }.coerceAtLeast(0)
+            episode.coverArt?.let { cover -> saveCovers(client, ids, cover) }
+            queueController.playTrack(ids[index], ids, index, channel?.title ?: getString(Res.string.podcasts_title),
+                origin = QueueOrigin(LibraryTab.HOME, PODCAST_ORIGIN + episode.channelId), request = request).join()
+            val resume = mutableMedia.value.bookmarks[episode.streamId] ?: 0
+            if (resume > 0 && request == context.playRequests && context.state.value.playback.trackId == ids[index]) playback.seek(resume).join()
+        }
     }
 
     private fun episodeTrack(serverId: String, episode: PodcastEpisode, channel: PodcastChannel?) =
@@ -223,13 +243,15 @@ class ServerMediaController internal constructor(private val context: Controller
 
     /**
      * Keeps each played episode's position as a server bookmark: when it pauses, every half minute while it plays, and when another
-     * song replaces it. A finished episode loses its bookmark, so it starts from the beginning next time.
+     * song replaces it. A finished episode, including one that faded into the next song, loses its bookmark, so it starts from the
+     * beginning next time.
      */
     private suspend fun followEpisodePositions() {
         var previous: PlaybackStatus? = null
         var savedAt = 0L
         val clock = kotlin.time.TimeSource.Monotonic.markNow()
-        context.state.map { it.playback }.distinctUntilChanged().collect { current ->
+        // A failed library lookup must not stop the collector, or no later position would be saved.
+        context.state.map { it.playback }.distinctUntilChanged().collect { current -> try {
             val last = previous
             previous = current
             if (last == null || last.trackId == null) return@collect
@@ -247,9 +269,12 @@ class ServerMediaController internal constructor(private val context: Controller
             val episode = track?.sources?.firstOrNull { it.kind == SourceKind.PODCAST } ?: return@collect
             savedAt = now
             val duration = status.durationMs.takeIf { it > 0 } ?: track.metadata.durationMs
-            val finished = status.ended || duration > 0 && status.positionMs >= duration - 15_000
+            // A fade starts earlier in the episode the faster it plays, so it can begin before the last 15 seconds.
+            val faded = changed && current.fadingOut?.entryId == last.entryId
+            val finished = status.ended || faded || duration > 0 && status.positionMs >= duration - 15_000
             savePosition(episode, if (finished) null else status.positionMs.takeIf { it >= 5_000 })
-        }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { } }
     }
 
     private fun resumeBookmark(status: PlaybackStatus) {
@@ -347,5 +372,10 @@ class ServerMediaController internal constructor(private val context: Controller
     }
 }
 
+/** How many five-second reads follow a check of the podcast feeds: about a minute, for servers that check them after they answer. */
+private const val FEED_CHECK_POLLS = 12
+
+internal const val CHANNEL_ARTWORK_PREFIX = "podcast-channel:"
+
 /** The artwork key of a podcast channel's cover. */
-internal fun channelArtworkKey(serverId: String, channelId: String) = "podcast-channel:$serverId:$channelId"
+internal fun channelArtworkKey(serverId: String, channelId: String) = "$CHANNEL_ARTWORK_PREFIX$serverId:$channelId"

@@ -126,6 +126,9 @@ class PlaybackController internal constructor(private val context: ControllerCon
                         val incoming = incomingPlayback
                         if (incoming != null && incoming.peerId == peerId && incoming.id == playback.id && !incoming.activated) try {
                             if (incoming.untouched()) restoreTransferredPlayback(incoming.previous)
+                        } catch (error: Exception) {
+                            rethrowCancellation(error)
+                            context.update { it.copy(error = error.message ?: "Operation failed") }
                         } finally { incomingPlayback = null }
                     }
                 }
@@ -522,7 +525,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
     }
 
     /** Empties the player, so it does not go on with a song the queue no longer holds; the next play loads the queue again. */
-    private suspend fun unloadQueue() {
+    internal suspend fun unloadQueue() {
         pause().join()
         engine.updateQueue(emptyList())
         queueLoaded = false

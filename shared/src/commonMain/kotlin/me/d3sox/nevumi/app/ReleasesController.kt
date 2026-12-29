@@ -54,11 +54,11 @@ class ReleasesController internal constructor(private val context: ControllerCon
     internal fun start() {
         val releases = releases ?: return
         context.scope.launch {
-            try { publish(releases) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { return@launch }
             while (true) {
-                refreshIfStale()
+                // One failed read must not end the checks; the next one tries again.
+                try { publish(releases); refreshIfStale() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { }
                 delay(CHECK_INTERVAL_MS)
             }
         }

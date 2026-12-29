@@ -157,7 +157,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
             .firstNotNullOfOrNull { waveforms?.rhythm(it) }
     }
     val serverController = ServerController(context, loader, playbackController, libraryController, library, queue, engine, navidrome,
-        serverFiles, serverChanges, artwork, offline, tunnel, networkAccess)
+        serverFiles, serverChanges, artwork, offline, tunnel, scrobbling, networkAccess)
     val historyController = HistoryController(context, listeningHistory, scrobbling)
     val spotifyController = SpotifyController(context, listeningHistory?.spotify)
     val playlistController = PlaylistController(context, serverController, library, playlists, artwork, navidrome, serverChanges, offline)
@@ -244,15 +244,21 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     fun updateLocalFolders(included: List<String>, excluded: List<String>) = libraryController.updateLocalFolders(included, excluded)
     fun importSource(location: String) = libraryController.importSource(location)
     /** Adds [folders] to the library, then plays [songs], which may live outside it. */
-    fun addMusic(folders: List<String>, songs: List<String>) = context.action(serialized = false) {
-        val ids = libraryController.addMusic(folders, songs)
-        if (ids.isNotEmpty()) playTrack(ids.first(), ids, 0, contextName = getString(Res.string.drop_queue_name)).join()
+    fun addMusic(folders: List<String>, songs: List<String>): kotlinx.coroutines.Job {
+        val request = context.reservePlayRequest()
+        return context.action(serialized = false) {
+            val ids = libraryController.addMusic(folders, songs)
+            if (ids.isNotEmpty()) queueController.playTrack(ids.first(), ids, 0, getString(Res.string.drop_queue_name), request = request).join()
+        }
     }
     /** Adds a song another app opened in Nevumi to the library, like a dropped song, and plays it. */
-    fun openSong(uri: String) = context.action(serialized = false) {
-        val ids = libraryController.addMusic(emptyList(), listOf(libraryController.openedSong(uri)))
-        if (ids.isEmpty()) error(getString(Res.string.open_unsupported))
-        playTrack(ids.first(), ids, 0, contextName = getString(Res.string.open_queue_name)).join()
+    fun openSong(uri: String): kotlinx.coroutines.Job {
+        val request = context.reservePlayRequest()
+        return context.action(serialized = false) {
+            val ids = libraryController.addMusic(emptyList(), listOf(libraryController.openedSong(uri)))
+            if (ids.isEmpty()) error(getString(Res.string.open_unsupported))
+            queueController.playTrack(ids.first(), ids, 0, getString(Res.string.open_queue_name), request = request).join()
+        }
     }
     /** Shuffles every song in the library, once startup has loaded it. */
     fun shuffleLibrary() = context.action(serialized = false) {
@@ -337,11 +343,11 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     fun playYouTube(track: me.d3sox.nevumi.youtube.YouTubeTrack, action: QueueAction? = null, page: me.d3sox.nevumi.youtube.YouTubeCollection? = null) =
         youTubeController.playYouTube(track, action, page)
     fun playYouTube(tracks: List<me.d3sox.nevumi.youtube.YouTubeTrack>, index: Int, name: String, shuffle: Boolean = false,
-        request: Long = youTubeController.reservePlayRequest(), page: me.d3sox.nevumi.youtube.YouTubeCollection? = null) =
+        request: Long = context.reservePlayRequest(), page: me.d3sox.nevumi.youtube.YouTubeCollection? = null) =
         youTubeController.playYouTube(tracks, index, name, shuffle, request, page)
     fun enqueueYouTube(tracks: List<me.d3sox.nevumi.youtube.YouTubeTrack>, action: QueueAction, page: me.d3sox.nevumi.youtube.YouTubeCollection? = null) =
         youTubeController.enqueueYouTube(tracks, action, page)
-    fun reservePlayRequest() = youTubeController.reservePlayRequest()
+    fun reservePlayRequest() = context.reservePlayRequest()
     fun playYouTube(collection: me.d3sox.nevumi.youtube.YouTubeCollection, shuffle: Boolean = false) = youTubeController.playYouTube(collection, shuffle)
     fun enqueueYouTube(collection: me.d3sox.nevumi.youtube.YouTubeCollection, action: QueueAction) = youTubeController.enqueueYouTube(collection, action)
     fun downloadFromYouTube(collection: me.d3sox.nevumi.youtube.YouTubeCollection, destination: me.d3sox.nevumi.youtube.YouTubeDestination,

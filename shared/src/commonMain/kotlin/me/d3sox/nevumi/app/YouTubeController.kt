@@ -143,7 +143,7 @@ class YouTubeController internal constructor(private val context: ControllerCont
      */
     fun playYouTube(track: YouTubeTrack, action: QueueAction? = null, page: YouTubeCollection? = null): kotlinx.coroutines.Job {
         // Numbered when tapped, so the order of the taps decides, not the order the lookups finish in.
-        val request = if (action == null) ++context.playRequests else 0
+        val request = if (action == null) context.reservePlayRequest() else 0
         return context.action(serialized = false) {
             requireEnabled()
             source().audio(track.videoId)
@@ -158,15 +158,13 @@ class YouTubeController internal constructor(private val context: ControllerCont
 
     private fun origin(page: YouTubeCollection?) = QueueOrigin(youTube = page)
 
-    /** Numbers a play choice when it is made, for a play that starts only after its songs load; any later choice wins over it. */
-    fun reservePlayRequest(): Long = ++context.playRequests
 
     /**
      * Plays [tracks], such as an album, starting at [index], or shuffled from any of them. Only the first song's audio is looked up
      * before it plays; the others are looked up when the player reaches them.
      */
     fun playYouTube(tracks: List<YouTubeTrack>, index: Int, name: String, shuffle: Boolean = false,
-        request: Long = reservePlayRequest(), page: YouTubeCollection? = null): kotlinx.coroutines.Job {
+        request: Long = context.reservePlayRequest(), page: YouTubeCollection? = null): kotlinx.coroutines.Job {
         return context.action(serialized = false) {
             requireEnabled()
             require(tracks.isNotEmpty()) { "There is nothing to play" }
@@ -212,7 +210,7 @@ class YouTubeController internal constructor(private val context: ControllerCont
 
     /** Plays the songs of [collection], such as an album shown as a card, loading its page first. */
     fun playYouTube(collection: YouTubeCollection, shuffle: Boolean = false): kotlinx.coroutines.Job {
-        val request = reservePlayRequest()
+        val request = context.reservePlayRequest()
         return context.action(serialized = false) {
             requireEnabled()
             val (name, tracks) = collectionTracks(collection)

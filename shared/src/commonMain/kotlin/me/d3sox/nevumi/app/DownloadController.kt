@@ -25,7 +25,12 @@ class DownloadController internal constructor(private val context: ControllerCon
                 context.operations.withLock {
                     // Byte progress only affects the UI; the player needs to hear about finished or evicted files.
                     val files = progress.filterValues { it.status == DownloadStatus.COMPLETE }.mapValues { it.value.path }
-                    if (playback.queueLoaded && files != completed) engine.updateQueue(playback.playableQueue(queue.snapshot()))
+                    // A queue that cannot be read or resolved now must not stop the downloads from showing.
+                    if (playback.queueLoaded && files != completed) try { engine.updateQueue(playback.playableQueue(queue.snapshot())) }
+                        catch (error: Exception) {
+                            rethrowCancellation(error)
+                            context.update { it.copy(error = error.message ?: "Operation failed") }
+                        }
                     completed = files
                     context.update { it.copy(downloads = progress) }
                 }

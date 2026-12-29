@@ -188,7 +188,7 @@ class SoundCloudController internal constructor(private val context: ControllerC
     /** Streams [tracks], such as the feed, starting at [index]. */
     fun playSoundCloud(tracks: List<SoundCloudTrack>, index: Int, name: String): kotlinx.coroutines.Job {
         // Numbered when tapped, so anything chosen while the songs load wins.
-        val request = ++context.playRequests
+        val request = context.reservePlayRequest()
         return context.action(serialized = false) {
             reachProfile()
             val songs = tracks.map { it.streamed() }

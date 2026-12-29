@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.artwork.ArtworkLibrary
 import me.d3sox.nevumi.downloads.OfflineMusic
+import me.d3sox.nevumi.history.Scrobbling
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.Track
@@ -54,7 +55,8 @@ class ServerController internal constructor(private val context: ControllerConte
     private val playback: PlaybackController, private val libraryController: LibraryController, private val library: MusicLibrary,
     private val queue: PlaybackQueue, private val engine: PlaybackEngine, private val navidrome: NavidromeConnection?,
     private val serverFiles: ServerFiles?, private val serverChanges: NavidromeChanges?, private val artwork: ArtworkLibrary?,
-    private val offline: OfflineMusic?, private val tunnel: Tunnel?, private val networkAccess: suspend (String) -> Unit) {
+    private val offline: OfflineMusic?, private val tunnel: Tunnel?, private val scrobbling: Scrobbling?,
+    private val networkAccess: suspend (String) -> Unit) {
     val serverFilesAvailable: Boolean get() = serverFiles != null
     private val serverImports = Mutex()
     private val serverRefreshJob = MutableStateFlow<Job?>(null)
@@ -145,6 +147,7 @@ class ServerController internal constructor(private val context: ControllerConte
         musicServerAccess(address)
         connection.connect(address, ServerCredentials(username, password))
         val client = requireNotNull(connection.client())
+        scrobbling?.serverSignedIn(client)
         importServer(client)
     }
 

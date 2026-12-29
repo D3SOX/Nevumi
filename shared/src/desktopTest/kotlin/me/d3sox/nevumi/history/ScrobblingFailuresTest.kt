@@ -6,8 +6,14 @@ import io.ktor.http.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.*
+import me.d3sox.nevumi.navidrome.NavidromeChanges
+import me.d3sox.nevumi.navidrome.NavidromeConnection
+import me.d3sox.nevumi.navidrome.ServerCredentials
+import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.playback.PlaybackStatus
+import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.security.CredentialVault
 import me.d3sox.nevumi.storage.MusicStore
 import me.d3sox.nevumi.storage.openMusicStore
@@ -55,6 +61,62 @@ class ScrobblingFailuresTest {
             val states = scrobbling.submissions().associate { it.profileId to it.state }
             assertEquals(mapOf(listenBrainz.id to ScrobbleState.CONFIRMED, lastFm.id to ScrobbleState.AUTHORIZATION), states)
             scrobbling.closeAndJoin()
+        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun aMissingSavedLoginAsksToReconnectTheAccount() = runBlocking {
+        val directory = Files.createTempDirectory("scrobbling-missing-credentials")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val http = HttpClient(MockEngine { error("Nothing can be sent without a login: ${it.url}") })
+        try {
+            val library = MusicLibrary(store)
+            val scrobbling = Scrobbling(store, library, http, vault, now = { 1_000 })
+            for ((service, address) in listOf(ScrobblingService.LISTENBRAINZ to "https://api.listenbrainz.org",
+                ScrobblingService.LASTFM to "https://ws.audioscrobbler.com/2.0/"))
+                store.put("scrobbling-profile:$service", "scrobbling-profiles", ScrobblingProfile(service.name, service, "fixture", address, 0))
+            recordQualifiedListen(store, library)
+            scrobbling.enqueueEligible()
+            scrobbling.runPending()
+            assertEquals(mapOf("LISTENBRAINZ" to "Reconnect your ListenBrainz account.", "LASTFM" to "Reconnect your Last.fm account."),
+                scrobbling.submissions().filter { it.state == ScrobbleState.AUTHORIZATION }.associate { it.profileId to it.error })
+            scrobbling.closeAndJoin()
+        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun signingInToTheMusicServerAgainSendsTheListensItRejected() = runBlocking {
+        val directory = Files.createTempDirectory("scrobbling-changed-password")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val rejected = java.util.concurrent.atomic.AtomicBoolean(false)
+        val http = HttpClient(MockEngine { request ->
+            respond(if (rejected.get() && request.url.encodedPath.endsWith("scrobble.view")) """{"subsonic-response":{"status":"failed","error":{"code":40}}}"""
+                else """{"subsonic-response":{"status":"ok"}}""", headers = jsonHeaders)
+        })
+        try {
+            val library = MusicLibrary(store)
+            val connection = NavidromeConnection(store, http, vault)
+            connection.connect("https://music.example.test", ServerCredentials("fixture", "old"))
+            val song = library.importTrack(TrackMetadata("Song", "Artist", durationMs = 180_000),
+                TrackSource("server:${connection.client()!!.serverId}:song", SourceKind.SERVER, "song"))
+            val scrobbling = Scrobbling(store, library, http, vault, navidrome = connection::client, now = { 1_000 })
+            scrobbling.configureNavidrome()
+            var elapsed = 0L
+            val history = ListeningHistory(store, library, wallClock = { 10_000 }, elapsedClock = { elapsed })
+            val playing = PlaybackStatus(song.id, playing = true, durationMs = 180_000, playbackId = "play")
+            history.record(playing); elapsed = 100_000; history.record(playing.copy(playing = false))
+            rejected.set(true)
+            scrobbling.enqueueEligible()
+            scrobbling.runPending()
+            assertEquals(ScrobbleState.AUTHORIZATION, scrobbling.submissions().single().state)
+
+            rejected.set(false)
+            val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), connection, scrobbling = scrobbling,
+                serverChanges = NavidromeChanges(store, library, client = connection::client))
+            try {
+                player.connectServer("https://music.example.test", "fixture", "new").join()
+                withTimeout(5_000) { while (scrobbling.submissions().single().state != ScrobbleState.CONFIRMED) delay(20) }
+            } finally { player.closeAndJoin() }
         } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
     }
 
