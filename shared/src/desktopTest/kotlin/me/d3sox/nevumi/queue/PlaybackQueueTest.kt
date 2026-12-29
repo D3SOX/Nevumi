@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.queue
 
+import me.d3sox.nevumi.testing.*
 import me.d3sox.nevumi.storage.openMusicStore
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
@@ -83,23 +84,19 @@ class PlaybackQueueTest {
     }
 
     @Test
-    fun insertingMultipleSongsPreservesTheirOrderAndPlayAfterUsesTheLastInsertedSong() = runBlocking {
-        val directory = Files.createTempDirectory("batch-queue")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        try {
-            val queue = PlaybackQueue(store)
-            queue.replace(listOf("current", "later"))
-            queue.setPosition(1_250)
-            val playing = queue.snapshot().currentEntryId
-            queue.enqueue(listOf("b", "c"), QueueAction.PLAY_NEXT)
-            queue.enqueue(listOf("d", "e"), QueueAction.PLAY_AFTER)
-            queue.enqueue(listOf("f", "g"), QueueAction.APPEND)
-            val snapshot = queue.snapshot()
-            assertEquals(listOf("current", "b", "c", "d", "e", "f", "g", "later"), snapshot.entries.map { it.trackId })
-            assertEquals(playing, snapshot.currentEntryId)
-            assertEquals(1_250L, snapshot.positionMs)
-            assertEquals(snapshot.entries.single { it.trackId == "g" }.id, snapshot.lastInsertedEntryId)
-        } finally { store.close(); directory.toFile().deleteRecursively() }
+    fun insertingMultipleSongsPreservesTheirOrderAndPlayAfterUsesTheLastInsertedSong() = withLibrary {
+        val queue = PlaybackQueue(store)
+        queue.replace(listOf("current", "later"))
+        queue.setPosition(1_250)
+        val playing = queue.snapshot().currentEntryId
+        queue.enqueue(listOf("b", "c"), QueueAction.PLAY_NEXT)
+        queue.enqueue(listOf("d", "e"), QueueAction.PLAY_AFTER)
+        queue.enqueue(listOf("f", "g"), QueueAction.APPEND)
+        val snapshot = queue.snapshot()
+        assertEquals(listOf("current", "b", "c", "d", "e", "f", "g", "later"), snapshot.entries.map { it.trackId })
+        assertEquals(playing, snapshot.currentEntryId)
+        assertEquals(1_250L, snapshot.positionMs)
+        assertEquals(snapshot.entries.single { it.trackId == "g" }.id, snapshot.lastInsertedEntryId)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.youtube
 
+import me.d3sox.nevumi.testing.*
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -44,25 +45,19 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class YouTubeDownloadsTest {
-    private val audio = Files.readAllBytes(Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/youtube-fragmented.m4a"))
+    private val audio = Files.readAllBytes(testAssets.resolve("youtube-fragmented.m4a"))
     private val track = YouTubeTrack("abcdefghijk", "One More Time", "Daft Punk", 3_000, song = true)
 
     /** Answers like YouTube: [audio] in byte ranges only, from addresses that [expired] rejects, once [gate] opens. */
     private class FakeYouTube(val audio: ByteArray, val failure: Exception? = null, val mimeType: String = "audio/mp4",
-        val gate: CompletableDeferred<Unit>? = null) : YouTubeSource {
+        val gate: CompletableDeferred<Unit>? = null) : EmptyYouTube() {
         val lookups = Collections.synchronizedList(mutableListOf<Boolean>())
-        override suspend fun search(query: String, kind: YouTubeSearchKind, continuation: YouTubeContinuation?) = YouTubePage(emptyList(), null)
-        override suspend fun browse(link: YouTubeLink) = YouTubeBrowsePage("")
-        override suspend fun page(videoId: String, kind: YouTubeCollectionKind): YouTubeCollection? = null
-        override suspend fun browseMore(continuation: YouTubeContinuation) = YouTubePage(emptyList(), null)
         override suspend fun audio(videoId: String, fresh: Boolean): YouTubeAudio {
             gate?.await()
             lookups += fresh
             failure?.let { throw it }
             return YouTubeAudio("https://media.test/${lookups.size}", mimeType, audio.size.toLong(), YouTubeDetails("Discovery", 2001))
         }
-        override fun playbackLocation(videoId: String) = "http://127.0.0.1/$videoId"
-        override suspend fun artwork(url: String) = ByteArray(0)
     }
 
     private class Fixture(val directory: Path, val downloads: YouTubeDownloads, val library: MusicLibrary, val requests: MutableList<String>,

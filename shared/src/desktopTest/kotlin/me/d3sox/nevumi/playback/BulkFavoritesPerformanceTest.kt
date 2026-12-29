@@ -1,22 +1,18 @@
 package me.d3sox.nevumi.playback
 
+import me.d3sox.nevumi.testing.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.navidrome.NavidromeChanges
 import me.d3sox.nevumi.queue.PlaybackQueue
-import me.d3sox.nevumi.storage.openMusicStore
-import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.*
 
 class BulkFavoritesPerformanceTest {
     @Test
-    fun addingClearingAndUndoingThousandsOfFavoritesBatchesDatabaseNotifications() = runBlocking {
-        val directory = Files.createTempDirectory("bulk-favorites")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
+    fun addingClearingAndUndoingThousandsOfFavoritesBatchesDatabaseNotifications() = withLibrary {
         val ids = store.transaction {
             (0 until 5_500).map { index -> library.importTrack(TrackMetadata("Song $index"),
                 TrackSource("server:test:$index", SourceKind.SERVER, "$index")).id }
@@ -28,7 +24,7 @@ class BulkFavoritesPerformanceTest {
             store.database.records().observeWrites("tracks").collect { notifications.incrementAndGet() }
         }
         try {
-            withTimeout(10_000) { controller.state.first { it.libraryReady } }
+            controller.awaitStartup()
             suspend fun change(favorite: Boolean) {
                 controller.setFavorite(ids, favorite).join()
                 assertNull(controller.state.value.error)
@@ -48,7 +44,6 @@ class BulkFavoritesPerformanceTest {
             assertEquals(5_501, changes.pendingCount(), "A rating must also reach the server")
         } finally {
             observer.cancelAndJoin(); controller.closeAndJoin(); changes.closeAndJoin()
-            store.close(); directory.toFile().deleteRecursively()
         }
     }
 }

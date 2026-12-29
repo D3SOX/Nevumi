@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.playback
 
+import me.d3sox.nevumi.testing.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -7,7 +8,6 @@ import kotlinx.coroutines.withTimeout
 import com.sun.net.httpserver.HttpServer
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -26,7 +26,7 @@ class LinuxPlaybackTest {
     fun theDefaultAudioOutputUsesTheSystemDeviceAndAdvancesPlayback() = runBlocking {
         MpvPlaybackEngine().use { engine ->
             engine.setVolume(0.0)
-            val source = Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets", "fixture.flac")
+            val source = testAssets.resolve("fixture.flac")
             engine.load(PlayableTrack("system-output", source.toString()))
             val loaded = withTimeout(5_000) { engine.status.first { it.error != null || it.playing && it.positionMs > 100 } }
             assertNull(loaded.error, "Default playback must use a real automatic output: ${loaded.error}")
@@ -38,7 +38,7 @@ class LinuxPlaybackTest {
     fun localFilesWithSpacesAccentsAndUriCharactersProduceAudibleSamples() = runBlocking {
         val directory = Files.createTempDirectory("nevumi-local-audio")
         try {
-            val fixture = Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets", "fixture.flac")
+            val fixture = testAssets.resolve("fixture.flac")
             val song = Files.copy(fixture, directory.resolve("ROSALÍA - A pale #1 100%.flac"))
             for ((index, location) in listOf(song.toString(), song.toUri().toString()).withIndex()) {
                 val output = directory.resolve("output-$index.wav")
@@ -57,8 +57,7 @@ class LinuxPlaybackTest {
     @Test
     fun pausingTheBufferedEndOfARepeatingSongKeepsItsPositionAndRemainingPlayCount() = runBlocking {
         MpvPlaybackEngine("null").use { engine ->
-            val source = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music", "Fixture Artist",
-                "Fixture Album", "01 Northern Light.flac").toString()
+            val source = northernLight.toString()
             engine.setRepeat(RepeatMode.ONE, 2)
             engine.load(PlayableTrack("loop-tail", source), positionMs = 2_600)
             val first = withTimeout(2_000) { engine.status.first { it.playing && it.positionMs >= 2_550 } }
@@ -86,8 +85,7 @@ class LinuxPlaybackTest {
     fun theBufferedTailOfASongRemainsPlayingAndCanBePausedBeforeItActuallyEnds() = runBlocking {
         val engine = MpvPlaybackEngine("null")
         try {
-            val source = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music", "Fixture Artist",
-                "Fixture Album", "01 Northern Light.flac").toString()
+            val source = northernLight.toString()
             engine.load(PlayableTrack("tail", source), positionMs = 2_600)
             withTimeout(2_000) { engine.status.first { it.playing && !it.ended && it.positionMs >= 2_550 } }
             engine.pause()
@@ -103,8 +101,7 @@ class LinuxPlaybackTest {
     @Test
     fun aPlaybackIdentitySurvivesPauseSeekAndQueueEditsButChangesForRepeatsAndTheNextEntry() = runBlocking {
         MpvPlaybackEngine(audioOutput = "null").use { engine ->
-            val audio = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac").toString()
+            val audio = northernLight.toString()
             val tracks = listOf(PlayableTrack("song", audio, entryId = "first"), PlayableTrack("song", audio, entryId = "next"))
             engine.loadQueue(tracks)
             val first = withTimeout(3_000) { engine.status.first { it.playing } }
@@ -136,8 +133,7 @@ class LinuxPlaybackTest {
     @Test
     fun repeatingTheWholeQueueReturnsToItsFirstOccurrenceAndCanBeTurnedOff() = runBlocking {
         MpvPlaybackEngine(audioOutput = "null").use { engine ->
-            val audio = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac").toString()
+            val audio = northernLight.toString()
             engine.setRepeat(RepeatMode.ALL)
             engine.loadQueue(listOf(PlayableTrack("song", audio, entryId = "first"),
                 PlayableTrack("song", audio, entryId = "last")), startIndex = 1, positionMs = 2_000)
@@ -156,8 +152,7 @@ class LinuxPlaybackTest {
     @Test
     fun repeatingOneSongKeepsTheSameOccurrenceAndTurningRepeatOffAdvancesTheQueue() = runBlocking {
         MpvPlaybackEngine(audioOutput = "null").use { engine ->
-            val audio = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac").toString()
+            val audio = northernLight.toString()
             engine.setRepeat(RepeatMode.ONE)
             engine.loadQueue(listOf(PlayableTrack("song", audio, entryId = "first"),
                 PlayableTrack("song", audio, entryId = "next")), positionMs = 2_000)
@@ -191,8 +186,7 @@ class LinuxPlaybackTest {
                 val failed = withTimeout(3_000) { engine.status.first { it.error != null } }
                 assertEquals("unreadable" to "unreadable-entry", failed.trackId to failed.entryId)
                 assertEquals(false, failed.playing)
-                val audio = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                    "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac").toString()
+                val audio = northernLight.toString()
                 engine.load(PlayableTrack("readable", audio, entryId = "readable-entry"))
                 val recovered = withTimeout(3_000) { engine.status.first { it.playing && it.positionMs > 50 } }
                 assertEquals("readable", recovered.trackId)
@@ -204,8 +198,7 @@ class LinuxPlaybackTest {
     @Test
     fun seekingDuringAnInitialPausedLoadUsesTheRequestedPlayheadAfterDecoding() = runBlocking {
         MpvPlaybackEngine(audioOutput = "null").use { engine ->
-            val audio = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac").toString()
+            val audio = northernLight.toString()
             engine.load(PlayableTrack("song", audio), play = false)
             engine.seek(1_500)
             val loaded = withTimeout(3_000) { engine.status.first { it.durationMs == 3_000L } }
@@ -217,8 +210,7 @@ class LinuxPlaybackTest {
     @Test
     fun playingImmediatelyAfterLoadingAPausedTrackStartsItWhenDecodingFinishes() = runBlocking {
         MpvPlaybackEngine(audioOutput = "null").use { engine ->
-            val audio = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac").toString()
+            val audio = northernLight.toString()
             engine.load(PlayableTrack("song", audio), play = false)
             engine.play()
             val loaded = withTimeout(3_000) { engine.status.first { it.durationMs == 3_000L } }
@@ -229,8 +221,7 @@ class LinuxPlaybackTest {
     @Test
     fun pausingImmediatelyAfterStartingALoadPreventsPlaybackWhenDecodingFinishes() = runBlocking {
         MpvPlaybackEngine(audioOutput = "null").use { engine ->
-            val audio = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac").toString()
+            val audio = northernLight.toString()
             engine.load(PlayableTrack("song", audio))
             engine.pause()
             val loaded = withTimeout(3_000) { engine.status.first { it.durationMs == 3_000L } }
@@ -241,8 +232,7 @@ class LinuxPlaybackTest {
     @Test
     fun editingTheQueuePreservesPausedAudioAndPlaysTheInsertedNextEntry() = runBlocking {
         MpvPlaybackEngine(audioOutput = "null").use { engine ->
-            val audio = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac").toString()
+            val audio = northernLight.toString()
             val first = PlayableTrack("song", audio, entryId = "first")
             val last = PlayableTrack("song", audio, entryId = "last")
             engine.loadQueue(listOf(first, last), positionMs = 2_000, play = false)
@@ -261,12 +251,9 @@ class LinuxPlaybackTest {
     fun advancingToAStalledStreamReportsBufferingInsteadOfPlaying() = runBlocking {
         // Ten seconds of a mono 16-bit sine; the server sends one and stalls, so mpv is still opening the stream.
         val rate = 44_100
-        val samples = rate * 10
-        val audio = java.nio.ByteBuffer.allocate(44 + samples * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray()).putInt(36 + samples * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
-                .putInt(rate).putInt(rate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(samples * 2)
-            repeat(samples) { putShort((sin(2 * PI * 440 * it / rate) * 8_000).toInt().toShort()) }
-        }.array()
+        val file = Files.createTempFile("nevumi-stalled", ".wav")
+        val audio = Files.readAllBytes(writeWav(file, rate * 10, rate) { sin(2 * PI * 440 * it / rate) * 0.25 })
+        Files.delete(file)
         val sent = 44 + rate * 2
         val release = CountDownLatch(1)
         val server = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0).apply {
@@ -285,7 +272,7 @@ class LinuxPlaybackTest {
         }
         try {
             MpvPlaybackEngine("null").use { engine ->
-                val local = Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets", "fixture.flac").toString()
+                val local = testAssets.resolve("fixture.flac").toString()
                 engine.loadQueue(listOf(PlayableTrack("local", local, entryId = "local"),
                     PlayableTrack("stream", "http://127.0.0.1:${server.address.port}/song.wav", entryId = "stream")), positionMs = 2_700)
                 withTimeout(5_000) { engine.status.first { it.entryId == "stream" } }

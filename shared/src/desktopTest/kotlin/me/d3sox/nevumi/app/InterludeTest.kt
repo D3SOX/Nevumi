@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.app
 
+import me.d3sox.nevumi.testing.*
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.playback.CrossfadePlaybackEngine
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
@@ -27,7 +28,7 @@ class InterludeTest {
         directory = Files.createTempDirectory("interlude")
         val store = openMusicStore(directory.resolve("library.db").toString())
         val library = MusicLibrary(store)
-        val audio = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.flac")
+        val audio = testAssets.resolve("fixture.flac")
         val songs = (0..4).map { library.importTrack(TrackMetadata("Song $it"),
             TrackSource("local:$it", SourceKind.LOCAL, Files.copy(audio, directory.resolve("$it.flac")).toString())) }
         val vault = object : CredentialVault {
@@ -44,7 +45,7 @@ class InterludeTest {
         val player = MusicController(library, PlaybackQueue(store), CrossfadePlaybackEngine { MpvPlaybackEngine("null") }, preferences = MusicPreferences(store),
             pairedDevices = devices)
         try {
-            withTimeout(3_000) { player.state.first { it.started } }
+            player.awaitStartup()
             player.updatePreferences { it.copy(confirmNextUpInterruption = true) }.join()
             // A second queue on the same store sees what an app killed at that moment would start with.
             test(player, PlaybackQueue(store), songs)

@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.playback
 
+import me.d3sox.nevumi.testing.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -16,15 +17,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.nio.file.Path
 import java.nio.file.Files
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.*
 
 class CrossfadeQueueTest {
-    private val audio = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music", "Fixture Artist",
-        "Fixture Album", "01 Northern Light.flac").toString()
+    private val audio = northernLight.toString()
 
     @Test fun disablingGaplessKeepsTheCurrentPositionAndAdvancesRepeatedQueueEntries() = runBlocking {
         val engine = CrossfadePlaybackEngine { MpvPlaybackEngine("null") }
@@ -71,13 +69,7 @@ class CrossfadeQueueTest {
         val engine = CrossfadePlaybackEngine { MpvPlaybackEngine("null") }
         try {
             val tracks = listOf(3, 1, 3).mapIndexed { index, seconds ->
-                val frames = 8_000 * seconds
-                val wave = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN)
-                wave.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVEfmt ".toByteArray())
-                    .putInt(16).putShort(1).putShort(1).putInt(8_000).putInt(16_000).putShort(2).putShort(16)
-                    .put("data".toByteArray()).putInt(frames * 2)
-                val file = directory.resolve("short-$index.wav")
-                Files.write(file, wave.array())
+                val file = writeWav(directory.resolve("short-$index.wav"), 8_000 * seconds)
                 PlayableTrack("song-$index", file.toString())
             }
             engine.setCrossfadeDuration(12_000)
@@ -91,18 +83,6 @@ class CrossfadeQueueTest {
         } finally { engine.close(); directory.toFile().deleteRecursively() }
     }
 
-    /** Two silent three-second songs; the tests decide through injected edges where their sound is. */
-    private fun threeSecondSongs(directory: java.nio.file.Path) = (0..1).map { index ->
-        val frames = 8_000 * 3
-        val wave = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN)
-        wave.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVEfmt ".toByteArray())
-            .putInt(16).putShort(1).putShort(1).putInt(8_000).putInt(16_000).putShort(2).putShort(16)
-            .put("data".toByteArray()).putInt(frames * 2)
-        val file = directory.resolve("song-$index.wav")
-        Files.write(file, wave.array())
-        PlayableTrack("song-$index", file.toString())
-    }
-
     /** The first status in which [track] fades in. It runs unconfined to see every update, as a slow machine could miss a short fade otherwise. */
     private suspend fun switchTo(engine: PlaybackEngine, track: PlayableTrack) = withContext(Dispatchers.Unconfined) {
         withTimeout(5_000) { engine.status.first { it.entryId == track.entryId && it.fadingOut != null } }
@@ -111,7 +91,7 @@ class CrossfadeQueueTest {
     @Test
     fun anIncomingSongWithALongLeadingSilenceGetsAFadeThatFitsItsSound() = runBlocking {
         val directory = Files.createTempDirectory("nevumi-silent-intro")
-        val tracks = threeSecondSongs(directory)
+        val tracks = silentSongs(directory, 2, 3)
         // Only the last half second of the incoming song has sound, far less than the crossfade.
         val engine = CrossfadePlaybackEngine({ track -> if (track == tracks[1]) SoundEdges(2_500, 3_000) else null }) {
             MpvPlaybackEngine("null")
@@ -135,7 +115,7 @@ class CrossfadeQueueTest {
     @Test
     fun aSlowSoundEdgeLookupDoesNotHoldUpPlayback() = runBlocking {
         val directory = Files.createTempDirectory("nevumi-slow-edges")
-        val tracks = threeSecondSongs(directory)
+        val tracks = silentSongs(directory, 2, 3)
         /** How long the queue takes to play, and then to pause, with the given edge lookup. */
         suspend fun respond(lookup: suspend (PlayableTrack) -> SoundEdges?): Long {
             val engine = CrossfadePlaybackEngine(lookup) { MpvPlaybackEngine("null") }
@@ -160,7 +140,7 @@ class CrossfadeQueueTest {
     @Test
     fun anOutgoingSongWithLittleSoundGetsAFadeThatFitsItsSound() = runBlocking {
         val directory = Files.createTempDirectory("nevumi-short-sound")
-        val tracks = threeSecondSongs(directory)
+        val tracks = silentSongs(directory, 2, 3)
         // Only half a second of the outgoing song has sound, far less than the crossfade or half its file.
         val engine = CrossfadePlaybackEngine({ track -> if (track == tracks[0]) SoundEdges(1_500, 2_000) else null }) {
             MpvPlaybackEngine("null")
@@ -277,14 +257,7 @@ class CrossfadeQueueTest {
 
     /** Silent songs of [seconds]; the tests say through injected rhythms where their beats are. */
     private fun silentSongs(directory: Path, count: Int, seconds: Int) = (0 until count).map { index ->
-        val frames = 8_000 * seconds
-        val wave = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN)
-        wave.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVEfmt ".toByteArray())
-            .putInt(16).putShort(1).putShort(1).putInt(8_000).putInt(16_000).putShort(2).putShort(16)
-            .put("data".toByteArray()).putInt(frames * 2)
-        val file = directory.resolve("silent-$index.wav")
-        Files.write(file, wave.array())
-        PlayableTrack("song-$index", file.toString())
+        PlayableTrack("song-$index", writeWav(directory.resolve("silent-$index.wav"), 8_000 * seconds).toString())
     }
 
     /** 72 beats at 120 BPM, so a mix of 16 beats lasts from 28 to 36 seconds. */
