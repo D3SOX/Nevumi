@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.navidrome.NavidromeClient
 import me.d3sox.nevumi.navidrome.NavidromeConnection
@@ -78,15 +77,13 @@ class ServerQueueController internal constructor(private val context: Controller
         if (remote == null) return
         val offer = connection.serverId to remote
         if (engine.status.value.playWhenReady || offer == offered ||
-            remote.copy(changedBy = "") == attempt { navidrome?.uploadedPlayQueue(connection.serverId) }) return
+            remote.copy(changedBy = "") == orNull { navidrome?.uploadedPlayQueue(connection.serverId) }) return
         val tracks = context.state.value.tracks
-        val songs = serverSongs(tracks, connection.serverId)
-        val trackId = songs[remote.currentId] ?: return
+        val title = librarySongs(tracks, connection.serverId)[remote.currentId]?.metadata?.title ?: return
         val local = localQueue(queue.stored(), tracks, connection.serverId)
         if (local != null && local.songIds == remote.songIds && local.currentId == remote.currentId &&
             abs(local.positionMs - remote.positionMs) < SAME_POSITION_MS) return
         offered = offer
-        val title = tracks.first { it.id == trackId }.metadata.title
         val notice = ActionNotice(if (remote.changedBy.isBlank()) Res.string.notice_continue_server_queue else Res.string.notice_continue_queue_from,
             arguments = listOfNotNull(title, remote.changedBy.ifBlank { null }), play = { resume(remote, connection.serverId) })
         // Notices are not replayed, and Android can start the app for its playback service before any window collects them.
@@ -99,17 +96,16 @@ class ServerQueueController internal constructor(private val context: Controller
 
     private fun resume(remote: ServerPlayQueue, serverId: String): Job = context.also { it.playRequests++ }.action {
         if (context.state.value.server?.serverId != serverId || navidrome?.profile()?.serverId != serverId) return@action
-        val songs = serverSongs(context.state.value.tracks, serverId)
+        val songs = librarySongs(context.state.value.tracks, serverId)
         val available = remote.songIds.filter { it in songs }
         val index = available.indexOf(remote.currentId)
         require(index >= 0) { "The song to continue is no longer in your library" }
         playback.discardIncomingPlayback()
         playback.failedSources.clear()
         context.update { it.copy(error = null) }
-        queue.replace(available.map { songs.getValue(it) }, index, remote.changedBy.ifBlank { "Music server" })
+        queue.replace(available.map { songs.getValue(it).id }, index, remote.changedBy.ifBlank { "Music server" })
         queue.setPosition(remote.positionMs)
         playback.loadSnapshot(queue.snapshot())
-        playback.queueLoaded = true
     }
 
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
@@ -131,23 +127,19 @@ class ServerQueueController internal constructor(private val context: Controller
         // A server that could not be read yet, such as one unreachable at startup, is read now; the next change uploads.
         if (checkedServer != connection.serverId) return check(force = true)
         val local = localQueue(queue.stored(), context.state.value.tracks, connection.serverId) ?: return
-        if (local == attempt { navidrome?.uploadedPlayQueue(connection.serverId) }) return
-        if (attempt { connection.savePlayQueue(local) } != null) attempt { navidrome?.rememberUploadedPlayQueue(connection.serverId, local) }
+        if (local == orNull { navidrome?.uploadedPlayQueue(connection.serverId) }) return
+        if (orNull { connection.savePlayQueue(local) } != null) orNull { navidrome?.rememberUploadedPlayQueue(connection.serverId, local) }
     }
 
     private fun localQueue(snapshot: QueueSnapshot, tracks: List<Track>, serverId: String): ServerPlayQueue? {
         val status = engine.status.value
         val positionMs = if (status.entryId != null && status.entryId == snapshot.currentEntryId) status.positionMs else snapshot.positionMs
-        val songs = tracks.associate { track -> track.id to track.serverSongId(serverId) }
+        val songs = tracks.associate { track -> track.id to track.sources.firstNotNullOfOrNull { it.serverSongId(serverId) } }
         return snapshot.serverPlayQueue(positionMs) { songs[it] }
     }
 
-    private suspend fun connection(): NavidromeClient? = attempt { navidrome?.client() }
-
-    /** Sync runs in the background, so a failure waits for the next change instead of interrupting the user. */
-    private suspend fun <T> attempt(block: suspend () -> T?): T? = try { block() }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { null }
+    // Sync runs in the background, so a failure waits for the next change instead of interrupting the user.
+    private suspend fun connection(): NavidromeClient? = orNull { navidrome?.client() }
 
     private companion object {
         val CHECK_INTERVAL = 30.seconds
@@ -155,14 +147,6 @@ class ServerQueueController internal constructor(private val context: Controller
         const val UPLOAD_DELAY_MS = 3_000L
         const val UPLOAD_INTERVAL_MS = 60_000L
     }
-}
-
-private fun Track.serverSongId(serverId: String): String? =
-    sources.firstOrNull { it.kind == SourceKind.SERVER && it.id.startsWith("server:$serverId:") }?.location
-
-/** Maps the server's song IDs to the library tracks that hold them. */
-private fun serverSongs(tracks: List<Track>, serverId: String): Map<String, String> = buildMap {
-    for (track in tracks) track.serverSongId(serverId)?.let { putIfAbsent(it, track.id) }
 }
 
 /** Server queues travel in a request URL, which proxies limit to a few kilobytes. */

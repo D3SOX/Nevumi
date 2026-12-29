@@ -1,6 +1,5 @@
 package me.d3sox.nevumi.app
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -35,6 +34,7 @@ import me.d3sox.nevumi.library.TrackSource
 import me.d3sox.nevumi.queue.QueueEntry
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
+import me.d3sox.nevumi.settings.MusicSettings
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.settings.bitPerfect
 import me.d3sox.nevumi.settings.forEngine
@@ -79,6 +79,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
     private var positionCheckpointAt = -POSITION_CHECKPOINT_MS
     /** Whether the engine holds the queue; until it does, a transport request loads the queue first. */
     internal var queueLoaded = false
+        private set
     /** Sources that failed per queue entry; they are left out until the song is chosen again. */
     internal val failedSources = mutableMapOf<String, MutableSet<String>>()
     /** Queued songs as last resolved, so the playing one stays in queue updates while its source cannot be resolved, such as during a network drop. */
@@ -90,9 +91,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
             context.state.map { state -> if (state.downloadNetwork.metered) state.preferences.meteredStreamBitRate else state.preferences.streamBitRate }
                 .distinctUntilChanged().drop(1).collect {
                     // A song that cannot resolve now, such as a YouTube stream, must not end the refreshes that follow.
-                    try { context.operations.withLock { if (queueLoaded) engine.updateQueue(playableQueue(queue.snapshot())) } }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { }
+                    orNull { context.operations.withLock { syncPlayer() } }
                 }
         }
         pairedDevices?.setPlaybackReceiver(object : PlaybackReceiver {
@@ -276,7 +275,6 @@ class PlaybackController internal constructor(private val context: ControllerCon
             if (playback.error != null) snapshot.currentEntryId?.let { failedSources.remove(it) }
             context.update { it.copy(error = null) }
             loadSnapshot(snapshot)
-            queueLoaded = true
         } else transport.withLock {
             if (transportIntent.value.play) engine.play()
             context.update { it.copy(playback = engine.status.value) }
@@ -365,10 +363,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
             if (destination in snapshot.entries.indices) {
                 require(playable(destination)) { "No upcoming song has an available audio source" }
                 queue.select(snapshot.entries[destination].id)
-                val selected = queue.snapshot()
-                loadSnapshot(selected, play = playing)
-                queueLoaded = true
-                context.update { it.copy(queue = selected) }
+                loadSnapshot(queue.snapshot(), play = playing)
             } else require(passed == 0) { "No upcoming song has an available audio source" }
         }
     }
@@ -571,30 +566,37 @@ class PlaybackController internal constructor(private val context: ControllerCon
         return incoming.previous.playWhenReady && transportIntent.value.revision == incoming.revision
     }
 
-    /** Applies the saved playback settings to the engine at startup. */
-    internal suspend fun applyPreferences() {
-        if (preferences != null) {
-            val settings = context.state.value.preferences.forEngine(engine.supportsBitPerfectOutput)
-            engine.setBitPerfectOutput(settings.bitPerfectOutput)
-            engine.setSpeed(settings.speed)
-            engine.setPitch(settings.pitch)
-            engine.setAudioEffects(settings.audioEffects)
-            engine.setCrossfadeDuration(settings.crossfadeDurationMs)
-            engine.setGaplessPlayback(settings.gaplessPlayback)
-            engine.setAutomix(settings.automix)
-            engine.setReplayGain(settings.replayGain)
-            engine.setPlayPauseFade(settings.fadePlayPause)
-            engine.setSkipSilence(settings.skipSilence)
+    /** Applies the playback settings to the engine: all of them at startup, or those that differ from the [previous] settings. */
+    internal suspend fun applyPreferences(previous: MusicSettings? = null) {
+        if (preferences == null) return
+        val settings = context.state.value.preferences.forEngine(engine.supportsBitPerfectOutput)
+        val applied = previous?.forEngine(engine.supportsBitPerfectOutput)
+        suspend fun <T> send(setting: (MusicSettings) -> T, to: suspend (T) -> Unit) {
+            if (applied == null || setting(settings) != setting(applied)) to(setting(settings))
         }
+        // Bit-perfect output starts before the neutral values reach the engine and stops before the listener's return, so a
+        // setting the engine rejects can't keep it on.
+        send({ it.bitPerfectOutput }) { engine.setBitPerfectOutput(it) }
+        send({ it.speed }) { engine.setSpeed(it) }
+        send({ it.pitch }) { engine.setPitch(it) }
+        send({ it.audioEffects }) { engine.setAudioEffects(it) }
+        send({ it.crossfadeDurationMs }) { engine.setCrossfadeDuration(it) }
+        send({ it.gaplessPlayback }) { engine.setGaplessPlayback(it) }
+        send({ it.automix }) { engine.setAutomix(it) }
+        send({ it.replayGain }) { engine.setReplayGain(it) }
+        send({ it.fadePlayPause }) { engine.setPlayPauseFade(it) }
+        send({ it.skipSilence }) { engine.setSkipSilence(it) }
     }
 
     /** Loads the persisted queue paused at startup, so the player shows the last song. */
     internal suspend fun loadPersistedQueue() {
         val saved = queue.snapshot()
-        if (saved.currentIndex >= 0 && !queueLoaded) {
-            loadSnapshot(saved, play = false)
-            queueLoaded = true
-        }
+        if (saved.currentIndex >= 0 && !queueLoaded) loadSnapshot(saved, play = false)
+    }
+
+    /** Hands the changed queue to the player, unless it does not hold one yet. */
+    internal suspend fun syncPlayer(snapshot: QueueSnapshot? = null) {
+        if (queueLoaded) engine.updateQueue(playableQueue(snapshot ?: queue.snapshot()))
     }
 
     /**
@@ -632,9 +634,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
         suspend fun connection(): NavidromeClient? {
             if (!checked) {
                 checked = true
-                connection = try { navidrome?.client() }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { null }
+                connection = orNull { navidrome?.client() }
             }
             return connection
         }
@@ -670,9 +670,8 @@ class PlaybackController internal constructor(private val context: ControllerCon
      */
     private suspend fun soundCloudStreams(track: Track): Map<String, String> = buildMap {
         track.sources.filter { it.kind == SourceKind.SOUNDCLOUD }.forEach { source ->
-            try { soundCloud?.streamUrl(source.location)?.let { put(source.id, it) } }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { /* Another source may play instead. */ }
+            // Another source may play instead of one that fails here.
+            orNull { soundCloud?.streamUrl(source.location) }?.let { put(source.id, it) }
         }
     }
 

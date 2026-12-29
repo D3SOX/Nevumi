@@ -39,9 +39,9 @@ class MusicLibraryTest {
             }
             library.setRating(songs[0].id, 4); library.setRating(songs[1].id, 5)
             library.setFavorite(songs[0].id, true)
-            assertEquals(listOf(songs[1].id, songs[0].id), library.tracks(LibraryQuery(ratingFrom = 4, sort = LibrarySort.RATING)).map { it.id })
-            assertEquals(listOf(songs[0].id), library.tracks(LibraryQuery(ratingFrom = 4, favoritesOnly = true)).map { it.id })
-            assertEquals(listOf(songs[2].id), library.tracks(LibraryQuery(ratingTo = 0)).map { it.id })
+            assertEquals(listOf(songs[1].id, songs[0].id), filterTracks(library.tracks(), LibraryQuery(ratingFrom = 4, sort = LibrarySort.RATING)).map { it.id })
+            assertEquals(listOf(songs[0].id), filterTracks(library.tracks(), LibraryQuery(ratingFrom = 4, favoritesOnly = true)).map { it.id })
+            assertEquals(listOf(songs[2].id), filterTracks(library.tracks(), LibraryQuery(ratingTo = 0)).map { it.id })
             assertFailsWith<IllegalArgumentException> { LibraryQuery(ratingFrom = 6) }
             assertFailsWith<IllegalArgumentException> { LibraryQuery(ratingFrom = 5, ratingTo = 4) }
             Unit
@@ -124,7 +124,7 @@ class MusicLibraryTest {
             val library = MusicLibrary(store)
             val song = library.importTrack(TrackMetadata("Northern Light", "Fixture Artist", "Fixture Album",
                 genres = listOf("Ambient"), albumArtist = "Various Artists"), TrackSource("local", SourceKind.LOCAL, "/music/song.flac"))
-            assertEquals(listOf(song.id), library.tracks(LibraryQuery(artist = "fixture artist", album = "fixture album",
+            assertEquals(listOf(song.id), filterTracks(library.tracks(), LibraryQuery(artist = "fixture artist", album = "fixture album",
                 albumArtist = "various artists", genre = "ambient")).map { it.id })
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
@@ -144,8 +144,8 @@ class MusicLibraryTest {
             library.importTrack(metadata.copy(title = "Z second matching"), TrackSource("second", SourceKind.LOCAL, "/music/evening/second.flac"))
             val query = LibraryQuery(folder = "/music/evening", yearFrom = 2020, yearTo = 2025,
                 durationFromMs = 60_000, durationToMs = 240_000, availableOnly = true, limit = 1)
-            assertEquals(listOf(expected.id), library.tracks(query).map { it.id })
-            assertEquals(2, library.tracks(query.copy(limit = null)).size)
+            assertEquals(listOf(expected.id), filterTracks(library.tracks(), query).map { it.id })
+            assertEquals(2, filterTracks(library.tracks(), query.copy(limit = null)).size)
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
 
@@ -333,7 +333,7 @@ class MusicLibraryTest {
             kotlinx.coroutines.delay(20)
             val second = library.importTrack(TrackMetadata("Night Walk"), TrackSource("second", SourceKind.SERVER, "opaque-second"))
             library.importTrack(TrackMetadata("Northern Light (edited)"), source)
-            assertEquals(listOf(second.id, first.id), library.tracks(LibraryQuery(sort = LibrarySort.RECENT)).map { it.id })
+            assertEquals(listOf(second.id, first.id), filterTracks(library.tracks(), LibraryQuery(sort = LibrarySort.RECENT)).map { it.id })
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
 
@@ -354,7 +354,7 @@ class MusicLibraryTest {
             store.close()
             val reopened = openMusicStore(database)
             try {
-                val matches = MusicLibrary(reopened).tracks(LibraryQuery(album = "Evening", albumArtist = "Fixture Artist",
+                val matches = filterTracks(MusicLibrary(reopened).tracks(), LibraryQuery(album = "Evening", albumArtist = "Fixture Artist",
                     genre = "Electronic", favoritesOnly = true, text = "northern"))
                 assertEquals(listOf(wanted.id), matches.map { it.id })
             } finally { reopened.close() }
@@ -374,7 +374,7 @@ class MusicLibraryTest {
             library.importTrack(TrackMetadata("Night Walk"),
                 TrackSource("server-night", SourceKind.SERVER, "opaque-night"))
 
-            assertEquals(setOf(original.id, live.id), library.tracks("northern").map { it.id }.toSet())
+            assertEquals(setOf(original.id, live.id), filterTracks(library.tracks(), LibraryQuery("northern")).map { it.id }.toSet())
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
 

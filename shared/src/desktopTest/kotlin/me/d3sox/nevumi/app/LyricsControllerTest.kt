@@ -44,7 +44,6 @@ class LyricsControllerTest {
         suspend fun awaitCalls(count: Int) = withTimeout(3_000) { while (calls.size < count) delay(10) }
         try {
             withTimeout(3_000) { player.state.first { it.libraryReady } }
-            assertTrue(player.lyricsController.available)
             assertEquals(LyricsState.None, withTimeout(3_000) { player.lyricsController.lyrics.first { it == LyricsState.None } })
             player.playTrack(songs[0].id).join()
             withTimeout(3_000) { player.lyricsController.lyrics.first { it == LyricsState.Loading } }

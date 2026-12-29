@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
@@ -20,14 +19,12 @@ import kotlin.uuid.Uuid
 import kotlin.math.abs
 import me.d3sox.nevumi.queue.remapQueueTracks
 import me.d3sox.nevumi.playlists.remapPlaylistTracks
-import me.d3sox.nevumi.playlists.playlistedTrackIds
 import me.d3sox.nevumi.downloads.remapDownloadedTrack
 import me.d3sox.nevumi.downloads.DownloadStatus
 import me.d3sox.nevumi.history.remapListeningHistory
 import me.d3sox.nevumi.sftp.remapServerUploads
-import me.d3sox.nevumi.history.Listen
+import me.d3sox.nevumi.storage.decodedRecords
 import me.d3sox.nevumi.history.ListeningStatistics
-import me.d3sox.nevumi.history.listeningStatistics
 
 @Serializable
 data class TrackMetadata(
@@ -147,42 +144,17 @@ fun filterTracks(tracks: List<Track>, query: LibraryQuery, statistics: Map<Strin
     }
 }
 
-class MusicLibrary(private val store: MusicStore) {
-    private val decoded = kotlinx.coroutines.sync.Mutex()
-    private var loaded = false
-    private var cachedRevision: Long? = null
-    private var cachedDeletions: Long? = null
-    private val cachedByKey = HashMap<String, Track>()
-    private var cachedTracks = emptyList<Track>()
-    /** Every track, re-read only after a write to a track record; the revision check costs one indexed row. */
-    private suspend fun loadTracks(): List<Track> = decoded.withLock { loadTracksLocked() }
+class MusicLibrary(internal val store: MusicStore) {
+    private val decoding = kotlinx.coroutines.sync.Mutex()
+    private val decoded = decodedRecords<Track>(store.json)
+    private var unsorted = emptyList<Track>()
+    private var sorted = emptyList<Track>()
 
-    /**
-     * After the first read only the records written since the cached revision are read and decoded, and the keys only when
-     * something was deleted. One favorite or rating used to reread and compare every track record of a large library.
-     */
-    private suspend fun loadTracksLocked(): List<Track> {
-        val revision = store.revision("tracks")
-        if (loaded && revision == cachedRevision) return cachedTracks
-        val deletions = store.revision("deleted:tracks")
-        val since = cachedRevision
-        val records = store.database.records()
-        val incremental = loaded && since != null
-        // A read canceled halfway leaves the cache partly updated, so it counts as unloaded until the read completes.
-        loaded = false
-        if (incremental && since != null) {
-            for (record in records.changedSince("tracks", since)) cachedByKey[record.key] = store.json.decodeFromString<Track>(record.value)
-            if (deletions != cachedDeletions) cachedByKey.keys.retainAll(records.keys("tracks").toHashSet())
-        } else {
-            cachedByKey.clear()
-            for (record in records.list("tracks")) cachedByKey[record.key] = store.json.decodeFromString<Track>(record.value)
-        }
-        cachedTracks = filterTracks(cachedByKey.values.toList(), LibraryQuery())
-        cachedRevision = revision
-        cachedDeletions = deletions
-        // A transaction may roll back after this read, so its result is checked against the store again outside it.
-        loaded = !store.inTransaction()
-        return cachedTracks
+    /** Every track, sorted by title. Only tracks written since the last read are decoded again. */
+    suspend fun tracks(): List<Track> = decoding.withLock {
+        val tracks = decoded.read(store, "tracks")
+        if (tracks !== unsorted) { sorted = filterTracks(tracks, LibraryQuery()); unsorted = tracks }
+        sorted
     }
     internal suspend fun localFolderRules(): LocalFolderRules {
         val settings = store.read<me.d3sox.nevumi.settings.MusicSettings>("settings:music")
@@ -193,8 +165,8 @@ class MusicLibrary(private val store: MusicStore) {
      * The library after each change to a track, at most ten times a second while a scan writes continuously. A large library, which
      * takes longer to read and sort than a song takes to scan, comes less often, so that most of the time is left for the scan.
      */
-    fun observe(): Flow<List<Track>> = store.database.records().observeRevision("tracks").distinctUntilChanged().conflate().transform {
-        val (tracks, cost) = measureTimedValue { loadTracks() }
+    fun observe(): Flow<List<Track>> = store.database.records().observeRevision("tracks").conflate().transform {
+        val (tracks, cost) = measureTimedValue { tracks() }
         emit(tracks)
         delay(maxOf(100.milliseconds, cost * 4))
     }
@@ -223,19 +195,9 @@ class MusicLibrary(private val store: MusicStore) {
         return store.json.encodeToString(listOf(settings?.includeFolders.orEmpty(), settings?.excludeFolders.orEmpty(), listOf("$LOCAL_INDEX_FORMAT")))
     }
 
-    internal fun observeLocalRoots(): Flow<List<String>> = store.database.records().observe("library-roots").distinctUntilChanged()
+    internal fun observeLocalRoots(): Flow<List<String>> = store.database.records().observe("library-roots")
         .map { records -> records.map { store.json.decodeFromString<LibraryRoot>(it.value).location }.sorted() }
 
-
-    suspend fun tracks(query: String = ""): List<Track> = tracks(LibraryQuery(text = query))
-    suspend fun tracks(query: LibraryQuery): List<Track> {
-        val history = query.sort in setOf(LibrarySort.PLAY_COUNT, LibrarySort.LAST_PLAYED) || query.playCountFrom != null ||
-            query.playCountTo != null || query.lastPlayedWithinDays != null || query.notPlayedWithinDays != null
-        val tracks = loadTracks()
-        return if (query == LibraryQuery()) tracks else filterTracks(tracks, query,
-            if (history) listeningStatistics(store.list<Listen>("listens")) else emptyMap(),
-            playlisted = if (query.notInPlaylist) playlistedTrackIds(store.list("playlists")) else emptySet())
-    }
     suspend fun importTrack(metadata: TrackMetadata, source: TrackSource, linkTo: String? = null): Track = store.transaction {
         val owner = store.read<SourceOwner>("source-owner:${source.id}")
         val existing = if (linkTo != null) requireNotNull(findTrack(linkTo)) { "Linked track is missing" } else
@@ -252,14 +214,14 @@ class MusicLibrary(private val store: MusicStore) {
 
     // MusicBrainz recording id (lowercase) to track ids, so a first import does not scan the whole library per song.
     private var recordings: MutableMap<String, MutableSet<String>>? = null
-    private suspend fun rememberRecording(track: Track) = decoded.withLock {
+    private suspend fun rememberRecording(track: Track) = decoding.withLock {
         val id = track.metadata.recordingId.takeIf { it.isNotBlank() }?.lowercase() ?: return@withLock
         recordings?.getOrPut(id) { mutableSetOf() }?.add(track.id)
     }
     private suspend fun recordingCandidates(recordingId: String): List<Track> {
-        val ids = decoded.withLock {
+        val ids = decoding.withLock {
             val index = recordings ?: HashMap<String, MutableSet<String>>().also { index ->
-                for (track in loadTracksLocked()) {
+                for (track in decoded.read(store, "tracks")) {
                     track.metadata.recordingId.takeIf { it.isNotBlank() }?.let { index.getOrPut(it.lowercase()) { mutableSetOf() }.add(track.id) }
                 }
                 recordings = index
@@ -315,13 +277,6 @@ class MusicLibrary(private val store: MusicStore) {
         store.put("track:$trackId", "tracks", track.copy(favorite = favorite))
     }
 
-    suspend fun setFavorites(values: Map<String, Boolean>) {
-        // Bound write locks while notifying observers once per batch, rather than once per song.
-        for (batch in values.entries.chunked(100)) store.transaction {
-            batch.forEach { (id, favorite) -> setFavorite(id, favorite) }
-        }
-    }
-
     suspend fun setRating(trackId: String, rating: Int) = store.transaction {
         require(rating in 0..5) { "Choose a rating from one to five stars, or zero to clear it" }
         val track = requireNotNull(findTrack(trackId)) { "Track is missing" }
@@ -365,7 +320,7 @@ class MusicLibrary(private val store: MusicStore) {
         // A favorite or rating is kept in the song itself. A play or a saved playlist imports its songs a moment before it refers to them,
         // so songs from the last day wait for a later cleanup.
         // Radio stations and podcast episodes that were played are kept outside the library the same way.
-        val candidates = loadTracks().filter { track -> !track.inLibrary && !track.favorite && track.rating == 0 &&
+        val candidates = tracks().filter { track -> !track.inLibrary && !track.favorite && track.rating == 0 &&
             now - track.addedAt >= 24 * 3_600_000L }
         if (candidates.isEmpty()) return@transaction emptySet()
         val referenced = HashSet<String>()
@@ -499,7 +454,7 @@ class MusicLibrary(private val store: MusicStore) {
     internal suspend fun relocateServerFile(trackId: String, sourceId: String, serverId: String, libraryId: Long,
         from: String, to: String) = store.transaction {
         val track = requireNotNull(findTrack(trackId)) { "Track is missing" }
-        val source = requireNotNull(track.sources.firstOrNull { it.kind == SourceKind.SERVER && it.id.startsWith("server:$serverId:") &&
+        val source = requireNotNull(track.sources.firstOrNull { it.isOnServer(serverId) &&
             it.fileLibraryId == libraryId && (it.id == sourceId || it.filePath == from || it.filePath == to) }) { "Server source is missing" }
         store.put("track:$trackId", "tracks", track.copy(sources = track.sources.map {
             if (it.id == source.id) it.copy(filePath = to, available = true) else it

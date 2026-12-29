@@ -60,15 +60,15 @@ class AndroidRapidPlaybackControlsTest {
                     }
                 }
                 val started = android.os.SystemClock.elapsedRealtime()
-                controller.shuffleQueueAlbums().join()
+                controller.setQueueShuffled(true).join()
                 val shuffled = controller.state.value.queue
                 awaitPlayerOrder(shuffled.entries.map { it.id })
-                assertTrue("Album shuffle did not apply", shuffled.albumShuffled)
+                assertTrue("Shuffle did not apply", shuffled.unshuffledEntryIds != null)
                 assertEquals(original.entries.map { it.id }.toSet(), shuffled.entries.map { it.id }.toSet())
                 assertEquals(original.currentEntryId, controller.state.value.playback.entryId)
                 assertEquals(false, controller.state.value.playback.playing)
                 assertTrue(controller.state.value.playback.positionMs in 950..1_100)
-                assertTrue("Album shuffle took too long", android.os.SystemClock.elapsedRealtime() - started < 2_000)
+                assertTrue("Shuffle took too long", android.os.SystemClock.elapsedRealtime() - started < 2_000)
                 controller.setQueueShuffled(false).join()
                 awaitPlayerOrder(original.entries.map { it.id })
                 assertEquals(original.entries, controller.state.value.queue.entries)

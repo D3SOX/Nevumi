@@ -3,7 +3,6 @@ package me.d3sox.nevumi.app
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
-import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.TrackSource
 import me.d3sox.nevumi.library.artistSplitting
@@ -11,13 +10,13 @@ import me.d3sox.nevumi.navidrome.ServerDiscovery
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 
+/** An artist in the library, with the tab whose collection holds it: Artists, or Album artists for artists only credited on albums. */
+data class LibraryArtist(val name: String, val tab: me.d3sox.nevumi.library.LibraryTab)
+
 /**
  * What the server knows about an artist, matched against the library: similar artists split by whether the library has them,
  * by their library names, and the artist's top songs that the library has.
  */
-/** An artist in the library, with the tab whose collection holds it: Artists, or Album artists for artists only credited on albums. */
-data class LibraryArtist(val name: String, val tab: me.d3sox.nevumi.library.LibraryTab)
-
 data class ArtistDiscovery(val biography: String = "", val lastFmUrl: String? = null, val similarInLibrary: List<LibraryArtist> = emptyList(),
     val similarElsewhere: List<String> = emptyList(), val topSongs: List<Track> = emptyList())
 
@@ -76,7 +75,7 @@ class DiscoveryController internal constructor(private val context: ControllerCo
 
 /** The song's ID on the server [serverId], or null when this is no copy there. */
 internal fun TrackSource.serverSongId(serverId: String) =
-    id.takeIf { kind == SourceKind.SERVER && it.startsWith("server:$serverId:") }?.removePrefix("server:$serverId:")
+    id.takeIf { isOnServer(serverId) }?.removePrefix("server:$serverId:")
 
 /** Maps the connected server's song IDs to the library tracks that hold them. */
 internal fun librarySongs(tracks: List<Track>, serverId: String): Map<String, Track> =

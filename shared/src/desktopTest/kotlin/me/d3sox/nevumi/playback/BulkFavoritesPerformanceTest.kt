@@ -26,7 +26,7 @@ class BulkFavoritesPerformanceTest {
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), serverChanges = changes)
         val notifications = AtomicInteger()
         val observer = launch(Dispatchers.Default) {
-            store.database.records().observeRevision("tracks").collect { notifications.incrementAndGet() }
+            store.database.records().observeWrites("tracks").collect { notifications.incrementAndGet() }
         }
         try {
             withTimeout(10_000) { controller.state.first { it.libraryReady } }

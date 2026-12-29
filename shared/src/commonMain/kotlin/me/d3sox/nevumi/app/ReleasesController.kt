@@ -47,7 +47,6 @@ class ReleasesController internal constructor(private val context: ControllerCon
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() }) {
     private val refreshing = Mutex()
     private val mutableNotificationRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val available: Boolean get() = releases != null
     /** Emits when the user turns on release notifications, so the platform can ask for permission to post them. */
     val notificationRequests = mutableNotificationRequests.asSharedFlow()
 
@@ -56,9 +55,7 @@ class ReleasesController internal constructor(private val context: ControllerCon
         context.scope.launch {
             while (true) {
                 // One failed read must not end the checks; the next one tries again.
-                try { publish(releases); refreshIfStale() }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { }
+                orNull { publish(releases); refreshIfStale() }
                 delay(CHECK_INTERVAL_MS)
             }
         }
@@ -181,9 +178,8 @@ class ReleasesController internal constructor(private val context: ControllerCon
                 update.announced
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = failure.message ?: "Could not refresh releases"; emptyList() }
-            try { publish(releases) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { /* The feed keeps what it showed. */ }
+            // The feed keeps what it showed.
+            orNull { publish(releases) }
             context.update { it.copy(releaseRefresh = it.releaseRefresh.copy(running = false, error = error)) }
             if (announced.isNotEmpty() && context.state.value.preferences.notifyNewReleases) announce(announced)
         } finally { context.update { it.copy(releaseRefresh = it.releaseRefresh.copy(running = false)) } } }
@@ -200,9 +196,8 @@ class ReleasesController internal constructor(private val context: ControllerCon
         val (title, text) = if (new.size == 1) getString(Res.string.releases_notification_one, new.single().artist) to new.single().title
             else getPluralString(Res.plurals.releases_notification_many, new.size, new.size) to
                 new.joinToString(", ") { "${it.artist} – ${it.title}" }
-        try { notifier.notify(title, text) }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { /* A notification is a courtesy; the feed still lists the release. */ }
+        // A notification is a courtesy; the feed still lists the release.
+        orNull { notifier.notify(title, text) }
     }
 
     private suspend fun publish(releases: ArtistReleases) {

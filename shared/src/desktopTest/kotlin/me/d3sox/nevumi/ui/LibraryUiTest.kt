@@ -191,7 +191,7 @@ class LibraryUiTest {
                 onNodeWithContentDescription("Selection actions").performClick()
                 onNodeWithText("Add to favorites").performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.all { it.favorite } }
-                assertEquals(2, runBlocking { library.tracks(LibraryQuery(favoritesOnly = true)).size })
+                assertEquals(2, runBlocking { filterTracks(library.tracks(), LibraryQuery(favoritesOnly = true)).size })
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }

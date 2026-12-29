@@ -47,21 +47,20 @@ interface RecordDao {
     suspend fun list(kind: String): List<StoredRecord>
     @Query("SELECT * FROM records WHERE kind = :kind AND `key` > :after ORDER BY `key` LIMIT :limit")
     suspend fun page(kind: String, after: String, limit: Int): List<StoredRecord>
+    /** Records of [kind] written after its revision was [revision]; deletions show in the revision of `deleted:` + kind. */
     @Query("SELECT * FROM records WHERE kind = :kind AND changed > :revision ORDER BY changed LIMIT :limit")
     suspend fun changedPage(kind: String, revision: Long, limit: Int): List<StoredRecord>
     @Query("SELECT `key` FROM records WHERE kind = :kind") suspend fun keys(kind: String): List<String>
     @Query("SELECT DISTINCT kind FROM records") suspend fun kinds(): List<String>
-    /** Records of [kind] written after its revision was [revision]; deletions show in the revision of `deleted:` + kind. */
-    @Query("SELECT * FROM records WHERE kind = :kind AND changed > :revision")
-    suspend fun changedSince(kind: String, revision: Long): List<StoredRecord>
     @Query("SELECT COALESCE((SELECT revision FROM record_revisions WHERE kind = :kind), 0)")
     suspend fun revision(kind: String): Long
     @Query("SELECT COALESCE((SELECT revision FROM record_revisions WHERE kind = :kind), 0)")
-    fun observeRevision(kind: String): Flow<Long>
+    fun observeWrites(kind: String): Flow<Long>
+    /** The revision of [kind] whenever it changes. Room invalidates whole tables, so [observeWrites] repeats it after every other write. */
+    fun observeRevision(kind: String): Flow<Long> = observeWrites(kind).distinctUntilChanged()
     @Query("SELECT * FROM record_revisions WHERE kind IN (:kinds) ORDER BY kind")
     suspend fun revisions(kinds: List<String>): List<RecordRevision>
-    // Room invalidates whole tables. Check a small revision before reading a potentially large collection.
-    fun observe(kind: String): Flow<List<StoredRecord>> = observeRevision(kind).distinctUntilChanged().map { list(kind) }
+    fun observe(kind: String): Flow<List<StoredRecord>> = observeRevision(kind).map { list(kind) }
     @Query("DELETE FROM records WHERE `key` = :key") suspend fun delete(key: String)
     @Query("DELETE FROM records WHERE kind = :kind") suspend fun deleteKind(kind: String)
 }

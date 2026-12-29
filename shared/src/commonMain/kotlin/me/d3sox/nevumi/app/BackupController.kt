@@ -31,7 +31,6 @@ class OpenedBackup internal constructor(internal val file: BackupFile, val secti
 /** Writes the app's data to a backup file and merges a backup file back, through the file picker. */
 class BackupController internal constructor(private val context: ControllerContext, private val library: LibraryController,
     private val backup: MusicBackup?) {
-    val backupAvailable: Boolean get() = backup != null
     private val mutableStatus = MutableStateFlow(BackupStatus())
     val status = mutableStatus.asStateFlow()
     val lastExportedAt = backup?.lastExportedAt ?: flowOf(null)

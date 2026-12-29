@@ -69,7 +69,7 @@ class NavidromeChangesTest {
             val playlist = playlists.all().single()
             if (initiallyReadOnly) {
                 assertFailsWith<IllegalArgumentException> { playlists.replaceTracks(playlist.id, emptyList()) }
-                assertFailsWith<IllegalArgumentException> { playlists.append(playlist.id, song.id) }
+                assertFailsWith<IllegalArgumentException> { playlists.append(playlist.id, listOf(song.id)) }
                 assertFailsWith<IllegalArgumentException> { playlists.moveTrack(playlist.id, 0, 1) }
             }
             playlists.edit(playlist.id, "After hours", "Music for late evenings")
@@ -82,7 +82,7 @@ class NavidromeChangesTest {
             assertEquals(initiallyReadOnly, saved.server?.readOnly)
             assertEquals(listOf("updatePlaylist.view"), mutations)
             // The server can regenerate songs while an offline metadata edit is waiting.
-            playlists.rename(playlist.id, "Night music")
+            playlists.edit(playlist.id, "Night music", playlist.description)
             songCount = 3
             readOnly = true
             changes.synchronize()
@@ -412,6 +412,8 @@ class NavidromeChangesTest {
             val server = changes.importSong(client, original.copy(rating = 0))
             val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), serverChanges = changes)
             controller = player
+            // The player only starts the sync itself with a saved server connection.
+            changes.start()
             withTimeout(3_000) { player.state.first { !it.loading } }
             player.linkTracks(local.id, server.id).join()
             withTimeout(3_000) {
@@ -545,10 +547,10 @@ class NavidromeChangesTest {
             val playlist = playlists.all().single()
             assertEquals(listOf(track.id, track.id), playlist.trackIds)
             assertEquals("pl-public_1", playlist.server?.coverArt)
-            assertFailsWith<IllegalArgumentException> { playlists.append(playlist.id, track.id) }
+            assertFailsWith<IllegalArgumentException> { playlists.append(playlist.id, listOf(track.id)) }
             assertFailsWith<IllegalArgumentException> { playlists.replaceTracks(playlist.id, emptyList()) }
             assertFailsWith<IllegalArgumentException> { playlists.moveTrack(playlist.id, 0, 1) }
-            assertFailsWith<IllegalArgumentException> { playlists.rename(playlist.id, "Changed") }
+            assertFailsWith<IllegalArgumentException> { playlists.edit(playlist.id, "Changed", "") }
             assertFailsWith<IllegalArgumentException> { playlists.delete(playlist.id) }
             playlists.setAutoDownload(playlist.id, true)
             assertEquals(true, playlists.get(playlist.id)!!.autoDownload)
@@ -800,7 +802,7 @@ class NavidromeChangesTest {
             val playlists = Playlists(store)
             val imported = playlists.all().single { it.server?.id == remote.id }
             val local = library.importTrack(TrackMetadata("Local only"), TrackSource("local-only", SourceKind.LOCAL, "/music/local.flac"))
-            assertFailsWith<IllegalArgumentException> { playlists.append(imported.id, local.id) }
+            assertFailsWith<IllegalArgumentException> { playlists.append(imported.id, listOf(local.id)) }
             val mixed = playlists.create("Mixed", imported.trackIds + local.id)
             assertEquals(imported.trackIds + local.id, mixed.trackIds)
             assertEquals(imported.trackIds, playlists.get(imported.id)?.trackIds)
@@ -882,11 +884,11 @@ class NavidromeChangesTest {
             val id = playlists.all().single().id
             library.removeSource(lost, "server:${client.serverId}:lost")
 
-            playlists.rename(id, "Evening")
+            playlists.edit(id, "Evening", "")
             changes.synchronize()
             assertEquals("Evening", name)
 
-            playlists.rename(id, "Night")
+            playlists.edit(id, "Night", "")
             songs = listOf("kept")
             changes.synchronize()
             assertEquals("Night", playlists.get(id)!!.name)

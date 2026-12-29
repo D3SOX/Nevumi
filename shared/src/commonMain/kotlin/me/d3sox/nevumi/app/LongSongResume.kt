@@ -1,6 +1,5 @@
 package me.d3sox.nevumi.app
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -35,7 +34,7 @@ internal class LongSongResume(private val context: ControllerContext, private va
             val minimumMs = context.state.value.preferences.resumeLongSongsMinutes * 60_000L
             if (last == null || minimumMs <= 0) return@collect
             // One failed lookup or write must not end the saving for the rest of the session.
-            try {
+            orNull {
                 val changed = current.entryId != last.entryId
                 // Repeating the song, or a queue of only this song, starts it over by itself, so the pass that ended counts as finished.
                 val repeated = !changed && current.repeatMode != RepeatMode.OFF && last.playbackId != null &&
@@ -49,9 +48,7 @@ internal class LongSongResume(private val context: ControllerContext, private va
                     // A song that fades into the next one played to its end, even when the fade skipped a long silent tail.
                     val faded = changed && current.fadingOut?.entryId == last.entryId
                     // A save that fails must not keep the next song from resuming.
-                    try { checkpoint(if (changed || repeated) last else current, repeated || faded, minimumMs, generation) }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { }
+                    orNull { checkpoint(if (changed || repeated) last else current, repeated || faded, minimumMs, generation) }
                 }
                 if (changed) {
                     // A crossfade starts a song at its first sound, which can lie past the first seconds of its file.
@@ -64,8 +61,7 @@ internal class LongSongResume(private val context: ControllerContext, private va
                         resume(current, start, minimumMs, generation)
                     }
                 }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { }
+            }
         }
     }
 

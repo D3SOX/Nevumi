@@ -476,7 +476,6 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
         tag.setFieldOrDelete(FieldKey.YEAR, metadata.year.takeIf { it > 0 }?.toString().orEmpty())
     }
 
-    // ID3v2.3 cannot build an empty year frame, so an empty value removes the field instead.
     /**
      * The editor shows a song's first artist. Leaving it unchanged keeps every artist value, and changing it replaces all of
      * them, since setting a field only replaces its first value. A separate ARTISTS list would then name the old artists.
@@ -488,6 +487,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
         if (artist.isNotEmpty()) setField(FieldKey.ARTIST, artist)
     }
 
+    // ID3v2.3 cannot build an empty year frame, so an empty value removes the field instead.
     private fun Tag.setFieldOrDelete(key: FieldKey, value: String) = if (value.isEmpty()) deleteField(key) else setField(key, value)
 
     private suspend fun prepare(trackId: String, group: String, change: (Tag) -> Unit): LocalFileEdit = edits.withLock {

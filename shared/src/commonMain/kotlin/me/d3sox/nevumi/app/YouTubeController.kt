@@ -9,7 +9,6 @@ import okio.Path.Companion.toPath
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import me.d3sox.nevumi.artwork.ArtworkLibrary
-import me.d3sox.nevumi.library.LocalFolderRules
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.SongCredits
 import me.d3sox.nevumi.library.SourceKind
@@ -30,9 +29,6 @@ import me.d3sox.nevumi.youtube.*
 class YouTubeController internal constructor(private val context: ControllerContext, private val library: MusicLibrary,
     private val libraryController: LibraryController, private val queueController: QueueController, private val artwork: ArtworkLibrary?,
     private val source: YouTubeSource?, private val downloads: YouTubeDownloads?, private val playlists: Playlists?) {
-    val youTubeAvailable: Boolean get() = source != null
-    val youTubeDeviceDownloads: Boolean get() = downloads?.deviceDownloads == true
-    val youTubeServerUploads: Boolean get() = downloads?.serverUploads == true
     private val streamed = StreamedSongs(context, library, artwork) { source().artwork(largeArtwork(it)) }
 
     init {
@@ -66,7 +62,6 @@ class YouTubeController internal constructor(private val context: ControllerCont
             }
         } }
     }
-
 
     /** Deletes the streamed songs that nothing refers to any more, such as videos of a list that was queued once, with their covers. */
     internal suspend fun removeUnusedTracks() = library.removeUnusedStreamedTracks().forEach { artwork?.remove(it) }
@@ -141,23 +136,15 @@ class YouTubeController internal constructor(private val context: ControllerCont
      * Plays [track] on its own, or with [action] adds it to the queue. Its audio is looked up first, so an unavailable video says why.
      * [page] is the YouTube Music page it was picked on.
      */
-    fun playYouTube(track: YouTubeTrack, action: QueueAction? = null, page: YouTubeCollection? = null): kotlinx.coroutines.Job {
-        // Numbered when tapped, so the order of the taps decides, not the order the lookups finish in.
-        val request = if (action == null) context.reservePlayRequest() else 0
-        return context.action(serialized = false) {
+    fun playYouTube(track: YouTubeTrack, action: QueueAction? = null, page: YouTubeCollection? = null): kotlinx.coroutines.Job =
+        if (action == null) playYouTube(listOf(track), 0, "YouTube", page = page)
+        else context.action(serialized = false) {
             requireEnabled()
             source().audio(track.videoId)
-            val imported = libraryTracks(listOf(track))
-            saveArtwork(listOf(track), imported, first = imported.single()) { ids ->
-                // Looking a video up takes a moment. The queue checks the request when it plays, so anything chosen before then wins.
-                if (action == null) queueController.playTrack(ids.single(), ids, 0, "YouTube", origin = origin(page), request = request).join()
-                else queueController.enqueue(ids, action, origin(page)).join()
-            }
+            enqueueYouTube(listOf(track), action, page).join()
         }
-    }
 
     private fun origin(page: YouTubeCollection?) = QueueOrigin(youTube = page)
-
 
     /**
      * Plays [tracks], such as an album, starting at [index], or shuffled from any of them. Only the first song's audio is looked up
@@ -307,12 +294,12 @@ class YouTubeController internal constructor(private val context: ControllerCont
     private suspend fun saveCover(playlistId: String, url: String) {
         val key = "playlist:$playlistId"
         if (artwork == null || context.state.value.artwork[key] != null) return
-        try {
+        // Without a cover the playlist shows its first song's.
+        orNull {
             artwork.save(key, source().artwork(largeArtwork(url)))
             val path = artwork.path(key) ?: return
             context.update { it.copy(artwork = it.artwork + (key to path)) }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { /* The playlist shows its first song's cover instead. */ }
+        }
     }
 
     private suspend fun publishPlaylists() {
@@ -363,12 +350,7 @@ class YouTubeController internal constructor(private val context: ControllerCont
     /** Adds the folder a finished download was saved to, so the song joins the library. */
     fun addYouTubeFolder(id: String) = context.action(serialized = false) {
         val folder = requireNotNull(context.state.value.youTubeJobs.firstOrNull { it.id == id }?.excludedFolder) { "The download is no longer listed" }
-        val rules = LocalFolderRules(context.state.value.preferences.includeFolders, context.state.value.preferences.excludeFolders)
-        rules.excludedParent(folder)?.let { parent ->
-            error("Your excluded folder $parent also hides $folder. Remove that exclusion in Settings › Local music to add your downloads.")
-        }
-        val allowed = rules.allowing(folder)
-        libraryController.updateLocalFolders(allowed.included, allowed.excluded).join()
+        libraryController.allowFolder(folder)
         downloads().importSaved(id)
     }
 }

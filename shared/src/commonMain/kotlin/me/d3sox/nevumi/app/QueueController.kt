@@ -1,13 +1,11 @@
 package me.d3sox.nevumi.app
 
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import me.d3sox.nevumi.library.LibraryTab
@@ -53,7 +51,7 @@ class QueueController internal constructor(private val context: ControllerContex
             context.state.map { Triple(it.libraryReady && it.preferences.queueRecoveryEnabled, it.preferences.queueRecoveryMode,
                 it.preferences.queueRecoveryIntervalMinutes) }.distinctUntilChanged().collectLatest { (enabled, mode, minutes) ->
                 if (enabled && mode == QueueRecoveryMode.TIMER) {
-                    while (currentCoroutineContext().isActive) {
+                    while (true) {
                         delay(minutes * 60_000L)
                         context.operations.withLock { persistPlaybackPosition(); queue.captureRecovery() }
                     }
@@ -121,7 +119,6 @@ class QueueController internal constructor(private val context: ControllerContex
         playback.loadSnapshot(queue.snapshot())
         // Only a successful load counts as a play.
         if (origin.tab == LibraryTab.PLAYLISTS) origin.collectionId?.let { playlists?.markPlayed(it) }
-        playback.queueLoaded = true
     }
 
     /** Plays [trackIds] in place of the queue, which comes back as it was with [endInterlude]. */
@@ -144,10 +141,14 @@ class QueueController internal constructor(private val context: ControllerContex
         playback.failedSources.remove(entryId)
         queue.snapshot().entries.firstOrNull { it.id == entryId }?.let { playback.requirePlayable(it.trackId) }
         queue.select(entryId)
+        playback.loadSnapshot(queue.snapshot())
+    }
+    /** Shows the changed queue, announces it with [announce] and hands it to the player. */
+    private suspend fun publishQueue(announce: (QueueSnapshot) -> Unit = {}) {
         val snapshot = queue.snapshot()
-        playback.loadSnapshot(snapshot)
-        playback.queueLoaded = true
         context.update { it.copy(queue = snapshot) }
+        announce(snapshot)
+        playback.syncPlayer(snapshot)
     }
     fun saveQueue(name: String, kind: SavedQueueKind = SavedQueueKind.LIVE) = context.action {
         persistPlaybackPosition()
@@ -176,9 +177,7 @@ class QueueController internal constructor(private val context: ControllerContex
         playback.discardIncomingPlayback()
         persistPlaybackPosition()
         queue.startEmpty()
-        val snapshot = queue.snapshot()
-        context.update { it.copy(queue = snapshot) }
-        if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(snapshot))
+        publishQueue()
     }
     /** Smart shuffle's weight for each song ID, or null when the setting is off and shuffling stays uniform. */
     private fun shuffleWeights(): ((String) -> Double)? = context.state.value.takeIf { it.preferences.smartShuffle }?.let { state ->
@@ -192,26 +191,14 @@ class QueueController internal constructor(private val context: ControllerContex
     }
     fun setQueueShuffled(enabled: Boolean) = context.action {
         queue.shuffle(enabled, weight = if (enabled) shuffleWeights() else null)
-        val snapshot = queue.snapshot()
-        if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(snapshot))
-        context.update { it.copy(queue = snapshot) }
+        publishQueue()
     }
     fun setQueueRepeat(mode: RepeatMode, playCount: Int? = null) = context.action {
         queue.setRepeat(mode, playCount)
         engine.setRepeat(mode, playCount)
         context.update { it.copy(queue = queue.snapshot()) }
     }
-    fun shuffleQueueAlbums() = context.action {
-        val albums = context.state.value.tracks.groupBy { track ->
-            if (track.metadata.album.isBlank()) listOf(track.id)
-            else listOf(track.metadata.album, track.metadata.albumArtist.ifBlank { track.metadata.artist })
-        }.values.map { tracks -> tracks.sortedWith(compareBy<Track> { it.metadata.discNumber }
-            .thenBy { it.metadata.trackNumber }.thenBy { it.metadata.title }).map { it.id } }
-        queue.shuffleAlbums(albums)
-        val snapshot = queue.snapshot()
-        if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(snapshot))
-        context.update { it.copy(queue = snapshot) }
-    }
+
     /** Orders the upcoming songs of [section] so each mixes well into the next, by what is known of their beats so far. */
     fun sortQueueForMixing(section: QueueSection) = context.action(serialized = false) {
         val catalog = context.state.value.tracks.associateBy { it.id }
@@ -287,12 +274,8 @@ class QueueController internal constructor(private val context: ControllerContex
         queue.restoreSaved(id)
         val snapshot = queue.snapshot()
         context.update { it.copy(queue = snapshot) }
-        if (snapshot.currentIndex >= 0) {
-            playback.loadSnapshot(snapshot, play = playing)
-            playback.queueLoaded = true
-        } else {
-            engine.updateQueue(emptyList())
-        }
+        if (snapshot.currentIndex >= 0) playback.loadSnapshot(snapshot, play = playing)
+        else engine.updateQueue(emptyList())
     }
     fun removeSavedQueue(id: String) = context.action {
         queue.deleteSaved(id)
@@ -315,22 +298,17 @@ class QueueController internal constructor(private val context: ControllerContex
         context.confirm(Res.string.notice_removed_from_queue, undo = { restoreQueue(before) }, redo = { restoreQueue(after) })
         if (before.currentEntryId == entryId && after.currentIndex >= 0)
             playback.loadSnapshot(after, play = playing)
-        else if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(after))
+        else playback.syncPlayer(after)
     }
     fun moveQueueEntry(entryId: String, destination: Int, section: QueueSection? = null) = context.action {
         queue.reorder(entryId, destination, section)
-        val snapshot = queue.snapshot()
-        context.update { it.copy(queue = snapshot) }
-        if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(snapshot))
+        publishQueue()
     }
     fun clearQueue(selection: QueueClear = QueueClear.ALL) = context.also { it.playRequests++ }.action {
         persistPlaybackPosition()
         val before = queue.snapshot()
         queue.clear(selection)
-        val snapshot = queue.snapshot()
-        context.update { it.copy(queue = snapshot) }
-        context.confirm(Res.string.notice_queue_cleared, undo = { restoreQueue(before) }, redo = { restoreQueue(snapshot) })
-        if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(snapshot))
+        publishQueue { after -> context.confirm(Res.string.notice_queue_cleared, undo = { restoreQueue(before) }, redo = { restoreQueue(after) }) }
     }
     fun moveQueueEntryToSection(entryId: String, section: QueueSection) = context.action {
         val before = queue.snapshot()
@@ -338,21 +316,17 @@ class QueueController internal constructor(private val context: ControllerContex
         require(before.entries.indexOf(entry) > before.currentIndex) { "Only upcoming songs can change section" }
         val destination = before.currentIndex + 1 + before.upNext.count { it.id != entryId }
         queue.reorder(entryId, destination.coerceAtMost(before.entries.lastIndex), section)
-        val snapshot = queue.snapshot()
-        context.update { it.copy(queue = snapshot) }
-        if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(snapshot))
-        context.confirm(if (section == QueueSection.MANUAL) Res.string.notice_moved_to_up_next else Res.string.notice_moved_to_context,
-            undo = { restoreQueue(before) }, redo = { restoreQueue(snapshot) })
+        publishQueue { after ->
+            context.confirm(if (section == QueueSection.MANUAL) Res.string.notice_moved_to_up_next else Res.string.notice_moved_to_context,
+                undo = { restoreQueue(before) }, redo = { restoreQueue(after) })
+        }
     }
     fun enqueue(trackIds: List<String>, operation: QueueAction, origin: QueueOrigin? = null) = context.action {
         trackIds.forEach { requireNotNull(library.findTrack(it)) { "Track is missing" } }
         playback.restoreAfterInterlude()
         val before = queue.snapshot()
         queue.enqueue(trackIds, operation, origin)
-        val snapshot = queue.snapshot()
-        context.update { it.copy(queue = snapshot) }
-        confirmQueueAction(operation, before, snapshot)
-        if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(snapshot))
+        publishQueue { after -> confirmQueueAction(operation, before, after) }
     }
 
     private fun confirmQueueAction(operation: QueueAction, before: QueueSnapshot, after: QueueSnapshot) = context.confirm(when (operation) {
@@ -387,7 +361,6 @@ class QueueController internal constructor(private val context: ControllerContex
         }
         val current = playing?.id ?: before.currentEntryId
         val restored = before.copy(entries = entries, unshuffledEntryIds = original, currentEntryId = current,
-            selectedSavedQueueId = before.selectedSavedQueueId,
             positionMs = if (current == live.currentEntryId) live.positionMs else before.positionMs)
         if (inactiveSaved != null) {
             queue.updateSavedSnapshot(inactiveSaved, restored)

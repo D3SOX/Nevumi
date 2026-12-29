@@ -10,14 +10,11 @@ import me.d3sox.nevumi.downloads.nextDownloadBatch
 import me.d3sox.nevumi.downloads.playlistDownloadProgress
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.SourceKind
-import me.d3sox.nevumi.playback.PlaybackEngine
-import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.resources.*
 
 /** Tracks offline downloads: requests, pausing, retries and the batch and playlist progress shown in the app. */
 class DownloadController internal constructor(private val context: ControllerContext, private val loader: AppStateLoader,
-    private val playback: PlaybackController, private val library: MusicLibrary, private val queue: PlaybackQueue,
-    private val engine: PlaybackEngine, private val offline: OfflineMusic?) {
+    private val playback: PlaybackController, private val library: MusicLibrary, private val offline: OfflineMusic?) {
     init {
         offline?.let { downloads -> context.scope.launch {
             var completed: Map<String, String?>? = null
@@ -26,7 +23,7 @@ class DownloadController internal constructor(private val context: ControllerCon
                     // Byte progress only affects the UI; the player needs to hear about finished or evicted files.
                     val files = progress.filterValues { it.status == DownloadStatus.COMPLETE }.mapValues { it.value.path }
                     // A queue that cannot be read or resolved now must not stop the downloads from showing.
-                    if (playback.queueLoaded && files != completed) try { engine.updateQueue(playback.playableQueue(queue.snapshot())) }
+                    if (files != completed) try { playback.syncPlayer() }
                         catch (error: Exception) {
                             rethrowCancellation(error)
                             context.update { it.copy(error = error.message ?: "Operation failed") }

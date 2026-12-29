@@ -115,8 +115,8 @@ enum class NoticeDuration { SHORT, LONG, UNTIL_DISMISSED }
 enum class FileEditTarget { LOCAL, SERVER }
 
 /**
- * The app's entry point to its music: builds the domain controllers around one shared state and forwards every call to the
- * controller that owns it, so the UI keeps a single object to talk to.
+ * The app's entry point to its music: builds the domain controllers around one shared state. It forwards common calls to the
+ * controller that owns them; screens reach the rest through that controller.
  */
 class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val engine: PlaybackEngine,
     private val navidrome: NavidromeConnection? = null,
@@ -126,7 +126,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     private val sourceAccessible: (String) -> Boolean = FileAudioAccess::available,
     private val preferences: MusicPreferences? = null,
     private val artwork: ArtworkLibrary? = null,
-    private val serverChanges: NavidromeChanges? = null,
+    private val serverChanges: NavidromeChanges = NavidromeChanges(library.store, library, artwork) { navidrome?.client() },
     private val fileEdits: MusicFileEdits? = null,
     private val listeningHistory: ListeningHistory? = null,
     private val scrobbling: Scrobbling? = null,
@@ -156,12 +156,12 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
         track.sources.filter { it.available && !it.kind.streams }.sortedBy { state.value.preferences.sourcePriority.indexOf(it.kind) }
             .firstNotNullOfOrNull { waveforms?.rhythm(it) }
     }
-    val serverController = ServerController(context, loader, playbackController, libraryController, library, queue, engine, navidrome,
+    val serverController = ServerController(context, loader, playbackController, libraryController, library, navidrome,
         serverFiles, serverChanges, artwork, offline, tunnel, scrobbling, networkAccess)
     val historyController = HistoryController(context, listeningHistory, scrobbling)
     val spotifyController = SpotifyController(context, listeningHistory?.spotify)
     val playlistController = PlaylistController(context, serverController, library, playlists, artwork, navidrome, serverChanges, offline)
-    val downloadController = DownloadController(context, loader, playbackController, library, queue, engine, offline)
+    val downloadController = DownloadController(context, loader, playbackController, library, offline)
     val soundCloudController = SoundCloudController(context, serverController, library, libraryController, queueController, artwork, soundCloud)
     val youTubeController = YouTubeController(context, library, libraryController, queueController, artwork, youTube, youTubeDownloads, playlists)
     val discoveryController = DiscoveryController(context, queueController, discovery)
@@ -179,15 +179,6 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     val state = context.state
     val seeks = context.seeks
     val notices = context.notices
-    val fileEditingAvailable: Boolean get() = fileEditController.fileEditingAvailable
-    val serverPlaylistPublishingAvailable: Boolean get() = playlistController.serverPlaylistPublishingAvailable
-    val serverFilesAvailable: Boolean get() = serverController.serverFilesAvailable
-    val scrobblingAvailable: Boolean get() = historyController.scrobblingAvailable
-    val soundCloudAvailable: Boolean get() = soundCloudController.soundCloudAvailable
-    val soundCloudDeviceDownloads: Boolean get() = soundCloudController.soundCloudDeviceDownloads
-    val youTubeAvailable: Boolean get() = youTubeController.youTubeAvailable
-    val youTubeDeviceDownloads: Boolean get() = youTubeController.youTubeDeviceDownloads
-    val youTubeServerUploads: Boolean get() = youTubeController.youTubeServerUploads
 
     init {
         context.action(serialized = false) {
@@ -234,8 +225,6 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     fun rememberLibraryTab(tab: me.d3sox.nevumi.library.LibraryTab) = libraryController.rememberLibraryTab(tab)
     fun rememberLibraryPosition(key: String, position: me.d3sox.nevumi.settings.LibraryPosition) = libraryController.rememberLibraryPosition(key, position)
     fun libraryPosition(key: String): me.d3sox.nevumi.settings.LibraryPosition? = libraryController.libraryPosition(key)
-    val libraryPositions: Map<String, me.d3sox.nevumi.settings.LibraryPosition> get() = libraryController.libraryPositions
-    internal suspend fun forgetLibraryPositions() = libraryController.forgetLibraryPositions()
     fun setFavorite(trackId: String, favorite: Boolean) = libraryController.setFavorite(trackId, favorite)
     fun setFavorite(trackIds: List<String>, favorite: Boolean) = libraryController.setFavorite(trackIds, favorite)
     fun setRating(trackId: String, rating: Int) = libraryController.setRating(trackId, rating)
@@ -403,14 +392,11 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     suspend fun exportQueueM3u(snapshot: QueueSnapshot, selection: me.d3sox.nevumi.queue.QueueExportScope) = playlistController.exportQueueM3u(snapshot, selection)
     fun createSmartPlaylist(name: String, rule: me.d3sox.nevumi.library.LibraryQuery) = playlistController.createSmartPlaylist(name, rule)
     fun updatePlaylistRule(id: String, rule: me.d3sox.nevumi.library.LibraryQuery) = playlistController.updatePlaylistRule(id, rule)
-    fun addToPlaylist(playlistId: String, trackId: String) = playlistController.addToPlaylist(playlistId, trackId)
-    fun addToPlaylist(playlistId: String, trackIds: List<String>) = playlistController.addToPlaylist(playlistId, trackIds)
     fun managePlaylistMembership(trackIds: List<String>, choices: Map<String, Boolean>) = playlistController.managePlaylistMembership(trackIds, choices)
     fun setPlaylistShuffle(playlistId: String, enabled: Boolean) = playlistController.setPlaylistShuffle(playlistId, enabled)
     fun setPlaylistSort(playlistId: String, sort: me.d3sox.nevumi.playlists.PlaylistSort, descending: Boolean) = playlistController.setPlaylistSort(playlistId, sort, descending)
     fun editPlaylist(playlistId: String, name: String, description: String, cover: ByteArray? = null, removeCover: Boolean = false) =
         playlistController.editPlaylist(playlistId, name, description, cover, removeCover)
-    fun renamePlaylist(playlistId: String, name: String) = playlistController.renamePlaylist(playlistId, name)
     fun removePlaylistTrack(playlistId: String, index: Int) = playlistController.removePlaylistTrack(playlistId, index)
     fun movePlaylistTrack(playlistId: String, from: Int, to: Int) = playlistController.movePlaylistTrack(playlistId, from, to)
     fun deletePlaylist(playlistId: String) = playlistController.deletePlaylist(playlistId)
@@ -448,7 +434,6 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     fun setQueueShuffled(enabled: Boolean) = queueController.setQueueShuffled(enabled)
     fun shuffleStart(trackIds: List<String>) = queueController.shuffleStart(trackIds)
     fun setQueueRepeat(mode: RepeatMode, playCount: Int? = null) = queueController.setQueueRepeat(mode, playCount)
-    fun shuffleQueueAlbums() = queueController.shuffleQueueAlbums()
     fun sortQueueForMixing(section: QueueSection) = queueController.sortQueueForMixing(section)
     fun cancelPlaybackConfirmation() = queueController.cancelPlaybackConfirmation()
     fun acceptPlaybackConfirmation() = queueController.acceptPlaybackConfirmation()
@@ -464,7 +449,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     fun enqueue(trackId: String, operation: QueueAction, origin: me.d3sox.nevumi.queue.QueueOrigin? = null) = queueController.enqueue(listOf(trackId), operation, origin)
     fun enqueue(trackIds: List<String>, operation: QueueAction, origin: me.d3sox.nevumi.queue.QueueOrigin? = null) = queueController.enqueue(trackIds, operation, origin)
 
-    override fun close() { context.scope.cancel(); pairedDevices?.close(); serverChanges?.close(); offline?.close(); scrobbling?.close(); soundCloud?.close(); youTubeDownloads?.close(); engine.close() }
+    override fun close() { context.scope.cancel(); pairedDevices?.close(); serverChanges.close(); offline?.close(); scrobbling?.close(); soundCloud?.close(); youTubeDownloads?.close(); engine.close() }
 
     suspend fun closeAndJoin() = withContext(NonCancellable) {
         shutdown.withLock {
@@ -473,7 +458,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
                 if (context.supervisor.isActive) engine.pause()
                 context.scope.cancel()
                 pairedDevices?.closeAndJoin()
-                serverChanges?.closeAndJoin()
+                serverChanges.closeAndJoin()
                 offline?.closeAndJoin()
                 scrobbling?.closeAndJoin()
                 soundCloud?.closeAndJoin()
