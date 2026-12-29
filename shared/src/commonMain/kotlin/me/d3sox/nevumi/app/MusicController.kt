@@ -261,6 +261,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
         if (state.first { it.started }.queue.currentEntryId != null) play()
     }
     fun dismissError(error: String) = context.dismissError(error)
+    fun showError(error: String) = context.update { it.copy(error = error) }
     /** Tells the user that the library filters hide a song they asked to see. */
     fun announceHiddenSong() = context.confirm(Res.string.notice_song_hidden_by_filters)
 

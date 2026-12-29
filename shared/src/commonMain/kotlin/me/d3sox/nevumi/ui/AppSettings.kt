@@ -123,7 +123,7 @@ private fun SettingsPageContent(page: SettingsPage, state: AppState, controller:
         SettingsPage.SERVER_FILES -> SftpSettings(state, controller, back)
         SettingsPage.SAVED_QUEUES -> SavedQueuesScreen(state, controller, back)
         SettingsPage.BACKUP -> BackupPage(state, controller, back)
-        SettingsPage.ABOUT -> AboutNevumi(back)
+        SettingsPage.ABOUT -> AboutNevumi(controller, back)
     }
 }
 

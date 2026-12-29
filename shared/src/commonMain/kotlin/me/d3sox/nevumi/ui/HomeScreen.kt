@@ -33,29 +33,7 @@ import me.d3sox.nevumi.queue.QueueOrigin
 import kotlin.random.Random
 import me.d3sox.nevumi.settings.HomeSectionId
 import org.jetbrains.compose.resources.stringResource
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.customize_home
-import me.d3sox.nevumi.resources.library_collection_options_for
-import me.d3sox.nevumi.resources.library_music_settings
-import me.d3sox.nevumi.resources.library_no_music_available
-import me.d3sox.nevumi.resources.library_no_music_available_hint
-import me.d3sox.nevumi.resources.library_no_music_matches
-import me.d3sox.nevumi.resources.library_no_music_matches_hint
-import me.d3sox.nevumi.resources.library_no_music_yet
-import me.d3sox.nevumi.resources.library_no_music_yet_hint
-import me.d3sox.nevumi.resources.library_open_album
-import me.d3sox.nevumi.resources.library_open_artist
-import me.d3sox.nevumi.resources.library_open_mix
-import me.d3sox.nevumi.resources.library_open_playlist
-import me.d3sox.nevumi.resources.library_play_mix
-import me.d3sox.nevumi.resources.library_refresh_mixes
-import me.d3sox.nevumi.resources.library_see_all
-import me.d3sox.nevumi.resources.library_see_all_section
-import me.d3sox.nevumi.resources.library_select_saved_queue
-import me.d3sox.nevumi.resources.library_track_options
-import me.d3sox.nevumi.resources.library_unknown_album
-import me.d3sox.nevumi.resources.songs
-import me.d3sox.nevumi.resources.unknown_artist
+import me.d3sox.nevumi.resources.*
 
 @Composable
 internal fun HomeScreen(state: AppState, controller: MusicController, tracks: List<Track>,
@@ -259,7 +237,7 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
         }
     }
     releaseOptions?.let { release ->
-        ReleaseOptions(release, releaseAlbums[release.id], state, { releaseOptions = null },
+        ReleaseOptions(release, releaseAlbums[release.id], state, controller, { releaseOptions = null },
             searchSoundCloud = { searchParent = selected; selected = RELEASE_SEARCH + release.id },
             searchYouTube = if (state.preferences.youTube) ({
                 searchParent = selected; selected = RELEASE_SEARCH + YOUTUBE_SEARCH + release.id

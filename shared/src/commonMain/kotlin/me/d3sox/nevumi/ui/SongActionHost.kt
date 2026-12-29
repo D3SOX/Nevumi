@@ -19,35 +19,7 @@ import me.d3sox.nevumi.youtube.YouTubeCollectionKind
 import me.d3sox.nevumi.youtube.YouTubeDestination
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.keep_as_one_artist
-import me.d3sox.nevumi.resources.keep_as_one_artist_description
-import me.d3sox.nevumi.resources.done
-import me.d3sox.nevumi.resources.shares_share_link
-import me.d3sox.nevumi.resources.edit_tags
-import me.d3sox.nevumi.resources.player_artwork_not_changed
-import me.d3sox.nevumi.resources.player_delete_local_file
-import me.d3sox.nevumi.resources.player_delete_server_file
-import me.d3sox.nevumi.resources.player_image_unavailable
-import me.d3sox.nevumi.resources.player_move_to_context
-import me.d3sox.nevumi.resources.player_move_to_up_next
-import me.d3sox.nevumi.resources.player_rating_out_of_five
-import me.d3sox.nevumi.resources.player_remove_from_playlist
-import me.d3sox.nevumi.resources.player_remove_from_queue
-import me.d3sox.nevumi.resources.player_rename_file
-import me.d3sox.nevumi.resources.player_rename_server_file
-import me.d3sox.nevumi.resources.player_replace_artwork
-import me.d3sox.nevumi.resources.player_song_menu_artwork
-import me.d3sox.nevumi.resources.player_undo_file_edit
-import me.d3sox.nevumi.resources.player_upload_to_server
-import me.d3sox.nevumi.resources.sources_go_to_youtube_music_album
-import me.d3sox.nevumi.resources.sources_go_to_youtube_music_artist
-import me.d3sox.nevumi.resources.sources_open_on_soundcloud
-import me.d3sox.nevumi.resources.sources_open_on_youtube
-import me.d3sox.nevumi.resources.sources_save_to_this_device
-import me.d3sox.nevumi.resources.sources_youtube_save_to_server
-import me.d3sox.nevumi.resources.songs
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** Runs [action] on a right click that nothing inside has handled, such as to open a song's menu. */
@@ -102,7 +74,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     var artworkError by remember { mutableStateOf<String?>(null) }
     val artworkPicker = LocalArtworkPicker.current
     val scope = rememberCoroutineScope()
-    val browser = androidx.compose.ui.platform.LocalUriHandler.current
+    val openLink = rememberLinkOpener(controller)
     val openYouTubePage = LocalOpenYouTubeLinkedPage.current
     val youTubeVideoId = track.youTubeVideoId?.takeIf { state.preferences.youTube }
     // A song streamed from YouTube has a library artist page only when the library has songs by the same artist.
@@ -206,10 +178,10 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
                         }
                 }
                 option(stringResource(Res.string.sources_open_on_youtube), AppIcon.OPEN_EXTERNAL) {
-                    runCatching { browser.openUri("https://www.youtube.com/watch?v=$videoId") }
+                    openLink("https://www.youtube.com/watch?v=$videoId")
                 }
             }
-            soundCloudTrack?.let { song -> option(stringResource(Res.string.sources_open_on_soundcloud), AppIcon.OPEN_EXTERNAL) { runCatching { browser.openUri(song.url) } } }
+            soundCloudTrack?.let { song -> option(stringResource(Res.string.sources_open_on_soundcloud), AppIcon.OPEN_EXTERNAL) { openLink(song.url) } }
             if (queueEntryId != null) {
                 option(stringResource(Res.string.player_remove_from_queue), AppIcon.REMOVE) { controller.removeQueueEntry(queueEntryId) }
                 val entry = state.queue.entries.firstOrNull { it.id == queueEntryId }

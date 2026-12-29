@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import me.d3sox.nevumi.app.MusicController
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -12,18 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalUriHandler
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.about_nevumi
-import me.d3sox.nevumi.resources.app_name
-import me.d3sox.nevumi.resources.crash_reports
-import me.d3sox.nevumi.resources.nevumi_logo
-import me.d3sox.nevumi.resources.settings_about_tagline
-import me.d3sox.nevumi.resources.settings_license
-import me.d3sox.nevumi.resources.settings_nevumi_logo
-import me.d3sox.nevumi.resources.settings_source_code
-import me.d3sox.nevumi.resources.settings_version
-import me.d3sox.nevumi.resources.settings_view_license
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -31,8 +21,8 @@ import org.jetbrains.compose.resources.stringResource
 internal expect fun appVersion(): String
 
 @Composable
-internal fun AboutNevumi(dismiss: () -> Unit) {
-    val uriHandler = LocalUriHandler.current
+internal fun AboutNevumi(controller: MusicController, dismiss: () -> Unit) {
+    val openLink = rememberLinkOpener(controller)
     val source = "https://github.com/D3SOX/Nevumi"
     var showLicense by remember { mutableStateOf(false) }
     var showCrashes by remember { mutableStateOf(false) }
@@ -59,7 +49,7 @@ internal fun AboutNevumi(dismiss: () -> Unit) {
             Text(stringResource(Res.string.settings_about_tagline), textAlign = TextAlign.Center)
             Text("AGPL-3.0-or-later", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
-            FilledTonalButton(onClick = { uriHandler.openUri(source) }, Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp)) {
+            FilledTonalButton(onClick = { openLink(source) }, Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp)) {
                 Icon(AppIcon.CODE.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.settings_source_code))
             }
             OutlinedButton(onClick = { showLicense = true }, Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp)) {

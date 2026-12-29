@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -36,30 +35,7 @@ import me.d3sox.nevumi.soundcloud.SoundCloudJob
 import me.d3sox.nevumi.soundcloud.SoundCloudPlayback
 import me.d3sox.nevumi.soundcloud.SoundCloudSource
 import me.d3sox.nevumi.soundcloud.SoundCloudTrack
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.play
-import me.d3sox.nevumi.resources.sources_soundcloud_preview
-import me.d3sox.nevumi.resources.sources_youtube_options_for
-import me.d3sox.nevumi.resources.sources_check_tags_after_download
-import me.d3sox.nevumi.resources.sources_check_tags_before_saving
-import me.d3sox.nevumi.resources.sources_close_download_options
-import me.d3sox.nevumi.resources.sources_download_gate
-import me.d3sox.nevumi.resources.sources_download_options_for
-import me.d3sox.nevumi.resources.sources_free_download
-import me.d3sox.nevumi.resources.sources_in_library
-import me.d3sox.nevumi.resources.sources_no_soundcloud_results
-import me.d3sox.nevumi.resources.sources_open_on_soundcloud
-import me.d3sox.nevumi.resources.sources_save_to_device_description
-import me.d3sox.nevumi.resources.sources_save_to_music_server
-import me.d3sox.nevumi.resources.sources_save_to_server_description
-import me.d3sox.nevumi.resources.sources_save_to_server_keep_offline
-import me.d3sox.nevumi.resources.sources_save_to_server_keep_offline_description
-import me.d3sox.nevumi.resources.sources_save_to_this_device
-import me.d3sox.nevumi.resources.sources_search_soundcloud_description
-import me.d3sox.nevumi.resources.sources_search_soundcloud_for
-import me.d3sox.nevumi.resources.sources_show_more
-import me.d3sox.nevumi.resources.sources_soundcloud_search_failed
-import me.d3sox.nevumi.resources.sources_soundcloud_song_description
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** The results of one SoundCloud search. */
@@ -209,7 +185,7 @@ internal fun SearchSoundCloudRow(query: String, open: () -> Unit) {
 @Composable
 internal fun SoundCloudDownloadSheet(track: SoundCloudTrack, state: AppState, controller: MusicController, dismiss: () -> Unit) {
     val soundCloud = controller.soundCloudController
-    val browser = LocalUriHandler.current
+    val openLink = rememberLinkOpener(controller)
     val server = state.soundCloud?.libraryDestination == true && state.server != null
     var reviewTags by remember { mutableStateOf(state.soundCloud?.reviewTags == true) }
     fun download(destination: ScGateDestination, keepOffline: Boolean = false) {
@@ -248,7 +224,7 @@ internal fun SoundCloudDownloadSheet(track: SoundCloudTrack, state: AppState, co
             supportingContent = { Text(stringResource(Res.string.sources_save_to_device_description)) },
             leadingContent = { Icon(AppIcon.DEVICE.vector, null) }, modifier = Modifier.clickable { download(ScGateDestination.CLIENT) })
         ListItem(headlineContent = { Text(stringResource(Res.string.sources_open_on_soundcloud)) }, leadingContent = { Icon(AppIcon.OPEN_EXTERNAL.vector, null) },
-            modifier = Modifier.clickable { dismiss(); browser.openUri(track.url) })
+            modifier = Modifier.clickable { dismiss(); openLink(track.url) })
         Spacer(Modifier.height(16.dp))
     }
 }

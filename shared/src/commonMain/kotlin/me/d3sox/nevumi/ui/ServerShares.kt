@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,7 +50,7 @@ internal fun SharesPage(controller: MusicController, back: () -> Unit) {
     val media by controller.serverMediaController.media.collectAsState()
     var deleting by remember(media.serverId) { mutableStateOf<ServerShare?>(null) }
     val sharer = rememberLinkSharer()
-    val browser = LocalUriHandler.current
+    val openLink = rememberLinkOpener(controller)
     val untitled = stringResource(Res.string.shares_untitled)
     fun ServerShare.title() = description.ifBlank { entryTitles.firstOrNull() ?: untitled }
     LaunchedEffect(Unit) { controller.serverMediaController.refresh() }
@@ -81,7 +80,7 @@ internal fun SharesPage(controller: MusicController, back: () -> Unit) {
                                     leadingIcon = { Icon((if (sharer.copies) AppIcon.COPY else AppIcon.SHARE).vector, null) },
                                     onClick = { menu = false; sharer.share(share.title(), share.url); if (sharer.copies) controller.serverMediaController.announceCopied() })
                                 AppMenuItem(text = { Text(stringResource(Res.string.shares_open)) }, leadingIcon = { Icon(AppIcon.OPEN_EXTERNAL.vector, null) },
-                                    onClick = { menu = false; runCatching { browser.openUri(share.url) } })
+                                    onClick = { menu = false; openLink(share.url) })
                                 AppMenuItem(text = { Text(stringResource(Res.string.shares_delete)) }, leadingIcon = { Icon(AppIcon.REMOVE.vector, null) },
                                     onClick = { menu = false; deleting = share })
                             }

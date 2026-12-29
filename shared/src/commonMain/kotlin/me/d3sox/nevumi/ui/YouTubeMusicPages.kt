@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -45,30 +44,7 @@ import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.settings.TrackAction
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.back
-import me.d3sox.nevumi.resources.library_collection_options
-import me.d3sox.nevumi.resources.discovery_show_less
-import me.d3sox.nevumi.resources.discovery_show_more
-import me.d3sox.nevumi.resources.library_play_collection
-import me.d3sox.nevumi.resources.library_shuffle_collection
-import me.d3sox.nevumi.resources.play
-import me.d3sox.nevumi.resources.retry
-import me.d3sox.nevumi.resources.settings
-import me.d3sox.nevumi.resources.sources_save_to_this_device
-import me.d3sox.nevumi.resources.sources_youtube_save_to_server
-import me.d3sox.nevumi.resources.sources_open_album
-import me.d3sox.nevumi.resources.sources_open_artist
-import me.d3sox.nevumi.resources.sources_open_on_youtube_music
-import me.d3sox.nevumi.resources.sources_open_playlist
-import me.d3sox.nevumi.resources.sources_open_youtube_list
-import me.d3sox.nevumi.resources.sources_remove_from_library
-import me.d3sox.nevumi.resources.sources_save_to_library
-import me.d3sox.nevumi.resources.sources_see_all
-import me.d3sox.nevumi.resources.sources_show_more
-import me.d3sox.nevumi.resources.sources_youtube_page_empty
-import me.d3sox.nevumi.resources.sources_youtube_page_failed
-import me.d3sox.nevumi.resources.sources_youtube_song_description
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.youtube.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -312,26 +288,26 @@ private fun MusicController.collectionActions(collection: YouTubeCollection, sta
 
 /** The options of a page: queue or save its songs when [actions] are given, and open it on YouTube Music. */
 @Composable
-private fun YouTubeCollectionMenuButton(link: YouTubeLink, state: AppState, actions: ShelfActions?) {
+private fun YouTubeCollectionMenuButton(link: YouTubeLink, state: AppState, controller: MusicController, actions: ShelfActions?) {
     var options by remember { mutableStateOf(false) }
     Box {
         AppIconButton(AppIcon.MORE, stringResource(Res.string.library_collection_options)) { options = true }
         DropdownMenu(options, { options = false }) {
-            YouTubeCollectionMenuItems(link, state, actions) { options = false }
+            YouTubeCollectionMenuItems(link, state, controller, actions) { options = false }
         }
     }
 }
 
 @Composable
-private fun YouTubeCollectionMenuItems(link: YouTubeLink, state: AppState, actions: ShelfActions?, dismiss: () -> Unit) {
-    val browser = LocalUriHandler.current
+private fun YouTubeCollectionMenuItems(link: YouTubeLink, state: AppState, controller: MusicController, actions: ShelfActions?, dismiss: () -> Unit) {
+    val openLink = rememberLinkOpener(controller)
     if (actions != null) {
         QueueActionMenuItems(enabled = true, dismiss = dismiss, enqueue = actions.enqueue)
         // The same choices as a YouTube song's menu, for all of the page's songs.
         YouTubeSaveMenuItems(state) { destination -> dismiss(); actions.download(destination) }
     }
     AppMenuItem({ Text(stringResource(Res.string.sources_open_on_youtube_music)) },
-        { dismiss(); runCatching { browser.openUri(link.url) } }, leadingIcon = { Icon(AppIcon.OPEN_EXTERNAL.vector, null) })
+        { dismiss(); openLink(link.url) }, leadingIcon = { Icon(AppIcon.OPEN_EXTERNAL.vector, null) })
 }
 
 /**
@@ -346,7 +322,7 @@ private fun YouTubeCollectionMenuHost(collection: YouTubeCollection, state: AppS
     Box(modifier.onSecondaryClick(openMenu)) { content(openMenu) }
     if (menu) {
         val dismiss = { menu = false }
-        val browser = LocalUriHandler.current
+        val openLink = rememberLinkOpener(controller)
         val actions = if (collection.kind == YouTubeCollectionKind.LIST) null else controller.collectionActions(collection, state)
         val options = buildList {
             // The menu closes before an option runs.
@@ -367,7 +343,7 @@ private fun YouTubeCollectionMenuHost(collection: YouTubeCollection, state: AppS
                 if (followed == null) option(stringResource(Res.string.sources_save_to_library), AppIcon.LIBRARY_ADD) { controller.followYouTubePlaylist(collection) }
                 else option(stringResource(Res.string.sources_remove_from_library), AppIcon.PLAYLIST_MEMBER) { controller.unfollowYouTubePlaylist(followed.id) }
             }
-            option(stringResource(Res.string.sources_open_on_youtube_music), AppIcon.OPEN_EXTERNAL) { runCatching { browser.openUri(collection.link.url) } }
+            option(stringResource(Res.string.sources_open_on_youtube_music), AppIcon.OPEN_EXTERNAL) { openLink(collection.link.url) }
         }
         val artist = collection.kind == YouTubeCollectionKind.ARTIST
         TrackActionDialog(collection.title, collection.subtitle, { maxDimension ->
@@ -425,7 +401,7 @@ private fun YouTubePageHeader(collection: YouTubeCollection, page: YouTubeBrowse
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 var shuffle by remember { mutableStateOf(false) }
                 val shuffleDescription = stringResource(Res.string.library_shuffle_collection)
-                YouTubeCollectionMenuButton(collection.link, state, actions)
+                YouTubeCollectionMenuButton(collection.link, state, controller, actions)
                 if (collection.kind == YouTubeCollectionKind.PLAYLIST) YouTubeFollowButton(collection, state, controller)
                 Spacer(Modifier.weight(1f))
                 if (actions != null) IconToggleButton(shuffle, { shuffle = it }, Modifier.semantics { contentDescription = shuffleDescription; selected = shuffle },
