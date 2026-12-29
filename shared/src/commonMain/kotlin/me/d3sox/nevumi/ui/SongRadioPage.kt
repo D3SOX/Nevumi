@@ -46,7 +46,7 @@ internal fun SongRadioPage(seedId: String, state: AppState, controller: MusicCon
                 Text(stringResource(Res.string.discovery_radio_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Text(stringResource(Res.string.discovery_radio_empty), style = MaterialTheme.typography.titleMedium)
-                if (controller.youTubeAvailable && !state.preferences.youTube) Text(stringResource(Res.string.discovery_radio_youtube_hint),
+                if (!state.preferences.youTube) Text(stringResource(Res.string.discovery_radio_youtube_hint),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 YouTubeRadioSwitch(seedId, radio, state, controller)
                 ActionButton(stringResource(Res.string.retry), AppIcon.REFRESH) { songRadio.open(seedId) }
@@ -80,7 +80,7 @@ private fun YouTubeRadioSwitch(seedId: String, radio: SongRadio?, state: AppStat
     val streams = remember(seedId, state.tracks) {
         SongRadioController.streamsFromYouTube(seedId, SongRadio.find(listOf(seedId), state.tracks).singleOrNull())
     }
-    if (!controller.youTubeAvailable || !state.preferences.youTube || streams) return
+    if (!state.preferences.youTube || streams) return
     val added = state.preferences.youTubeRadio
     ListItem({ Text(stringResource(Res.string.discovery_radio_youtube)) },
         Modifier.toggleable(added, role = Role.Switch) { enabled -> controller.updatePreferences { it.copy(youTubeRadio = enabled) } }

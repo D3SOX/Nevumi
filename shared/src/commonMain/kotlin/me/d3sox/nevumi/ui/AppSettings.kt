@@ -157,9 +157,9 @@ private fun SettingsOverview(state: AppState, controller: MusicController, selec
                 entry(SettingsPage.MUSIC_SERVER, AppIcon.SERVER, stringResource(Res.string.settings_music_server_description),
                     state.server?.let { stringResource(Res.string.sources_user_on_server, it.username, it.baseUrl.substringAfter("://")) })
                 if (controller.tunnel != null) entry(SettingsPage.TUNNEL, AppIcon.TAILSCALE, stringResource(Res.string.settings_tunnel_description))
-                if (controller.soundCloudAvailable) entry(SettingsPage.SOUNDCLOUD, AppIcon.CLOUD, stringResource(Res.string.settings_soundcloud_description),
+                entry(SettingsPage.SOUNDCLOUD, AppIcon.CLOUD, stringResource(Res.string.settings_soundcloud_description),
                     state.soundCloud?.let { stringResource(Res.string.settings_status_connected_to, it.baseUrl.substringAfter("://")) })
-                if (controller.youTubeAvailable) entry(SettingsPage.YOUTUBE, AppIcon.YOUTUBE, stringResource(Res.string.settings_youtube_description),
+                entry(SettingsPage.YOUTUBE, AppIcon.YOUTUBE, stringResource(Res.string.settings_youtube_description),
                     if (settings.youTube) stringResource(Res.string.on) else null)
                 val scrobbling = state.scrobbling.profiles.filter { it.enabled }.map { it.service.displayName() }.distinct()
                 entry(SettingsPage.LISTENING, AppIcon.HISTORY, stringResource(Res.string.settings_listening_scrobbling_description), when {
@@ -171,7 +171,7 @@ private fun SettingsOverview(state: AppState, controller: MusicController, selec
             SettingsSection(stringResource(Res.string.settings_section_data), SettingsTint.PEACH) {
                 if (controller.pairedDevices != null) entry(SettingsPage.PAIRED_DEVICES, AppIcon.DEVICES, stringResource(Res.string.settings_paired_devices_description),
                     if (peers.isEmpty()) null else pluralStringResource(Res.plurals.settings_status_paired_devices, peers.size, peers.size))
-                if (controller.fileEditingAvailable || controller.serverFilesAvailable) entry(SettingsPage.FILES, AppIcon.UNDO,
+                entry(SettingsPage.FILES, AppIcon.UNDO,
                     stringResource(Res.string.settings_files_recovery_description),
                     if (state.fileEdits.needsReview()) stringResource(Res.string.settings_review_interrupted_edit) else null)
                 entry(SettingsPage.SAVED_QUEUES, AppIcon.QUEUE, stringResource(Res.string.settings_saved_queues_description))

@@ -73,7 +73,6 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun BackupSettings(controller: MusicController) {
     val backups = controller.backupController
-    if (!backups.backupAvailable) return
     val files = LocalBackupFiles.current
     val version = appVersion()
     val status by backups.status.collectAsState()

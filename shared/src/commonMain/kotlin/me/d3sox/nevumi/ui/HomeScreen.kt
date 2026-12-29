@@ -242,7 +242,7 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
                     HomeSectionId.ADDED -> if (feed.added.isNotEmpty()) item(key = "added") {
                 HomeSongs(stringResource(section.label), feed.added, state, controller) { navigate(LibraryTab.RECENT, null) }
             }
-                    HomeSectionId.NEW_RELEASES -> if (controller.releasesController.available) item(key = "new-releases") {
+                    HomeSectionId.NEW_RELEASES -> item(key = "new-releases") {
                 HomeReleases(stringResource(section.label), state, releases, releaseAlbums, controller, { selected = RELEASES }) { releaseOptions = it }
             }
                     HomeSectionId.RADIO -> if (section.offered(media, state.soundCloud)) item(key = "radio") {
@@ -261,7 +261,7 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
     releaseOptions?.let { release ->
         ReleaseOptions(release, releaseAlbums[release.id], state, { releaseOptions = null },
             searchSoundCloud = { searchParent = selected; selected = RELEASE_SEARCH + release.id },
-            searchYouTube = if (controller.youTubeAvailable && state.preferences.youTube) ({
+            searchYouTube = if (state.preferences.youTube) ({
                 searchParent = selected; selected = RELEASE_SEARCH + YOUTUBE_SEARCH + release.id
             }) else null)
     }

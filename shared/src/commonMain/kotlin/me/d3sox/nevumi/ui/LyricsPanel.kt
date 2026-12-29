@@ -61,12 +61,10 @@ import org.jetbrains.compose.resources.stringResource
 /** Whether Now Playing shows lyrics in place of the artwork, kept while the app runs. */
 internal object PlayerLyrics {
     var visible by mutableStateOf(false)
-    fun shown(controller: MusicController) = visible && controller.lyricsController.available
 }
 
 @Composable
-internal fun LyricsButton(controller: MusicController) {
-    if (!controller.lyricsController.available) return
+internal fun LyricsButton() {
     val label = stringResource(Res.string.lyrics_title)
     IconToggleButton(PlayerLyrics.visible, { PlayerLyrics.visible = it }, Modifier.semantics { selected = PlayerLyrics.visible }) {
         Icon(Icons.Rounded.Lyrics, label)

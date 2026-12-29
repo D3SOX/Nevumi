@@ -88,10 +88,8 @@ internal object SettingDefs {
     val showAudioInfo = SettingDef(Res.string.settings_show_audio_info, SettingsPage.PLAYBACK, AppIcon.INFO, Res.string.settings_keywords_show_audio_info)
     val songAnalysis = SettingDef(Res.string.settings_song_analysis, SettingsPage.PLAYBACK, AppIcon.WAVEFORM, Res.string.settings_keywords_song_analysis,
         opens = SettingsPage.SONG_ANALYSIS)
-    val lyricsOnline = SettingDef(Res.string.lyrics_setting_online, SettingsPage.PLAYBACK, AppIcon.NETWORK, Res.string.lyrics_keywords_online,
-        available = { it.lyricsController.available })
-    val lyricsNetEase = SettingDef(Res.string.lyrics_setting_netease, SettingsPage.PLAYBACK, AppIcon.NETWORK, Res.string.lyrics_keywords_netease,
-        available = { it.lyricsController.available })
+    val lyricsOnline = SettingDef(Res.string.lyrics_setting_online, SettingsPage.PLAYBACK, AppIcon.NETWORK, Res.string.lyrics_keywords_online)
+    val lyricsNetEase = SettingDef(Res.string.lyrics_setting_netease, SettingsPage.PLAYBACK, AppIcon.NETWORK, Res.string.lyrics_keywords_netease)
     val smartShuffle = SettingDef(Res.string.settings_smart_shuffle, SettingsPage.PLAYBACK, AppIcon.SHUFFLE, Res.string.settings_keywords_smart_shuffle)
     val resumeLongSongs = SettingDef(Res.string.settings_resume_long_songs, SettingsPage.PLAYBACK, AppIcon.BOOKMARK, Res.string.settings_keywords_resume_long_songs)
     val showPreviousTracks = SettingDef(Res.string.settings_show_previous_tracks, SettingsPage.PLAYBACK, AppIcon.HISTORY,
@@ -132,62 +130,51 @@ internal object SettingDefs {
     val tunnelMusicServer = SettingDef(Res.string.music_server, SettingsPage.TUNNEL, AppIcon.SERVER, Res.string.settings_keywords_tunnel_music_server,
         available = { it.tunnel != null })
     val tunnelServerFiles = SettingDef(Res.string.server_files_sftp, SettingsPage.TUNNEL, AppIcon.SERVER_FILES, Res.string.settings_keywords_tunnel_server_files,
-        available = { it.tunnel != null && it.serverFilesAvailable })
+        available = { it.tunnel != null })
     val tunnelSoundCloud = SettingDef(Res.string.sources_soundcloud_downloads, SettingsPage.TUNNEL, AppIcon.CLOUD, Res.string.settings_keywords_tunnel_soundcloud,
-        available = { it.tunnel != null && it.soundCloudAvailable })
-    val soundCloud = SettingDef(Res.string.settings_soundcloud, SettingsPage.SOUNDCLOUD, AppIcon.CLOUD, Res.string.settings_keywords_soundcloud,
-        available = { it.soundCloudAvailable })
-    val soundCloudFormat = SettingDef(Res.string.sources_download_format, SettingsPage.SOUNDCLOUD, AppIcon.MUSIC, Res.string.settings_keywords_soundcloud_format,
-        available = { it.soundCloudAvailable })
+        available = { it.tunnel != null })
+    val soundCloud = SettingDef(Res.string.settings_soundcloud, SettingsPage.SOUNDCLOUD, AppIcon.CLOUD, Res.string.settings_keywords_soundcloud)
+    val soundCloudFormat = SettingDef(Res.string.sources_download_format, SettingsPage.SOUNDCLOUD, AppIcon.MUSIC, Res.string.settings_keywords_soundcloud_format)
     val soundCloudDestination = SettingDef(Res.string.sources_when_you_pick_a_song, SettingsPage.SOUNDCLOUD, AppIcon.DOWNLOAD,
-        Res.string.settings_keywords_soundcloud_destination, available = { it.soundCloudAvailable })
+        Res.string.settings_keywords_soundcloud_destination)
     // sc-gate-dl reports its browser modes once it is connected, and the choice only shows then.
     val soundCloudBrowser = SettingDef(Res.string.sources_gate_browser, SettingsPage.SOUNDCLOUD, AppIcon.BROWSER, Res.string.settings_keywords_soundcloud_browser,
-        available = { it.soundCloudAvailable && it.state.value.soundCloud?.browserModes?.isNotEmpty() == true })
+        available = { it.state.value.soundCloud?.browserModes?.isNotEmpty() == true })
     val soundCloudReviewTags = SettingDef(Res.string.sources_check_tags_before_saving, SettingsPage.SOUNDCLOUD, AppIcon.TAGS,
-        Res.string.settings_keywords_soundcloud_review_tags, available = { it.soundCloudAvailable })
-    val youTube = SettingDef(Res.string.settings_youtube_enable, SettingsPage.YOUTUBE, AppIcon.YOUTUBE, Res.string.settings_keywords_youtube,
-        available = { it.youTubeAvailable })
+        Res.string.settings_keywords_soundcloud_review_tags)
+    val youTube = SettingDef(Res.string.settings_youtube_enable, SettingsPage.YOUTUBE, AppIcon.YOUTUBE, Res.string.settings_keywords_youtube)
     val youTubeReviewTags = SettingDef(Res.string.sources_check_tags_before_saving, SettingsPage.YOUTUBE, AppIcon.TAGS,
-        Res.string.settings_keywords_youtube_review_tags, available = { it.youTubeAvailable && it.youTubeDeviceDownloads })
+        Res.string.settings_keywords_youtube_review_tags)
 
     val recordListeningHistory = SettingDef(Res.string.record_listening_history, SettingsPage.LISTENING, AppIcon.HISTORY,
         Res.string.settings_keywords_record_listening_history)
-    val scrobbleAfter = SettingDef(Res.string.sources_scrobble_after, SettingsPage.LISTENING, AppIcon.SCROBBLING, Res.string.settings_keywords_scrobble_after,
-        available = { it.scrobblingAvailable })
-    val scrobbleOrAfter = SettingDef(Res.string.sources_scrobble_or_after, SettingsPage.LISTENING, AppIcon.RECENT, Res.string.settings_keywords_or_after,
-        available = { it.scrobblingAvailable })
+    val scrobbleAfter = SettingDef(Res.string.sources_scrobble_after, SettingsPage.LISTENING, AppIcon.SCROBBLING, Res.string.settings_keywords_scrobble_after)
+    val scrobbleOrAfter = SettingDef(Res.string.sources_scrobble_or_after, SettingsPage.LISTENING, AppIcon.RECENT, Res.string.settings_keywords_or_after)
     val listenBrainz = SettingDef(Res.string.connect_listenbrainz, SettingsPage.LISTENING, AppIcon.SCROBBLING, Res.string.settings_keywords_connect_listenbrainz,
-        opens = SettingsPage.CONNECT_LISTENBRAINZ, available = { it.scrobblingAvailable })
+        opens = SettingsPage.CONNECT_LISTENBRAINZ)
     val lastFm = SettingDef(Res.string.connect_last_fm, SettingsPage.LISTENING, AppIcon.SCROBBLING, Res.string.settings_keywords_connect_last_fm,
-        opens = SettingsPage.CONNECT_LAST_FM, available = { it.scrobblingAvailable })
+        opens = SettingsPage.CONNECT_LAST_FM)
 
     val listenBrainzHistory = SettingDef(Res.string.sources_listenbrainz_history, SettingsPage.LISTENING, AppIcon.HISTORY, Res.string.settings_keywords_listenbrainz_history,
         available = { controller -> controller.state.value.scrobbling.profiles.any { it.service == me.d3sox.nevumi.history.ScrobblingService.LISTENBRAINZ } })
     val lastFmHistory = SettingDef(Res.string.sources_lastfm_history, SettingsPage.LISTENING, AppIcon.HISTORY, Res.string.settings_keywords_lastfm_history,
         available = { controller -> controller.state.value.scrobbling.profiles.any { it.service == me.d3sox.nevumi.history.ScrobblingService.LASTFM } })
-    val spotifyHistory = SettingDef(Res.string.sources_spotify_history, SettingsPage.LISTENING, AppIcon.HISTORY, Res.string.settings_keywords_spotify_history,
-        available = { it.spotifyController.available })
+    val spotifyHistory = SettingDef(Res.string.sources_spotify_history, SettingsPage.LISTENING, AppIcon.HISTORY, Res.string.settings_keywords_spotify_history)
 
-    val keepUndoBackups = SettingDef(Res.string.keep_undo_backups, SettingsPage.FILES, AppIcon.UNDO, Res.string.settings_keywords_keep_undo_backups,
-        available = { it.fileEditingAvailable })
-    val undoBackupStorage = SettingDef(Res.string.undo_backup_storage, SettingsPage.FILES, AppIcon.STORAGE, Res.string.settings_keywords_undo_backup_storage,
-        available = { it.fileEditingAvailable })
+    val keepUndoBackups = SettingDef(Res.string.keep_undo_backups, SettingsPage.FILES, AppIcon.UNDO, Res.string.settings_keywords_keep_undo_backups)
+    val undoBackupStorage = SettingDef(Res.string.undo_backup_storage, SettingsPage.FILES, AppIcon.STORAGE, Res.string.settings_keywords_undo_backup_storage)
     // Only offered while an edit waits for review, as the row is.
     val reviewInterruptedEdit = SettingDef(Res.string.settings_review_interrupted_edit, SettingsPage.FILES, AppIcon.UNDO,
         Res.string.settings_keywords_review_interrupted_edit, opens = SettingsPage.FILE_RECOVERY, available = { it.state.value.fileEdits.needsReview() })
     val serverFiles = SettingDef(Res.string.server_files_sftp, SettingsPage.FILES, AppIcon.SERVER_FILES, Res.string.settings_keywords_server_files,
-        opens = SettingsPage.SERVER_FILES, available = { it.serverFilesAvailable })
-    val uploadFolder = SettingDef(Res.string.settings_upload_folder, SettingsPage.FILES, AppIcon.FOLDER, Res.string.settings_keywords_upload_folder,
-        available = { it.serverFilesAvailable })
+        opens = SettingsPage.SERVER_FILES)
+    val uploadFolder = SettingDef(Res.string.settings_upload_folder, SettingsPage.FILES, AppIcon.FOLDER, Res.string.settings_keywords_upload_folder)
 
     val pairedDevices = SettingDef(Res.string.paired_devices, SettingsPage.PAIRED_DEVICES, AppIcon.DEVICES, Res.string.settings_keywords_paired_devices,
         available = { it.pairedDevices != null })
     val savedQueues = SettingDef(Res.string.saved_queues, SettingsPage.SAVED_QUEUES, AppIcon.QUEUE, Res.string.settings_keywords_saved_queues)
-    val exportBackup = SettingDef(Res.string.backup_export, SettingsPage.BACKUP, AppIcon.SAVE, Res.string.backup_export_description,
-        available = { it.backupController.backupAvailable })
-    val restoreBackup = SettingDef(Res.string.backup_restore, SettingsPage.BACKUP, AppIcon.BACKUP_FILES, Res.string.backup_restore_description,
-        available = { it.backupController.backupAvailable })
+    val exportBackup = SettingDef(Res.string.backup_export, SettingsPage.BACKUP, AppIcon.SAVE, Res.string.backup_export_description)
+    val restoreBackup = SettingDef(Res.string.backup_restore, SettingsPage.BACKUP, AppIcon.BACKUP_FILES, Res.string.backup_restore_description)
     val clearFavorites = SettingDef(Res.string.settings_clear_favorites, SettingsPage.BACKUP, AppIcon.FAVORITE, Res.string.settings_keywords_clear_favorites)
     val clearRatings = SettingDef(Res.string.settings_clear_ratings, SettingsPage.BACKUP, AppIcon.RATING, Res.string.settings_keywords_clear_ratings)
     val clearListeningHistory = SettingDef(Res.string.settings_clear_listening_history, SettingsPage.BACKUP, AppIcon.HISTORY,

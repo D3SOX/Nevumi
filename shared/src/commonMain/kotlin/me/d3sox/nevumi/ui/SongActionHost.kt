@@ -104,7 +104,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     val scope = rememberCoroutineScope()
     val browser = androidx.compose.ui.platform.LocalUriHandler.current
     val openYouTubePage = LocalOpenYouTubeLinkedPage.current
-    val youTubeVideoId = track.youTubeVideoId?.takeIf { controller.youTubeAvailable && state.preferences.youTube }
+    val youTubeVideoId = track.youTubeVideoId?.takeIf { state.preferences.youTube }
     // A song streamed from YouTube has a library artist page only when the library has songs by the same artist.
     val splitting = rememberArtistSplitting(state.preferences)
     val artists = remember(track.metadata, track.inLibrary, splitting, if (track.inLibrary) null else state.tracks) {
@@ -121,8 +121,8 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     fun inLibrary(matches: (Track) -> Boolean) = track.inLibrary || state.tracks.any { it.inLibrary && matches(it) }
     fun available(action: TrackAction): Boolean = when (action) {
         TrackAction.NONE, TrackAction.PLAY -> false
-        TrackAction.DOWNLOAD -> if (youTubeOnly) controller.youTubeDeviceDownloads else if (soundCloudOnly) true
-            else track.sources.any { it.kind == SourceKind.SERVER || it.kind == SourceKind.LOCAL && it.available }
+        TrackAction.DOWNLOAD -> youTubeOnly || soundCloudOnly ||
+            track.sources.any { it.kind == SourceKind.SERVER || it.kind == SourceKind.LOCAL && it.available }
         TrackAction.GO_ARTIST -> artists.isNotEmpty()
         TrackAction.GO_ALBUM -> track.metadata.album.isNotBlank() && inLibrary { albumCollectionId(it.metadata) == albumCollectionId(track.metadata) }
         TrackAction.GO_ALBUM_ARTIST -> track.metadata.albumArtist.isNotBlank() &&
@@ -194,13 +194,13 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
             }
             youTubeVideoId?.let { videoId ->
                 // A song streamed from YouTube has no file yet, so it is saved like a YouTube search result.
-                if (!track.inLibrary && controller.youTubeDeviceDownloads) {
+                if (!track.inLibrary) {
                     val reviewTags = state.preferences.youTubeReviewTags
                     option(stringResource(Res.string.sources_save_to_this_device), AppIcon.DEVICE) {
                         controller.downloadFromYouTube(track.id, YouTubeDestination.DEVICE, reviewTags)
                     }
                     val sftp = state.sftp
-                    if (controller.youTubeServerUploads && sftp != null)
+                    if (sftp != null)
                         option(stringResource(Res.string.sources_youtube_save_to_server), AppIcon.SERVER, sftp.libraryName) {
                             controller.downloadFromYouTube(track.id, YouTubeDestination.SERVER, reviewTags)
                         }

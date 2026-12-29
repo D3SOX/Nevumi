@@ -11,7 +11,7 @@
     <ID>ComplexCondition:BackupDocument.kt$scrobblingProfiles.isNotEmpty() || server != null || sftpProfiles.isNotEmpty() || soundCloud != null</ID>
     <ID>ComplexCondition:BackupSettings.kt$rows.isEmpty() &amp;&amp; summary.playlistsSkipped == 0 &amp;&amp; summary.serverPlaylistsLackingSongs == 0 &amp;&amp; summary.unmatchedTracks == 0</ID>
     <ID>ComplexCondition:BitPerfectAudioOutput.kt$ConvertingAudioOutput$buffer === passing || from == to &amp;&amp; gain == 1.0 &amp;&amp; start == 1.0</ID>
-    <ID>ComplexCondition:CollectionActionHost.kt$playlist.server == null &amp;&amp; playlist.rule == null &amp;&amp; youTube == null &amp;&amp; server != null &amp;&amp; controller.serverPlaylistPublishingAvailable &amp;&amp; tracks.all { track -&gt; track.sources.any { it.kind == SourceKind.SERVER &amp;&amp; it.id.startsWith("server:${server.serverId}:") } }</ID>
+    <ID>ComplexCondition:CollectionActionHost.kt$playlist.server == null &amp;&amp; playlist.rule == null &amp;&amp; youTube == null &amp;&amp; server != null &amp;&amp; tracks.all { track -&gt; track.sources.any { it.isOnServer(server.serverId) } }</ID>
     <ID>ComplexCondition:CollectionViews.kt$navigationActive &amp;&amp; rearranging &amp;&amp; it.key == Key.Escape &amp;&amp; it.type == KeyEventType.KeyUp</ID>
     <ID>ComplexCondition:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine$!gapless &amp;&amp; activeCrossfadeMs == 0L &amp;&amp; current.ended &amp;&amp; current.entryId == selectedEntry &amp;&amp; requestedPlaying.value</ID>
     <ID>ComplexCondition:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine$fade &amp;&amp; playPauseFade &amp;&amp; audible &amp;&amp; transportGain &gt; 0 &amp;&amp; !endsDuringFade</ID>

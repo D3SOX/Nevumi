@@ -306,9 +306,9 @@ internal fun ListeningSettings(state: AppState, controller: MusicController, ope
     SettingsSection(stringResource(Res.string.settings_section_history)) {
         SettingsToggle(SettingDefs.recordListeningHistory, stringResource(Res.string.settings_record_listening_history_description),
             state.preferences.recordListeningHistory) { enabled -> controller.updatePreferences { it.copy(recordListeningHistory = enabled) } }
-        if (controller.spotifyController.available) SpotifyHistorySetting(state, controller)
+        SpotifyHistorySetting(state, controller)
     }
-    if (controller.scrobblingAvailable) ScrobblingSettingsContent(state, controller) {
+    ScrobblingSettingsContent(state, controller) {
         open(when (it) {
             ScrobblingService.LISTENBRAINZ -> SettingsPage.CONNECT_LISTENBRAINZ
             ScrobblingService.LASTFM -> SettingsPage.CONNECT_LAST_FM
@@ -324,16 +324,14 @@ internal fun FilesSettings(state: AppState, controller: MusicController, open: (
     if (state.fileEdits.needsReview()) SettingsSection(null) {
         SettingsLink(SettingDefs.reviewInterruptedEdit, stringResource(Res.string.settings_review_interrupted_edit_description)) { open(SettingsPage.FILE_RECOVERY) }
     }
-    if (controller.fileEditingAvailable) {
-        SettingsSection(stringResource(Res.string.settings_section_undo_backups)) {
-            SettingChoice(SettingDefs.keepUndoBackups, settings.undoRetentionDays, listOf(7, 30, 90).map { it to pluralStringResource(Res.plurals.settings_days, it, it) },
-                choiceIcon = { AppIcon.YEAR }) { days -> controller.updatePreferences { it.copy(undoRetentionDays = days) } }
-            SettingChoice(SettingDefs.undoBackupStorage, settings.undoBackupBytes, listOf(268_435_456L to "256 MiB",
-                1_073_741_824L to "1 GiB", 5_368_709_120L to "5 GiB")) { bytes -> controller.updatePreferences { it.copy(undoBackupBytes = bytes) } }
-        }
-        SettingsNote(stringResource(Res.string.settings_undo_backups_note))
+    SettingsSection(stringResource(Res.string.settings_section_undo_backups)) {
+        SettingChoice(SettingDefs.keepUndoBackups, settings.undoRetentionDays, listOf(7, 30, 90).map { it to pluralStringResource(Res.plurals.settings_days, it, it) },
+            choiceIcon = { AppIcon.YEAR }) { days -> controller.updatePreferences { it.copy(undoRetentionDays = days) } }
+        SettingChoice(SettingDefs.undoBackupStorage, settings.undoBackupBytes, listOf(268_435_456L to "256 MiB",
+            1_073_741_824L to "1 GiB", 5_368_709_120L to "5 GiB")) { bytes -> controller.updatePreferences { it.copy(undoBackupBytes = bytes) } }
     }
-    if (controller.serverFilesAvailable) SettingsSection(null) {
+    SettingsNote(stringResource(Res.string.settings_undo_backups_note))
+    SettingsSection(null) {
         SettingsLink(SettingDefs.serverFiles, stringResource(Res.string.settings_server_files_description)) { open(SettingsPage.SERVER_FILES) }
         UploadFolderSetting(settings.uploadFolder, controller)
     }

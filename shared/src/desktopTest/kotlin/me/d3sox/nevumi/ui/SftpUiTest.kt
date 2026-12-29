@@ -92,7 +92,7 @@ class SftpUiTest {
                 setContent { MusicPlayerApp(player) }
                 waitUntil(timeoutMillis = 5_000) { !player.state.value.loading && player.state.value.fileEdits.isNotEmpty() }
                 onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Files & recovery").performClick()
+                onNodeWithText("Files & recovery").performScrollTo().performClick()
                 onNodeWithText("Review interrupted edit").performClick()
                 onNodeWithText(action).performClick()
                 waitUntil(timeoutMillis = 8_000) { !player.state.value.loading &&

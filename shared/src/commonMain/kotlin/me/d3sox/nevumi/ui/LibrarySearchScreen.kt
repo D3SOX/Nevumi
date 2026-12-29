@@ -82,7 +82,7 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
     focusRequest: Int = 0, youTubePage: me.d3sox.nevumi.youtube.YouTubeCollection? = null, onYouTubePageShown: () -> Unit = {}) {
     var search by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     val query = search.text
-    val youTube = controller.youTubeAvailable && state.preferences.youTube
+    val youTube = state.preferences.youTube
     var type by rememberSaveable { mutableStateOf(SearchType.ALL) }
     // The library category to return to after searching another source.
     var libraryType by rememberSaveable { mutableStateOf(SearchType.ALL) }
