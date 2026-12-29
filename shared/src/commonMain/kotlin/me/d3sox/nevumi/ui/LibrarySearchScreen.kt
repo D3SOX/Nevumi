@@ -107,7 +107,7 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
                 if (openedPage != null || dismiss != null) AppIconButton(AppIcon.BACK, stringResource(Res.string.sources_close_search)) { stopTyping(); if (openedPage != null) openedId = null else dismiss?.invoke() }
                 TextField(search, { edit(it.joinLines()) }, placeholder = { Text(searchLabel) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { stopTyping() }),
-                    trailingIcon = { if (query.isNotEmpty()) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.sources_clear_search)) { edit(TextFieldValue()) } },
+                    trailingIcon = { if (query.isNotEmpty()) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.clear_search)) { edit(TextFieldValue()) } },
                     modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = searchLabel })
                 if (onSettings != null) AppIconButton(AppIcon.SETTINGS, stringResource(Res.string.settings)) { stopTyping(); onSettings() }
                 // Each new request, such as Ctrl+F while search is open, puts the cursor back in the field; the end of a selection does not.
@@ -191,7 +191,7 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
                             }
                             if (total > limit) item(key = "see-all:${category.name}") {
                                 ListItem(modifier = Modifier.clickable(onClick = seeAll).testTag("search-see-all:${category.name}"),
-                                    headlineContent = { Text(stringResource(Res.string.sources_see_all_count, countLabel(total, if (category == SearchType.SONGS) Res.plurals.songs else requireNotNull(category.tab).collectionNouns().count)), color = MaterialTheme.colorScheme.primary) },
+                                    headlineContent = { Text(stringResource(Res.string.see_all_named, countLabel(total, if (category == SearchType.SONGS) Res.plurals.songs else requireNotNull(category.tab).collectionNouns().count)), color = MaterialTheme.colorScheme.primary) },
                                     trailingContent = { Icon(AppIcon.FORWARD.vector, null, tint = MaterialTheme.colorScheme.primary) })
                             }
                         }
@@ -219,7 +219,7 @@ internal fun SearchSectionHeading(title: String, seeAll: (() -> Unit)?, modifier
     Row(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).heightIn(min = 48.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        if (seeAll != null) TextButton(onClick = seeAll) { Text(stringResource(Res.string.sources_see_all)) }
+        if (seeAll != null) TextButton(onClick = seeAll) { Text(stringResource(Res.string.see_all)) }
     }
 }
 

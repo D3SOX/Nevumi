@@ -83,7 +83,7 @@ internal fun LibraryTabsEditor(initial: List<LibraryTab>, initialBottomNavigatio
                     }
                     items(section, key = { it.name }) { tab ->
                         val tabLabel = stringResource(tab.label)
-                        val showDescription = stringResource(Res.string.sources_show_tab, tabLabel)
+                        val showDescription = stringResource(Res.string.show_named, tabLabel)
                         val reorderDescription = stringResource(Res.string.sources_reorder_tab, tabLabel)
                         val moveUp = stringResource(Res.string.move_up)
                         val moveDown = stringResource(Res.string.move_down)
@@ -132,7 +132,7 @@ internal fun LibraryTabsEditor(initial: List<LibraryTab>, initialBottomNavigatio
                     }
                 }
             }
-        }, actions = { ActionButton(stringResource(Res.string.sources_reset), AppIcon.RESET, style = ActionStyle.OUTLINED) {
+        }, actions = { ActionButton(stringResource(Res.string.reset), AppIcon.RESET, style = ActionStyle.OUTLINED) {
             tabs = me.d3sox.nevumi.settings.MusicSettings().libraryTabs
             bottomTabs = null
         } }, confirmButton = { PageAction(stringResource(Res.string.sources_save_tabs), onClick = { onSave(tabs, bottomTabs) }) },

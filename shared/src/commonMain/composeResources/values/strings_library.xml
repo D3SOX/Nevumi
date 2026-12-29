@@ -2,7 +2,6 @@
 <!-- Library tabs, collections, playlists, Home and the tag and file editors. -->
 <resources>
     <!-- Library header, sources and song order -->
-    <string name="library_nevumi_logo">Nevumi logo</string>
     <string name="library_song_order">Song order</string>
     <!-- Sort option and direction, e.g. "Name, Ascending" -->
     <string name="library_sort_state">%1$s, %2$s</string>
@@ -15,7 +14,6 @@
     <string name="library_filter_value">%1$s: %2$s</string>
     <!-- Both ends of a range filter, e.g. "2020–2024" -->
     <string name="library_filter_range">%1$s–%2$s</string>
-    <string name="library_filter_year">Year</string>
     <string name="library_filter_seconds">Seconds</string>
     <string name="library_filter_plays">Plays</string>
     <string name="library_remove_filter">Remove filter: %1$s</string>
@@ -24,12 +22,9 @@
     <string name="library_scroll_library">Scroll library</string>
 
     <!-- Collections -->
-    <string name="library_unknown_album">Unknown album</string>
     <string name="library_unknown_album_artist">Unknown album artist</string>
     <string name="library_unknown_genre">Unknown genre</string>
     <string name="library_unknown_folder">Unknown folder</string>
-    <string name="library_genre">Genre</string>
-    <string name="library_folder">Folder</string>
     <string name="library_album_options">Album options: %1$s</string>
     <string name="library_artist_options">Artist options: %1$s</string>
     <string name="library_album_artist_options">Album artist options: %1$s</string>
@@ -68,8 +63,6 @@
     <string name="library_shuffle_collection">Shuffle collection</string>
     <string name="library_play_collection">Play collection</string>
     <string name="library_disc_track">Disc %1$d · Track %2$d</string>
-    <string name="library_select_queue">Select queue</string>
-    <string name="library_add_to_favorites">Add to favorites</string>
     <string name="library_remove_favorites">Remove favorites</string>
     <string name="library_open">Open</string>
     <string name="library_overwrite_saved_queue">Overwrite saved queue</string>
@@ -100,7 +93,6 @@
     <string name="library_publish_named">Publish %1$s?</string>
     <string name="library_publish_description">Create this playlist on your music server and sync future changes to it.</string>
     <string name="library_publish_to_server">Publish to your music server</string>
-    <string name="library_delete_named">Delete %1$s?</string>
     <string name="library_delete_server_playlist_description">This playlist will also be deleted from your music server when connected. The music files will stay in your library.</string>
     <string name="library_delete_playlist_description">The music files will stay in your library.</string>
     <string name="library_edit_playlist">Edit playlist</string>
@@ -125,7 +117,6 @@
     <string name="library_other_playlists">Other playlists</string>
     <string name="library_sort_by">Sort by</string>
     <string name="library_search_playlists">Search playlists</string>
-    <string name="library_clear_search">Clear search</string>
     <string name="library_search_playlist">Search this playlist</string>
     <string name="library_playlist_membership">Playlist membership: %1$s</string>
     <string name="library_playlist_artwork">Playlist artwork: %1$s</string>
@@ -134,7 +125,6 @@
     <string name="library_selected_songs_partial">%1$d of %2$d selected songs</string>
     <string name="library_create_playlist_hint">Create a playlist to keep these songs together.</string>
     <string name="library_no_playlists_match">No playlists match "%1$s".</string>
-    <string name="library_playlist_name">Playlist name</string>
     <string name="library_smart_playlist_hint">Songs update automatically as your library changes.</string>
     <string name="library_create">Create</string>
     <string name="library_playlist_options">Playlist options</string>
@@ -149,7 +139,6 @@
     <string name="library_youtube_playlist_follows">Follows YouTube Music, which updates its songs</string>
     <string name="library_playlist_cover_preview">Playlist cover preview</string>
     <string name="library_artwork_open_failed">Could not open this artwork</string>
-    <string name="library_change_cover">Change cover</string>
     <string name="library_use_generated_cover">Use generated cover</string>
     <string name="library_use_song_artwork">Use song artwork</string>
     <string name="library_playlist_title">Playlist title</string>
@@ -191,15 +180,10 @@
     <string name="library_open_genre">Open genre: %1$s</string>
     <string name="library_open_folder">Open folder: %1$s</string>
     <string name="library_select_saved_queue">Select saved queue: %1$s</string>
-    <string name="library_see_all">See all</string>
-    <string name="library_see_all_section">See all %1$s</string>
-    <string name="library_track_options">Track options: %1$s</string>
 
     <!-- Tag editors, file rename and delete, sliders -->
     <string name="library_music_file_unavailable">The music file is unavailable</string>
     <string name="library_music_file_unreadable">The music file could not be read</string>
-    <string name="library_rename_file">Rename file</string>
-    <string name="library_rename_server_file">Rename server file</string>
     <string name="library_rename_undo_hint">You can undo this rename.</string>
     <string name="library_file_name">File name</string>
     <!-- The file extension without its dot, e.g. "flac" -->

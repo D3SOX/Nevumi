@@ -102,7 +102,7 @@ internal fun HomePodcasts(title: String, state: AppState, media: ServerMedia, al
             items(channels, key = { it.id }) { channel ->
                 MediaCard(channel.title, countLabel(channel.episodes.size, Res.plurals.podcasts_episodes),
                     state.artwork[channelArtworkKey(media.serverId.orEmpty(), channel.id)], AppIcon.PODCAST,
-                    stringResource(Res.string.podcasts_open_named, channel.title), modifier = Modifier.testTag("home-podcast:${channel.id}")) { open(channel.id) }
+                    stringResource(Res.string.open_named, channel.title), modifier = Modifier.testTag("home-podcast:${channel.id}")) { open(channel.id) }
             }
         }
     }
@@ -151,7 +151,7 @@ internal fun RadioPage(media: ServerMedia, controller: MusicController, back: ()
                     leadingContent = { Icon((if (current) AppIcon.EQUALIZER else AppIcon.RADIO).vector, null, tint = MaterialTheme.colorScheme.primary) },
                     trailingContent = if (media.roles.admin || station.homepageUrl.isNotBlank()) { {
                         Box {
-                            AppIconButton(AppIcon.MORE, stringResource(Res.string.radio_station_options, station.name)) { menu = true }
+                            AppIconButton(AppIcon.MORE, stringResource(Res.string.options_for, station.name)) { menu = true }
                             DropdownMenu(menu, { menu = false }) {
                                 if (station.homepageUrl.isNotBlank()) AppMenuItem(stringResource(Res.string.radio_open_homepage), AppIcon.OPEN_EXTERNAL) {
                                     menu = false; openLink(station.homepageUrl)
@@ -168,7 +168,7 @@ internal fun RadioPage(media: ServerMedia, controller: MusicController, back: ()
     })
     if (adding || editing != null) StationDialog(editing, media.serverId, controller) { adding = false; editing = null }
     deleting?.let { station ->
-        AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(Res.string.radio_delete_named, station.name)) },
+        AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(Res.string.delete_named, station.name)) },
             text = { Text(stringResource(Res.string.radio_delete_description)) },
             confirmButton = { TextButton({ radio.deleteStation(media.serverId, station.id); deleting = null }) { Text(stringResource(Res.string.delete)) } },
             dismissButton = { TextButton({ deleting = null }) { Text(stringResource(Res.string.cancel)) } })
@@ -186,7 +186,7 @@ private fun StationDialog(station: RadioStation?, serverId: String?, controller:
         title = { Text(stringResource(if (station == null) Res.string.radio_add_station else Res.string.radio_edit_station)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("station-name"), label = { Text(stringResource(Res.string.radio_station_name)) }, singleLine = true)
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("station-name"), label = { Text(stringResource(Res.string.name)) }, singleLine = true)
                 OutlinedTextField(stream, { stream = it }, Modifier.fillMaxWidth().testTag("station-stream"), label = { Text(stringResource(Res.string.radio_stream_address)) }, singleLine = true)
                 OutlinedTextField(homepage, { homepage = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.radio_homepage)) }, singleLine = true)
             }
@@ -223,7 +223,7 @@ internal fun PodcastsPage(state: AppState, media: ServerMedia, controller: Music
             items(newest, key = { "newest:${it.id}" }) { episode -> EpisodeRow(episode, media, controller, showChannel = true) }
             if (channels.isNotEmpty()) item(key = "subscriptions") { PageHeading(stringResource(Res.string.podcasts_subscriptions)) }
             items(channels, key = { "channel:${it.id}" }) { channel ->
-                val description = stringResource(Res.string.podcasts_open_named, channel.title)
+                val description = stringResource(Res.string.open_named, channel.title)
                 ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { open(channel.id) }
                     .semantics { contentDescription = description }.testTag("podcast:${channel.id}"),
                     headlineContent = { Text(channel.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -306,7 +306,7 @@ private fun EpisodeRow(episode: PodcastEpisode, media: ServerMedia, controller: 
         episode.durationMs.takeIf { it > 0 }?.let(::playbackTime),
         when (episode.status) {
             PodcastStatus.DOWNLOADING -> stringResource(Res.string.podcasts_status_downloading)
-            PodcastStatus.ERROR -> stringResource(Res.string.podcasts_status_error)
+            PodcastStatus.ERROR -> stringResource(Res.string.download_failed)
             PodcastStatus.COMPLETED -> resume?.let { stringResource(Res.string.podcasts_resume_at, playbackTime(it)) }
             else -> stringResource(Res.string.podcasts_status_not_downloaded)
         }).joinToString(" · ")
@@ -335,7 +335,7 @@ private fun EpisodeRow(episode: PodcastEpisode, media: ServerMedia, controller: 
         },
         trailingContent = if (media.roles.podcast) { {
             Box {
-                AppIconButton(AppIcon.MORE, stringResource(Res.string.podcasts_episode_options, episode.title)) { menu = true }
+                AppIconButton(AppIcon.MORE, stringResource(Res.string.options_for, episode.title)) { menu = true }
                 DropdownMenu(menu, { menu = false }) {
                     if (episode.playable) AppMenuItem(stringResource(Res.string.podcasts_play_episode), AppIcon.PLAY) { menu = false; podcasts.playEpisode(episode) }
                     if (!episode.playable && episode.status != PodcastStatus.DOWNLOADING) AppMenuItem(stringResource(Res.string.podcasts_download_episode), AppIcon.DOWNLOAD) {

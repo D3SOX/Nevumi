@@ -56,8 +56,8 @@ internal fun LibraryTab.collectionNouns() = when (this) {
     LibraryTab.ARTISTS -> CollectionNouns(Res.string.artist, Res.plurals.artists, Res.string.library_open_artist, Res.string.library_artist_options, Res.string.library_scroll_artists)
     LibraryTab.ALBUM_ARTISTS -> CollectionNouns(Res.string.album_artist, Res.plurals.album_artists, Res.string.library_open_album_artist,
         Res.string.library_album_artist_options, Res.string.library_scroll_album_artists)
-    LibraryTab.GENRES -> CollectionNouns(Res.string.library_genre, Res.plurals.genres, Res.string.library_open_genre, Res.string.library_genre_options, Res.string.library_scroll_genres)
-    LibraryTab.FOLDERS -> CollectionNouns(Res.string.library_folder, Res.plurals.folders, Res.string.library_open_folder, Res.string.library_folder_options, Res.string.library_scroll_folders)
+    LibraryTab.GENRES -> CollectionNouns(Res.string.genre, Res.plurals.genres, Res.string.library_open_genre, Res.string.library_genre_options, Res.string.library_scroll_genres)
+    LibraryTab.FOLDERS -> CollectionNouns(Res.string.folder, Res.plurals.folders, Res.string.library_open_folder, Res.string.library_folder_options, Res.string.library_scroll_folders)
     else -> CollectionNouns(Res.string.library_playlist, Res.plurals.playlists, Res.string.library_open_playlist, Res.string.library_playlist_options_for, Res.string.library_scroll_playlists)
 }
 

@@ -26,18 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.back
-import me.d3sox.nevumi.resources.recap_share
-import me.d3sox.nevumi.resources.recap_share_chosen
-import me.d3sox.nevumi.resources.recap_share_copied
-import me.d3sox.nevumi.resources.recap_share_copy
-import me.d3sox.nevumi.resources.recap_share_copy_one
-import me.d3sox.nevumi.resources.recap_share_failed
-import me.d3sox.nevumi.resources.recap_share_none
-import me.d3sox.nevumi.resources.recap_share_save
-import me.d3sox.nevumi.resources.recap_share_saved
-import me.d3sox.nevumi.resources.recap_share_title
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
@@ -106,7 +95,7 @@ private fun RecapShareActions(copies: Boolean, chosen: Int, busy: Boolean, messa
         Text(message ?: hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PageAction(stringResource(Res.string.recap_share_save), AppIcon.SAVE, ready, Modifier.weight(1f), secondary = true, onClick = save)
-            PageAction(stringResource(if (copies) Res.string.recap_share_copy else Res.string.recap_share), if (copies) AppIcon.DUPLICATES else AppIcon.SHARE,
+            PageAction(stringResource(if (copies) Res.string.recap_share_copy else Res.string.share), if (copies) AppIcon.DUPLICATES else AppIcon.SHARE,
                 ready && (!copies || chosen == 1), Modifier.weight(1f), loading = busy, onClick = share)
         }
     }

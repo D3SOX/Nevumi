@@ -6,10 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import me.d3sox.nevumi.history.ListeningRank
 import me.d3sox.nevumi.history.ListeningRecap
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.plays
-import me.d3sox.nevumi.resources.recap_minutes
-import me.d3sox.nevumi.resources.recap_partly_estimated
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.PluralStringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource

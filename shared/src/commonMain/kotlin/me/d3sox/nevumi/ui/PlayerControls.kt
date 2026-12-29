@@ -168,7 +168,7 @@ internal fun PlayerToolbar(audioInfo: String?, onOutput: () -> Unit, onVisualize
     val style = MaterialTheme.typography.labelMedium
     val density = LocalDensity.current
     val leftButtons: @Composable () -> Unit = {
-        AppIconButton(AppIcon.DEVICES, stringResource(Res.string.player_audio_output), onClick = onOutput)
+        AppIconButton(AppIcon.DEVICES, stringResource(Res.string.audio_output), onClick = onOutput)
         MilkDropButton(onVisualizer)
         AppIconButton(AppIcon.EQUALIZER, stringResource(Res.string.audio_effects), onClick = onAudioEffects)
     }

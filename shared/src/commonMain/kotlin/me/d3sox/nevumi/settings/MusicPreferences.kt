@@ -42,11 +42,11 @@ private data class StoredLibraryPosition(val key: String, val position: LibraryP
 enum class HomeSectionId(val label: StringResource) {
     MIXES(Res.string.home_section_mixes), RECENT(Res.string.home_section_recent), TOP(Res.string.home_section_top),
     RECENT_ALBUMS(Res.string.home_section_recent_albums), RECENT_ARTISTS(Res.string.home_section_recent_artists),
-    TOP_ALBUMS(Res.string.home_section_top_albums), TOP_ARTISTS(Res.string.home_section_top_artists),
+    TOP_ALBUMS(Res.string.home_section_top_albums), TOP_ARTISTS(Res.string.top_artists),
     REDISCOVER(Res.string.home_section_rediscover), PLAYLISTS(Res.string.home_section_playlists),
-    SAVED_QUEUES(Res.string.home_section_saved_queues), ADDED(Res.string.home_section_added),
-    NEW_RELEASES(Res.string.home_section_new_releases), RADIO(Res.string.home_section_radio), PODCASTS(Res.string.home_section_podcasts),
-    SOUNDCLOUD_FEED(Res.string.home_section_soundcloud_feed)
+    SAVED_QUEUES(Res.string.saved_queues), ADDED(Res.string.recently_added),
+    NEW_RELEASES(Res.string.releases_title), RADIO(Res.string.home_section_radio), PODCASTS(Res.string.podcasts_title),
+    SOUNDCLOUD_FEED(Res.string.sources_soundcloud_feed)
 }
 
 @Serializable

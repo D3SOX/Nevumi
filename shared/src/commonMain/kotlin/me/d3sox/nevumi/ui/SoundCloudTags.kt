@@ -36,7 +36,7 @@ private enum class TagField(val label: StringResource, val copy: StringResource,
     TITLE(Res.string.title, Res.string.sources_copy_title_into_form, Res.string.sources_reset_title_to_original),
     ARTIST(Res.string.artist, Res.string.sources_copy_artist_into_form, Res.string.sources_reset_artist_to_original),
     ALBUM(Res.string.album, Res.string.sources_copy_album_into_form, Res.string.sources_reset_album_to_original),
-    GENRE(Res.string.sources_genre, Res.string.sources_copy_genre_into_form, Res.string.sources_reset_genre_to_original);
+    GENRE(Res.string.genre, Res.string.sources_copy_genre_into_form, Res.string.sources_reset_genre_to_original);
 
     fun of(tags: ScGateTags) = when (this) { TITLE -> tags.title; ARTIST -> tags.artist; ALBUM -> tags.album; GENRE -> tags.genre }
     fun set(tags: ScGateTags, value: String) = when (this) {
@@ -115,7 +115,7 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
     }
     val writeFailed = stringResource(Res.string.sources_write_tags_failed)
     val fileCoverUnavailable = stringResource(Res.string.sources_file_cover_unavailable)
-    val imageUnavailable = stringResource(Res.string.sources_selected_image_unavailable)
+    val imageUnavailable = stringResource(Res.string.selected_image_unavailable)
     val written = ScGateTags(tags.title.trim(), tags.artist.trim(), tags.album.trim(), tags.genre.trim())
     val fileTags = review.fileTags
     fun run(fallback: String, operation: suspend () -> Unit) {
@@ -161,7 +161,7 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(coverChoice.label), style = MaterialTheme.typography.titleSmall)
                     Box {
-                        ActionButton(stringResource(Res.string.sources_change_cover), AppIcon.ARTWORK_COLORS, enabled = !busy, style = ActionStyle.OUTLINED) {
+                        ActionButton(stringResource(Res.string.change_cover), AppIcon.ARTWORK_COLORS, enabled = !busy, style = ActionStyle.OUTLINED) {
                             coverMenu = true
                         }
                         DropdownMenu(coverMenu, { coverMenu = false }) {

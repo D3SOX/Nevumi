@@ -140,7 +140,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     }
     soundCloudOptions?.let { song -> SoundCloudDownloadSheet(song, state, controller) { soundCloudOptions = null } }
     if (menu) {
-        val imageUnavailable = stringResource(Res.string.player_image_unavailable)
+        val imageUnavailable = stringResource(Res.string.selected_image_unavailable)
         val shareLink = rememberShareLink(controller, shareIds(controller, listOf(track)), track.metadata.title)
         val shareLabel = stringResource(Res.string.shares_share_link)
         fun MutableList<TrackOption>.option(label: String, icon: AppIcon, detail: String? = null, click: () -> Unit) {
@@ -212,15 +212,15 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
                 }
             }
             if (FileEditTarget.LOCAL in copies) {
-                option(stringResource(Res.string.player_rename_file), AppIcon.EDIT) { fileTarget = FileEditTarget.LOCAL; renaming = true }
+                option(stringResource(Res.string.rename_file), AppIcon.EDIT) { fileTarget = FileEditTarget.LOCAL; renaming = true }
                 option(stringResource(Res.string.player_delete_local_file), AppIcon.REMOVE) { fileTarget = FileEditTarget.LOCAL; deleting = true }
             }
             if (FileEditTarget.SERVER in copies) {
-                option(stringResource(Res.string.player_rename_server_file), AppIcon.EDIT) { fileTarget = FileEditTarget.SERVER; renaming = true }
+                option(stringResource(Res.string.rename_server_file), AppIcon.EDIT) { fileTarget = FileEditTarget.SERVER; renaming = true }
                 option(stringResource(Res.string.player_delete_server_file), AppIcon.REMOVE) { fileTarget = FileEditTarget.SERVER; deleting = true }
             }
             if (state.sftp != null && state.sftp?.serverId == state.server?.serverId && track.sources.any { it.kind == SourceKind.LOCAL && it.available })
-                option(stringResource(Res.string.player_upload_to_server), AppIcon.CLOUD) { uploading = true }
+                option(stringResource(Res.string.upload_to_server), AppIcon.CLOUD) { uploading = true }
             controller.undoableEdit(track)?.let { edit -> option(stringResource(Res.string.player_undo_file_edit), AppIcon.UNDO) { controller.undoFileEdit(edit.id) } }
         }
         val artworkDescription = stringResource(Res.string.player_song_menu_artwork, track.metadata.title)

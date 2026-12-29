@@ -110,7 +110,7 @@ private fun previousTrackLimit(preferences: MusicSettings, expandedHistory: Bool
 
 @Composable
 internal fun rememberQueueListState(state: AppState, controller: MusicController, queueScroll: LazyListState): QueueListState {
-    val queueLabels = QueueLabels(stringResource(Res.string.player_previously_played), stringResource(Res.string.player_now_playing),
+    val queueLabels = QueueLabels(stringResource(Res.string.player_previously_played), stringResource(Res.string.now_playing),
         stringResource(Res.string.queue_export_up_next), stringResource(Res.string.player_playing_from_context, state.queue.contextName))
     val scope = rememberCoroutineScope()
     val queueList = remember {
@@ -193,7 +193,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
     Surface(modifier, color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().then(if (sheet.currentValue != PlayerPanel.QUEUE && sheet.targetValue != PlayerPanel.QUEUE) Modifier.clearAndSetSemantics {} else Modifier)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 88.dp).testTag("queue-mini-player")
-                    .clickable(onClickLabel = stringResource(Res.string.player_now_playing)) { show(PlayerPanel.PLAYING) }.padding(horizontal = 24.dp, vertical = 12.dp),
+                    .clickable(onClickLabel = stringResource(Res.string.now_playing)) { show(PlayerPanel.PLAYING) }.padding(horizontal = 24.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(Modifier.size(56.dp).then(motion.anchor(PlayerPanel.QUEUE, PlayerElement.ARTWORK, queueProgress >= .999f))
                         .then(if (queueProgress >= .999f) Modifier.testTag("player-artwork") else Modifier),
@@ -255,7 +255,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                             }
                         }
                     }
-                    AppIconButton(AppIcon.DOWN, stringResource(Res.string.player_now_playing)) { show(PlayerPanel.PLAYING) }
+                    AppIconButton(AppIcon.DOWN, stringResource(Res.string.now_playing)) { show(PlayerPanel.PLAYING) }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                 key(queueList.rowsReplacement, queueList.rowsHistoryLimit) {
@@ -285,7 +285,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                                 }
                                 if (row.key == "queue:previous" && (queueList.expandedHistory || state.queue.currentIndex > state.preferences.previousQueueTrackLimit)) {
                                     TextButton(onClick = { queueList.expandedHistory = !queueList.expandedHistory }) {
-                                        Text(if (queueList.expandedHistory) stringResource(Res.string.player_show_less) else stringResource(Res.string.player_show_all, state.queue.currentIndex))
+                                        Text(if (queueList.expandedHistory) stringResource(Res.string.show_less) else stringResource(Res.string.player_show_all, state.queue.currentIndex))
                                     }
                                 }
                                 if (!sortable && row.section == QueueSection.MANUAL) ManualQueueTime(controller)
@@ -311,7 +311,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                                 ?: if (queueScroll.firstVisibleItemIndex > manualIndex) 0 else layout.viewportEndOffset
                             queueList.top + bottom.coerceAtLeast(0)
                         }) }
-                        val nowPlaying = stringResource(Res.string.player_now_playing)
+                        val nowPlaying = stringResource(Res.string.now_playing)
                         val moveUp = stringResource(Res.string.move_up)
                         val moveDown = stringResource(Res.string.move_down)
                         val reorderDescription = stringResource(Res.string.player_reorder, track?.metadata?.title.toString())
@@ -368,7 +368,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (track != null && track.metadata.durationMs > 0) Text(playbackTime(track.metadata.durationMs),
                                     style = MaterialTheme.typography.labelMedium, color = supporting)
-                                if (openMenu != null && state.preferences.showMoreButtons) AppIconButton(AppIcon.MORE, stringResource(Res.string.player_track_options, track?.metadata?.title.toString()), onClick = openMenu)
+                                if (openMenu != null && state.preferences.showMoreButtons) AppIconButton(AppIcon.MORE, stringResource(Res.string.track_options, track?.metadata?.title.toString()), onClick = openMenu)
                             }
                         },
                             colors = ListItemDefaults.colors(headlineColor = foreground, supportingColor = supporting,

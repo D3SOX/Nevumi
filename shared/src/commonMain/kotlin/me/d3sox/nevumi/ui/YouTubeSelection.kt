@@ -10,17 +10,7 @@ import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.queue.QueueAction
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.add_to_queue
-import me.d3sox.nevumi.resources.play_after
-import me.d3sox.nevumi.resources.play_next
-import me.d3sox.nevumi.resources.player_clear_selection
-import me.d3sox.nevumi.resources.player_select_all
-import me.d3sox.nevumi.resources.player_select_none
-import me.d3sox.nevumi.resources.player_selection_actions
-import me.d3sox.nevumi.resources.player_songs_selected
-import me.d3sox.nevumi.resources.sources_save_to_this_device
-import me.d3sox.nevumi.resources.sources_youtube_save_to_server
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.youtube.YouTubeDestination
 import me.d3sox.nevumi.youtube.YouTubeTrack
 import org.jetbrains.compose.resources.pluralStringResource
@@ -70,7 +60,7 @@ internal fun YouTubeSelectionHeader(selection: YouTubeSelection, state: AppState
         Text(pluralStringResource(Res.plurals.player_songs_selected, tracks.size, tracks.size), Modifier.weight(1f),
             style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         AppIconButton(if (selection.allSelected) AppIcon.SELECT_NONE else AppIcon.SELECT_ALL,
-            stringResource(if (selection.allSelected) Res.string.player_select_none else Res.string.player_select_all), onClick = selection::selectAll)
+            stringResource(if (selection.allSelected) Res.string.player_select_none else Res.string.select_all), onClick = selection::selectAll)
         AppIconButton(QueueAction.PLAY_NEXT.icon(), stringResource(Res.string.play_next), enabled = tracks.isNotEmpty()) { enqueue(QueueAction.PLAY_NEXT) }
         AppIconButton(QueueAction.APPEND.icon(), stringResource(Res.string.add_to_queue), enabled = tracks.isNotEmpty()) { enqueue(QueueAction.APPEND) }
         Box {

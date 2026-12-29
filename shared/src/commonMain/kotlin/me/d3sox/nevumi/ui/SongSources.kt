@@ -12,27 +12,7 @@ import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.*
 import kotlinx.coroutines.launch
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.done
-import me.d3sox.nevumi.resources.music_server
-import me.d3sox.nevumi.resources.podcasts_title
-import me.d3sox.nevumi.resources.radio_title
-import me.d3sox.nevumi.resources.settings_soundcloud
-import me.d3sox.nevumi.resources.youtube
-import me.d3sox.nevumi.resources.player_downloaded_audio
-import me.d3sox.nevumi.resources.player_link_another_copy
-import me.d3sox.nevumi.resources.player_link_choose_text
-import me.d3sox.nevumi.resources.player_link_copy
-import me.d3sox.nevumi.resources.player_link_songs
-import me.d3sox.nevumi.resources.player_link_songs_text
-import me.d3sox.nevumi.resources.player_link_songs_title
-import me.d3sox.nevumi.resources.player_local_file
-import me.d3sox.nevumi.resources.player_search_songs
-import me.d3sox.nevumi.resources.player_song_sources
-import me.d3sox.nevumi.resources.player_unavailable
-import me.d3sox.nevumi.resources.player_unknown_album
-import me.d3sox.nevumi.resources.unknown_artist
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -81,7 +61,7 @@ internal fun SongSources(track: Track, controller: MusicController, dismiss: () 
                             Column(Modifier.fillMaxWidth()) {
                                 Text(copy.metadata.title, style = MaterialTheme.typography.titleMedium)
                                 Text(copy.metadata.artist.ifBlank { stringResource(Res.string.unknown_artist) })
-                                Text(copy.metadata.album.ifBlank { stringResource(Res.string.player_unknown_album) }, style = MaterialTheme.typography.bodySmall)
+                                Text(copy.metadata.album.ifBlank { stringResource(Res.string.unknown_album) }, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -89,7 +69,7 @@ internal fun SongSources(track: Track, controller: MusicController, dismiss: () 
             } else {
                 track.sources.forEach { source ->
                     Text(stringResource(when (source.kind) { SourceKind.LOCAL -> Res.string.player_local_file; SourceKind.DOWNLOAD -> Res.string.player_downloaded_audio; SourceKind.SERVER -> Res.string.music_server; SourceKind.YOUTUBE -> Res.string.youtube
-                        SourceKind.SOUNDCLOUD -> Res.string.settings_soundcloud; SourceKind.RADIO -> Res.string.radio_title; SourceKind.PODCAST -> Res.string.podcasts_title }),
+                        SourceKind.SOUNDCLOUD -> Res.string.soundcloud; SourceKind.RADIO -> Res.string.radio_title; SourceKind.PODCAST -> Res.string.podcasts_title }),
                         style = MaterialTheme.typography.titleSmall)
                     Text(source.location, style = MaterialTheme.typography.bodySmall)
                     if (!source.available) Text(stringResource(Res.string.player_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant)

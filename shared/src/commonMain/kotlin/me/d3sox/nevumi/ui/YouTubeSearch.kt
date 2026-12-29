@@ -127,8 +127,8 @@ internal fun YouTubeSearchResults(query: String, state: AppState, controller: Mu
     val loading = search.loading
     val owned = rememberOwnedSongs(state)
     val selection = remember(search) { YouTubeSelection() }
-    val labels = mapOf(YouTubeSearchKind.SONGS to Res.string.search_type_songs, YouTubeSearchKind.ARTISTS to Res.string.search_type_artists,
-        YouTubeSearchKind.ALBUMS to Res.string.search_type_albums, YouTubeSearchKind.PLAYLISTS to Res.string.search_type_playlists,
+    val labels = mapOf(YouTubeSearchKind.SONGS to Res.string.songs, YouTubeSearchKind.ARTISTS to Res.string.artists,
+        YouTubeSearchKind.ALBUMS to Res.string.albums, YouTubeSearchKind.PLAYLISTS to Res.string.playlists,
         YouTubeSearchKind.VIDEOS to Res.string.sources_youtube_videos)
     // Every kind shows its first results, each heading offering the rest.
     fun limit(section: YouTubeSearchSection) = if (section.kind == YouTubeSearchKind.SONGS) 5 else 3
@@ -139,7 +139,7 @@ internal fun YouTubeSearchResults(query: String, state: AppState, controller: Mu
     CompositionLocalProvider(LocalYouTubeSelection provides selection) { Column(Modifier.fillMaxSize()) {
         // Picking songs replaces the kinds, so another kind cannot drop the picked songs from view.
         if (selection.active) YouTubeSelectionHeader(selection, state, controller)
-        else OverflowChipRow(listOf(null) + YouTubeSearchKind.entries, kind, { stringResource(it?.let(labels::getValue) ?: Res.string.search_type_all) },
+        else OverflowChipRow(listOf(null) + YouTubeSearchKind.entries, kind, { stringResource(it?.let(labels::getValue) ?: Res.string.all) },
             { "youtube-kind:${it?.name ?: "ALL"}" }, Modifier.padding(horizontal = 16.dp)) { searches.kind = it }
         @Composable fun row(result: YouTubeItem) = when (result) {
             is YouTubeTrack -> YouTubeTrackRow(result, owned, state, controller, YouTubeTrackList("results") { tracks }) { controller.playYouTube(result) }
@@ -170,7 +170,7 @@ internal fun YouTubeSearchResults(query: String, state: AppState, controller: Mu
                 item { Text(stringResource(Res.string.sources_no_youtube_results, query.trim()), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             search.next?.let { continuation ->
                 if (!loading && error == null) item {
-                    TextButton(onClick = { loadMore(continuation) }, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(Res.string.sources_show_more)) }
+                    TextButton(onClick = { loadMore(continuation) }, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(Res.string.show_more)) }
                 }
             }
         }
@@ -257,7 +257,7 @@ internal fun YouTubeTrackRow(track: YouTubeTrack, owned: Set<String>, state: App
             },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (inLibrary) Text(stringResource(Res.string.sources_in_library), style = MaterialTheme.typography.labelMedium,
+                    if (inLibrary) Text(stringResource(Res.string.in_library), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     AppIconButton(AppIcon.MORE, stringResource(Res.string.sources_youtube_options_for, track.title), onClick = openMenu)
                 }

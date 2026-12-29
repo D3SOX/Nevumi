@@ -14,58 +14,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.backup.BackupService
 import me.d3sox.nevumi.backup.BackupSection
 import me.d3sox.nevumi.backup.RestoreSummary
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.settings_section_backup
-import me.d3sox.nevumi.resources.settings_status_last_backup
-import me.d3sox.nevumi.resources.backup_export
-import me.d3sox.nevumi.resources.backup_never_exported
-import me.d3sox.nevumi.resources.backup_choose_export
-import me.d3sox.nevumi.resources.backup_export_empty
-import me.d3sox.nevumi.resources.backup_section_settings
-import me.d3sox.nevumi.resources.backup_section_playlists
-import me.d3sox.nevumi.resources.backup_section_saved_queues
-import me.d3sox.nevumi.resources.backup_section_favorites
-import me.d3sox.nevumi.resources.backup_section_ratings
-import me.d3sox.nevumi.resources.backup_section_listening_history
-import me.d3sox.nevumi.resources.backup_section_service_profiles
-import me.d3sox.nevumi.resources.backup_section_equalizer_profiles
-import me.d3sox.nevumi.resources.backup_section_downloads
-import me.d3sox.nevumi.resources.backup_summary_playlist_downloads
-import me.d3sox.nevumi.resources.backup_summary_song_downloads
-import me.d3sox.nevumi.resources.backup_in_progress
-import me.d3sox.nevumi.resources.backup_restore
-import me.d3sox.nevumi.resources.backup_choose_restore
-import me.d3sox.nevumi.resources.backup_restore_empty
-import me.d3sox.nevumi.resources.backup_restore_nothing
-import me.d3sox.nevumi.resources.backup_restore_text
-import me.d3sox.nevumi.resources.backup_restore_description
-import me.d3sox.nevumi.resources.backup_service_lastfm
-import me.d3sox.nevumi.resources.backup_service_listenbrainz
-import me.d3sox.nevumi.resources.backup_service_music_server
-import me.d3sox.nevumi.resources.backup_service_sftp
-import me.d3sox.nevumi.resources.backup_summary_equalizer
-import me.d3sox.nevumi.resources.backup_summary_favorites
-import me.d3sox.nevumi.resources.backup_summary_listens
-import me.d3sox.nevumi.resources.backup_summary_nothing
-import me.d3sox.nevumi.resources.backup_summary_playlists_added
-import me.d3sox.nevumi.resources.backup_summary_playlists_merged
-import me.d3sox.nevumi.resources.backup_summary_ratings
-import me.d3sox.nevumi.resources.backup_summary_saved_queues
-import me.d3sox.nevumi.resources.backup_summary_scrobbling
-import me.d3sox.nevumi.resources.backup_summary_settings
-import me.d3sox.nevumi.resources.backup_summary_settings_restored
-import me.d3sox.nevumi.resources.backup_summary_sign_in
-import me.d3sox.nevumi.resources.backup_summary_soundcloud
-import me.d3sox.nevumi.resources.backup_summary_soundcloud_restored
-import me.d3sox.nevumi.resources.backup_summary_title
-import me.d3sox.nevumi.resources.backup_summary_unmatched
-import me.d3sox.nevumi.resources.backup_summary_unmatched_description
-import me.d3sox.nevumi.resources.backup_summary_playlists_skipped
-import me.d3sox.nevumi.resources.backup_summary_playlists_skipped_description
-import me.d3sox.nevumi.resources.backup_summary_server_playlists
-import me.d3sox.nevumi.resources.backup_summary_server_playlists_description
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.done
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -100,7 +49,7 @@ internal fun BackupSettings(controller: MusicController) {
     }
     status.summary?.let { summary ->
         AlertDialog(onDismissRequest = backups::dismissSummary,
-            title = { Text(stringResource(Res.string.backup_summary_title)) },
+            title = { Text(stringResource(Res.string.backup_notice_restored)) },
             text = { RestoreSummaryContent(summary) },
             confirmButton = { TextButton(onClick = backups::dismissSummary) { Text(stringResource(Res.string.done)) } })
     }
@@ -135,32 +84,32 @@ private fun BackupSectionsDialog(title: StringResource, available: Set<BackupSec
 }
 
 private fun BackupSection.label() = when (this) {
-    BackupSection.SETTINGS -> Res.string.backup_section_settings
-    BackupSection.PLAYLISTS -> Res.string.backup_section_playlists
-    BackupSection.SAVED_QUEUES -> Res.string.backup_section_saved_queues
-    BackupSection.FAVORITES -> Res.string.backup_section_favorites
+    BackupSection.SETTINGS -> Res.string.settings
+    BackupSection.PLAYLISTS -> Res.string.playlists
+    BackupSection.SAVED_QUEUES -> Res.string.saved_queues
+    BackupSection.FAVORITES -> Res.string.favorites
     BackupSection.RATINGS -> Res.string.backup_section_ratings
     BackupSection.LISTENING_HISTORY -> Res.string.backup_section_listening_history
     BackupSection.SERVICE_PROFILES -> Res.string.backup_section_service_profiles
     BackupSection.EQUALIZER_PROFILES -> Res.string.backup_section_equalizer_profiles
-    BackupSection.DOWNLOADS -> Res.string.backup_section_downloads
+    BackupSection.DOWNLOADS -> Res.string.downloads
 }
 
 @Composable
 private fun RestoreSummaryContent(summary: RestoreSummary) {
     val rows = listOfNotNull(
-        if (summary.settings) Res.string.backup_summary_settings to stringResource(Res.string.backup_summary_settings_restored) else null,
+        if (summary.settings) Res.string.settings to stringResource(Res.string.backup_summary_settings_restored) else null,
         count(Res.string.backup_summary_favorites, summary.favorites),
         count(Res.string.backup_summary_ratings, summary.ratings),
         count(Res.string.backup_summary_playlists_added, summary.playlistsAdded),
         count(Res.string.backup_summary_playlists_merged, summary.playlistsMerged),
-        count(Res.string.backup_summary_saved_queues, summary.savedQueues),
+        count(Res.string.saved_queues, summary.savedQueues),
         count(Res.string.backup_summary_listens, summary.listens),
-        count(Res.string.backup_summary_equalizer, summary.equalizerProfiles),
+        count(Res.string.backup_section_equalizer_profiles, summary.equalizerProfiles),
         count(Res.string.backup_summary_scrobbling, summary.scrobblingProfiles),
         count(Res.string.backup_summary_playlist_downloads, summary.playlistDownloads),
         count(Res.string.backup_summary_song_downloads, summary.songDownloads),
-        if (summary.soundCloud) Res.string.backup_summary_soundcloud to stringResource(Res.string.backup_summary_soundcloud_restored) else null,
+        if (summary.soundCloud) Res.string.sources_soundcloud_downloads to stringResource(Res.string.backup_summary_soundcloud_restored) else null,
     )
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Playlists left out, or kept or restored without some songs, mean the backup is not all here.
@@ -197,8 +146,8 @@ private fun SummaryRow(label: String, value: String) {
 }
 
 private fun BackupService.label() = when (this) {
-    BackupService.MUSIC_SERVER -> Res.string.backup_service_music_server
-    BackupService.SFTP -> Res.string.backup_service_sftp
+    BackupService.MUSIC_SERVER -> Res.string.music_server
+    BackupService.SFTP -> Res.string.server_files_sftp
     BackupService.LISTENBRAINZ -> Res.string.backup_service_listenbrainz
     BackupService.LASTFM -> Res.string.backup_service_lastfm
 }

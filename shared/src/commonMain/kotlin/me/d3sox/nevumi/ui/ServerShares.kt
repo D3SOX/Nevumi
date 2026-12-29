@@ -76,7 +76,7 @@ internal fun SharesPage(controller: MusicController, back: () -> Unit) {
                         Box {
                             AppIconButton(AppIcon.MORE, stringResource(Res.string.library_collection_options_for, share.title())) { menu = true }
                             DropdownMenu(menu, { menu = false }) {
-                                AppMenuItem(stringResource(if (sharer.copies) Res.string.shares_copy else Res.string.shares_share), if (sharer.copies) AppIcon.COPY else AppIcon.SHARE) {
+                                AppMenuItem(stringResource(if (sharer.copies) Res.string.shares_copy else Res.string.share), if (sharer.copies) AppIcon.COPY else AppIcon.SHARE) {
                                     menu = false; sharer.share(share.title(), share.url); if (sharer.copies) controller.serverMediaController.announceCopied()
                                 }
                                 AppMenuItem(stringResource(Res.string.shares_open), AppIcon.OPEN_EXTERNAL) { menu = false; openLink(share.url) }

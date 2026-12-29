@@ -11,17 +11,7 @@ import me.d3sox.nevumi.queue.QueueSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.export_m3u
-import me.d3sox.nevumi.resources.export_queue
-import me.d3sox.nevumi.resources.player_could_not_export_queue
-import me.d3sox.nevumi.resources.player_export_order_preserved
-import me.d3sox.nevumi.resources.player_include
-import me.d3sox.nevumi.resources.player_playlist_name
-import me.d3sox.nevumi.resources.player_save_as_playlist
-import me.d3sox.nevumi.resources.queue
-import me.d3sox.nevumi.resources.songs
+import me.d3sox.nevumi.resources.*
 
 @Composable
 internal fun QueueExportDialog(snapshot: QueueSnapshot, title: String, controller: MusicController, dismiss: () -> Unit) {
@@ -52,7 +42,7 @@ internal fun QueueExportDialog(snapshot: QueueSnapshot, title: String, controlle
     }
     KeyboardAlertDialog(onDismissRequest = { if (!busy) dismiss() }, title = { Text(stringResource(Res.string.export_queue)) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(name, { name = it; error = null }, label = { Text(stringResource(Res.string.player_playlist_name)) }, singleLine = true, enabled = !busy,
+            OutlinedTextField(name, { name = it; error = null }, label = { Text(stringResource(Res.string.playlist_name)) }, singleLine = true, enabled = !busy,
                 modifier = Modifier.fillMaxWidth())
             SettingChoice(stringResource(Res.string.player_include), selection, QueueExportScope.entries.map { it to stringResource(it.label) }, card = false) { selection = it; error = null }
             Text(stringResource(Res.string.player_export_order_preserved, countLabel(ids.size, Res.plurals.songs)), color = MaterialTheme.colorScheme.onSurfaceVariant)

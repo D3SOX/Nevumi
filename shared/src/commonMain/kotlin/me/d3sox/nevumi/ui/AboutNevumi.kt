@@ -39,7 +39,7 @@ internal fun AboutNevumi(controller: MusicController, dismiss: () -> Unit) {
     } else SettingsScreen(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.about_nevumi)) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Image(painterResource(Res.drawable.nevumi_logo), stringResource(Res.string.settings_nevumi_logo), Modifier.size(144.dp))
+            Image(painterResource(Res.drawable.nevumi_logo), stringResource(Res.string.nevumi_logo), Modifier.size(144.dp))
             Text(stringResource(Res.string.app_name), style = MaterialTheme.typography.headlineLarge)
             Text(stringResource(Res.string.settings_version, appVersion()), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)

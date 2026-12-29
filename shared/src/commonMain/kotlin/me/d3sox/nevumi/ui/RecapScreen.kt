@@ -124,7 +124,7 @@ private fun PlayingRecap(content: RecapContent, loaded: LoadedRecap, state: AppS
                     RecapProgress(playback, pages, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).height(3.dp))
                     RecapControls(content.recap.year, loaded.years, front, choose, close) {
                         RecapMusic(content, loaded.playable, state, controller, front)
-                        RecapButton(AppIcon.SHARE, stringResource(Res.string.recap_share), front) { sharing = page.id }
+                        RecapButton(AppIcon.SHARE, stringResource(Res.string.share), front) { sharing = page.id }
                         RecapButton(if (playback.paused) AppIcon.PLAY else AppIcon.PAUSE,
                             stringResource(if (playback.paused) Res.string.recap_resume else Res.string.recap_pause), front) { playback.paused = !playback.paused }
                     }
@@ -206,7 +206,7 @@ private fun RecapActions(content: RecapContent, painter: RecapPainter, state: Ap
         .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         val padding = PaddingValues(horizontal = 12.dp)
         Button(share, Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = padding,
-            colors = ButtonDefaults.buttonColors(RecapColors.mint, RecapColors.ink)) { Text(stringResource(Res.string.recap_share), maxLines = 1) }
+            colors = ButtonDefaults.buttonColors(RecapColors.mint, RecapColors.ink)) { Text(stringResource(Res.string.share), maxLines = 1) }
         if (current || songs.isNotEmpty()) Button({
             if (current) { close(); navigate(LibraryTab.PLAYLISTS, saved.id) }
             else scope.launch {

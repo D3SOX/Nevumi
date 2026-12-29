@@ -250,7 +250,7 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                                 PlayerMarquee(liveQueue?.name ?: if (manualTrack) stringResource(Res.string.queue_export_up_next) else state.queue.contextName,
                                     MaterialTheme.typography.titleSmall, centerProgress = 1f)
                             }
-                            AppIconButton(AppIcon.MORE, stringResource(Res.string.player_track_options, current.metadata.title), onClick = openPlayingMenu)
+                            AppIconButton(AppIcon.MORE, stringResource(Res.string.track_options, current.metadata.title), onClick = openPlayingMenu)
                         }
                         // The controls pad themselves vertically, so content scrolled into the margin fades instead of being cut at it.
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp)) {

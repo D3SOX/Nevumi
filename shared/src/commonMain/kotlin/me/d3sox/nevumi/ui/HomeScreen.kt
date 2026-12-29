@@ -40,7 +40,7 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
     destination: LibraryDestination?, backEnabled: Boolean, settings: () -> Unit) {
     val now = rememberLibraryTime()
     var seed by rememberSaveable { mutableIntStateOf(Random.nextInt()) }
-    val unknownAlbum = stringResource(Res.string.library_unknown_album)
+    val unknownAlbum = stringResource(Res.string.unknown_album)
     val unknownArtist = stringResource(Res.string.unknown_artist)
     val splitting = rememberArtistSplitting(state.preferences)
     val loadedFeed = rememberDerived<HomeFeed?>("home-feed", listOf(seed, unknownAlbum, unknownArtist, splitting), listOf(tracks, state.listens, now), initial = { null }) {
@@ -256,8 +256,8 @@ internal fun HomeSection(title: String, all: (() -> Unit)? = null, content: @Com
     Column(Modifier.testTag("home-section:$title"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            val seeAllDescription = stringResource(Res.string.library_see_all_section, title)
-            if (all != null) TextButton(all, Modifier.semantics { contentDescription = seeAllDescription }) { Text(stringResource(Res.string.library_see_all)) }
+            val seeAllDescription = stringResource(Res.string.see_all_named, title)
+            if (all != null) TextButton(all, Modifier.semantics { contentDescription = seeAllDescription }) { Text(stringResource(Res.string.see_all)) }
         }
         content()
     }
@@ -284,7 +284,7 @@ private fun HomeSongs(title: String, songs: List<Track>, state: AppState, contro
                                     Text(track.metadata.artist.ifBlank { stringResource(Res.string.unknown_artist) }, style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                if (state.preferences.showMoreButtons) AppIconButton(AppIcon.MORE, stringResource(Res.string.library_track_options, track.metadata.title), onClick = menu)
+                                if (state.preferences.showMoreButtons) AppIconButton(AppIcon.MORE, stringResource(Res.string.track_options, track.metadata.title), onClick = menu)
                             }
                         }
                     }

@@ -66,7 +66,7 @@ internal fun PairingSettings(devices: PairedDevices, tracks: List<Track>, dismis
                         enabled = !state.busy, style = ActionStyle.DESTRUCTIVE) { remove = peer }
                 }
             }
-            SettingsLink(stringResource(Res.string.sources_songs_to_match), AppIcon.LINK,
+            SettingsLink(stringResource(Res.string.songs_to_match), AppIcon.LINK,
                 if (unmatched.isEmpty()) stringResource(Res.string.sources_all_shared_songs_matched) else stringResource(Res.string.sources_songs_need_your_copy, unmatched.size)) { matching = true }
             folders.forEach { request ->
                 val chooseFolderDescription = stringResource(Res.string.sources_choose_folder_for_playlist_description, request.playlistName)

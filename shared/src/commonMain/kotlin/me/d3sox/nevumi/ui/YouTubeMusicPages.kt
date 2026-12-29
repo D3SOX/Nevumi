@@ -263,7 +263,7 @@ private fun YouTubeBrowseScreen(opened: OpenedYouTubePage, state: AppState, cont
                 }
                 val next = content?.next
                 if (next != null && !loading && error == null) item(key = "more") {
-                    TextButton(onClick = { continueList(content, next) }, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(Res.string.sources_show_more)) }
+                    TextButton(onClick = { continueList(content, next) }, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(Res.string.show_more)) }
                 }
             }
         }
@@ -394,7 +394,7 @@ private fun YouTubePageHeader(collection: YouTubeCollection, page: YouTubeBrowse
                 Text(page.description, Modifier.clickable(enabled = toggle) { expanded = !expanded }, style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
                     onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow })
-                if (toggle) Text(stringResource(if (expanded) Res.string.discovery_show_less else Res.string.discovery_show_more),
+                if (toggle) Text(stringResource(if (expanded) Res.string.show_less else Res.string.show_more),
                     Modifier.clickable { expanded = !expanded }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
             // Like a library album: its options on the left, shuffle and play on the right when it has songs.
@@ -441,7 +441,7 @@ private fun ShelfHeading(shelf: YouTubeShelf) {
     val open = LocalOpenYouTubePage.current
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(shelf.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        shelf.more?.let { more -> TextButton(onClick = { open(more) }) { Text(stringResource(Res.string.sources_see_all)) } }
+        shelf.more?.let { more -> TextButton(onClick = { open(more) }) { Text(stringResource(Res.string.see_all)) } }
     }
 }
 
@@ -520,7 +520,7 @@ private fun YouTubeItem.description() = when (this) {
         YouTubeCollectionKind.ARTIST -> Res.string.library_open_artist
         YouTubeCollectionKind.ALBUM -> Res.string.library_open_album
         YouTubeCollectionKind.PLAYLIST -> Res.string.library_open_playlist
-        YouTubeCollectionKind.LIST -> Res.string.sources_open_youtube_list
+        YouTubeCollectionKind.LIST -> Res.string.open_named
     }, title)
 }
 

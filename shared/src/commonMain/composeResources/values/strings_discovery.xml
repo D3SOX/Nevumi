@@ -2,12 +2,9 @@
 <!-- Discovery: artist information, similar artists, top songs, similar songs and song radios. -->
 <resources>
     <string name="discovery_about">About</string>
-    <string name="discovery_show_more">Show more</string>
-    <string name="discovery_show_less">Show less</string>
     <string name="discovery_open_last_fm">Open on Last.fm</string>
     <string name="discovery_similar_artists">Similar artists</string>
     <string name="discovery_not_in_library">%1$s is not in your library</string>
-    <string name="discovery_top_songs">Top songs</string>
     <string name="discovery_play_similar">Play similar</string>
     <string name="discovery_go_to_radio">Go to song radio</string>
     <string name="discovery_radio">Song radio</string>

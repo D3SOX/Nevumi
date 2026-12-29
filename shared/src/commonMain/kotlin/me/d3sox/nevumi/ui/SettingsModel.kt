@@ -18,7 +18,7 @@ internal enum class SettingsPage(val title: StringResource, val parent: Settings
     MANAGE_DOWNLOADS(Res.string.settings_manage_downloads, DOWNLOADS),
     MUSIC_SERVER(Res.string.music_server),
     TUNNEL(Res.string.tunnel),
-    SOUNDCLOUD(Res.string.settings_soundcloud),
+    SOUNDCLOUD(Res.string.soundcloud),
     YOUTUBE(Res.string.youtube),
     LISTENING(Res.string.settings_listening_scrobbling),
     CONNECT_LISTENBRAINZ(Res.string.connect_listenbrainz, LISTENING),
@@ -133,7 +133,7 @@ internal object SettingDefs {
         available = { it.tunnel != null })
     val tunnelSoundCloud = SettingDef(Res.string.sources_soundcloud_downloads, SettingsPage.TUNNEL, AppIcon.CLOUD, Res.string.settings_keywords_tunnel_soundcloud,
         available = { it.tunnel != null })
-    val soundCloud = SettingDef(Res.string.settings_soundcloud, SettingsPage.SOUNDCLOUD, AppIcon.CLOUD, Res.string.settings_keywords_soundcloud)
+    val soundCloud = SettingDef(Res.string.soundcloud, SettingsPage.SOUNDCLOUD, AppIcon.CLOUD, Res.string.settings_keywords_soundcloud)
     val soundCloudFormat = SettingDef(Res.string.sources_download_format, SettingsPage.SOUNDCLOUD, AppIcon.MUSIC, Res.string.settings_keywords_soundcloud_format)
     val soundCloudDestination = SettingDef(Res.string.sources_when_you_pick_a_song, SettingsPage.SOUNDCLOUD, AppIcon.DOWNLOAD,
         Res.string.settings_keywords_soundcloud_destination)

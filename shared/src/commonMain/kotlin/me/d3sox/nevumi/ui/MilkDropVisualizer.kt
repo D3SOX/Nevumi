@@ -26,7 +26,7 @@ import me.d3sox.nevumi.visualizer.milkDropNextPreset
 import me.d3sox.nevumi.visualizer.milkDropRandomPreset
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
-import me.d3sox.nevumi.resources.Res
+import me.d3sox.nevumi.resources.*
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -34,35 +34,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.ExperimentalResourceApi
-import me.d3sox.nevumi.resources.all
-import me.d3sox.nevumi.resources.close
-import me.d3sox.nevumi.resources.library_tab_favorites
-import me.d3sox.nevumi.resources.next
-import me.d3sox.nevumi.resources.previous
-import me.d3sox.nevumi.resources.sources_all_categories
-import me.d3sox.nevumi.resources.sources_category
-import me.d3sox.nevumi.resources.sources_change_preset_every_20_seconds
-import me.d3sox.nevumi.resources.sources_change_presets_automatically
-import me.d3sox.nevumi.resources.sources_choose_a_preset
-import me.d3sox.nevumi.resources.sources_choose_milkdrop_preset
-import me.d3sox.nevumi.resources.sources_favorite_current_preset
-import me.d3sox.nevumi.resources.sources_favorite_preset
-import me.d3sox.nevumi.resources.sources_favorite_preset_to_start
-import me.d3sox.nevumi.resources.sources_milkdrop_presets
-import me.d3sox.nevumi.resources.sources_milkdrop_visualizer
-import me.d3sox.nevumi.resources.sources_next_preset
-import me.d3sox.nevumi.resources.sources_no_presets_match
-import me.d3sox.nevumi.resources.sources_only_play_favorite_presets
-import me.d3sox.nevumi.resources.sources_preset_credits
-import me.d3sox.nevumi.resources.sources_presets
-import me.d3sox.nevumi.resources.sources_previous_preset
-import me.d3sox.nevumi.resources.sources_random
-import me.d3sox.nevumi.resources.sources_random_preset
-import me.d3sox.nevumi.resources.sources_scroll_milkdrop_presets
-import me.d3sox.nevumi.resources.sources_search_presets
-import me.d3sox.nevumi.resources.sources_selected_preset
-import me.d3sox.nevumi.resources.sources_unfavorite_current_preset
-import me.d3sox.nevumi.resources.sources_unfavorite_preset
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -181,7 +152,7 @@ private fun MilkDropPresetPicker(presets: List<MilkDropPresetInfo>, selected: In
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_search_presets)) }, singleLine = true)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(collection == null, { change { it.copy(collection = null, category = null) } }, label = { Text(stringResource(Res.string.all)) })
-                FilterChip(collection == "@favorites", { change { it.copy(collection = "@favorites", category = null) } }, label = { Text(stringResource(Res.string.library_tab_favorites)) })
+                FilterChip(collection == "@favorites", { change { it.copy(collection = "@favorites", category = null) } }, label = { Text(stringResource(Res.string.favorites)) })
                 collections.forEach { name -> FilterChip(collection == name, { change { it.copy(collection = name, category = null) } }, label = { Text(name) }) }
             }
             if (categories.size > 1) SettingChoice(stringResource(Res.string.sources_category), category,

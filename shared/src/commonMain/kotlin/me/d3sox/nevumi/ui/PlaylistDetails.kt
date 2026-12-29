@@ -153,7 +153,7 @@ internal fun EditPlaylistDialog(playlist: Playlist, state: AppState, controller:
                 if (preview != null) Image(requireNotNull(preview), stringResource(Res.string.library_playlist_cover_preview), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else CollectionArtwork(if (removeCover && playlist.server != null) null else playlist.artworkPath(state, custom = !removeCover), AppIcon.QUEUE, Modifier.fillMaxSize())
             }
-            ActionButton(stringResource(Res.string.library_change_cover), AppIcon.ARTWORK_COLORS, Modifier.fillMaxWidth(), enabled = !picking, style = ActionStyle.OUTLINED) {
+            ActionButton(stringResource(Res.string.change_cover), AppIcon.ARTWORK_COLORS, Modifier.fillMaxWidth(), enabled = !picking, style = ActionStyle.OUTLINED) {
                 scope.launch {
                     picking = true
                     pickerError = null

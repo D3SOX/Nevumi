@@ -6,9 +6,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.recap_artists
-import me.d3sox.nevumi.resources.recap_artists_month
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.hypot
 

@@ -103,7 +103,7 @@ internal fun LibraryScreens(state: AppState, controller: MusicController, modifi
     val derived = remember { DerivedResults() }
     val statistics = rememberDerived(null, emptyList(), listOf(state.listens)) { listeningStatistics(state.listens) }
     val filter = state.preferences.libraryFilter
-    val unknownAlbum = stringResource(Res.string.library_unknown_album)
+    val unknownAlbum = stringResource(Res.string.unknown_album)
     // Only time-window filters depend on the clock; everything else must not re-sort the library every minute.
     val filterTime = if (filter.lastPlayedWithinDays != null || filter.notPlayedWithinDays != null) now else 0L
     val ranked = order == LibrarySort.PLAY_COUNT || order == LibrarySort.LAST_PLAYED || filter.playCountFrom != null ||
@@ -190,7 +190,7 @@ internal fun LibraryScreens(state: AppState, controller: MusicController, modifi
                 val onBack = headerContext?.onBack
                 if (onBack != null) AppIconButton(AppIcon.BACK, stringResource(Res.string.back), onClick = onBack)
                 else androidx.compose.foundation.Image(org.jetbrains.compose.resources.painterResource(me.d3sox.nevumi.resources.Res.drawable.nevumi_logo),
-                    stringResource(Res.string.library_nevumi_logo), Modifier.size(40.dp))
+                    stringResource(Res.string.nevumi_logo), Modifier.size(40.dp))
                 Column(Modifier.weight(1f)
                     .then(if (filteredCount) Modifier.clickable(onClickLabel = stringResource(Res.string.library_filters)) { filters = true } else Modifier)
                     .testTag("library-header").clearAndSetSemantics {

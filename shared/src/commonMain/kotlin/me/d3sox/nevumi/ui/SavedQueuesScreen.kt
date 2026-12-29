@@ -125,7 +125,7 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
                         val previous = saved.snapshot.entries.getOrNull(index - 1)
                         val heading = when {
                             index == 0 && index < saved.snapshot.currentIndex -> stringResource(Res.string.player_previously_played)
-                            index == saved.snapshot.currentIndex -> stringResource(Res.string.player_now_playing)
+                            index == saved.snapshot.currentIndex -> stringResource(Res.string.now_playing)
                             index > saved.snapshot.currentIndex && (index == saved.snapshot.currentIndex + 1 || previous?.section != entry.section) ->
                                 if (entry.section == QueueSection.MANUAL) stringResource(Res.string.queue_export_up_next) else stringResource(Res.string.player_playing_from_context, saved.snapshot.contextName)
                             else -> null
@@ -148,7 +148,7 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
                         }
                     }
                 }
-            }, confirmButton = { PageAction(stringResource(if (saved.kind == SavedQueueKind.LIVE) Res.string.player_select_queue else Res.string.player_restore_snapshot), AppIcon.PLAY,
+            }, confirmButton = { PageAction(stringResource(if (saved.kind == SavedQueueKind.LIVE) Res.string.select_queue else Res.string.player_restore_snapshot), AppIcon.PLAY,
                 enabled = saved.snapshot.entries.isNotEmpty()) { load(saved) } },
             dismissButton = { PageAction(stringResource(Res.string.export_queue), AppIcon.SAVE, secondary = true, enabled = saved.snapshot.entries.isNotEmpty()) { exporting = saved } })
         else SettingsScreen(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.saved_queues)) },

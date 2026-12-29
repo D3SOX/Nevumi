@@ -11,14 +11,7 @@ import me.d3sox.nevumi.sftp.isServerPath
 import me.d3sox.nevumi.sftp.serverUploadPath
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.sources_local_file_read_failed
-import me.d3sox.nevumi.resources.sources_server_filename
-import me.d3sox.nevumi.resources.sources_server_filename_hint
-import me.d3sox.nevumi.resources.sources_upload
-import me.d3sox.nevumi.resources.sources_upload_intro
-import me.d3sox.nevumi.resources.sources_upload_to_server
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -42,7 +35,7 @@ internal fun ServerUploadDialog(track: Track, controller: MusicController, dismi
         finally { loading = false }
     }
     val valid = original != null && isServerPath(path) && path.substringAfterLast('.').equals(original?.substringAfterLast('.'), ignoreCase = true)
-    KeyboardAlertDialog(onDismissRequest = { if (!uploading) dismiss() }, title = { Text(stringResource(Res.string.sources_upload_to_server)) }, text = {
+    KeyboardAlertDialog(onDismissRequest = { if (!uploading) dismiss() }, title = { Text(stringResource(Res.string.upload_to_server)) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(track.metadata.title, style = MaterialTheme.typography.titleMedium)
             state.sftp?.let { Text("${it.libraryName} · ${it.connection.host}") }

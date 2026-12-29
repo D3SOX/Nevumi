@@ -50,7 +50,7 @@ internal fun ListeningStatisticsScreen(state: AppState, controller: MusicControl
     val ranks = when (grouping) { LibraryTab.ARTISTS -> report.artists; LibraryTab.ALBUMS -> report.albums; LibraryTab.GENRES -> report.genres; else -> report.songs }
     val catalog = rememberDerived("statistics-catalog", emptyList(), listOf(tracks)) { tracks.associateBy { it.id } }
     val unknownName = when (grouping) {
-        LibraryTab.ARTISTS -> Res.string.unknown_artist; LibraryTab.ALBUMS -> Res.string.library_unknown_album; LibraryTab.GENRES -> Res.string.library_unknown_genre; else -> null
+        LibraryTab.ARTISTS -> Res.string.unknown_artist; LibraryTab.ALBUMS -> Res.string.unknown_album; LibraryTab.GENRES -> Res.string.library_unknown_genre; else -> null
     }?.let { stringResource(it) }
     fun ListeningRank.displayName() = name.ifBlank { unknownName ?: name }
     val songStatistics = remember(report) { report.songs.associate { it.trackIds.single() to ListeningStatistics(it.playCount, it.listenedMs, 0) } }
@@ -63,7 +63,7 @@ internal fun ListeningStatisticsScreen(state: AppState, controller: MusicControl
                 StatisticsRecapCard(state)
                 ServiceHistoryOffer(state, controller)
             }
-            SettingChoice(stringResource(Res.string.sources_statistics_period), period, listOf(ListeningPeriod.ALL_TIME to stringResource(Res.string.sources_period_all_time),
+            SettingChoice(stringResource(Res.string.sources_statistics_period), period, listOf(ListeningPeriod.ALL_TIME to stringResource(Res.string.all_time),
                 ListeningPeriod.LAST_7_DAYS to stringResource(Res.string.sources_period_last_7_days), ListeningPeriod.LAST_30_DAYS to stringResource(Res.string.sources_period_last_30_days),
                 ListeningPeriod.LAST_365_DAYS to stringResource(Res.string.sources_period_last_365_days))) { period = it }
             SettingChoice(stringResource(Res.string.statistics_grouping), grouping,

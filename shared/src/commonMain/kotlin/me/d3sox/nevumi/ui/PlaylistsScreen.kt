@@ -348,7 +348,7 @@ internal fun PlaylistPicker(controller: MusicController, trackIds: List<String>,
                 val (value, change) = rememberJoinedLines(query) { query = it }
                 OutlinedTextField(value, change, Modifier.fillMaxWidth(),
                     label = { Text(stringResource(Res.string.library_search_playlists)) }, singleLine = true,
-                    trailingIcon = { if (query.isNotEmpty()) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.library_clear_search)) { query = "" } })
+                    trailingIcon = { if (query.isNotEmpty()) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.clear_search)) { query = "" } })
             }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                 items(rows, key = { it.key }) { row ->
@@ -421,7 +421,7 @@ internal fun SmartPlaylistDialog(state: AppState, controller: MusicController, p
     KeyboardAlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(if (playlist == null) Res.string.library_new_smart_playlist else Res.string.edit_rules)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (playlist == null) OutlinedTextField(name, { name = it }, label = { Text(stringResource(Res.string.library_playlist_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (playlist == null) OutlinedTextField(name, { name = it }, label = { Text(stringResource(Res.string.playlist_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text(stringResource(Res.string.library_smart_playlist_hint))
                 LibraryQueryFields(playlist?.rule ?: LibraryQuery()) { rule = it }
                 if (count != null) Text(countLabel(count, Res.plurals.matching_songs))
@@ -438,7 +438,7 @@ internal fun SmartPlaylistDialog(state: AppState, controller: MusicController, p
 private fun CreatePlaylistDialog(controller: MusicController, trackIds: List<String> = emptyList(), onCreated: () -> Unit = {}, dismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
     KeyboardAlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.library_new_playlist)) },
-        text = { OutlinedTextField(name, { name = it }, label = { Text(stringResource(Res.string.library_playlist_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+        text = { OutlinedTextField(name, { name = it }, label = { Text(stringResource(Res.string.playlist_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
         confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { controller.createPlaylist(name, trackIds); onCreated(); dismiss() }) { Text(stringResource(Res.string.library_create)) } },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })
 }

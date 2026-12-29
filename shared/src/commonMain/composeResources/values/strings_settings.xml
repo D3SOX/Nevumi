@@ -10,7 +10,6 @@
     <string name="settings_listening_scrobbling">Listening &amp; scrobbling</string>
     <string name="settings_files_recovery">Files &amp; recovery</string>
     <string name="settings_manage_downloads">Manage downloads</string>
-    <string name="settings_soundcloud">SoundCloud</string>
     <string name="settings_search_settings">Search settings</string>
 
     <!-- Settings overview sections -->
@@ -98,16 +97,13 @@
     <string name="settings_clear_all_ratings_message">Remove ratings from %1$s, including songs hidden by filters. Your music files will stay in your library.</string>
     <string name="settings_clear_all_favorites">Clear all favorites?</string>
     <string name="settings_clear_all_favorites_message">Remove all %1$s from favorites, including songs hidden by filters. Your music files will stay in your library.</string>
-    <string name="settings_section_library">Library</string>
     <string name="settings_section_gestures">Gestures</string>
 
     <!-- Home customization -->
     <string name="settings_home_description">Choose the sections to show and drag them into your preferred order.</string>
-    <string name="settings_show_home_section">Show %1$s</string>
     <string name="settings_move_section_up">Move %1$s up</string>
     <string name="settings_move_section_down">Move %1$s down</string>
     <string name="settings_reorder_home_section">Reorder Home section: %1$s</string>
-    <string name="settings_reset">Reset</string>
     <string name="settings_save_order">Save order</string>
 
     <!-- Playback -->
@@ -157,7 +153,6 @@
     <string name="settings_tray_icon">Tray icon</string>
     <string name="settings_tray_icon_description">Closing the window keeps Nevumi in the system tray, where you can control playback, reopen it or quit</string>
     <string name="settings_section_sound">Sound</string>
-    <string name="settings_section_now_playing">Now playing</string>
     <string name="settings_section_devices">Devices &amp; background</string>
 
     <!-- Waveforms -->
@@ -227,7 +222,6 @@
     <string name="settings_clear_listening_history_question">Clear listening history?</string>
     <string name="settings_clear_listening_history_message">This removes this device’s listening history and statistics.</string>
     <string name="settings_clear_history">Clear history</string>
-    <string name="settings_section_history">History</string>
     <string name="settings_record_listening_history_description">Keep the songs you play for statistics, recommendations and scrobbling</string>
 
     <!-- Files & recovery -->
@@ -265,7 +259,6 @@
 
     <!-- About -->
     <string name="settings_license">License</string>
-    <string name="settings_nevumi_logo">Nevumi logo</string>
     <string name="settings_version">Version %1$s</string>
     <string name="settings_about_tagline">Local music and your music server in one library.</string>
     <string name="settings_source_code">Source code</string>
@@ -279,7 +272,6 @@
     <string name="crash_reports_delete_all">Delete all</string>
     <string name="crash_prompt_title">Nevumi closed unexpectedly</string>
     <string name="crash_prompt_message">A crash report was saved on this device. You can copy it into a bug report. It can contain file and song names, so check it before sharing.</string>
-    <string name="crash_prompt_dismiss">Not now</string>
 
     <!-- Settings search -->
     <string name="settings_search_query">Search settings query</string>

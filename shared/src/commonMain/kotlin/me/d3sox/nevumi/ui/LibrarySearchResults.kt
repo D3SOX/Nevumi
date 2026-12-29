@@ -6,14 +6,14 @@ import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.StringResource
 
 internal enum class SearchType(val label: StringResource, val tab: LibraryTab?) {
-    ALL(Res.string.search_type_all, null), SONGS(Res.string.search_type_songs, LibraryTab.SONGS),
-    ALBUMS(Res.string.search_type_albums, LibraryTab.ALBUMS), ARTISTS(Res.string.search_type_artists, LibraryTab.ARTISTS),
-    PLAYLISTS(Res.string.search_type_playlists, LibraryTab.PLAYLISTS), GENRES(Res.string.search_type_genres, LibraryTab.GENRES),
-    FOLDERS(Res.string.search_type_folders, LibraryTab.FOLDERS),
+    ALL(Res.string.all, null), SONGS(Res.string.songs, LibraryTab.SONGS),
+    ALBUMS(Res.string.albums, LibraryTab.ALBUMS), ARTISTS(Res.string.artists, LibraryTab.ARTISTS),
+    PLAYLISTS(Res.string.playlists, LibraryTab.PLAYLISTS), GENRES(Res.string.genres, LibraryTab.GENRES),
+    FOLDERS(Res.string.folders, LibraryTab.FOLDERS),
     /** Searches SoundCloud through sc-gate-dl instead of the library. */
-    SOUNDCLOUD(Res.string.search_type_soundcloud, null),
+    SOUNDCLOUD(Res.string.soundcloud, null),
     /** Searches YouTube from this device instead of the library. */
-    YOUTUBE(Res.string.search_type_youtube, null)
+    YOUTUBE(Res.string.youtube, null)
 }
 
 /** A song's title, artists, album and genres, which a [SearchQuery] finds it by. */

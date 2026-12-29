@@ -51,10 +51,7 @@
     <string name="recap_albums">Your top albums</string>
 
     <!-- Summary, playlist and sharing -->
-    <string name="recap_top_songs">Top songs</string>
-    <string name="recap_top_artists">Top artists</string>
     <string name="recap_top_genre">Top genre</string>
-    <string name="recap_share">Share</string>
     <string name="recap_replay">Watch again</string>
     <string name="recap_playlist_name">Your %1$s in review</string>
     <string name="recap_playlist_description">The songs you played most in %1$s</string>

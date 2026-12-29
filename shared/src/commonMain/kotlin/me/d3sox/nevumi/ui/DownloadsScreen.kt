@@ -152,7 +152,7 @@ internal fun DownloadsScreen(state: AppState, controller: MusicController, focus
 }
 
 internal enum class DownloadGroup(val label: StringResource) {
-    PLAYLISTS(Res.string.library_tab_playlists), SOUNDCLOUD(Res.string.settings_soundcloud), YOUTUBE(Res.string.youtube), SONGS(Res.string.library_tab_songs),
+    PLAYLISTS(Res.string.playlists), SOUNDCLOUD(Res.string.soundcloud), YOUTUBE(Res.string.youtube), SONGS(Res.string.songs),
 }
 
 /** Asks the downloads page to show [group]; a new [revision] repeats the request while the page is open. */
@@ -178,7 +178,7 @@ private fun DownloadedSongMenu(trackId: String, title: String, controller: Music
     var expanded by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     Box {
-        AppIconButton(AppIcon.MORE, stringResource(Res.string.library_track_options, title)) { expanded = true }
+        AppIconButton(AppIcon.MORE, stringResource(Res.string.track_options, title)) { expanded = true }
         DropdownMenu(expanded, { expanded = false }) {
             AppMenuItem(stringResource(Res.string.sources_show_in_songs), AppIcon.MUSIC) { expanded = false; showInSongs(trackId) }
             AppMenuItem(TrackAction.ADD_TO_PLAYLIST.displayLabel(), TrackAction.ADD_TO_PLAYLIST.icon()) { expanded = false; picking = true }
@@ -213,7 +213,7 @@ private fun PlaylistDownloadItem(progress: PlaylistDownloadProgress) {
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = playlistDescription })
             }
         }
-        if (progress.complete) Icon(AppIcon.CHECK.vector, stringResource(Res.string.sources_download_status_complete), tint = MaterialTheme.colorScheme.primary)
+        if (progress.complete) Icon(AppIcon.CHECK.vector, stringResource(Res.string.downloaded), tint = MaterialTheme.colorScheme.primary)
     }
 }
 

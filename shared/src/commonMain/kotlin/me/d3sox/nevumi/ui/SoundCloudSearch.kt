@@ -100,7 +100,7 @@ internal fun SoundCloudSearchResults(query: String, state: AppState, controller:
         if (!loading && error == null && results.isEmpty() && nextOffset == null)
             item { Text(stringResource(Res.string.sources_no_soundcloud_results, query.trim()), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         nextOffset?.let { offset ->
-            if (!loading) item { TextButton(onClick = { scope.launch { load(offset) } }, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(Res.string.sources_show_more)) } }
+            if (!loading) item { TextButton(onClick = { scope.launch { load(offset) } }, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(Res.string.show_more)) } }
         }
     }
     picked?.let { track -> SoundCloudDownloadSheet(track, state, controller) { picked = null } }
@@ -134,7 +134,7 @@ internal fun SoundCloudTrackRow(track: SoundCloudTrack, jobs: List<SoundCloudJob
         leadingContent = { SoundCloudCover(track, controller, Modifier.size(48.dp)) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (songKey(track.artist, track.title) in owned) Text(stringResource(Res.string.sources_in_library),
+                if (songKey(track.artist, track.title) in owned) Text(stringResource(Res.string.in_library),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 AppIconButton(optionsIcon, stringResource(if (optionsIcon == AppIcon.DOWNLOAD) Res.string.sources_download_options_for
                     else Res.string.sources_youtube_options_for, track.title), onClick = options)

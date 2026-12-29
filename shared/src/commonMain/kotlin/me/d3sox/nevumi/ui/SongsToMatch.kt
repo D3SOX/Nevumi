@@ -35,7 +35,7 @@ internal fun SongsToMatch(devices: PairedDevices, songs: List<SyncUnmatched>, tr
         depth = { if (it == null) 0 else 1 }) { selection ->
         val song = songs.firstOrNull { key(it) == selection }
         SettingsScreen(onDismissRequest = { if (selection == null) dismiss() else { selected = null; error = null } },
-            title = { Text(stringResource(if (song == null) Res.string.player_songs_to_match else Res.string.player_choose_your_copy)) }, text = {
+            title = { Text(stringResource(if (song == null) Res.string.songs_to_match else Res.string.player_choose_your_copy)) }, text = {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (song == null) {
                         Text(stringResource(Res.string.player_songs_to_match_text),
