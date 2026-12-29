@@ -240,7 +240,11 @@ class QueueController internal constructor(private val context: ControllerContex
         if (started != null) { queue.select(started); return arrangeForMixing(queue.snapshot(), section, rhythms) }
         // The player comes first: a song that starts while the queue is being stored then already follows the new order.
         playable?.let(engine::updateQueue)
-        queue.arrange(order, section)
+        try { queue.arrange(order, section) }
+        catch (error: Exception) {
+            if (playable != null) engine.updateQueue(playback.playableQueue(before))
+            throw error
+        }
         val snapshot = queue.snapshot()
         context.update { it.copy(queue = snapshot) }
         val (message, arguments) = when (unknown) {
