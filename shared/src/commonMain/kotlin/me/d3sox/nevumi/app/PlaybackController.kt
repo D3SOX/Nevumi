@@ -472,9 +472,13 @@ class PlaybackController internal constructor(private val context: ControllerCon
             else -> Res.string.notice_playback_moved_skipped_songs to listOf(name, skippedSongs)
         }
         context.confirm(message, serializedUndo = false, redoCreatesNotice = true, arguments = arguments, redo = { transferPlayback(deviceId).join() }, undo = {
-            require(!engine.status.value.playWhenReady && queue.snapshot().currentEntryId == transfer.queue.currentEntryId) { "Playback has changed on this device" }
+            suspend fun requireUnchanged() = require(!engine.status.value.playWhenReady && queue.snapshot().currentEntryId == transfer.queue.currentEntryId) {
+                "Playback has changed on this device"
+            }
+            requireUnchanged()
             val returned = devices.returnPlayback(deviceId, transfer.id)
-            context.operations.withLock { applyTransferredPlayback(returned) }
+            // The other device can take minutes to answer, in which another song may have been chosen here.
+            context.operations.withLock { requireUnchanged(); applyTransferredPlayback(returned) }
         })
     }
 

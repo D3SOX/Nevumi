@@ -142,28 +142,26 @@ class NewPipeYouTube : YouTubeSource, AutoCloseable {
 
     override suspend fun audio(videoId: String, fresh: Boolean): YouTubeAudio {
         require(videoId.matches(VIDEO_ID)) { "This is not a YouTube video" }
-        return try { findAudio(videoId, fresh).also { failures.remove(videoId) } }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: YouTubeException) { failure.message?.let { failures[videoId] = it }; throw failure }
-    }
-
-    private suspend fun findAudio(videoId: String, fresh: Boolean): YouTubeAudio {
         // The player may open a stream twice at once, such as for its length and its first bytes; one lookup answers both.
         return lookups.computeIfAbsent(videoId) { Mutex() }.withLock {
-            found[videoId]?.takeIf { !fresh && it.expiresAt > System.currentTimeMillis() }?.audio ?: extract {
-                val info = StreamInfo.getInfo(service, "https://www.youtube.com/watch?v=$videoId")
-                val stream = bestAudio(info.audioStreams) ?: throw YouTubeException("YouTube offers no audio for this video", retryable = false)
-                val length = stream.itagItem?.contentLength?.takeIf { it > 0 } ?: 0
-                YouTubeAudio(stream.content, if (stream.format == MediaFormat.M4A) "audio/mp4" else stream.format?.mimeType ?: "audio/webm",
-                    length, stream.averageBitrate, details(plainText(info.description?.content().orEmpty())))
-            }.also { audio ->
-                // Stream addresses name their expiry; refresh them a while before it so a long song does not stop halfway.
-                val expires = audio.url.substringAfter("expire=", "").substringBefore('&').toLongOrNull()?.times(1_000)
-                    ?: (System.currentTimeMillis() + 3_600_000)
-                remember(videoId, Found(audio, expires - 20 * 60_000))
-            }
+            try { findAudio(videoId, fresh).also { failures.remove(videoId) } }
+            catch (failure: YouTubeException) { failure.message?.let { failures[videoId] = it }; throw failure }
         }
     }
+
+    private suspend fun findAudio(videoId: String, fresh: Boolean): YouTubeAudio =
+        found[videoId]?.takeIf { !fresh && it.expiresAt > System.currentTimeMillis() }?.audio ?: extract {
+            val info = StreamInfo.getInfo(service, "https://www.youtube.com/watch?v=$videoId")
+            val stream = bestAudio(info.audioStreams) ?: throw YouTubeException("YouTube offers no audio for this video", retryable = false)
+            val length = stream.itagItem?.contentLength?.takeIf { it > 0 } ?: 0
+            YouTubeAudio(stream.content, if (stream.format == MediaFormat.M4A) "audio/mp4" else stream.format?.mimeType ?: "audio/webm",
+                length, stream.averageBitrate, details(plainText(info.description?.content().orEmpty())))
+        }.also { audio ->
+            // Stream addresses name their expiry; refresh them a while before it so a long song does not stop halfway.
+            val expires = audio.url.substringAfter("expire=", "").substringBefore('&').toLongOrNull()?.times(1_000)
+                ?: (System.currentTimeMillis() + 3_600_000)
+            remember(videoId, Found(audio, expires - 20 * 60_000))
+        }
 
     /** Keeps [entry] for [videoId] and forgets expired addresses and idle lookups, so the caches do not grow with every video played. */
     internal fun remember(videoId: String, entry: Found, now: Long = System.currentTimeMillis()) {
