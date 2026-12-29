@@ -93,8 +93,12 @@ internal fun playlistFileName(name: String, fallback: String): String =
     fileNamePart(name).takeUtf8(200).trimEnd().ifEmpty { fallback } + ".m3u8"
 
 // File systems such as ext4 limit names to 255 bytes, which non-Latin titles reach with far fewer characters.
-private fun String.takeUtf8(maxBytes: Int): String = encodeUtf8().let { bytes ->
-    if (bytes.size <= maxBytes) this else bytes.substring(0, maxBytes).utf8().trimEnd('\uFFFD')
+private fun String.takeUtf8(maxBytes: Int): String {
+    val bytes = encodeUtf8()
+    if (bytes.size <= maxBytes) return this
+    // The bytes after a character's first one start with the bits 10, so this never cuts a character in two.
+    val end = (maxBytes downTo 0).first { bytes[it].toInt() and 0xC0 != 0x80 }
+    return bytes.substring(0, end).utf8()
 }
 
 /** Converts the downloaded [source] into a plain M4A at [target] and writes [tags], [year] and [cover] into it. */
