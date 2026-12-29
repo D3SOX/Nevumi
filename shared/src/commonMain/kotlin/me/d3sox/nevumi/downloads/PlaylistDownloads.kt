@@ -62,8 +62,9 @@ class PlaylistDownloads(private val playlists: Playlists, private val library: M
         const val SINGLE_LOOKUPS = 20
 
         /**
-         * A catalogue download costs about one request per 500 songs plus one per album, roughly a tenth of the server's songs;
-         * a single lookup costs one request. Beyond that share of the library, one catalogue download is cheaper.
+         * A catalogue download costs about one request per 500 songs, and one more for each album whose release ID the server's album
+         * list does not give, or for every album on a server without a full song list. At worst that is roughly a tenth of the server's
+         * songs, while a single lookup costs one request, so beyond that share of the library one catalogue download is cheaper.
          */
         fun catalogueCheaper(missing: Int, serverSongs: Int) = missing > SINGLE_LOOKUPS && missing > serverSongs / 10
     }

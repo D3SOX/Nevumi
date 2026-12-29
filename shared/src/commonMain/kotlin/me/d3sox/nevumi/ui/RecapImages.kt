@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 /** A PNG file to share, such as "nevumi-2026-songs.png". */
 internal class RecapImage(val name: String, val png: ByteArray)
 
-/** Hands recap images to the platform: Android's share sheet, or the clipboard on Linux, which [copies] tells apart. */
+/** Hands recap images to the platform: Android's share sheet, or the clipboard on desktop, which [copies] tells apart. */
 internal interface RecapImageSharer {
     /** Whether [share] copies to the clipboard, which holds only one image. */
     val copies: Boolean
