@@ -285,14 +285,14 @@ internal fun pickerRows(playlists: List<Playlist>, sort: PlaylistPickerSort, lay
         songCount = trackIds.size, recentAt = trackIds.maxOfOrNull { recentAt[it] ?: 0 } ?: 0)
     fun node(playlist: Playlist, title: String) = PickerNode(item(playlist.id, title, playlist.trackIds),
         playlist.updatedAt, playlist.createdAt, playlist.playedAt, playlist)
-    // Break case-only ties so "Road" and "road" stay in a stable order.
+    // Break case-only ties so "Road" and "road" stay in a stable order; the Playlists page keeps those as they come.
     val comparator = when (sort) {
         PlaylistPickerSort.UPDATED -> compareByDescending<PickerNode> { it.updatedAt }
         PlaylistPickerSort.ADDED -> compareByDescending { it.createdAt }
         PlaylistPickerSort.PLAYED -> compareByDescending { it.playedAt }
         PlaylistPickerSort.NAME -> compareBy { it.item.title.lowercase() }
         PlaylistPickerSort.LIBRARY -> compareBy(layout.comparator()) { it.item }
-    }.thenBy { it.item.title.lowercase() }.thenBy { it.item.title }
+    }.let { order -> if (sort == PlaylistPickerSort.LIBRARY) order else order.thenBy { it.item.title.lowercase() }.thenBy { it.item.title } }
     fun nodes(folder: List<String>, contents: List<Playlist>): List<PickerNode> {
         val (own, nested) = contents.partition { segments(it).size == folder.size }
         return (own.map { node(it, it.title) } +
