@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 object SessionPlaybackCommands {
     const val STATUS = "me.d3sox.nevumi.PLAYBACK_STATUS"
     const val CROSSFADE = "me.d3sox.nevumi.CROSSFADE"
+    const val CROSSFADE_ON_SKIP = "me.d3sox.nevumi.CROSSFADE_ON_SKIP"
     const val GAPLESS = "me.d3sox.nevumi.GAPLESS"
     const val AUTOMIX = "me.d3sox.nevumi.AUTOMIX"
     const val REPEAT = "me.d3sox.nevumi.REPEAT"
@@ -18,7 +19,7 @@ object SessionPlaybackCommands {
     const val SKIP_SILENCE = "me.d3sox.nevumi.SKIP_SILENCE"
     const val RESUME = "me.d3sox.nevumi.RESUME"
     const val END_AFTER_CURRENT = "me.d3sox.nevumi.END_AFTER_CURRENT"
-    val actions = listOf(STATUS, CROSSFADE, GAPLESS, AUTOMIX, REPEAT, AUDIO_EFFECTS, REPLAY_GAIN, PLAY_PAUSE_FADE, SKIP_SILENCE, RESUME, BIT_PERFECT, END_AFTER_CURRENT)
+    val actions = listOf(STATUS, CROSSFADE, CROSSFADE_ON_SKIP, GAPLESS, AUTOMIX, REPEAT, AUDIO_EFFECTS, REPLAY_GAIN, PLAY_PAUSE_FADE, SKIP_SILENCE, RESUME, BIT_PERFECT, END_AFTER_CURRENT)
     fun command(action: String) = SessionCommand(action, Bundle.EMPTY)
     fun encodeStatus(status: PlaybackStatus) = encode(status)
     fun decodeStatus(bundle: Bundle): PlaybackStatus = decode(bundle)

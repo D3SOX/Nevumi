@@ -581,6 +581,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
         send({ it.pitch }) { engine.setPitch(it) }
         send({ it.audioEffects }) { engine.setAudioEffects(it) }
         send({ it.crossfadeDurationMs }) { engine.setCrossfadeDuration(it) }
+        send({ it.crossfadeOnSkip }) { engine.setCrossfadeOnSkip(it) }
         send({ it.gaplessPlayback }) { engine.setGaplessPlayback(it) }
         send({ it.automix }) { engine.setAutomix(it) }
         send({ it.replayGain }) { engine.setReplayGain(it) }

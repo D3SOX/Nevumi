@@ -215,6 +215,7 @@
     <ID>InstanceOfCheckForException:SftpFiles.kt$SftpFiles$failure is SftpFailure</ID>
     <ID>InstanceOfCheckForException:SftpFiles.kt$SftpFiles$failure is TailscaleSignInRequired</ID>
     <ID>InstanceOfCheckForException:YouTubeController.kt$YouTubeController$error is YouTubeException</ID>
+    <ID>LargeClass:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine : PlaybackEngine</ID>
     <ID>LongMethod:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$fun accumulate(buffer: ByteBuffer, timestampUs: Long)</ID>
     <ID>LongMethod:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$private suspend fun decode(location: String, durationMs: Long, excerpt: Boolean = false, listen: ((rate: Int, samples: FloatArray, count: Int) -&gt; Unit)?): AudioAnalysis</ID>
     <ID>LongMethod:AndroidLocalSources.kt$AndroidLocalSources$override suspend fun scan(location: String, force: Boolean, onProgress: suspend (LocalScanProgress) -&gt; Unit): List&lt;Track&gt;</ID>

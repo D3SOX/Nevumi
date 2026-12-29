@@ -68,6 +68,7 @@ class PlaybackService : MediaSessionService() {
                         val enabled = arguments.getBoolean("enabled")
                         when (command.customAction) {
                             SessionPlaybackCommands.AUDIO_EFFECTS -> player.engine.setAudioEffects(SessionPlaybackCommands.decodeAudioEffects(arguments))
+                            SessionPlaybackCommands.CROSSFADE_ON_SKIP -> player.engine.setCrossfadeOnSkip(enabled)
                             SessionPlaybackCommands.GAPLESS -> player.engine.setGaplessPlayback(enabled)
                             SessionPlaybackCommands.AUTOMIX -> player.engine.setAutomix(enabled)
                             SessionPlaybackCommands.BIT_PERFECT -> player.engine.setBitPerfectOutput(enabled)

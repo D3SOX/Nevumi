@@ -199,6 +199,7 @@ class AndroidPlaybackEngine(context: Context, service: Class<out Service>) : Pla
     private fun toggle(action: String, enabled: Boolean) = command {
         sendCustomCommand(SessionPlaybackCommands.command(action), Bundle().apply { putBoolean("enabled", enabled) })
     }
+    override fun setCrossfadeOnSkip(enabled: Boolean) = toggle(SessionPlaybackCommands.CROSSFADE_ON_SKIP, enabled)
     override fun setGaplessPlayback(enabled: Boolean) = toggle(SessionPlaybackCommands.GAPLESS, enabled)
     override fun setAutomix(enabled: Boolean) = toggle(SessionPlaybackCommands.AUTOMIX, enabled)
     override val supportsBitPerfectOutput = android.os.Build.VERSION.SDK_INT >= 34

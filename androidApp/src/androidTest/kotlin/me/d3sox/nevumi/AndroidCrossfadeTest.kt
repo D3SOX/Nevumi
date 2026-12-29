@@ -113,4 +113,36 @@ class AndroidCrossfadeTest {
             files.forEach { it.delete() }
         }
     }
+
+    @Test
+    fun skippingFadesBothRealDecodersAndReportsOnlyTheChosenSong() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File(context.cacheDir, "skip-${UUID.randomUUID()}.wav")
+        file.writeWav(48_000, 20) { _, _ -> 0.0 }
+        val decoders = java.util.concurrent.CopyOnWriteArrayList<AndroidExoPlaybackEngine>()
+        val engine = CrossfadePlaybackEngine { AndroidExoPlaybackEngine(context).also { decoders += it } }
+        suspend fun awaitPlaying(vararg entries: String) = withTimeout(5_000) {
+            while (decoders.map { it.status.value }.filter { it.playing }.map { it.entryId }.toSet() != entries.toSet()) kotlinx.coroutines.delay(10)
+        }
+        try {
+            val tracks = (0..3).map { PlayableTrack("song-$it", file.toURI().toString(), entryId = "entry-$it") }
+            engine.setCrossfadeOnSkip(true)
+            engine.setCrossfadeDuration(4_000)
+            engine.loadQueue(tracks)
+            withTimeout(8_000) { engine.status.first { it.playing && it.positionMs >= 300 } }
+            engine.loadQueue(tracks, startIndex = 2)
+            awaitPlaying("entry-0", "entry-2")
+            assertNull(engine.status.value.fadingOut)
+            // Another skip during the fade reuses one of the two decoders.
+            engine.loadQueue(tracks, startIndex = 3)
+            awaitPlaying("entry-3")
+            assertEquals(2, decoders.size)
+            val alone = withTimeout(3_000) { engine.status.first { it.playing && it.entryId == "entry-3" && it.positionMs >= 1_000 } }
+            assertEquals(1.0, alone.volume, 0.001)
+            assertNull(alone.error)
+        } finally {
+            engine.close()
+            file.delete()
+        }
+    }
 }
