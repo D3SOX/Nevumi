@@ -2,7 +2,9 @@ package me.d3sox.nevumi.playback
 
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.TrackSource
+import me.d3sox.nevumi.storage.openMusicStore
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import java.nio.file.Files
 import kotlin.test.*
 
@@ -157,5 +159,74 @@ class PreparedAudioWaveformsTest {
             assertEquals(rhythm, reader().rhythm(source, 120_000))
             assertEquals(listOf(false, true), requests, "The song was decoded more often than needed")
         } finally { directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun analyzingSongsForANewFeatureKeepsTheirWaveformsPrepared() = runBlocking {
+        val directory = Files.createTempDirectory("waveform-analysis")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val sources = List(3) { TrackSource("song$it", SourceKind.LOCAL, "/song$it.flac") }
+        val files = CachedAudioWaveforms(directory.resolve("waveforms").toString()) { _, _, rhythm ->
+            AudioAnalysis(List(128) { .5f }, rhythm = SongRhythm(MusicalKey(9, minor = true), BeatGrid(500.0, 0.0, 120_000.0)).takeIf { rhythm })
+        }
+        // The first two songs were prepared before their sound mattered.
+        sources.take(2).forEach { files.load(it, 120_000) }
+        val listen = CompletableDeferred<Unit>()
+        val reader = object : AudioWaveforms by files {
+            override suspend fun sound(source: TrackSource, durationMs: Long): SoundProfile? { listen.await(); return null }
+        }
+        val prepared = PreparedAudioWaveforms(reader, idleDelayMs = 0, parallelism = 1, sounds = SongSounds(store, reader))
+        try {
+            val songs = sources.map { it to 120_000L }
+            prepared.prepare(songs, allowed = false)
+            val before = withTimeout(5_000) { prepared.preparation.first { it.total == 3 } }
+            assertEquals(2 to 0, before.prepared to before.analyzed)
+            prepared.prepare(songs, allowed = true)
+            val analyzing = withTimeout(5_000) { prepared.preparation.first { it.analyzing } }
+            assertEquals(3 to 0, analyzing.prepared to analyzing.analyzed)
+            listen.complete(Unit)
+            withTimeout(5_000) { prepared.preparation.first { it.analyzed == 3 && !it.running } }
+            // Turning on Automix needs the beat of every song, but no new waveform.
+            prepared.prepare(songs, allowed = false, rhythms = true)
+            assertEquals(3, withTimeout(5_000) { prepared.preparation.first { it.analyzed == 0 } }.prepared)
+            prepared.prepare(songs, allowed = true, rhythms = true)
+            withTimeout(5_000) { prepared.preparation.first { it.analyzed == 3 && !it.running } }
+            sources.forEach { assertNotNull(files.rhythm(it)) }
+        } finally { prepared.close(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun aSongThatFailedOnceIsTriedAgain() = runBlocking {
+        val source = TrackSource("song", SourceKind.LOCAL, "/song.flac")
+        var waveforms = 0
+        var rhythms = 0
+        val prepared = PreparedAudioWaveforms(object : AudioWaveforms {
+            override suspend fun load(source: TrackSource, durationMs: Long) = if (waveforms++ == 0) emptyList() else List(128) { .5f }
+            override suspend fun rhythm(source: TrackSource, durationMs: Long?): SongRhythm? {
+                if (durationMs == null) return null
+                rhythms++
+                check(rhythms != 2) { "The storage was full" }
+                return SongRhythm(MusicalKey(9, minor = true), BeatGrid(500.0, 0.0, 120_000.0)).takeIf { rhythms > 2 }
+            }
+        }, idleDelayMs = 0, parallelism = 1)
+        suspend fun until(done: (WaveformPreparation) -> Boolean) = withTimeout(5_000) { prepared.preparation.first { !it.running && done(it) } }
+        try {
+            prepared.prepare(listOf(source to 1_000L), allowed = true)
+            until { it.failed == 1 }
+            // Automix needs the song's beat, which takes a waveform.
+            prepared.prepare(listOf(source to 1_000L), allowed = true, rhythms = true)
+            until { it.prepared == 1 && it.failed == 0 && it.analyzed == 1 }
+            assertEquals(1, rhythms)
+            // Both an analysis without a result and one that throws are tried again.
+            for (attempts in 2..3) {
+                prepared.prepareAll()
+                withTimeout(5_000) { while (rhythms < attempts) delay(10) }
+                until { it.analyzed == 1 }
+            }
+            // Only the next request can reach the new song, and it leaves the finished one before it alone.
+            prepared.prepare(listOf(source, source.copy(id = "new")).map { it to 1_000L }, allowed = false, rhythms = true)
+            prepared.prepareAll()
+            until { it.analyzed == 2 }
+            assertEquals(4, rhythms, "The finished analysis was repeated")
+            assertEquals(3, waveforms, "The finished waveform was prepared again")
+        } finally { prepared.close() }
     }
 }

@@ -5,7 +5,6 @@ import okio.ByteString.Companion.toByteString
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.ln
-import kotlin.math.ln1p
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -56,38 +55,67 @@ internal class SoundListener(sourceRate: Int) {
     private val recent = FloatArray(WINDOW)
     private val real = DoubleArray(WINDOW)
     private val imaginary = DoubleArray(WINDOW)
+    /** Whether [real] holds a frame that still needs a second one next to it. */
+    private var waiting = false
+    private val powers = DoubleArray(WINDOW / 2)
     private val levels = DoubleArray(WINDOW / 2)
     private var received = 0L
     private var frames = 0
     private val toneSums = DoubleArray(TONE_BANDS)
+    private val toneStarts = IntArray(TONE_BANDS)
     private val toneWeights = toneBands()
-    private val edges = ONSET_EDGES_HZ.map { (it * WINDOW / rate).roundToInt().coerceAtMost(WINDOW / 2) }
+    private val edges = IntArray(4) { (ONSET_EDGES_HZ[it] * WINDOW / rate).roundToInt().coerceAtMost(WINDOW / 2) }
     private val onsets = Array(3) { GrowingFloats() }
 
     fun add(samples: FloatArray, count: Int = samples.size) {
         for (index in 0 until count) if (decimator.add(samples[index])) {
-            recent[(received++ % WINDOW).toInt()] = decimator.value
+            recent[received++.toInt() and WINDOW - 1] = decimator.value
             if (received >= WINDOW && (received - WINDOW) % hop == 0L) frame()
         }
     }
 
+    /** Two frames share one transform, as each on its own would leave half of it empty. */
     private fun frame() {
-        val oldest = (received % WINDOW).toInt()
-        for (index in 0 until WINDOW) real[index] = recent[(oldest + index) % WINDOW] * window[index]
-        imaginary.fill(0.0)
+        val oldest = received.toInt() and WINDOW - 1
+        val real = real
+        val imaginary = imaginary
+        val powers = powers
+        val recent = recent
+        val window = window
+        val target = if (waiting) imaginary else real
+        for (index in 0 until WINDOW) target[index] = recent[oldest + index and WINDOW - 1] * window[index]
+        waiting = !waiting
+        if (waiting) return
         fourier.transform(real, imaginary)
-        for ((band, weights) in toneWeights.withIndex()) {
+        for (bin in 0 until WINDOW / 2) powers[bin] = power(real[bin] + real[-bin and WINDOW - 1], imaginary[bin] - imaginary[-bin and WINDOW - 1])
+        measure()
+        for (bin in 0 until WINDOW / 2) powers[bin] = power(imaginary[bin] + imaginary[-bin and WINDOW - 1], real[bin] - real[-bin and WINDOW - 1])
+        measure()
+    }
+
+    private fun power(real: Double, imaginary: Double) = (real * real + imaginary * imaginary) / 4
+
+    /** Takes in the [powers] of one frame. */
+    private fun measure() {
+        val powers = powers
+        val levels = levels
+        for (band in 0 until TONE_BANDS) {
+            val weights = toneWeights[band]
+            val first = toneStarts[band]
             var energy = 0.0
-            for ((bin, weight) in weights) energy += weight * (real[bin] * real[bin] + imaginary[bin] * imaginary[bin])
-            toneSums[band] += ln(energy + SILENCE)
+            for (index in weights.indices) energy += weights[index] * powers[first + index]
+            toneSums[band] += quickLn(energy + SILENCE)
         }
         for (band in 0..2) {
             var rise = 0.0
             for (bin in edges[band] until edges[band + 1]) {
-                val level = ln1p(LOUDNESS * sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin]))
-                if (frames > 0 && level > levels[bin]) rise += level - levels[bin]
+                val level = quickLn(1 + LOUDNESS * sqrt(powers[bin]))
+                val more = level - levels[bin]
+                if (more > 0) rise += more
                 levels[bin] = level
             }
+            // Before the first frame there was nothing to compare it with.
+            if (frames == 0) rise = 0.0
             onsets[band].add((rise / (edges[band + 1] - edges[band]).coerceAtLeast(1)).toFloat())
         }
         frames++
@@ -95,6 +123,14 @@ internal class SoundListener(sourceRate: Int) {
 
     /** Null for sounds too short to repeat anything. */
     fun finish(): SoundProfile? {
+        if (waiting) {
+            // The last frame found no partner, so it is transformed with silence, which is not a frame of the song.
+            imaginary.fill(0.0)
+            waiting = false
+            fourier.transform(real, imaginary)
+            for (bin in 0 until WINDOW / 2) powers[bin] = real[bin] * real[bin] + imaginary[bin] * imaginary[bin]
+            measure()
+        }
         if (frames * hop / rate < MIN_SECONDS) return null
         // The cosine transform keeps the coarse shape of the spectrum; its first value, the loudness, says nothing about the style.
         val tone = FloatArray(SoundProfile.TONES) { order ->
@@ -126,19 +162,20 @@ internal class SoundListener(sourceRate: Int) {
         return pattern
     }
 
-    /** Overlapping bands that are narrow in the bass and wide in the treble, as hearing is; each adds up to one. */
-    private fun toneBands(): List<List<Pair<Int, Double>>> {
+    /** Overlapping bands that are narrow in the bass and wide in the treble, as hearing is; each adds up to one. Fills [toneStarts] with where they begin. */
+    private fun toneBands(): Array<DoubleArray> {
         fun pitch(hz: Double) = 2_595 * log10(1 + hz / 700)
         val places = DoubleArray(TONE_BANDS + 2) { place ->
             val at = pitch(LOWEST_HZ) + (pitch(HIGHEST_HZ) - pitch(LOWEST_HZ)) * place / (TONE_BANDS + 1)
             700 * (10.0.pow(at / 2_595) - 1) * WINDOW / rate
         }
-        return List(TONE_BANDS) { band ->
+        return Array(TONE_BANDS) { band ->
             val (from, center, to) = places.slice(band..band + 2)
             val weights = (0 until WINDOW / 2).map { it to minOf((it - from) / (center - from), (to - it) / (to - center)) }.filter { it.second > 0 }
                 .ifEmpty { listOf(center.roundToInt() to 1.0) }
             val sum = weights.sumOf { it.second }
-            weights.map { (bin, weight) -> bin to weight / sum }
+            toneStarts[band] = weights.first().first
+            DoubleArray(weights.size) { weights[it].second / sum }
         }
     }
 
@@ -156,6 +193,20 @@ internal class SoundListener(sourceRate: Int) {
         const val LONGEST_SECONDS = 2.09
     }
 }
+
+/** The natural logarithm of a normal, positive [value], within a millionth and several times faster than `ln`. */
+internal fun quickLn(value: Double): Double {
+    val bits = value.toRawBits()
+    val place = (bits shr 44).toInt() and 255
+    // How far the value lies from the nearest one in the table, as a part of that.
+    val rest = Double.fromBits(bits and 0xF_FFFF_FFFF_FFFFL or ONE_BITS) * LOG_PARTS[place] - 1
+    return ((bits shr 52) - 1_023) * LN_2 + LOGS[place] + rest * (1 - rest * (0.5 - rest / 3))
+}
+
+private const val ONE_BITS = 0x3FF0_0000_0000_0000L
+private const val LN_2 = 0.6931471805599453
+private val LOG_PARTS = DoubleArray(256) { 256 / (256.5 + it) }
+private val LOGS = DoubleArray(256) { ln((256.5 + it) / 256) }
 
 /** Compares the sound of songs, by any ID, with each other. */
 internal class SoundSpace(profiles: Map<String, SoundProfile>) {

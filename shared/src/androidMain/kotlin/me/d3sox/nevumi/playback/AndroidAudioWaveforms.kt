@@ -34,6 +34,7 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
     override suspend fun sound(source: TrackSource, durationMs: Long): SoundProfile? {
         if (source.kind.streams || !source.available) return null
         return withContext(currentCoroutineContext()[WaveformPreparationContext]?.dispatcher ?: Dispatchers.IO) {
+            context.contentResolver.openInputStream(uri(source.location))?.use { mp3Sound(it, durationMs) }?.let { return@withContext it }
             var listener: SoundListener? = null
             decode(source.location, durationMs, excerpt = true) { rate, samples, count ->
                 (listener ?: SoundListener(rate).also { listener = it }).add(samples, count)

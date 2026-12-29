@@ -37,10 +37,10 @@ class AndroidWaveformSettingsUiTest {
             ActivityScenario.launch(MainActivity::class.java).use { activity ->
                 compose.waitForLibrary(app.controller)
                 compose.onNodeWithContentDescription("Settings").performClick()
-                compose.onNodeWithText("Waveforms").assertDoesNotExist()
+                compose.onNodeWithText("Song analysis").assertDoesNotExist()
                 compose.onNodeWithText("Playback").performScrollTo().performClick()
-                compose.onNodeWithText("Waveforms").performScrollTo().performClick()
-                compose.onNodeWithText("Prepare all waveforms").performClick()
+                compose.onNodeWithText("Song analysis").performScrollTo().performClick()
+                compose.onNodeWithText("Prepare all songs").performClick()
                 compose.waitUntil(5_000) { compose.onAllNodesWithText("3 of 3 prepared").fetchSemanticsNodes().isNotEmpty() }
                 val reader = AndroidAudioWaveforms(app)
                 runBlocking { tracks.forEach { assertEquals(128, reader.cached(it.sources.first())?.size) } }

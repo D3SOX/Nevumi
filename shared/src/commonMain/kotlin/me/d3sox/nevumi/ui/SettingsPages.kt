@@ -161,7 +161,7 @@ internal fun PlaybackSettings(settings: MusicSettings, controller: MusicControll
         SettingsToggle(SettingDefs.showAudioInfo, stringResource(Res.string.settings_show_audio_info_description), settings.showAudioInfo) {
             enabled -> controller.updatePreferences { it.copy(showAudioInfo = enabled) }
         }
-        SettingsLink(SettingDefs.waveforms, stringResource(Res.string.settings_waveforms_description)) { open(SettingsPage.WAVEFORMS) }
+        SettingsLink(SettingDefs.songAnalysis, stringResource(Res.string.settings_song_analysis_description)) { open(SettingsPage.SONG_ANALYSIS) }
         LyricsSettings(settings, controller)
     }
     PlaybackQueueSection(settings, controller)

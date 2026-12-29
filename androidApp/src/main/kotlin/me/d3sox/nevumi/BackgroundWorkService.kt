@@ -35,6 +35,7 @@ private data class AppWork(val state: AppState, val waveforms: WaveformPreparati
             history != null -> BackgroundWork("Importing listening history", history.plays, history.expected)
             state.readingSpotify -> BackgroundWork("Importing listening history")
             scan != null -> BackgroundWork("Scanning music", scan.processed, scan.total)
+            waveforms.analyzing -> BackgroundWork("Analyzing songs", waveforms.analyzed, waveforms.analyzable, stoppable = true)
             waveforms.running -> BackgroundWork("Preparing waveforms", waveforms.prepared, waveforms.total, stoppable = true)
             else -> null
         }

@@ -5,7 +5,7 @@
     <string name="settings_appearance">Appearance</string>
     <string name="settings_library_gestures">Library &amp; gestures</string>
     <string name="settings_local_music">Local music</string>
-    <string name="settings_waveforms">Waveforms</string>
+    <string name="settings_song_analysis">Song analysis</string>
     <string name="settings_downloads_cache">Downloads &amp; cache</string>
     <string name="settings_listening_scrobbling">Listening &amp; scrobbling</string>
     <string name="settings_files_recovery">Files &amp; recovery</string>
@@ -114,7 +114,9 @@
     <string name="settings_playback_speed">Playback speed</string>
     <string name="settings_playback_pitch">Playback pitch</string>
     <string name="settings_original_pitch">Original pitch</string>
-    <string name="settings_waveforms_description">Prepare and cache waveforms for your music</string>
+    <string name="settings_song_analysis_description">Waveforms, similar songs and beats</string>
+    <string name="settings_waveforms">Waveforms</string>
+    <string name="settings_waveforms_description">Shown in the player, and used by crossfades to skip the silence between songs</string>
     <string name="settings_show_audio_info">Show audio info</string>
     <string name="settings_show_audio_info_description">Format, bitrate and sample rate in Now Playing</string>
     <string name="settings_audio_effects_description">Equalizer, headphone profiles and mono audio</string>
@@ -162,10 +164,14 @@
     <string name="settings_prepare_automatically">Prepare automatically</string>
     <string name="settings_prepare_automatically_description">Prepare local and downloaded music in the background, starting with upcoming songs</string>
     <string name="settings_waveforms_prepared">%1$d of %2$d prepared</string>
+    <string name="settings_sound">Sound and beat</string>
+    <string name="settings_sound_description">Finds similar songs for song radios, and the beat for Automix</string>
+    <string name="settings_songs_analyzed">%1$d of %2$d analyzed</string>
     <string name="settings_waveforms_failed">%1$d could not be prepared</string>
-    <string name="settings_waveforms_cache_note">Prepared waveforms are cached and reused when you play a song or reopen Nevumi. Crossfades also use them to skip the silence between songs, and Automix to find the beat. Nevumi also compares how your songs sound to fill song radios. Server tracks need to be downloaded first.</string>
+    <string name="settings_song_analysis_note">Nevumi saves the results and reuses them when you reopen it. Server songs need to be downloaded first.</string>
     <string name="settings_pause_preparation">Pause preparation</string>
-    <string name="settings_prepare_all_waveforms">Prepare all waveforms</string>
+    <string name="settings_pause_analysis">Pause analysis</string>
+    <string name="settings_prepare_all_songs">Prepare all songs</string>
 
     <!-- Audio effects -->
     <string name="settings_enable_equalizer">Enable equalizer</string>
@@ -323,9 +329,9 @@
     <string name="settings_keywords_pause_at_zero_volume">mute volume zero silent down automatic resume continue</string>
     <string name="settings_keywords_keep_playing">background close window hide minimize quit tray</string>
     <string name="settings_keywords_tray_icon">system tray status notifier panel background quit</string>
-    <string name="settings_keywords_prepare_all_waveforms">audio waveform background cache precompute progress</string>
+    <string name="settings_keywords_prepare_all_songs">audio waveform background cache precompute progress analyze analysis song radio automix</string>
     <string name="settings_keywords_prepare_automatically">audio waveform background cache precompute</string>
-    <string name="settings_keywords_waveforms">audio waveform seekbar progress bar cache</string>
+    <string name="settings_keywords_song_analysis">audio waveform waveforms seekbar progress bar cache song radio similar automix beat</string>
     <string name="settings_keywords_audio_effects">equalizer headphone profiles mono balance limiter preamp</string>
     <string name="settings_keywords_source_priority">local downloads server mixed library</string>
     <string name="settings_keywords_playback_cache">storage offline</string>

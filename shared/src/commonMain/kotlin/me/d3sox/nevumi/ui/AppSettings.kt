@@ -106,7 +106,7 @@ private fun SettingsPageContent(page: SettingsPage, state: AppState, controller:
         SettingsPage.CUSTOMIZE_HOME -> HomeCustomization(settings.homeSections, controller, back)
         SettingsPage.LIBRARY_TABS -> LibraryTabsDialog(settings.libraryTabs, controller, settings.bottomNavigationTabs, back)
         SettingsPage.PLAYBACK -> PlaybackSettings(settings, controller, open, back)
-        SettingsPage.WAVEFORMS -> SettingsCategory(page, back) { WaveformSettings(state, controller) }
+        SettingsPage.SONG_ANALYSIS -> SettingsCategory(page, back) { SongAnalysisSettings(state, controller) }
         SettingsPage.AUDIO_EFFECTS -> AudioEffectsScreen(state, controller, back)
         SettingsPage.DOWNLOADS -> DownloadSettings(settings, controller, open, back)
         SettingsPage.MANAGE_DOWNLOADS -> DownloadsScreen(state, controller, showInSongs = showInSongs, dismiss = back)

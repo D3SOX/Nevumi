@@ -19,7 +19,7 @@ internal suspend fun mp3Loudness(file: InputStream, durationMs: Long): AudioAnal
     val input = Mp3Input(file, currentCoroutineContext()::ensureActive)
     val first = input.firstFrame() ?: return null
     val rate = first.rate
-    val granules = Mp3Granules(first)
+    val granules = Mp3Granules(first, HIGHEST_HZ * FRAME_SAMPLES / rate / 2 * 2)
     val curve = LoudnessCurve(durationMs)
     val step = (durationMs * rate / (FRAME_SAMPLES * 1_000L * 128 * FRAMES_PER_BAR)).coerceAtLeast(1)
     // Sound comes out of a decoder half a frame after the frame that holds it. Encoders that delay it further say so in a first
@@ -40,7 +40,7 @@ internal suspend fun mp3Loudness(file: InputStream, durationMs: Long): AudioAnal
     return curve.finish()
 }
 
-private const val FRAME_SAMPLES = 1_152
+internal const val FRAME_SAMPLES = 1_152
 /** How many frames tell how loud one of the 128 bars of the waveform is. */
 private const val FRAMES_PER_BAR = 32
 /** Shorter songs have only a few frames for each bar, or none, and take a decoder no time. */
@@ -52,10 +52,12 @@ private const val EDGE_MS = 10_000L
 private const val HIGHEST_HZ = 4_000
 
 /** A frame header of MPEG-1 Layer III, which nearly all MP3s use. */
-private class Mp3Header(val bits: Int) {
+internal class Mp3Header(val bits: Int) {
     val rateIndex get() = bits shr 10 and 3
     val rate get() = RATES[rateIndex]
     val channels get() = if (bits shr 6 and 3 == 3) 1 else 2
+    /** Whether the first channel holds the sum of both. */
+    val sumStereo get() = bits shr 6 and 3 == 1 && bits shr 5 and 1 == 1
     val intensityStereo get() = bits shr 6 and 3 == 1 && bits shr 4 and 1 == 1
     val length get() = 144_000 * KILOBITS[bits shr 12 and 15] / rate + (bits shr 9 and 1)
     /** Where the side information starts, after the header and its optional checksum. */
@@ -75,7 +77,7 @@ private class Mp3Header(val bits: Int) {
 }
 
 /** Reads a file front to back, frame by frame, and calls [ensureActive] before each piece so that it can be cancelled. */
-private class Mp3Input(private val file: InputStream, private val ensureActive: () -> Unit) {
+internal class Mp3Input(private val file: InputStream, private val ensureActive: () -> Unit) {
     private val size = 128 * 1024
     /** With room for the bits that [BitReader] reads ahead. */
     val bytes = ByteArray(size + 8)
@@ -143,14 +145,38 @@ private class Mp3Input(private val file: InputStream, private val ensureActive: 
     }
 }
 
-/** Where each scale factor band ends, up to [HIGHEST_HZ]. The first [long] belong to long blocks, the others to one of three short ones. */
-private class Mp3Bands(val ends: IntArray, val long: Int)
+/** Where each scale factor band ends. The first [long] belong to long blocks, the others to one of three short ones. */
+internal class Mp3Bands(val ends: IntArray, val long: Int) {
+    /** Where each value belongs in a spectrum in which the three windows of short blocks take turns. */
+    val places = IntArray(ends.last()) { it }
+    init {
+        for (band in long until ends.size) {
+            val window = (band - long) % 3
+            val start = ends.getOrElse(band - 1) { 0 }
+            val first = ends.getOrElse(band - window - 1) { 0 }
+            for (line in start until ends[band]) places[line] = first + 3 * (line - start) + window
+        }
+    }
+}
 
-/** Sums up the energy of the first half of a frame, which can be read without the second. */
-private class Mp3Granules(header: Mp3Header) {
+/** A spectrum while its values are read one after the other and stored at their [places]. */
+internal class Mp3Lines {
+    val values = FloatArray(576)
+    var places = IntArray(0)
+        private set
+    var next = 0
+
+    fun open(bands: Mp3Bands) {
+        places = bands.places
+        next = 0
+        values.fill(0f, 0, places.size)
+    }
+}
+
+/** Reads the spectrum of frames like [header], up to the [limit]th of its 576 values, as higher ones follow the lower ones. */
+internal class Mp3Granules(header: Mp3Header, private val limit: Int) {
     private val longEdges = LONG_WIDTHS[header.rateIndex].runningFold(0, Int::plus).toIntArray()
     private val shortWidths = SHORT_WIDTHS[header.rateIndex]
-    private val limit = HIGHEST_HZ * FRAME_SAMPLES / header.rate / 2 * 2
     private val longBands = longEdges.drop(1).takeUntil { it >= limit }.map { minOf(it, limit) }.let { Mp3Bands(it.toIntArray(), it.size) }
     private val shortBands = Mp3Bands(shortEnds(0, 0), 0)
     private val mixedBands = Mp3Bands(longEdges.sliceArray(1..8) + shortEnds(3, 36), 8)
@@ -160,8 +186,9 @@ private class Mp3Granules(header: Mp3Header) {
     private var mainSize = 0
     private val side = BitReader()
     private val bits = BitReader()
-    private val factors = IntArray(40)
+    private var factors = IntArray(40)
     private val gains = DoubleArray(40)
+    private val lines = Mp3Lines()
 
     /** Short blocks hold three windows, one after the other in each band. */
     private fun shortEnds(first: Int, start: Int): IntArray {
@@ -179,6 +206,78 @@ private class Mp3Granules(header: Mp3Header) {
         bytes.copyInto(main, kept, from, from + own)
         mainSize = kept + own
         return kept
+    }
+
+    private val channelFactors = Array(2) { IntArray(40) }
+    /**
+     * Reads both halves of a frame and calls [take] with the block and the spectrum of each channel, which only stays valid during the
+     * call. Of channels stored as their sum and difference it only reads the sum. Returns false when parts of the frame are missing.
+     */
+    fun spectra(bytes: ByteArray, start: Int, header: Mp3Header, take: (half: Int, block: Block, lines: FloatArray) -> Unit): Boolean {
+        val channels = header.channels
+        val kept = skip(bytes, start, header)
+        side.open(bytes, start + header.sideStart)
+        val before = side.read(9)
+        if (before > kept) return false
+        side.read(if (channels == 1) 5 else 3)
+        val shared = side.read(4 * channels)
+        var position = (kept - before) * 8
+        for (index in 0 until 2 * channels) {
+            val half = index / channels
+            val channel = index % channels
+            val block = Block(side, longEdges)
+            val end = position + block.length
+            if (block.bigValues > 288 || end > mainSize * 8) return false
+            if (channel == 0 || !header.sumStereo) {
+                bits.open(main, position shr 3)
+                bits.read(position and 7)
+                factors = channelFactors[channel]
+                readFactors(block, if (half == 0) 0 else shared shr 4 * (channels - 1 - channel) and 15)
+                val complete = spectrum(block, end)
+                if (complete) take(half, block, lines.values) else return false
+            }
+            position = end
+        }
+        return true
+    }
+
+    private fun bands(block: Block) = if (!block.short) longBands else if (block.mixed) mixedBands else shortBands
+
+    /** Reads the [lines] of a block, or returns false when it is damaged and reads on past its [end]. */
+    private fun spectrum(block: Block, end: Int): Boolean {
+        val bands = bands(block)
+        readGains(block, bands) { AMPLITUDES[it] }
+        lines.open(bands)
+        val bigEnd = minOf(block.bigValues * 2, bands.ends.last())
+        var band = 0
+        var region = 0
+        while (lines.next < bigEnd) {
+            while (lines.next >= block.regions[region]) region++
+            val stop = minOf(bands.ends[band], block.regions[region], bigEnd)
+            bits.pairs(block.tables[region], stop, gains[band].toFloat(), lines)
+            if (stop == bands.ends[band]) band++
+        }
+        if (bits.position > end) return false
+        eachSmall(block, lines.next, band, end) { line, itsBand, negative ->
+            lines.values[lines.places[line]] = (if (negative) -gains[itsBand] else gains[itsBand]).toFloat()
+        }
+        return true
+    }
+
+    /** Calls [take] for the values from [start] on that are 1 or -1. The others there are 0, and all stop at the [end] of the block. */
+    private inline fun eachSmall(block: Block, start: Int, startBand: Int, end: Int, take: (line: Int, band: Int, negative: Boolean) -> Unit) {
+        val ends = bands(block).ends
+        val last = ends.last()
+        var line = start
+        var band = startBand
+        while (line < last) {
+            val values = bits.quad(block.smallTable)
+            if (bits.position > end) break
+            for (index in 0 until minOf(4, last - line)) {
+                if (values shl index and 8 != 0) take(line, band, values shl index and 128 != 0)
+                if (++line == ends[band]) band++
+            }
+        }
     }
 
     /** The summed squares of the samples in the frame's first half, or null when parts of it are missing. */
@@ -199,19 +298,20 @@ private class Mp3Granules(header: Mp3Header) {
             bits.open(main, position shr 3)
             bits.read(position and 7)
             readFactors(block)
-            energy += energy(block, if (!block.short) longBands else if (block.mixed) mixedBands else shortBands, end) ?: return null
+            energy += energy(block, bands(block), end) ?: return null
             position = end
         }
         return energy
     }
 
-    private class Block(side: BitReader, longEdges: IntArray) {
+    class Block(side: BitReader, longEdges: IntArray) {
         val length = side.read(12)
         val bigValues = side.read(9)
         val gain = side.read(8)
         val factorBits = FACTOR_BITS[side.read(4)]
         val switched = side.read(1) == 1
-        val short: Boolean
+        val type: Int
+        val short get() = type == 2
         val mixed: Boolean
         val tables = IntArray(3)
         val windowGains = IntArray(3)
@@ -222,12 +322,12 @@ private class Mp3Granules(header: Mp3Header) {
         val smallTable: Int
         init {
             if (switched) {
-                short = side.read(2) == 2
+                type = side.read(2)
                 mixed = side.read(1) == 1
                 for (index in 0..1) tables[index] = side.read(5)
                 for (index in 0..2) windowGains[index] = side.read(3)
             } else {
-                short = false
+                type = 0
                 mixed = false
                 for (index in 0..2) tables[index] = side.read(5)
                 val first = side.read(4) + 1
@@ -240,25 +340,29 @@ private class Mp3Granules(header: Mp3Header) {
         }
     }
 
-    private fun readFactors(block: Block) {
+    /** Leaves the factors that are [shared] with the first half of the frame as they are, for which each group of bands has a bit. */
+    private fun readFactors(block: Block, shared: Int = 0) {
         val (low, high) = block.factorBits
         val lows = if (!block.short) 11 else if (block.mixed) 17 else 18
         val count = if (block.short) lows + 18 else 21
-        for (band in factors.indices) factors[band] = if (band < lows) bits.read(low) else if (band < count) bits.read(high) else 0
+        for (band in factors.indices) {
+            if (shared != 0 && band < 21 && shared shl (if (band < 6) 0 else (band - 1) / 5) and 8 != 0) continue
+            factors[band] = if (band < lows) bits.read(low) else if (band < count) bits.read(high) else 0
+        }
     }
 
-    private fun readGains(block: Block, bands: Mp3Bands) {
+    private inline fun readGains(block: Block, bands: Mp3Bands, power: (Int) -> Double) {
         for (band in bands.ends.indices) {
             val raise = if (block.raised && !block.short) RAISED[band] else 0
             val gain = block.gain + 200 - 2 * block.factorStep * (factors[band] + raise)
-            gains[band] = if (band < bands.long) LONG_ENERGY * HALF_POWERS[gain]
-                else SHORT_ENERGY * HALF_POWERS[gain - 8 * block.windowGains[(band - bands.long) % 3]]
+            gains[band] = power(if (band < bands.long) gain else gain - 8 * block.windowGains[(band - bands.long) % 3])
         }
     }
 
     /** The energy of a block, or null when it is damaged and reads on past its [end]. */
     private fun energy(block: Block, bands: Mp3Bands, end: Int): Double? {
-        readGains(block, bands)
+        readGains(block, bands) { HALF_POWERS[it] }
+        for (index in bands.ends.indices) gains[index] *= if (index < bands.long) LONG_ENERGY else SHORT_ENERGY
         val bigEnd = minOf(block.bigValues * 2, bands.ends.last())
         var total = 0.0
         var line = 0
@@ -271,23 +375,8 @@ private class Mp3Granules(header: Mp3Header) {
             line = stop
             if (line == bands.ends[band]) band++
         }
-        return if (bits.position > end) null else total + smallEnergy(block, bands, line, band, end)
-    }
-
-    /** The energy of the values from [start] on, which are all 0 or 1 and stop at the [end] of the block. */
-    private fun smallEnergy(block: Block, bands: Mp3Bands, start: Int, startBand: Int, end: Int): Double {
-        val last = bands.ends.last()
-        var total = 0.0
-        var line = start
-        var band = startBand
-        while (line < last) {
-            val values = bits.quad(block.smallTable)
-            if (bits.position > end) break
-            for (index in 0 until minOf(4, last - line)) {
-                if (values shl index and 8 != 0) total += gains[band]
-                if (++line == bands.ends[band]) band++
-            }
-        }
+        if (bits.position > end) return null
+        eachSmall(block, line, band, end) { _, itsBand, _ -> total += gains[itsBand] }
         return total
     }
 
@@ -306,13 +395,15 @@ private class Mp3Granules(header: Mp3Header) {
         val RAISED = intArrayOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 3, 2, 0)
         /** Powers of √2, which the gains count in, from the smallest a gain can reach. 210 means a gain of 1. */
         val HALF_POWERS = DoubleArray(460) { 2.0.pow((it - 410) / 2.0) }
+        /** The same for the values themselves instead of their energy. */
+        val AMPLITUDES = DoubleArray(460) { 2.0.pow((it - 410) / 4.0) }
         /** Turns the energy of the values of a long and of a short block into that of the samples they become. */
         const val LONG_ENERGY = 288.0
         const val SHORT_ENERGY = 96.0
     }
 }
 
-private inline fun <T> List<T>.takeUntil(last: (T) -> Boolean): List<T> = indexOfFirst(last).let { if (it < 0) this else take(it + 1) }
+internal inline fun <T> List<T>.takeUntil(last: (T) -> Boolean): List<T> = indexOfFirst(last).let { if (it < 0) this else take(it + 1) }
 
 /** Collects the energy of a song piece by piece, for its waveform and its sound edges. */
 private class LoudnessCurve(private val durationMs: Long) {
@@ -353,7 +444,7 @@ private class LoudnessCurve(private val durationMs: Long) {
     }
 }
 
-private class BitReader {
+internal class BitReader {
     private var bytes = ByteArray(0)
     private var next = 0
     private var cache = 0L
@@ -405,6 +496,42 @@ private class BitReader {
         return sum
     }
 
+    /** Reads pairs of values until [stop] into [lines], each raised to the power of 4/3 and times [gain]. */
+    fun pairs(table: Int, stop: Int, gain: Float, lines: Mp3Lines) {
+        val start = MP3_CODE_STARTS[table]
+        val extra = MP3_EXTRA_BITS[table]
+        val values = lines.values
+        val places = lines.places
+        var at = lines.next
+        lines.next = stop
+        while (at < stop) {
+            fill()
+            var width = 5
+            var leaf = MP3_CODES[start + peek(width)].toInt()
+            while (leaf < 0) {
+                skip(width)
+                width = leaf and 7
+                leaf = MP3_CODES[start + peek(width) - (leaf shr 3)].toInt()
+            }
+            skip(leaf shr 8)
+            if (leaf and 15 != 0) values[places[at]] = gain * value(leaf and 15, extra)
+            if (leaf shr 4 and 15 != 0) values[places[at + 1]] = gain * value(leaf shr 4 and 15, extra)
+            at += 2
+        }
+    }
+
+    private fun value(small: Int, extra: Int): Float {
+        var value = small
+        if (small == 15 && extra > 0) {
+            fill()
+            value += peek(extra)
+            skip(extra)
+        }
+        val negative = cache < 0
+        skip(1)
+        return if (negative) -VALUES[value] else VALUES[value]
+    }
+
     private fun square(small: Int, extra: Int): Double {
         if (small == 0) return 0.0
         var value = small
@@ -418,7 +545,7 @@ private class BitReader {
         return SQUARES[value]
     }
 
-    /** Reads which of four values are 1 instead of 0, the first in the highest of four bits. */
+    /** Reads which of four values are 1 instead of 0, the first in the highest of the lower four bits, and which are negative in the next four. */
     fun quad(table: Int): Int {
         fill()
         val codes = if (table == 1) MP3_QUADS_B else MP3_QUADS_A
@@ -426,11 +553,16 @@ private class BitReader {
         if (leaf and 8 == 0) leaf = codes[(leaf shr 3) + (if (leaf and 3 == 0) 0 else (cache shl 4 ushr (64 - (leaf and 3))).toInt())].toInt()
         skip(leaf and 7)
         val values = leaf shr 4 and 15
-        skip(values.countOneBits())
-        return values
+        var negative = 0
+        for (bit in 3 downTo 0) if (values shr bit and 1 != 0) {
+            if (cache < 0) negative = negative or (1 shl bit)
+            skip(1)
+        }
+        return values or (negative shl 4)
     }
 
     private companion object {
+        val VALUES = FloatArray(15 + (1 shl 13)) { it.toDouble().pow(4.0 / 3).toFloat() }
         val SQUARES = DoubleArray(15 + (1 shl 13)) { it.toDouble().pow(8.0 / 3) }
     }
 }
