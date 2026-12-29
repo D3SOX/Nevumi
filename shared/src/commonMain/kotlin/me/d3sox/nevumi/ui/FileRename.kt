@@ -9,7 +9,6 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.app.FileEditTarget
 import me.d3sox.nevumi.library.Track
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.getString
@@ -19,9 +18,9 @@ internal fun FileRename(track: Track, controller: MusicController, target: FileE
     var original by remember(track.id) { mutableStateOf("") }
     var name by remember(track.id) { mutableStateOf("") }
     var loadError by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
+    val action = rememberBusyAction()
+    val saving by action::busy
     val state by (LocalSteadyState.current ?: controller.state).collectAsState()
-    val scope = rememberCoroutineScope()
     LaunchedEffect(track.id) {
         try { original = controller.musicFileName(track.id, target); name = original }
         catch (cancelled: CancellationException) { throw cancelled }
@@ -40,12 +39,7 @@ internal fun FileRename(track: Track, controller: MusicController, target: FileE
         }
     }, confirmButton = {
         TextButton(enabled = original.isNotEmpty() && valid && name != original && !saving, onClick = {
-            saving = true
-            scope.launch {
-                val saved = controller.renameFile(track.id, name, target).await()
-                saving = false
-                if (saved) dismiss()
-            }
+            action.run { if (controller.renameFile(track.id, name, target).await()) dismiss() }
         }) { Text(stringResource(Res.string.rename)) }
     }, dismissButton = { TextButton(enabled = !saving, onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })
 }

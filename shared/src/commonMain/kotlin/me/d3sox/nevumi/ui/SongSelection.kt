@@ -54,8 +54,7 @@ internal fun SelectionHeader(count: Int, allSelected: Boolean, clear: () -> Unit
         Box {
             AppIconButton(AppIcon.MORE, stringResource(Res.string.player_selection_actions), enabled = count > 0) { actions = true }
             DropdownMenu(actions, { actions = false }) {
-                AppMenuItem(text = { Text(stringResource(Res.string.play_after)) }, leadingIcon = { Icon(AppIcon.PLAY_AFTER.vector, null) },
-                    onClick = { actions = false; enqueue(QueueAction.PLAY_AFTER) })
+                AppMenuItem(stringResource(Res.string.play_after), AppIcon.PLAY_AFTER) { actions = false; enqueue(QueueAction.PLAY_AFTER) }
                 menuItems { actions = false }
             }
         }
@@ -71,22 +70,19 @@ internal fun SongSelectionHeader(selection: SongSelection, controller: MusicCont
     var playlistPicker by remember { mutableStateOf(false) }
     fun enqueue(operation: QueueAction) { controller.enqueue(tracks.map { it.id }, operation, selection.origin); selection.clear() }
     SelectionHeader(tracks.size, selection.allSelected, selection::clear, selection::selectAll, ::enqueue) { close ->
-        AppMenuItem(text = { Text(stringResource(Res.string.player_add_to_playlist)) }, leadingIcon = { Icon((if (tracks.all { track ->
-            track.id in state.playlistTrackIds }) AppIcon.PLAYLIST_CHECK else AppIcon.PLAYLIST_PLUS).vector, null) },
-            onClick = { playlistPicker = true; close() })
+        AppMenuItem(stringResource(Res.string.player_add_to_playlist),
+            if (tracks.all { it.id in state.playlistTrackIds }) AppIcon.PLAYLIST_CHECK else AppIcon.PLAYLIST_PLUS) { playlistPicker = true; close() }
         val favorite = !tracks.all { it.favorite }
-        AppMenuItem(text = { Text(stringResource(if (favorite) Res.string.add_to_favorites else Res.string.player_remove_from_favorites)) },
-            leadingIcon = { Icon(AppIcon.FAVORITE.vector, null) }, onClick = {
-                controller.setFavorite(tracks.map { it.id }, favorite); close(); selection.clear()
-            })
+        AppMenuItem(stringResource(if (favorite) Res.string.add_to_favorites else Res.string.player_remove_from_favorites), AppIcon.FAVORITE) {
+            controller.setFavorite(tracks.map { it.id }, favorite); close(); selection.clear()
+        }
         if (tracks.all { controller.editableCopies(it).isNotEmpty() })
-            AppMenuItem(text = { Text(stringResource(Res.string.edit_tags)) }, leadingIcon = { Icon(AppIcon.EDIT.vector, null) },
-                onClick = { editing = true; close() })
+            AppMenuItem(stringResource(Res.string.edit_tags), AppIcon.EDIT) { editing = true; close() }
         if (tracks.any { track -> track.sources.any { it.kind == SourceKind.SERVER } })
-            AppMenuItem(text = { Text(stringResource(Res.string.download)) }, leadingIcon = { Icon(AppIcon.DOWNLOAD.vector, null) }, onClick = {
+            AppMenuItem(stringResource(Res.string.download), AppIcon.DOWNLOAD) {
                 controller.downloadTracks(tracks.filter { track -> track.sources.any { it.kind == SourceKind.SERVER } }.map { it.id })
                 close(); selection.clear()
-            })
+            }
     }
     if (editing) BulkTagEditor(tracks, controller) { editing = false }
     if (playlistPicker) PlaylistPicker(controller, tracks.map { it.id }) { playlistPicker = false }

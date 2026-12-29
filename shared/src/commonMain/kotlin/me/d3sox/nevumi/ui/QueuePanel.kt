@@ -249,8 +249,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                         AppIconButton(AppIcon.CLEAR_QUEUE, stringResource(Res.string.player_clear_queue), enabled = state.queue.entries.size > 1) { queueList.clearMenu = true }
                         DropdownMenu(queueList.clearMenu, { queueList.clearMenu = false }) {
                             QueueClear.entries.forEach { selection ->
-                                AppMenuItem(text = { Text(selection.label()) }, leadingIcon = { Icon(selection.icon().vector, null) },
-                                    onClick = { queueList.clearMenu = false; queueList.clearing = selection })
+                                AppMenuItem(selection.label(), selection.icon()) { queueList.clearMenu = false; queueList.clearing = selection }
                             }
                         }
                     }

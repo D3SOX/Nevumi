@@ -12,8 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -88,9 +86,8 @@ internal fun HomeSoundCloudFeed(title: String, state: AppState, controller: Musi
 @Composable
 private fun SoundCloudFeedCard(item: SoundCloudFeedItem, controller: MusicController, options: () -> Unit, play: () -> Unit) {
     val track = item.track
-    val description = stringResource(Res.string.sources_soundcloud_song_description, track.title, track.artist)
-    Card(Modifier.width(152.dp).clip(RoundedCornerShape(16.dp)).combinedClickable(onClick = play, onLongClick = options).onSecondaryClick(options)
-        .semantics { contentDescription = description }.testTag("home-soundcloud:${track.id}")) {
+    Card(Modifier.width(152.dp).clip(RoundedCornerShape(16.dp))
+        .combinedClickable(onClickLabel = stringResource(Res.string.play), onClick = play, onLongClick = options).onSecondaryClick(options).testTag("home-soundcloud:${track.id}")) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SoundCloudCover(track, controller, Modifier.fillMaxWidth().aspectRatio(1f))
             Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

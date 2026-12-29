@@ -15,8 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -119,9 +117,7 @@ internal fun rememberSoundCloudJobs(state: AppState): Map<String, List<SoundClou
 internal fun SoundCloudTrackRow(track: SoundCloudTrack, jobs: List<SoundCloudJob>?, owned: Set<String>, controller: MusicController,
     detail: String? = null, optionsIcon: AppIcon = AppIcon.DOWNLOAD, options: () -> Unit, click: () -> Unit) {
     val job = jobs?.firstOrNull()?.takeIf { !it.finished }
-    val songDescription = stringResource(Res.string.sources_soundcloud_song_description, track.title, track.artist)
-    ListItem(modifier = Modifier.combinedClickable(onClick = click, onLongClick = options).onSecondaryClick(options)
-        .semantics { contentDescription = songDescription },
+    ListItem(modifier = Modifier.combinedClickable(onClick = click, onLongClick = options).onSecondaryClick(options),
         headlineContent = { Text(track.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Column {

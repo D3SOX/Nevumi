@@ -75,7 +75,7 @@ class YouTubeSearchUiTest {
                 onNodeWithTag("search-youtube").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Could not reach YouTube. Check your connection.").fetchSemanticsNodes().isNotEmpty() }
                 onNodeWithText("Retry").performClick()
-                waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("YouTube song: Night Drive by Artist").fetchSemanticsNodes().isNotEmpty() }
+                waitUntil(timeoutMillis = 5_000) { onAllNodes(songRow("Night Drive", "Artist")).fetchSemanticsNodes().isNotEmpty() }
                 // The All tab searches every kind at once, and searches them all again on a retry.
                 assertEquals(YouTubeSearchKind.entries.flatMap { listOf("Night" to it, "Night" to it) }.sortedBy { it.second }, youTube.searches.sortedBy { it.second })
                 // It groups the first results of each kind; only kinds with more results than shown offer all of them.
@@ -87,7 +87,7 @@ class YouTubeSearchUiTest {
                 onNodeWithText("Night Mix").assertExists()
                 onAllNodesWithText("See all").assertCountEquals(1)
                 onAllNodesWithText("In library", useUnmergedTree = true).assertCountEquals(1)
-                onAllNodesWithContentDescription("YouTube song: Night Drive by Artist").assertCountEquals(1)
+                onAllNodes(songRow("Night Drive", "Artist")).assertCountEquals(1)
                 snapshot("youtube-search")
 
                 // Its options open the song menu of library songs.
@@ -106,7 +106,7 @@ class YouTubeSearchUiTest {
 
                 // A result swipes like a library song: left adds it to the queue by default.
                 val queueLength = controller.state.value.queue.entries.size
-                onNodeWithContentDescription("YouTube song: Night Drive by Artist").performTouchInput {
+                onNode(songRow("Night Drive", "Artist")).performTouchInput {
                     swipe(center.copy(x = width * .6f), center.copy(x = width * .1f), 200)
                 }
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.queue.entries.size == queueLength + 1 }
@@ -116,11 +116,11 @@ class YouTubeSearchUiTest {
                 // Dragging back past the middle toward an action a YouTube song lacks cancels the swipe instead of keeping its offset.
                 controller.updatePreferences { it.copy(swipeLeft = TrackAction.FAVORITE) }.let { runBlocking { it.join() } }
                 val beforeReversal = controller.state.value.queue.entries.size
-                onNodeWithContentDescription("YouTube song: Night Drive by Artist").performTouchInput {
+                onNode(songRow("Night Drive", "Artist")).performTouchInput {
                     down(center.copy(x = width * .3f)); moveBy(Offset(150f, 0f)); moveBy(Offset(-250f, 0f)); up()
                 }
                 // A later swipe on the other row finishes after the reversed one would have.
-                onNodeWithContentDescription("YouTube song: Other - Night Swim (Official Video) by OtherVEVO").performTouchInput {
+                onNode(songRow("Other - Night Swim (Official Video)", "OtherVEVO")).performTouchInput {
                     swipe(center.copy(x = width * .1f), center.copy(x = width * .6f), 200)
                 }
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.queue.entries.count { it.trackId == queued.id } == 2 }
@@ -130,7 +130,7 @@ class YouTubeSearchUiTest {
                 pickFilter("youtube-kind:VIDEOS")
                 waitUntil(timeoutMillis = 5_000) { youTube.searches.lastOrNull() == "Night" to YouTubeSearchKind.VIDEOS }
                 waitUntil(timeoutMillis = 5_000) {
-                    onAllNodesWithContentDescription("YouTube song: Other - Night Swim (Official Video) by OtherVEVO").fetchSemanticsNodes().isNotEmpty()
+                    onAllNodes(songRow("Other - Night Swim (Official Video)", "OtherVEVO")).fetchSemanticsNodes().isNotEmpty()
                 }
 
                 // See all opens the kind's own tab with all of its results.
@@ -146,11 +146,11 @@ class YouTubeSearchUiTest {
                 pickFilter("youtube-kind:ALL")
                 onNodeWithTag("youtube-section:SONGS").assertIsDisplayed()
                 pickFilter("youtube-kind:VIDEOS")
-                onNodeWithContentDescription("YouTube song: Other - Night Swim (Official Video) by OtherVEVO").assertIsDisplayed()
+                onNode(songRow("Other - Night Swim (Official Video)", "OtherVEVO")).assertIsDisplayed()
                 onNodeWithTag("search-source:LIBRARY").performClick()
                 onNodeWithTag("search-source:YOUTUBE").performClick()
                 onNodeWithTag("youtube-kind:VIDEOS").assertIsSelected()
-                onNodeWithContentDescription("YouTube song: Other - Night Swim (Official Video) by OtherVEVO").assertIsDisplayed()
+                onNode(songRow("Other - Night Swim (Official Video)", "OtherVEVO")).assertIsDisplayed()
                 mainClock.advanceTimeBy(1_000)
                 waitForIdle()
                 assertEquals(searched, youTube.searches.size)

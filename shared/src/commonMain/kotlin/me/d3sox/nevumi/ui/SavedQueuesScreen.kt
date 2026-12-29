@@ -230,10 +230,9 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
 
 @Composable
 internal fun OverwriteQueueDialog(saved: SavedQueue, controller: MusicController, dismiss: () -> Unit) =
-    AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.player_overwrite_title, saved.name)) },
-        text = { Text(stringResource(if (saved.kind == SavedQueueKind.LIVE) Res.string.player_overwrite_live_text else Res.string.player_overwrite_snapshot_text)) },
-        confirmButton = { TextButton(onClick = { controller.overwriteSavedQueue(saved.id); dismiss() }) { Text(stringResource(Res.string.player_overwrite)) } },
-        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })
+    ConfirmDialog(stringResource(Res.string.player_overwrite_title, saved.name),
+        stringResource(if (saved.kind == SavedQueueKind.LIVE) Res.string.player_overwrite_live_text else Res.string.player_overwrite_snapshot_text),
+        stringResource(Res.string.player_overwrite), dismiss) { controller.overwriteSavedQueue(saved.id) }
 
 @Composable
 private fun QueueRecoverySettings(state: AppState, controller: MusicController, dismiss: () -> Unit) {

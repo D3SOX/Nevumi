@@ -53,14 +53,11 @@ internal fun PlaylistDialogs(dialog: PlaylistDialog?, playlist: Playlist, state:
         null -> Unit
         PlaylistDialog.EDIT -> EditPlaylistDialog(playlist, state, controller, dismiss)
         PlaylistDialog.RULES -> SmartPlaylistDialog(state, controller, playlist, dismiss)
-        PlaylistDialog.DELETE -> AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.delete_named, playlist.name)) },
-            text = { Text(stringResource(if (playlist.server != null) Res.string.library_delete_server_playlist_description else Res.string.library_delete_playlist_description)) },
-            confirmButton = { TextButton(onClick = { controller.deletePlaylist(playlist.id); dismiss(); deleted() }) { Text(stringResource(Res.string.delete)) } },
-            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })
-        PlaylistDialog.PUBLISH -> AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.library_publish_named, playlist.name)) },
-            text = { Text(stringResource(Res.string.library_publish_description)) },
-            confirmButton = { TextButton(onClick = { controller.publishPlaylist(playlist.id); dismiss() }) { Text(stringResource(Res.string.library_publish)) } },
-            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })
+        PlaylistDialog.DELETE -> ConfirmDialog(stringResource(Res.string.delete_named, playlist.name),
+            stringResource(if (playlist.server != null) Res.string.library_delete_server_playlist_description else Res.string.library_delete_playlist_description),
+            stringResource(Res.string.delete), dismiss) { controller.deletePlaylist(playlist.id); deleted() }
+        PlaylistDialog.PUBLISH -> ConfirmDialog(stringResource(Res.string.library_publish_named, playlist.name), stringResource(Res.string.library_publish_description),
+            stringResource(Res.string.library_publish), dismiss) { controller.publishPlaylist(playlist.id) }
         PlaylistDialog.CONFLICT -> playlist.conflict?.let { conflict ->
             fun resolve(keepLocal: Boolean) { controller.resolvePlaylistConflict(playlist.id, keepLocal); dismiss() }
             AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.library_playlist_changed_on_server)) }, text = {

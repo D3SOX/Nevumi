@@ -459,15 +459,14 @@ private fun YouTubeCardContent(item: YouTubeItem, controller: MusicController, m
         is YouTubeTrack -> item.title to item.artist
         is YouTubeCollection -> item.title to item.subtitle
     }
-    val description = item.description()
+    val label = if (item is YouTubeCollection) item.openLabel() else stringResource(Res.string.play)
     val artist = item is YouTubeCollection && item.kind == YouTubeCollectionKind.ARTIST
     // A grid sizes its cards; in a carousel, videos are wider than the square covers.
     Column((modifier ?: Modifier.width(if (wide) 256.dp else 160.dp)).clip(RoundedCornerShape(12.dp))
         .combinedClickable(onClick = { if (item is YouTubeTrack) controller.playYouTube(item, page = page) else open(item as YouTubeCollection) },
-            onLongClick = openMenu, onClickLabel = description.takeIf { item is YouTubeCollection })
+            onLongClick = openMenu, onClickLabel = label)
         // The press highlight is rounded; space below the text keeps its corners from clipping the subtitle's first letter.
-        .padding(bottom = 8.dp)
-        .semantics(mergeDescendants = true) { if (item is YouTubeTrack) contentDescription = description }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        .padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val kind = (item as? YouTubeCollection)?.kind
         YouTubeImage(item.artworkUrl()?.let { sizedArtwork(it, 400) }, controller, Modifier.fillMaxWidth().aspectRatio(if (wide) 16 / 9f else 1f),
             kind?.shape() ?: RoundedCornerShape(12.dp), kind?.icon() ?: AppIcon.YOUTUBE, 320)
@@ -490,8 +489,7 @@ internal fun YouTubeCollectionRow(collection: YouTubeCollection, state: AppState
 @Composable
 private fun YouTubeCollectionRowContent(collection: YouTubeCollection, controller: MusicController, openMenu: () -> Unit) {
     val open = LocalOpenYouTubePage.current
-    val description = collection.description()
-    ListItem(modifier = Modifier.combinedClickable(onClick = { open(collection) }, onLongClick = openMenu, onClickLabel = description),
+    ListItem(modifier = Modifier.combinedClickable(onClick = { open(collection) }, onLongClick = openMenu, onClickLabel = collection.openLabel()),
         headlineContent = { Text(collection.title, maxLines = 2) },
         supportingContent = { if (collection.subtitle.isNotEmpty()) Text(collection.subtitle, maxLines = 1) },
         leadingContent = {
@@ -506,15 +504,12 @@ private fun YouTubeItem.artworkUrl() = when (this) {
 }
 
 @Composable
-private fun YouTubeItem.description() = when (this) {
-    is YouTubeTrack -> stringResource(Res.string.sources_youtube_song_description, title, artist)
-    is YouTubeCollection -> stringResource(when (kind) {
-        YouTubeCollectionKind.ARTIST -> Res.string.library_open_artist
-        YouTubeCollectionKind.ALBUM -> Res.string.library_open_album
-        YouTubeCollectionKind.PLAYLIST -> Res.string.library_open_playlist
-        YouTubeCollectionKind.LIST -> Res.string.open_named
-    }, title)
-}
+private fun YouTubeCollection.openLabel() = stringResource(when (kind) {
+    YouTubeCollectionKind.ARTIST -> Res.string.library_open_artist
+    YouTubeCollectionKind.ALBUM -> Res.string.library_open_album
+    YouTubeCollectionKind.PLAYLIST -> Res.string.library_open_playlist
+    YouTubeCollectionKind.LIST -> Res.string.open_named
+}, title)
 
 private fun YouTubeCollectionKind.shape(): Shape = if (this == YouTubeCollectionKind.ARTIST) CircleShape else RoundedCornerShape(12.dp)
 

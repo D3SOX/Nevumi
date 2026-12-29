@@ -12,7 +12,6 @@ import me.d3sox.nevumi.app.FileEditTarget
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.TrackMetadata
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.getString
@@ -20,7 +19,8 @@ import org.jetbrains.compose.resources.getString
 @Composable
 internal fun TagEditor(track: Track, controller: MusicController, dismiss: () -> Unit) {
     val state by (LocalSteadyState.current ?: controller.state).collectAsState()
-    var saving by remember { mutableStateOf(false) }
+    val action = rememberBusyAction()
+    val saving by action::busy
     var original by remember(track.id) { mutableStateOf<TrackMetadata?>(null) }
     var loadError by remember(track.id) { mutableStateOf<String?>(null) }
     // The library's tags show until the file's are read; only then can the fields change.
@@ -38,7 +38,6 @@ internal fun TagEditor(track: Track, controller: MusicController, dismiss: () ->
         catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) { loadError = error.message ?: getString(Res.string.library_music_file_unreadable) }
     }
-    val scope = rememberCoroutineScope()
     val yearValid = year.isBlank() || year.toIntOrNull() in 1..9999
     val editable = original != null && !saving
     val valid = original != null && title.isNotBlank() && (number.isBlank() || (number.toIntOrNull() ?: -1) >= 0) && (disc.toIntOrNull() ?: 0) > 0 && yearValid
@@ -71,12 +70,10 @@ internal fun TagEditor(track: Track, controller: MusicController, dismiss: () ->
         }
     }, confirmButton = {
         TextButton(enabled = valid && !saving, onClick = {
-            saving = true
-            scope.launch {
+            action.run {
                 val saved = controller.editTags(track.id, requireNotNull(original).copy(title = title.trim(), artist = artist.trim(), album = album.trim(),
                     albumArtist = albumArtist.trim(), genres = genres.split(';').map { it.trim() }.filter { it.isNotEmpty() },
                     trackNumber = number.toIntOrNull() ?: 0, discNumber = disc.toInt(), year = year.toIntOrNull() ?: 0)).await()
-                saving = false
                 if (saved) dismiss()
             }
         }) { Text(stringResource(Res.string.library_save_changes)) }

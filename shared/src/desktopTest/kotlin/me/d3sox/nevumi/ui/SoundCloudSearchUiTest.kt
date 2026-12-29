@@ -103,7 +103,7 @@ class SoundCloudSearchUiTest {
                 // A pasted SoundCloud link switches to SoundCloud and finds it without the words around it, and the library stays a tap away.
                 onNodeWithContentDescription("Search your library").performTextInput("Listen to Night Swim on #SoundCloud\nhttps://on.soundcloud.com/AbC123")
                 onNodeWithTag("search-source:SOUNDCLOUD").assertIsSelected()
-                waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("SoundCloud song: Night Swim by Other").fetchSemanticsNodes().isNotEmpty() }
+                waitUntil(timeoutMillis = 5_000) { onAllNodes(songRow("Night Swim", "Other")).fetchSemanticsNodes().isNotEmpty() }
                 assertEquals(listOf("https://on.soundcloud.com/AbC123"), searches)
                 snapshot("soundcloud-pasted-link")
                 // Text that replaces the link goes back to the library instead of a source the user never picked.
@@ -134,12 +134,12 @@ class SoundCloudSearchUiTest {
                 searches.clear()
                 onNodeWithContentDescription("Search your library").performTextInput("Night")
                 onNodeWithTag("search-soundcloud").performScrollTo().performClick()
-                waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("SoundCloud song: Night Swim by Other").fetchSemanticsNodes().isNotEmpty() }
+                waitUntil(timeoutMillis = 5_000) { onAllNodes(songRow("Night Swim", "Other")).fetchSemanticsNodes().isNotEmpty() }
                 assertEquals(listOf("Night"), searches)
                 // Going back from the library shows the results found before without searching again.
                 onNodeWithTag("search-source:LIBRARY").performClick()
                 onNodeWithTag("search-source:SOUNDCLOUD").performClick()
-                onNodeWithContentDescription("SoundCloud song: Night Swim by Other").assertIsDisplayed()
+                onNode(songRow("Night Swim", "Other")).assertIsDisplayed()
                 mainClock.advanceTimeBy(1_000)
                 waitForIdle()
                 assertEquals(listOf("Night"), searches)
@@ -147,10 +147,9 @@ class SoundCloudSearchUiTest {
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("soundcloud-cover", useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
                 assertEquals(setOf("https://i1.sndcdn.com/artworks-1-t300x300.jpg", "https://i1.sndcdn.com/artworks-2-t300x300.jpg"), covers.toSet())
                 snapshot("soundcloud-search")
-                onNode(hasText("In library") and hasAnyAncestor(hasContentDescription("SoundCloud song: Night Drive by Artist")), useUnmergedTree = true)
-                    .assertExists()
+                onNode(songRow("Night Drive", "Artist") and hasText("In library")).assertExists()
                 onAllNodesWithText("In library", useUnmergedTree = true).assertCountEquals(1)
-                onNodeWithContentDescription("SoundCloud song: Night Swim by Other").performClick()
+                onNode(songRow("Night Swim", "Other")).performClick()
                 onNodeWithText("Save to music server").assertDoesNotExist()
                 snapshot("soundcloud-download-sheet")
                 onNodeWithText("Save to this device").performClick()

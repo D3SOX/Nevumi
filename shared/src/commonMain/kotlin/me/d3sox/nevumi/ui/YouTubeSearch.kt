@@ -21,7 +21,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -226,7 +225,7 @@ internal fun YouTubeTrackRow(track: YouTubeTrack, owned: Set<String>, state: App
     val selected = selection?.contains(track) == true
     val actions = rememberYouTubeTrackActions(track, controller, state, select)
     val inLibrary = songKey(track.artist, track.title) in owned
-    val description = stringResource(Res.string.sources_youtube_song_description, track.title, track.artist)
+    val playLabel = stringResource(Res.string.play)
     var menu by remember { mutableStateOf(false) }
     var artworkPlaced by remember { mutableStateOf(false) }
     var artworkBounds by remember { mutableStateOf<Rect?>(null) }
@@ -236,8 +235,8 @@ internal fun YouTubeTrackRow(track: YouTubeTrack, owned: Set<String>, state: App
         TrackAction.SELECT).associateWith { it.displayLabel() }
     SwipeActionRow(track.videoId, state.preferences.swipeRight, state.preferences.swipeLeft, !selecting, actions::available,
         actions::perform, { it.icon() }, { labels[it].orEmpty() }, Modifier.onSecondaryClick(openMenu).semantics { this.selected = selected }) {
-        ListItem(modifier = Modifier.combinedClickable(onClick = { if (selecting) select?.invoke() else play() }, onLongClick = openMenu)
-            .semantics { contentDescription = description },
+        ListItem(modifier = Modifier.combinedClickable(onClickLabel = playLabel.takeUnless { selecting },
+            onClick = { if (selecting) select?.invoke() else play() }, onLongClick = openMenu),
             headlineContent = { Text(track.title, maxLines = 2) },
             supportingContent = {
                 Text(listOfNotNull(track.artist.ifBlank { null }, track.durationMs.takeIf { it > 0 }?.let(::playbackTime),

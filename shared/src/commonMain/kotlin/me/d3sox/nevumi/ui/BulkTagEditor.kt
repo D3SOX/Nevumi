@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.TagChanges
 import me.d3sox.nevumi.library.Track
-import kotlinx.coroutines.launch
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -32,9 +31,9 @@ internal fun BulkTagEditor(tracks: List<Track>, controller: MusicController, dis
     val fields = BulkTagField.entries
     val values = remember { mutableStateMapOf<BulkTagField, String>().apply { fields.forEach { put(it, "") } } }
     var changed by remember { mutableStateOf(emptySet<BulkTagField>()) }
-    var saving by remember { mutableStateOf(false) }
+    val action = rememberBusyAction()
+    val saving by action::busy
     val state by (LocalSteadyState.current ?: controller.state).collectAsState()
-    val scope = rememberCoroutineScope()
     fun value(field: BulkTagField): String? = if (field in changed) values.getValue(field).trim() else null
     val valid = changed.isNotEmpty() && (value(BulkTagField.TITLE)?.isNotBlank() != false) &&
         (value(BulkTagField.TRACK_NUMBER)?.let { it.isEmpty() || (it.toIntOrNull() ?: -1) >= 0 } != false) &&
@@ -62,14 +61,12 @@ internal fun BulkTagEditor(tracks: List<Track>, controller: MusicController, dis
         }
     }, confirmButton = {
         TextButton(enabled = valid && !saving, onClick = {
-            saving = true
-            scope.launch {
+            action.run {
                 val saved = controller.editTags(tracks.map { it.id }, TagChanges(title = value(BulkTagField.TITLE), artist = value(BulkTagField.ARTIST),
                     album = value(BulkTagField.ALBUM), albumArtist = value(BulkTagField.ALBUM_ARTIST),
                     genres = value(BulkTagField.GENRES)?.split(';')?.map { it.trim() }?.filter { it.isNotEmpty() },
                     trackNumber = value(BulkTagField.TRACK_NUMBER)?.let { it.toIntOrNull() ?: 0 }, discNumber = value(BulkTagField.DISC_NUMBER)?.toIntOrNull(),
                     year = value(BulkTagField.YEAR)?.let { it.toIntOrNull() ?: 0 })).await()
-                saving = false
                 if (saved) dismiss()
             }
         }) { Text(stringResource(Res.string.library_save_changes)) }

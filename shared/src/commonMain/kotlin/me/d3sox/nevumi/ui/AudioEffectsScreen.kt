@@ -16,11 +16,8 @@ import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.playback.AudioEffects
 import me.d3sox.nevumi.playback.EqualizerProfile
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import me.d3sox.nevumi.resources.*
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 internal fun frequencyLabel(frequency: Double): String = if (frequency >= 1_000) {
@@ -34,9 +31,10 @@ internal fun AudioEffectsScreen(state: AppState, controller: MusicController, di
     var name by rememberSaveable { mutableStateOf("") }
     var saved by remember { mutableStateOf(emptyList<EqualizerProfile>()) }
     var revision by remember { mutableIntStateOf(0) }
-    var working by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    val action = rememberBusyAction()
+    val working by action::busy
+    var error by action::error
+    val saveFailed = stringResource(Res.string.settings_could_not_save_profile)
     val catalog = controller.equalizerProfiles
     val effects = state.preferences.audioEffects
     LaunchedEffect(profiles, revision) { saved = catalog?.saved().orEmpty() }
@@ -92,15 +90,10 @@ internal fun AudioEffectsScreen(state: AppState, controller: MusicController, di
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         }, confirmButton = { TextButton(enabled = name.trim().length in 1..200 && !working, onClick = {
-            working = true
-            scope.launch {
-                try {
-                    val profile = catalog.save(name, controller.state.value.preferences.audioEffects)
-                    controller.updatePreferences { it.copy(audioEffects = profile.effects) }.join()
-                    revision++; saving = false
-                } catch (cancelled: CancellationException) { throw cancelled }
-                catch (failure: Exception) { error = failure.message ?: getString(Res.string.settings_could_not_save_profile) }
-                finally { working = false }
+            action.run(saveFailed) {
+                val profile = catalog.save(name, controller.state.value.preferences.audioEffects)
+                controller.updatePreferences { it.copy(audioEffects = profile.effects) }.join()
+                revision++; saving = false
             }
         }) { Text(stringResource(Res.string.settings_save_profile)) } }, dismissButton = {
             TextButton(enabled = !working, onClick = { saving = false }) { Text(stringResource(Res.string.cancel)) }
