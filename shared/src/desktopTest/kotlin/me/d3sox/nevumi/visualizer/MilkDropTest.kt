@@ -89,10 +89,11 @@ class MilkDropTest {
             val samples = (visible +
                 presets.filter { it.info.collection == "Cream of the Crop" && !it.info.category.startsWith("! Transition") }
                     .groupBy { it.info.category.substringBefore('/') }.values.map { it.first() }).distinct()
-            repeat(2) {
+            // The second round only proves that drawing works again after closing.
+            for (round in listOf(samples, visible.take(1))) {
                 val handle = ProjectMNative.create(320, 240, true, library.textures.path)
                 try {
-                    for (preset in samples) {
+                    for (preset in round) {
                         ProjectMNative.loadPreset(handle, preset.file, false)
                         var frames = 0
                         fun draw() = repeat(24) {

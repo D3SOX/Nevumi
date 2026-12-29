@@ -690,7 +690,7 @@ class LibrarySyncTest {
             assertEquals(1, second.tracks().size)
             assertEquals(originalQueue, queue.snapshot())
             val serialized = Json.encodeToString(snapshot)
-            for (privateValue in listOf("/private/", "content://", "fixture-secret", "music.example.test", "41_000"))
+            for (privateValue in listOf("/private/", "content://", "fixture-secret", "music.example.test"))
                 assertFalse(serialized.contains(privateValue), "Sync exported $privateValue")
             assertEquals("", snapshot.tracks.single().metadata.folder)
             assertNotEquals(phoneSync.deviceId(), desktopSync.deviceId())

@@ -309,10 +309,13 @@ class LinuxMediaSessionTest {
             val position = call("org.freedesktop.DBus.Properties.Get", "org.mpris.MediaPlayer2.Player", "Position")
             assertTrue(position.contains("int64 1000000"), position)
             call("org.mpris.MediaPlayer2.Player.SetPosition", "/org/mpris/MediaPlayer2/track/stale", "2000000")
+            // A wrongly accepted seek runs before this action does.
+            controller.setQueueRepeat(RepeatMode.OFF).join()
             assertEquals(1_000, controller.state.value.playback.positionMs)
             call("org.mpris.MediaPlayer2.Player.SetPosition", path, "2000000")
             withTimeout(3_000) { controller.state.first { it.playback.positionMs in 1990..2010 } }
             call("org.mpris.MediaPlayer2.Player.SetPosition", path, "4000000")
+            controller.setQueueRepeat(RepeatMode.OFF).join()
             assertEquals(2_000, controller.state.value.playback.positionMs)
             call("org.mpris.MediaPlayer2.Player.Next")
             withTimeout(3_000) { controller.state.first { it.playback.trackId == next && it.playback.durationMs > 0 } }

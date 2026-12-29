@@ -8,6 +8,7 @@ import me.d3sox.nevumi.navidrome.NavidromeClient
 import me.d3sox.nevumi.navidrome.ServerCredentials
 import me.d3sox.nevumi.navidrome.ServerSong
 import me.d3sox.nevumi.library.TrackMetadata
+import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.storage.openMusicStore
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -100,7 +101,8 @@ class AudioDownloadsTest {
         val bobRanges = mutableListOf<String?>()
         val http = HttpClient(MockEngine { request ->
             if (request.url.parameters["u"] == "alice") {
-                respond(aliceAudio.copyOfRange(0, 4), headers = headersOf(HttpHeaders.ContentType, "audio/flac"))
+                respond(aliceAudio.copyOfRange(0, 4), headers = headersOf(HttpHeaders.ContentType to listOf("audio/flac"),
+                    HttpHeaders.ETag to listOf("\"audio-v1\"")))
             } else {
                 val range = request.headers[HttpHeaders.Range]
                 bobRanges += range
@@ -224,7 +226,7 @@ class AudioDownloadsTest {
             var library = MusicLibrary(store)
             var downloads = AudioDownloads(store, library, client, directory.resolve("audio").toString())
             val ids = mutableMapOf<String, String>()
-            // Playing a-replayed again makes it newer than b-old, independent of download timing.
+            // Playing a-replayed must make it newer than b-old, independent of download timing.
             for ((index, id) in listOf("a-replayed", "b-old").withIndex()) {
                 val song = ServerSong(id, TrackMetadata(id), "flac", 4)
                 val track = library.importTrack(song.metadata, TrackSource(id, SourceKind.SERVER, id))
@@ -232,7 +234,10 @@ class AudioDownloadsTest {
                 val record = downloads.download(track.id, song)
                 store.put("download:${track.id}", "downloads", record.copy(lastUsedAt = index.toLong()))
             }
-            store.put("download:${ids.getValue("a-replayed")}", "downloads", downloads.state(ids.getValue("a-replayed"))!!.copy(lastUsedAt = 2))
+            OfflineMusic(store, library, { null }, directory.resolve("audio").toString(), Playlists(store)).apply {
+                useTrack(ids.getValue("a-replayed"))
+                closeAndJoin()
+            }
             val newest = ServerSong("c-new", TrackMetadata("c-new"), "flac", 4)
             val newTrack = library.importTrack(newest.metadata, TrackSource(newest.id, SourceKind.SERVER, newest.id))
             downloads.download(newTrack.id, newest)
@@ -248,14 +253,14 @@ class AudioDownloadsTest {
     }
 
     @Test
-    fun aServerThatIgnoresResumeRestartsTheFileWithoutDuplicatingAudio() = runBlocking {
+    fun aPartialDownloadWithoutAValidatorRestartsWithoutAskingForARange() = runBlocking {
         val directory = Files.createTempDirectory("audio-download-test")
         val store = openMusicStore(directory.resolve("library.db").toString())
         val audio = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
-        var first = true
-        val http = HttpClient(MockEngine {
-            val bytes = if (first) audio.copyOfRange(0, 4) else audio
-            first = false
+        val ranges = mutableListOf<String?>()
+        val http = HttpClient(MockEngine { request ->
+            ranges += request.headers[HttpHeaders.Range]
+            val bytes = if (ranges.size == 1) audio.copyOfRange(0, 4) else audio
             respond(bytes, headers = headersOf(HttpHeaders.ContentType, "audio/flac"))
         })
         try {
@@ -271,6 +276,7 @@ class AudioDownloadsTest {
 
             assertEquals(DownloadStatus.COMPLETE to audio.toList(),
                 result.status to result.path?.let { File(it).readBytes().toList() })
+            assertEquals(listOf<String?>(null, null), ranges)
         } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
     }
 

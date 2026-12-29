@@ -223,7 +223,8 @@ class NavidromePrivacyTest {
     fun failedRequestsNeverExposeAuthenticatedUrlsOrTheirCauses() = runBlocking {
         val http = HttpClient(MockEngine { request -> throw IOException("Connection failed for ${request.url}") })
         try {
-            val client = NavidromeClient(http, "https://music.example.test/subpath", ServerCredentials("private-account", "private-password"))
+            val client = NavidromeClient(http, "https://music.example.test/subpath", ServerCredentials("private-account", "private-password"),
+                retryDelaysMillis = emptyList())
             val requests: List<suspend () -> Unit> = listOf(
                 { client.songs(); Unit }, { client.playlists(); Unit }, { client.playlist("song"); Unit },
                 { client.savePlaylist("Playlist", listOf("song")); Unit }, { client.deletePlaylist("playlist") },

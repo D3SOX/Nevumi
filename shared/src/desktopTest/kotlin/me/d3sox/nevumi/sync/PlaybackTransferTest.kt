@@ -37,7 +37,8 @@ class PlaybackTransferTest {
             }
             val firstHash = java.util.concurrent.atomic.AtomicBoolean(true)
             val sync = LibrarySync(store, libraries[index], audioContentId = { location ->
-                if (firstHash.compareAndSet(true, false)) Thread.sleep(16_000)
+                // Longer than the 15 seconds a connection may stay silent, which only the receiving device's matching could exceed.
+                if (index == 1 && firstHash.compareAndSet(true, false)) Thread.sleep(16_000)
                 FileAudioAccess.contentId(location)
             })
             JvmPairedDevices(store, sync, vault, "Device $index")
