@@ -103,8 +103,9 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
     var cover by remember(review.key) { mutableStateOf<ByteArray?>(null) }
     var coverChoice by remember(review.key) { mutableStateOf(CoverChoice.SONG) }
     var coverMenu by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val action = rememberBusyAction()
+    val busy by action::busy
+    var error by action::error
     val picker = LocalArtworkPicker.current
     val scope = rememberCoroutineScope()
     val serverCover = rememberCover(review, review.cover, fromFile = false)
@@ -118,16 +119,7 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
     val imageUnavailable = stringResource(Res.string.selected_image_unavailable)
     val written = ScGateTags(tags.title.trim(), tags.artist.trim(), tags.album.trim(), tags.genre.trim())
     val fileTags = review.fileTags
-    fun run(fallback: String, operation: suspend () -> Unit) {
-        busy = true; error = null
-        scope.launch {
-            try { operation() }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { error = failure.message ?: fallback }
-            finally { busy = false }
-        }
-    }
-    fun finish(keepFileTags: Boolean) = run(writeFailed) {
+    fun finish(keepFileTags: Boolean) = action.run(writeFailed) {
         review.finish(ScGateTagChoice(written, keepFileTags, artistTitle, cover.takeUnless { keepFileTags }))
         dismiss()
     }
@@ -176,7 +168,7 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
                             if (review.fileCover && coverChoice != CoverChoice.FILE) AppMenuItem(text = { Text(stringResource(Res.string.sources_copy_cover_into_form)) },
                                 leadingIcon = { CoverThumbnail(fileCover, 24, stringResource(Res.string.sources_cover_in_file), corner = 4) }, onClick = {
                                     coverMenu = false
-                                    run(fileCoverUnavailable) { review.loadCover(true)?.let { cover = it; coverChoice = CoverChoice.FILE } }
+                                    action.run(fileCoverUnavailable) { review.loadCover(true)?.let { cover = it; coverChoice = CoverChoice.FILE } }
                                 })
                             if (cover != null) AppMenuItem(stringResource(Res.string.sources_reset_cover), AppIcon.RESET) {
                                 coverMenu = false; cover = null; coverChoice = CoverChoice.SONG

@@ -167,10 +167,8 @@ internal fun RadioPage(media: ServerMedia, controller: MusicController, back: ()
     })
     if (adding || editing != null) StationDialog(editing, media.serverId, controller) { adding = false; editing = null }
     deleting?.let { station ->
-        AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(Res.string.delete_named, station.name)) },
-            text = { Text(stringResource(Res.string.radio_delete_description)) },
-            confirmButton = { TextButton({ radio.deleteStation(media.serverId, station.id); deleting = null }) { Text(stringResource(Res.string.delete)) } },
-            dismissButton = { TextButton({ deleting = null }) { Text(stringResource(Res.string.cancel)) } })
+        ConfirmDialog(stringResource(Res.string.delete_named, station.name), stringResource(Res.string.radio_delete_description),
+            stringResource(Res.string.delete), { deleting = null }) { radio.deleteStation(media.serverId, station.id) }
     }
 }
 
@@ -285,12 +283,10 @@ internal fun PodcastChannelPage(state: AppState, media: ServerMedia, channel: Po
             items(channel.episodes, key = { it.id }) { episode -> EpisodeRow(episode, media, controller, showChannel = false) }
         }
     })
-    if (unsubscribing) AlertDialog(onDismissRequest = { unsubscribing = false }, title = { Text(stringResource(Res.string.podcasts_unsubscribe_named, channel.title)) },
-        text = { Text(stringResource(Res.string.podcasts_unsubscribe_description)) },
-        confirmButton = { TextButton({ controller.serverMediaController.unsubscribe(media.serverId, channel.id); unsubscribing = false; back() }) {
-            Text(stringResource(Res.string.podcasts_unsubscribe))
-        } },
-        dismissButton = { TextButton({ unsubscribing = false }) { Text(stringResource(Res.string.cancel)) } })
+    if (unsubscribing) ConfirmDialog(stringResource(Res.string.podcasts_unsubscribe_named, channel.title),
+        stringResource(Res.string.podcasts_unsubscribe_description), stringResource(Res.string.podcasts_unsubscribe), { unsubscribing = false }) {
+        controller.serverMediaController.unsubscribe(media.serverId, channel.id); back()
+    }
 }
 
 @Composable

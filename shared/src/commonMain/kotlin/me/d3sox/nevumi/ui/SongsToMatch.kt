@@ -18,8 +18,6 @@ import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.TrackMetadata
 import me.d3sox.nevumi.sync.PairedDevices
 import me.d3sox.nevumi.sync.SyncUnmatched
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -28,9 +26,9 @@ internal fun SongsToMatch(devices: PairedDevices, songs: List<SyncUnmatched>, tr
     artwork: Map<String, String>, dismiss: () -> Unit) {
     val peers by devices.state.collectAsState()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val action = rememberBusyAction()
+    val busy by action::busy
+    var error by action::error
     fun key(song: SyncUnmatched) = "${song.peerDeviceId}:${song.track.key}"
     AnimatedNavigation(selected, null, canGoBack = selected != null, onBack = { selected = null; error = null },
         depth = { if (it == null) 0 else 1 }) { selection ->
@@ -83,13 +81,7 @@ internal fun SongsToMatch(devices: PairedDevices, songs: List<SyncUnmatched>, tr
                                 val matchFailed = stringResource(Res.string.player_could_not_match)
                                 Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
                                     Box(Modifier.fillMaxWidth().clickable(enabled = !busy, onClickLabel = chooseDescription) {
-                                        busy = true; error = null
-                                        scope.launch {
-                                            try { devices.library.mapTrack(song.peerDeviceId, song.track.key, track.id); selected = null }
-                                            catch (cancelled: CancellationException) { throw cancelled }
-                                            catch (failure: Exception) { error = failure.message ?: matchFailed }
-                                            finally { busy = false }
-                                        }
+                                        action.run(matchFailed) { devices.library.mapTrack(song.peerDeviceId, song.track.key, track.id); selected = null }
                                     }) {
                                         MatchingSong(track.metadata, artwork = artwork[track.id], peer = track.metadata.folder,
                                             trailing = { Icon(AppIcon.LINK.vector, null, tint = MaterialTheme.colorScheme.primary) })

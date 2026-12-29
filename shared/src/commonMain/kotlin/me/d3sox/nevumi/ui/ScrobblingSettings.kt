@@ -18,16 +18,16 @@ import me.d3sox.nevumi.history.ScrobblingService
 import me.d3sox.nevumi.history.ScrobbleState
 import me.d3sox.nevumi.history.ScrobbleSubmission
 import me.d3sox.nevumi.history.ScrobblingProfile
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-internal fun ScrobblingService.label() = when (this) {
+@Composable
+internal fun ScrobblingService.displayName() = when (this) {
     ScrobblingService.LISTENBRAINZ -> "ListenBrainz"
     ScrobblingService.LASTFM -> "Last.fm"
-    ScrobblingService.NAVIDROME -> "Music server"
+    ScrobblingService.NAVIDROME -> stringResource(Res.string.music_server)
 }
 
 private fun ScrobblingService.logo() = when (this) {
@@ -36,15 +36,11 @@ private fun ScrobblingService.logo() = when (this) {
     ScrobblingService.NAVIDROME -> null
 }
 
-/** Display name of [ScrobblingService]; [label] stays the untranslated navigation key. */
-@Composable
-internal fun ScrobblingService.displayName() =
-    if (this == ScrobblingService.NAVIDROME) stringResource(Res.string.music_server) else label()
-
 @Composable
 internal fun ScrobblingSettingsContent(state: AppState, controller: MusicController, connect: (ScrobblingService) -> Unit) {
-    var signingIn by remember { mutableStateOf(false) }
-    var signInError by remember { mutableStateOf<String?>(null) }
+    val signIn = rememberBusyAction()
+    val signingIn by signIn::busy
+    var signInError by signIn::error
     val scope = rememberCoroutineScope()
     val browser = LocalUriHandler.current
     var retry by remember { mutableStateOf<ScrobbleSubmission?>(null) }
@@ -96,13 +92,7 @@ internal fun ScrobblingSettingsContent(state: AppState, controller: MusicControl
                         try { browser.openUri(authorization.url) } catch (_: Exception) { signInError = openAuthorizationFailed }
                     }
                     ActionButton(stringResource(Res.string.sources_complete_sign_in), AppIcon.CHECK, enabled = !signingIn) {
-                        signingIn = true; signInError = null
-                        scope.launch {
-                            try { controller.completeLastFmSignIn() }
-                            catch (cancelled: CancellationException) { throw cancelled }
-                            catch (failure: Exception) { signInError = failure.message ?: completeSignInFailed }
-                            finally { signingIn = false }
-                        }
+                        signIn.run(completeSignInFailed) { controller.completeLastFmSignIn() }
                     }
                     ActionButton(stringResource(Res.string.sources_cancel_sign_in), AppIcon.CLOSE, enabled = !signingIn, style = ActionStyle.OUTLINED) {
                         scope.launch { controller.cancelLastFmSignIn(); signInError = null }
@@ -136,16 +126,13 @@ internal fun ScrobblingSettingsContent(state: AppState, controller: MusicControl
             }
             state.scrobbling.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-    disconnect?.let { profile -> AlertDialog(onDismissRequest = { disconnect = null },
-        title = { Text(stringResource(Res.string.sources_disconnect_service_question, profile.service.displayName())) },
-        text = { Text(listOfNotNull(stringResource(Res.string.sources_disconnect_scrobbling_description, profile.username),
-            if (state.scrobbling.serviceHistory.any { it.profileId == profile.id }) stringResource(Res.string.sources_disconnect_history, profile.service.displayName()) else null).joinToString(" ")) },
-        confirmButton = { TextButton(onClick = { controller.disconnectScrobbling(profile.id); disconnect = null }) { Text(stringResource(Res.string.sources_disconnect)) } },
-        dismissButton = { TextButton(onClick = { disconnect = null }) { Text(stringResource(Res.string.cancel)) } }) }
-    retry?.let { entry -> AlertDialog(onDismissRequest = { retry = null }, title = { Text(stringResource(Res.string.sources_retry_unconfirmed_listen_question)) },
-        text = { Text(stringResource(Res.string.sources_retry_unconfirmed_listen_description)) },
-        confirmButton = { TextButton(onClick = { controller.retryScrobbleSubmission(entry.id); retry = null }) { Text(stringResource(Res.string.sources_retry_listen)) } },
-        dismissButton = { TextButton(onClick = { retry = null }) { Text(stringResource(Res.string.cancel)) } }) }
+    disconnect?.let { profile -> ConfirmDialog(stringResource(Res.string.sources_disconnect_service_question, profile.service.displayName()),
+        listOfNotNull(stringResource(Res.string.sources_disconnect_scrobbling_description, profile.username),
+            if (state.scrobbling.serviceHistory.any { it.profileId == profile.id }) stringResource(Res.string.sources_disconnect_history, profile.service.displayName()) else null).joinToString(" "),
+        stringResource(Res.string.sources_disconnect), { disconnect = null }) { controller.disconnectScrobbling(profile.id) } }
+    retry?.let { entry -> ConfirmDialog(stringResource(Res.string.sources_retry_unconfirmed_listen_question),
+        stringResource(Res.string.sources_retry_unconfirmed_listen_description), stringResource(Res.string.sources_retry_listen),
+        { retry = null }) { controller.retryScrobbleSubmission(entry.id) } }
 }
 
 private fun ScrobblingService.def() = when (this) {
@@ -182,9 +169,8 @@ private fun ScrobblingAccount(profile: ScrobblingProfile, controller: MusicContr
 internal fun ConnectLastFm(controller: MusicController, dismiss: () -> Unit) {
     var apiKey by remember { mutableStateOf("") }
     var sharedSecret by remember { mutableStateOf("") }
-    var connecting by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    val action = rememberBusyAction()
+    val connecting by action::busy
     val browser = LocalUriHandler.current
     val openLink = rememberLinkOpener(controller)
     val startSignInFailed = stringResource(Res.string.sources_start_lastfm_sign_in_failed)
@@ -198,17 +184,12 @@ internal fun ConnectLastFm(controller: MusicController, dismiss: () -> Unit) {
             OutlinedTextField(sharedSecret, { sharedSecret = it }, modifier = Modifier.fillMaxWidth(), enabled = !connecting, label = { Text(stringResource(Res.string.sources_application_shared_secret)) }, leadingIcon = { Icon(AppIcon.LOCK.vector, null) },
                 visualTransformation = PasswordVisualTransformation(), singleLine = true)
             if (connecting) LinearProgressIndicator(Modifier.fillMaxWidth())
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            action.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             PageAction(stringResource(Res.string.sources_start_sign_in), AppIcon.KEY, enabled = apiKey.isNotBlank() && sharedSecret.isNotBlank() && !connecting, onClick = {
-                connecting = true; error = null
-                scope.launch {
-                    try {
-                        val authorization = controller.startLastFmSignIn(apiKey, sharedSecret)
-                        try { browser.openUri(authorization.url) } catch (_: Exception) { /* The pending authorization can be opened from Settings. */ }
-                        dismiss()
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (failure: Exception) { error = failure.message ?: startSignInFailed }
-                    finally { connecting = false }
+                action.run(startSignInFailed) {
+                    val authorization = controller.startLastFmSignIn(apiKey, sharedSecret)
+                    try { browser.openUri(authorization.url) } catch (_: Exception) { /* The pending authorization can be opened from Settings. */ }
+                    dismiss()
                 }
             })
         }
@@ -219,9 +200,8 @@ internal fun ConnectLastFm(controller: MusicController, dismiss: () -> Unit) {
 internal fun ConnectListenBrainz(controller: MusicController, dismiss: () -> Unit) {
     var token by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("https://api.listenbrainz.org") }
-    var connecting by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    val action = rememberBusyAction()
+    val connecting by action::busy
     val connectFailed = stringResource(Res.string.sources_connect_listenbrainz_failed)
     SettingsScreen(onDismissRequest = { if (!connecting) dismiss() }, title = { Text(stringResource(Res.string.connect_listenbrainz)) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -230,15 +210,9 @@ internal fun ConnectListenBrainz(controller: MusicController, dismiss: () -> Uni
                 visualTransformation = PasswordVisualTransformation(), singleLine = true)
             OutlinedTextField(address, { address = it }, modifier = Modifier.fillMaxWidth(), enabled = !connecting, label = { Text(stringResource(Res.string.sources_service_address)) }, leadingIcon = { Icon(AppIcon.CLOUD.vector, null) }, singleLine = true)
             if (connecting) LinearProgressIndicator(Modifier.fillMaxWidth())
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            action.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             PageAction(stringResource(Res.string.sources_connect), AppIcon.LINK, enabled = token.isNotBlank() && !connecting, onClick = {
-                connecting = true; error = null
-                scope.launch {
-                    try { controller.connectListenBrainz(token, address); dismiss() }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (failure: Exception) { error = failure.message ?: connectFailed }
-                    finally { connecting = false }
-                }
+                action.run(connectFailed) { controller.connectListenBrainz(token, address); dismiss() }
             })
         }
     }, busy = connecting)

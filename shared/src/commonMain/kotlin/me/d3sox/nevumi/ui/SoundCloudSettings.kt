@@ -8,41 +8,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.soundcloud.ScGateBrowser
 import me.d3sox.nevumi.soundcloud.ScGateFormat
 import me.d3sox.nevumi.soundcloud.ScGateUpdate
 import me.d3sox.nevumi.soundcloud.SoundCloudDestination
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.sources_ask_every_time
-import me.d3sox.nevumi.resources.sources_browser_view_hint
-import me.d3sox.nevumi.resources.sources_browser_view_setup_hint
-import me.d3sox.nevumi.resources.sources_sc_gate_outdated
-import me.d3sox.nevumi.resources.sources_change_server
-import me.d3sox.nevumi.resources.sources_check_tags_before_saving_description
-import me.d3sox.nevumi.resources.sources_connect
-import me.d3sox.nevumi.resources.sources_connected
-import me.d3sox.nevumi.resources.sources_disconnect
-import me.d3sox.nevumi.resources.sources_flac_hint
-import me.d3sox.nevumi.resources.sources_gate_browser_default
-import me.d3sox.nevumi.resources.sources_gate_browser_headed
-import me.d3sox.nevumi.resources.sources_gate_browser_headless
-import me.d3sox.nevumi.resources.sources_gate_browser_xvfb
-import me.d3sox.nevumi.resources.sources_save_to_music_server
-import me.d3sox.nevumi.resources.sources_save_to_this_device
-import me.d3sox.nevumi.resources.sources_sc_gate_address
-import me.d3sox.nevumi.resources.sources_sc_gate_address_hint
-import me.d3sox.nevumi.resources.sources_sc_gate_disconnect_failed
-import me.d3sox.nevumi.resources.sources_sc_gate_ready
-import me.d3sox.nevumi.resources.sources_sc_gate_ready_library
-import me.d3sox.nevumi.resources.sources_sc_gate_unavailable
-import me.d3sox.nevumi.resources.sources_soundcloud_device_destination
-import me.d3sox.nevumi.resources.sources_soundcloud_intro
-import me.d3sox.nevumi.resources.sources_soundcloud_library_destination
-import me.d3sox.nevumi.resources.sources_test_connection
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -61,22 +33,17 @@ internal fun SoundCloudSettings(state: AppState, controller: MusicController, di
     var browser by remember { mutableStateOf(profile?.browser) }
     var reviewTags by remember { mutableStateOf(profile?.reviewTags ?: false) }
     var editing by remember { mutableStateOf(profile == null) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val action = rememberBusyAction()
+    val busy by action::busy
+    var error by action::error
     var checked by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
     val unavailable = stringResource(Res.string.sources_sc_gate_unavailable)
     val disconnectFailed = stringResource(Res.string.sources_sc_gate_disconnect_failed)
     val readyLibrary = stringResource(Res.string.sources_sc_gate_ready_library)
     val ready = stringResource(Res.string.sources_sc_gate_ready)
     fun run(fallback: String, operation: suspend () -> Unit) {
-        busy = true; error = null; checked = null
-        scope.launch {
-            try { operation() }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { error = failure.message ?: fallback }
-            finally { busy = false }
-        }
+        checked = null
+        action.run(fallback, operation)
     }
     val connected = profile.takeUnless { editing }
     // Refreshes what sc-gate-dl offers, such as new browser modes or a sign-in warning.

@@ -71,10 +71,8 @@ internal fun ServerSettings(state: AppState, controller: MusicController, onClos
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     })
-    if (disconnecting) AlertDialog(onDismissRequest = { disconnecting = false },
-        title = { Text(stringResource(Res.string.sources_disconnect_music_server_question)) },
-        text = { Text(stringResource(Res.string.sources_disconnect_music_server_description) +
-            if (state.sftp?.serverId == state.server?.serverId) " " + stringResource(Res.string.sources_disconnect_music_server_sftp) else "") },
-        confirmButton = { TextButton(onClick = { controller.disconnectServer(); disconnecting = false }) { Text(stringResource(Res.string.sources_disconnect)) } },
-        dismissButton = { TextButton(onClick = { disconnecting = false }) { Text(stringResource(Res.string.cancel)) } })
+    if (disconnecting) ConfirmDialog(stringResource(Res.string.sources_disconnect_music_server_question),
+        stringResource(Res.string.sources_disconnect_music_server_description) +
+            if (state.sftp?.serverId == state.server?.serverId) " " + stringResource(Res.string.sources_disconnect_music_server_sftp) else "",
+        stringResource(Res.string.sources_disconnect), { disconnecting = false }) { controller.disconnectServer() }
 }

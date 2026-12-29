@@ -88,9 +88,7 @@ internal fun SharesPage(controller: MusicController, back: () -> Unit) {
         }
     })
     deleting?.let { share ->
-        AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(Res.string.shares_delete_named, share.title())) },
-            text = { Text(stringResource(Res.string.shares_delete_description)) },
-            confirmButton = { TextButton({ controller.serverMediaController.deleteShare(media.serverId, share.id); deleting = null }) { Text(stringResource(Res.string.delete)) } },
-            dismissButton = { TextButton({ deleting = null }) { Text(stringResource(Res.string.cancel)) } })
+        ConfirmDialog(stringResource(Res.string.shares_delete_named, share.title()), stringResource(Res.string.shares_delete_description),
+            stringResource(Res.string.delete), { deleting = null }) { controller.serverMediaController.deleteShare(media.serverId, share.id) }
     }
 }

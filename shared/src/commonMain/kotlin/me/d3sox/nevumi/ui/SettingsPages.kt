@@ -362,22 +362,13 @@ internal fun BackupPage(state: AppState, controller: MusicController, back: () -
             }
         }
     }
-    if (clearingRatings) AlertDialog(onDismissRequest = { clearingRatings = false },
-        title = { Text(stringResource(Res.string.settings_clear_all_ratings)) },
-        text = { Text(stringResource(Res.string.settings_clear_all_ratings_message, countLabel(ratingCount, Res.plurals.songs))) },
-        confirmButton = { TextButton(onClick = { controller.clearRatings(); clearingRatings = false },
-            enabled = ratingCount > 0) { Text(stringResource(Res.string.clear)) } },
-        dismissButton = { TextButton(onClick = { clearingRatings = false }) { Text(stringResource(Res.string.cancel)) } })
-    if (clearingFavorites) AlertDialog(onDismissRequest = { clearingFavorites = false },
-        title = { Text(stringResource(Res.string.settings_clear_all_favorites)) },
-        text = { Text(stringResource(Res.string.settings_clear_all_favorites_message, countLabel(favoriteIds.size, Res.plurals.songs))) },
-        confirmButton = {
-            TextButton(onClick = { controller.setFavorite(favoriteIds, false); clearingFavorites = false },
-                enabled = favoriteIds.isNotEmpty()) { Text(stringResource(Res.string.clear)) }
-        },
-        dismissButton = { TextButton(onClick = { clearingFavorites = false }) { Text(stringResource(Res.string.cancel)) } })
-    if (clearingHistory) AlertDialog(onDismissRequest = { clearingHistory = false }, title = { Text(stringResource(Res.string.settings_clear_listening_history_question)) },
-        text = { Text(stringResource(Res.string.settings_clear_listening_history_message)) },
-        confirmButton = { TextButton(onClick = { controller.clearListeningHistory(); clearingHistory = false }) { Text(stringResource(Res.string.settings_clear_history)) } },
-        dismissButton = { TextButton(onClick = { clearingHistory = false }) { Text(stringResource(Res.string.cancel)) } })
+    if (clearingRatings) ConfirmDialog(stringResource(Res.string.settings_clear_all_ratings),
+        stringResource(Res.string.settings_clear_all_ratings_message, countLabel(ratingCount, Res.plurals.songs)),
+        stringResource(Res.string.clear), { clearingRatings = false }) { controller.clearRatings() }
+    if (clearingFavorites) ConfirmDialog(stringResource(Res.string.settings_clear_all_favorites),
+        stringResource(Res.string.settings_clear_all_favorites_message, countLabel(favoriteIds.size, Res.plurals.songs)),
+        stringResource(Res.string.clear), { clearingFavorites = false }) { controller.setFavorite(favoriteIds, false) }
+    if (clearingHistory) ConfirmDialog(stringResource(Res.string.settings_clear_listening_history_question),
+        stringResource(Res.string.settings_clear_listening_history_message), stringResource(Res.string.settings_clear_history),
+        { clearingHistory = false }) { controller.clearListeningHistory() }
 }

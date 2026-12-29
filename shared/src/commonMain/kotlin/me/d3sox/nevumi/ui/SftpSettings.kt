@@ -12,7 +12,6 @@ import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.sftp.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -31,10 +30,10 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
     var libraries by remember { mutableStateOf<List<ServerMusicDirectory>>(emptyList()) }
     var libraryId by remember { mutableStateOf(state.sftp?.libraryId) }
     var loading by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val action = rememberBusyAction()
+    val busy by action::busy
+    var error by action::error
     var discard by remember { mutableStateOf<PendingServerUpload?>(null) }
-    val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     val librariesReadFailed = stringResource(Res.string.sources_server_libraries_read_failed)
     val disconnectFailed = stringResource(Res.string.sources_sftp_disconnect_failed)
@@ -59,13 +58,7 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
                 Text(stringResource(Res.string.sources_sftp_connected), style = MaterialTheme.typography.titleMedium)
                 Text("${configuration.libraryName} · ${configuration.connection.host}")
                 ActionButton(stringResource(Res.string.sources_disconnect_sftp), AppIcon.UNLINK, enabled = !busy, style = ActionStyle.DESTRUCTIVE) {
-                    busy = true; error = null
-                    scope.launch {
-                        try { controller.disconnectServerFiles() }
-                        catch (cancelled: CancellationException) { throw cancelled }
-                        catch (failure: Exception) { error = failure.message ?: disconnectFailed }
-                        finally { busy = false }
-                    }
+                    action.run(disconnectFailed) { controller.disconnectServerFiles() }
                 }
             }
             if (state.serverUploads.isNotEmpty()) {
@@ -75,11 +68,7 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
                     if (state.sftp?.id != upload.configurationId) Text(stringResource(Res.string.sources_upload_reconnect_hint))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ActionButton(stringResource(Res.string.sources_retry_upload), AppIcon.REFRESH, enabled = !busy && state.sftp?.id == upload.configurationId) {
-                            busy = true; error = null
-                            scope.launch {
-                                try { controller.retryServerUpload(upload.id).join() }
-                                finally { busy = false }
-                            }
+                            action.run { controller.retryServerUpload(upload.id).join() }
                         }
                         ActionButton(stringResource(Res.string.sources_discard_upload), AppIcon.REMOVE, enabled = !busy, style = ActionStyle.DESTRUCTIVE) { discard = upload }
                     }
@@ -89,8 +78,7 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
             Text(stringResource(Res.string.sources_sftp_intro))
             if (controller.tunnel != null) SettingsNote(stringResource(Res.string.sources_sftp_tunnel_hint))
             if (loading || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (libraries.isNotEmpty()) SettingChoice(stringResource(Res.string.music_library), libraryId, libraries.map { it.id as Long? to it.name }, icon = AppIcon.FOLDER,
-                choiceIcon = { AppIcon.FOLDER }) { libraryId = it }
+            if (libraries.isNotEmpty()) SettingChoice(stringResource(Res.string.music_library), libraryId, libraries.map { it.id as Long? to it.name }, icon = AppIcon.FOLDER) { libraryId = it }
             OutlinedTextField(host, { host = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_sftp_host)) }, leadingIcon = { Icon(AppIcon.CLOUD.vector, null) }, singleLine = true, enabled = !busy)
             OutlinedTextField(port, { port = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_sftp_port)) }, leadingIcon = { Icon(AppIcon.LINK.vector, null) }, singleLine = true, enabled = !busy,
                 isError = port.toIntOrNull() !in 1..65535)
@@ -109,18 +97,13 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
                 enabled = !busy, visualTransformation = PasswordVisualTransformation())
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             PageAction(stringResource(Res.string.sources_connect_sftp), AppIcon.KEY, enabled = valid && !loading && !busy, onClick = {
-                busy = true; error = null
-                scope.launch {
-                    try {
-                        val authentication = if (usePassword) SftpAuthentication(password = password) else SftpAuthentication(privateKey = privateKey,
-                            passphrase = passphrase.takeIf { it.isNotEmpty() })
-                        controller.connectServerFiles(SftpProfile(host.trim(), port.toInt(), username.trim(), directory.trim(), fingerprint.trim()),
-                            requireNotNull(libraryId), authentication)
-                        privateKey = ""; passphrase = ""; password = ""
-                        scroll.animateScrollTo(0)
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (failure: Exception) { error = failure.message ?: connectFailed }
-                    finally { busy = false }
+                action.run(connectFailed) {
+                    val authentication = if (usePassword) SftpAuthentication(password = password) else SftpAuthentication(privateKey = privateKey,
+                        passphrase = passphrase.takeIf { it.isNotEmpty() })
+                    controller.connectServerFiles(SftpProfile(host.trim(), port.toInt(), username.trim(), directory.trim(), fingerprint.trim()),
+                        requireNotNull(libraryId), authentication)
+                    privateKey = ""; passphrase = ""; password = ""
+                    scroll.animateScrollTo(0)
                 }
             })
         }
@@ -129,11 +112,7 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
         AlertDialog(onDismissRequest = { if (!busy) discard = null }, title = { Text(stringResource(Res.string.sources_discard_unfinished_upload_question)) },
             text = { Text(stringResource(Res.string.sources_discard_unfinished_upload_description)) },
             confirmButton = { TextButton(enabled = !busy, onClick = {
-                busy = true
-                scope.launch {
-                    try { controller.discardServerUpload(upload.id).join(); discard = null }
-                    finally { busy = false }
-                }
+                action.run { controller.discardServerUpload(upload.id).join(); discard = null }
             }) { Text(stringResource(Res.string.sources_discard_upload)) } },
             dismissButton = { TextButton(enabled = !busy, onClick = { discard = null }) { Text(stringResource(Res.string.cancel)) } })
     }
