@@ -32,7 +32,11 @@ class AndroidAudioWaveformsTest {
             // Without the song, only the cache can return its waveform.
             context.contentResolver.delete(uri, null, null)
             assertEquals(waveform, prepared.load(source, 240_000))
-        } finally { prepared.close(); context.contentResolver.delete(uri, null, null); longFile.delete() }
+        } finally {
+            prepared.close(); longFile.delete()
+            // Android can deny access to a song that is already deleted.
+            try { context.contentResolver.delete(uri, null, null) } catch (_: SecurityException) { }
+        }
     }
 
     @Test fun longTracksProduceAWaveformWithoutWaitingForTheWholeSongToPlay() = runBlocking {
