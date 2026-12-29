@@ -13,7 +13,6 @@ import java.security.Provider
 import java.security.Security
 import java.io.IOException
 import java.io.InputStream
-import java.security.MessageDigest
 import java.util.UUID
 import net.schmizz.sshj.sftp.OpenMode
 import net.schmizz.sshj.sftp.RenameFlags
@@ -29,6 +28,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
+import me.d3sox.nevumi.library.contentHash
 import me.d3sox.nevumi.tunnel.Tailscale
 import me.d3sox.nevumi.tunnel.TailscaleSignInRequired
 
@@ -364,14 +364,7 @@ class SftpFiles(private val profile: SftpProfile, private val authentication: Sf
     }
 
     private fun hash(client: SFTPClient, target: String): String =
-        client.open(target).use { remote -> remote.ReadAheadRemoteFileInputStream(PIPELINED_REQUESTS).use(::sha256) }
-
-    private fun sha256(input: InputStream): String {
-        val hash = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(64 * 1024)
-        while (true) { val size = input.read(buffer); if (size < 0) break; hash.update(buffer, 0, size) }
-        return hash.digest().joinToString("") { "%02x".format(it) }
-    }
+        client.open(target).use { remote -> remote.ReadAheadRemoteFileInputStream(PIPELINED_REQUESTS).use(::contentHash) }
 
     // Opens through a request of its own because sshj keeps the handle that copy-data needs to itself.
     private fun open(client: SFTPClient, target: String, modes: Set<OpenMode>): HandleFile {

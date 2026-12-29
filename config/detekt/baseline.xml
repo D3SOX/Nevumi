@@ -308,7 +308,6 @@
     <ID>MatchingDeclarationName:TrackActionDialog.kt$TrackOption</ID>
     <ID>MatchingDeclarationName:TrackCollections.kt$TrackCollection</ID>
     <ID>NestedBlockDepth:AndroidAudioWaveforms.kt$AndroidAudioWaveforms$private suspend fun decode(location: String, durationMs: Long, excerpt: Boolean = false, listen: ((rate: Int, samples: FloatArray, count: Int) -&gt; Unit)?): AudioAnalysis</ID>
-    <ID>NestedBlockDepth:AndroidFileEdits.kt$AndroidFileEditAccess$override suspend fun replace(location: String, staged: File, originalHash: String?)</ID>
     <ID>NestedBlockDepth:ArtworkPreview.kt$internal actual fun artworkPreview(bytes: ByteArray): ByteArray</ID>
     <ID>NestedBlockDepth:FfmpegAudioWaveforms.kt$FfmpegAudioWaveforms$private suspend fun decode(location: String, durationMs: Long, rhythm: Boolean): AudioAnalysis</ID>
     <ID>NestedBlockDepth:LocalFileEdits.kt$LocalFileEdits$override suspend fun editTags(trackIds: List&lt;String&gt;, changes: TagChanges, group: String): List&lt;LocalFileEdit&gt;</ID>

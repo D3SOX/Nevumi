@@ -36,6 +36,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.booleanOrNull
 import kotlin.uuid.Uuid
+import okio.ByteString.Companion.encodeUtf8
 import io.ktor.http.URLBuilder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -626,4 +627,4 @@ class NavidromeClient(
     }
 }
 
-internal expect fun passwordToken(password: String, salt: String): String
+private fun passwordToken(password: String, salt: String) = (password + salt).encodeUtf8().md5().hex()

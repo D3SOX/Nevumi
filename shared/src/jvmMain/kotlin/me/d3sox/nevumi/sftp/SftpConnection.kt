@@ -93,7 +93,7 @@ class SftpConnection(private val store: MusicStore, private val library: MusicLi
                 if (files.hash(relativePath) != record.sha256) throw SftpFailure(SftpFailure.Kind.CONFLICT)
             } else {
                 val staged = File(record.stagedPath)
-                check(staged.isFile && fileHash(staged) == record.sha256) {
+                check(staged.isFile && staged.inputStream().use(::contentHash) == record.sha256) {
                     "The staged upload is unavailable or damaged. Discard it and upload the song again."
                 }
                 files.upload(relativePath, staged, record.id)
@@ -118,15 +118,6 @@ class SftpConnection(private val store: MusicStore, private val library: MusicLi
         }
     }
 
-    private fun fileHash(file: File): String {
-        val hash = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) { val size = input.read(buffer); if (size < 0) break; hash.update(buffer, 0, size) }
-        }
-        return hash.digest().joinToString("") { "%02x".format(it) }
-    }
-
     private suspend fun prepareUpload(configuration: SftpConfiguration, trackId: String, relativePath: String): PendingServerUpload {
         val track = requireNotNull(library.findTrack(trackId)) { "Track is missing" }
         val source = requireNotNull(track.sources.firstOrNull { it.kind == SourceKind.LOCAL && it.available }) { "Choose an available local song to upload" }
@@ -138,7 +129,7 @@ class SftpConnection(private val store: MusicStore, private val library: MusicLi
             readLocal(source.location).use { input -> Files.newOutputStream(staged).use { input.copyTo(it) } }
             AudioFileIO.read(staged.toFile())
             val record = PendingServerUpload(UUID.randomUUID().toString(), configuration.id, trackId, relativePath, staged.toString(),
-                fileHash(staged.toFile()))
+                staged.toFile().inputStream().use(::contentHash))
             store.put("server-upload:${record.id}", "server-uploads", record)
             return record
         } catch (failure: Exception) { Files.deleteIfExists(staged); throw failure }
