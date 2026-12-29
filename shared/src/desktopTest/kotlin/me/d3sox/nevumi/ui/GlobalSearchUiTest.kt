@@ -177,7 +177,8 @@ class GlobalSearchUiTest {
             TrackSource("source:$index", SourceKind.LOCAL, audio)) } }
         runBlocking {
             playlists.create("Arc playlist", songs.map { it.id })
-            preferences.update { it.copy(startupTab = LibraryTab.HOME, libraryTabs = listOf(LibraryTab.HOME, LibraryTab.SONGS, LibraryTab.ALBUMS, LibraryTab.PLAYLISTS)) }
+            preferences.update { it.copy(startupTab = LibraryTab.HOME, libraryTabs = listOf(LibraryTab.HOME, LibraryTab.SONGS, LibraryTab.ALBUMS, LibraryTab.PLAYLISTS),
+                libraryFilter = LibraryQuery(text = "unrelated")) }
         }
         val controller = MusicController(library, queue, MpvPlaybackEngine("null"), playlists = playlists, preferences = preferences.withOptionsButtons())
         try {

@@ -39,6 +39,8 @@ class LibraryFastScrollUiTest {
                 fun label() = onNodeWithTag("fast-scroll-label").fetchSemanticsNode().config[SemanticsProperties.Text].single().text
                 val scrollbar = onNodeWithContentDescription("Scroll library")
                 scrollbar.assertIsDisplayed()
+                val options = onNodeWithContentDescription("Track options: A000").fetchSemanticsNode().boundsInRoot
+                assertTrue(options.right <= scrollbar.fetchSemanticsNode().boundsInRoot.left + 1, "The song menu button must not cover the scrollbar")
                 scrollbar.performTouchInput { down(center.copy(y = height * .45f)); moveTo(center.copy(y = height * .6f), 150) }
                 val letter = label()
                 assertTrue(letter.single() in 'J'..'Q')
