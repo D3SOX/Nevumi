@@ -185,5 +185,6 @@ private fun SettingsOverview(state: AppState, controller: MusicController, selec
     })
 }
 
-/** Whether an interrupted edit waits to be restored or finished in File recovery. */
-internal fun List<me.d3sox.nevumi.library.LocalFileEdit>.needsReview() = any { it.needsRecovery || (!it.applied && !it.undone && !it.writing) }
+/** Whether this interrupted edit waits to be restored or finished in File recovery. */
+internal val me.d3sox.nevumi.library.LocalFileEdit.needsReview get() = needsRecovery || (!applied && !undone && !writing)
+internal fun List<me.d3sox.nevumi.library.LocalFileEdit>.needsReview() = any { it.needsReview }
