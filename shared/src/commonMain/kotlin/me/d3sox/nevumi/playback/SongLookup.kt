@@ -1,6 +1,6 @@
 package me.d3sox.nevumi.playback
 
-import kotlinx.coroutines.CancellationException
+import me.d3sox.nevumi.app.orNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
@@ -28,9 +28,7 @@ internal class SongLookup<T : Any>(private val scope: CoroutineScope, private va
         if (due && track !in running) running[track] = scope.launch {
             val self = coroutineContext.job
             val answered = withTimeoutOrNull(timeout) {
-                val found = try { find(track) }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { null }
+                val found = orNull { find(track) }
                 Answer(found, TimeSource.Monotonic.markNow() + retry)
             }
             onWorker {

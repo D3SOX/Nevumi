@@ -87,7 +87,7 @@ class SoundCloudTagsUiTest {
         runBlocking { downloads.connect("http://sc-gate.test", ScGateFormat.MP3_320, SoundCloudDestination.DEVICE, reviewTags = true) }
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), localSources = LocalFiles(library),
             preferences = MusicPreferences(store), soundCloud = downloads)
-        val track = SoundCloudTrack(2, "https://soundcloud.com/other/night-swim", "Night Swim", "Other", "other", source = SoundCloudSource.GATE)
+        val track = SoundCloudTrack(2, "https://soundcloud.com/other/night-swim", "Night Swim", "Other", source = SoundCloudSource.GATE)
         val picked = cover(0x43A047)
         try {
             runSkikoComposeUiTest(size = Size(420f, 1400f)) {

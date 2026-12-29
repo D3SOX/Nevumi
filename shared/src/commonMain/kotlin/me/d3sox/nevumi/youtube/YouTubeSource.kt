@@ -67,7 +67,7 @@ class YouTubeSearchSection(val kind: YouTubeSearchKind, val results: List<YouTub
 data class YouTubeDetails(val album: String = "", val year: Int = 0)
 
 /** An audio stream of a video. Its [url] expires after a few hours and only answers requests for limited byte ranges quickly. */
-data class YouTubeAudio(val url: String, val mimeType: String, val contentLength: Long, val bitrate: Int,
+data class YouTubeAudio(val url: String, val mimeType: String, val contentLength: Long,
     val details: YouTubeDetails = YouTubeDetails())
 
 /** [retryable] is false when trying again cannot help, such as for a removed or private video. */

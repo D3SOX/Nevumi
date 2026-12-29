@@ -91,7 +91,6 @@ private class RecordingEngine(override val supportsBitPerfectOutput: Boolean) : 
     val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val mutableStatus = MutableStateFlow(PlaybackStatus())
     override val status = mutableStatus.asStateFlow()
-    override fun load(track: PlayableTrack, positionMs: Long, play: Boolean) = loadQueue(listOf(track), 0, positionMs, play)
     override fun loadQueue(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long, play: Boolean) {}
     override fun updateQueue(tracks: List<PlayableTrack>) {}
     override fun play() {}

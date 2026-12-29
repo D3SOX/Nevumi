@@ -18,7 +18,6 @@ class PlayPauseFadeTest {
         val transport = CopyOnWriteArrayList<String>()
         /** No volume yet, so waiting for one only ends once the engine set it. */
         @Volatile var level = -1.0
-        override fun load(track: PlayableTrack, positionMs: Long, play: Boolean) = loadQueue(listOf(track), 0, positionMs, play)
         override fun loadQueue(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long, play: Boolean) {
             val track = tracks[startIndex]
             transport += "load:${track.entryId}:$play"

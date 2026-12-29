@@ -218,8 +218,6 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
     @Volatile private var commandedAtNanos = Long.MIN_VALUE / 2
     private fun commanded() { commandedAtNanos = System.nanoTime() }
 
-    override fun load(track: PlayableTrack, positionMs: Long, play: Boolean) = loadQueue(listOf(track), 0, positionMs, play)
-
     override fun loadQueue(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long, play: Boolean) = synchronized(lock) {
         check(!closed)
         commanded()

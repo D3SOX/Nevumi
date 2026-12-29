@@ -37,8 +37,7 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
     private val unanalyzable = mutableSetOf<TrackSource>()
     // Sources already looked up on disk, so later passes do not probe them again.
     private val checked = mutableSetOf<TrackSource>()
-    private data class Decoding(val source: TrackSource, val result: CompletableDeferred<List<Float>>)
-    private val decoding = MutableStateFlow<Map<TrackSource, Decoding>>(emptyMap())
+    private val decoding = MutableStateFlow<Map<TrackSource, CompletableDeferred<List<Float>>>>(emptyMap())
     private var lastManualRequest: ManualRequest? = null
     /** Whether [analyzed] counts only songs whose rhythm is known. */
     private var withRhythms = false
@@ -126,13 +125,13 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
         }
 
         private suspend fun process(source: TrackSource, durationMs: Long, analyzing: Boolean) {
-            val request = Decoding(source, CompletableDeferred())
+            val request = CompletableDeferred<List<Float>>()
             decoding.value = decoding.value + (source to request)
             publish(true, analyzing)
             try {
-                if (analyzing) analyze(source, durationMs) else request.result.complete(prepare(source, durationMs))
+                if (analyzing) analyze(source, durationMs) else request.complete(prepare(source, durationMs))
             } finally {
-                request.result.complete(emptyList())
+                request.complete(emptyList())
                 decoding.value = decoding.value - source
             }
             publish(true, analyzing)
@@ -169,7 +168,7 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
     override suspend fun load(source: TrackSource, durationMs: Long): List<Float> {
         reader.cached(source)?.let { return it }
         decoding.value[source]?.let { request ->
-            request.result.await().takeIf { it.isNotEmpty() }?.let { return it }
+            request.await().takeIf { it.isNotEmpty() }?.let { return it }
         }
         var registered = false
         return try {

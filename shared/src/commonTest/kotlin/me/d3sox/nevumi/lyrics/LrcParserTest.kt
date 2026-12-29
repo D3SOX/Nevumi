@@ -89,12 +89,10 @@ class LrcParserTest {
         assertNull(YrcParser.parse("""{"t":0,"c":[{"tx":"纯音乐，请欣赏"}]}"""))
     }
 
-    @Test fun lyricsTimedByLineAreStoredWithoutWords() {
+    @Test fun savedLyricsAreReadAgainWithAndWithoutWords() {
         val json = kotlinx.serialization.json.Json { encodeDefaults = true }
-        val lyrics = Lyrics(LyricsSource.LRCLIB, listOf(LyricLine(1_000, "Line")))
-        // Lyrics kept before words were read decode the same, and lines without words keep that form.
-        assertEquals("""{"source":"LRCLIB","lines":[{"startMs":1000,"text":"Line"}],"plain":""}""", json.encodeToString(lyrics))
-        assertEquals(lyrics, json.decodeFromString<Lyrics>("""{"source":"LRCLIB","lines":[{"startMs":1000,"text":"Line"}],"plain":""}"""))
+        // Versions that read no words saved lyrics without them.
+        assertEquals(Lyrics(LyricsSource.LRCLIB, listOf(LyricLine(1_000, "Line"))), json.decodeFromString<Lyrics>("""{"source":"LRCLIB","lines":[{"startMs":1000,"text":"Line"}],"plain":""}"""))
         val timed = Lyrics(LyricsSource.SIDECAR, listOf(LyricLine(1_000, "A b", listOf(LyricWord(1_000, "A "), LyricWord(1_200, "b")))))
         assertEquals(timed, json.decodeFromString<Lyrics>(json.encodeToString(timed)))
     }

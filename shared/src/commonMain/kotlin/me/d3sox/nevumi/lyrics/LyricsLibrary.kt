@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.lyrics
 
+import me.d3sox.nevumi.app.orNull
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
@@ -9,7 +10,6 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -74,11 +74,11 @@ class LyricsSources(private val store: MusicStore?, private val files: LyricsFil
         }
         val local = track.sources.filter { it.available && (it.kind == SourceKind.LOCAL || it.kind == SourceKind.DOWNLOAD) }
         if (files != null) {
-            local.firstNotNullOfOrNull { attempt { files.embedded(it) } }?.let { return it }
-            local.firstNotNullOfOrNull { attempt { files.sidecar(it) } }?.let { return it }
+            local.firstNotNullOfOrNull { orNull { files.embedded(it) } }?.let { return it }
+            local.firstNotNullOfOrNull { orNull { files.sidecar(it) } }?.let { return it }
         }
         // The server is asked first, so its lyrics replace an online result kept while it was unreachable.
-        val found = attempt { serverLyrics(track) }
+        val found = orNull { serverLyrics(track) }
             ?: store?.read<Lyrics>(key)?.let { return it }
             ?: onlineLyrics(track.metadata, online)
         if (found != null) store?.put(key, KIND, found)
@@ -92,7 +92,7 @@ class LyricsSources(private val store: MusicStore?, private val files: LyricsFil
     private suspend fun onlineLyrics(metadata: TrackMetadata, chosen: Set<LyricsSource>): Lyrics? = coroutineScope {
         online.filter { it.source in chosen }.map { service ->
             // A slow service gives way to the others instead of keeping the lyrics loading.
-            async { attempt { withTimeoutOrNull(onlineTimeoutMillis) { service.lyrics(metadata) } } }
+            async { orNull { withTimeoutOrNull(onlineTimeoutMillis) { service.lyrics(metadata) } } }
         }.awaitAll().filterNotNull().maxByOrNull { if (it.timedByWord) 2 else if (it.synced) 1 else 0 }
     }
 
@@ -103,11 +103,6 @@ class LyricsSources(private val store: MusicStore?, private val files: LyricsFil
         val source = sources.firstOrNull { it.id.startsWith("server:${client.serverId}:") } ?: return null
         return client.lyrics(source.location, track.metadata.artist, track.metadata.title)
     }
-
-    /** One source failing must not hide the lyrics another one has. */
-    private inline fun attempt(block: () -> Lyrics?): Lyrics? = try { block() }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { null }
 
     companion object {
         const val KIND = "lyrics"

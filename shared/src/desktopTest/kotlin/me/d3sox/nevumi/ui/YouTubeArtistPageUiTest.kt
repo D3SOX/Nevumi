@@ -73,7 +73,7 @@ class YouTubeArtistPageUiTest {
         val audioLookups = Collections.synchronizedList(mutableListOf<String>())
         override suspend fun audio(videoId: String, fresh: Boolean): YouTubeAudio {
             audioLookups += videoId
-            return YouTubeAudio("https://media.test/$videoId", "audio/mp4", 1, 128)
+            return YouTubeAudio("https://media.test/$videoId", "audio/mp4", 1)
         }
         override fun playbackLocation(videoId: String) = "http://127.0.0.1:9/$videoId"
         override suspend fun artwork(url: String) = ByteArray(0)

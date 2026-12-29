@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.youtube
 
+import me.d3sox.nevumi.app.orNull
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.timeout
@@ -14,7 +15,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -25,6 +25,7 @@ import me.d3sox.nevumi.soundcloud.DeviceMusicFiles
 import me.d3sox.nevumi.soundcloud.ScGateTagChoice
 import me.d3sox.nevumi.soundcloud.ScGateTags
 import me.d3sox.nevumi.storage.MusicStore
+import okio.ByteString.Companion.encodeUtf8
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.buffer
@@ -88,17 +89,8 @@ internal fun youTubeFileName(tags: ScGateTags, artistTitle: Boolean): String {
 }
 
 // File systems such as ext4 limit names to 255 bytes, which non-Latin titles reach with far fewer characters.
-private fun String.takeUtf8(maxBytes: Int): String {
-    var bytes = 0
-    var end = 0
-    while (end < length) {
-        val pair = this[end].isHighSurrogate() && end + 1 < length && this[end + 1].isLowSurrogate()
-        val size = when { pair -> 4; this[end].code < 0x80 -> 1; this[end].code < 0x800 -> 2; else -> 3 }
-        if (bytes + size > maxBytes) break
-        bytes += size
-        end += if (pair) 2 else 1
-    }
-    return substring(0, end)
+private fun String.takeUtf8(maxBytes: Int): String = encodeUtf8().let { bytes ->
+    if (bytes.size <= maxBytes) this else bytes.substring(0, maxBytes).utf8().trimEnd('\uFFFD')
 }
 
 /** Converts the downloaded [source] into a plain M4A at [target] and writes [tags], [year] and [cover] into it. */
@@ -131,12 +123,10 @@ class YouTubeDownloads(private val store: MusicStore, private val http: HttpClie
     private val mutableCompleted = MutableSharedFlow<YouTubeJob>(replay = 16)
     /** Jobs that just finished adding their song, including the last few that finished before collection started. */
     val completed = mutableCompleted.asSharedFlow()
-    val deviceDownloads: Boolean get() = files != null && localSources != null
-    val serverUploads: Boolean get() = upload != null
 
     init {
         scope.launch {
-            store.database.records().observeRevision(COLLECTION).distinctUntilChanged().collect {
+            store.database.records().observeRevision(COLLECTION).collect {
                 mutableJobs.value = store.list<YouTubeJob>(COLLECTION).sortedByDescending { it.createdAt }
             }
         }
@@ -181,7 +171,6 @@ class YouTubeDownloads(private val store: MusicStore, private val http: HttpClie
      * streamed song plays with, is used instead of the video's artwork.
      */
     suspend fun download(track: YouTubeTrack, destination: YouTubeDestination, reviewTags: Boolean, cover: ByteArray? = null): YouTubeJob {
-        check(deviceDownloads) { "Downloads to this device are unavailable" }
         if (destination == YouTubeDestination.SERVER) checkNotNull(upload) { "Set up server file access in Settings to upload songs" }
         val job = edits.withLock {
             store.list<YouTubeJob>(COLLECTION).firstOrNull { it.track.videoId == track.videoId && it.destination == destination && !it.finished }
@@ -383,7 +372,7 @@ class YouTubeDownloads(private val store: MusicStore, private val http: HttpClie
         var job = found
         if (job.location == null) {
             val destination = requireNotNull(files) { "Downloads to this device are unavailable" }
-            val cover = try { cover(job.id) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+            val cover = orNull { cover(job.id) }
             finishYouTubeAudio(partFile(job.id).toString(), finishedFile(job.id).toString(), job.tags, job.year, cover)
             val location = destination.save(job.fileName) { sink ->
                 withContext(Dispatchers.IO) { FileSystem.SYSTEM.source(finishedFile(job.id)).use { sink.writeAll(it) } }

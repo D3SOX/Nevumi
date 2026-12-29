@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.soundcloud
 
+import me.d3sox.nevumi.app.orNull
 import io.ktor.client.HttpClient
 import io.ktor.http.Url
 import io.ktor.http.hostWithPortIfSpecified
@@ -9,7 +10,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,7 +20,6 @@ import me.d3sox.nevumi.artwork.ArtworkLibrary
 import me.d3sox.nevumi.downloads.OfflineMusic
 import me.d3sox.nevumi.library.LocalSources
 import me.d3sox.nevumi.library.MusicLibrary
-import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.navidrome.NavidromeChanges
 import me.d3sox.nevumi.navidrome.NavidromeClient
@@ -203,7 +202,9 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
     private val files: DeviceMusicFiles? = null,
     private val localSources: LocalSources? = null,
     private val server: suspend () -> NavidromeClient? = { null },
-    private val serverChanges: NavidromeChanges? = null,
+    /** The app's own library has its songs decoded already. */
+    private val library: MusicLibrary = MusicLibrary(store),
+    private val serverChanges: NavidromeChanges = NavidromeChanges(store, library, client = server),
     private val artwork: ArtworkLibrary? = null,
     private val offline: OfflineMusic? = null,
     private val scheduleWork: ((userInitiated: Boolean) -> Unit)? = null,
@@ -229,17 +230,16 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
     private val mutableCompleted = MutableSharedFlow<SoundCloudJob>(replay = 16)
     /** Jobs that just finished adding their song, including the last few that finished before collection started. */
     val completed = mutableCompleted.asSharedFlow()
-    val deviceDownloads: Boolean get() = files != null && localSources != null
 
     init {
         scope.launch {
             forgetBrowserViewAddress()
-            store.database.records().observeRevision("soundcloud-settings").distinctUntilChanged().collect {
+            store.database.records().observeRevision("soundcloud-settings").collect {
                 mutableProfile.value = store.read("soundcloud:profile")
             }
         }
         scope.launch {
-            store.database.records().observeRevision("soundcloud-jobs").distinctUntilChanged().collect {
+            store.database.records().observeRevision("soundcloud-jobs").collect {
                 mutableJobs.value = store.list<SoundCloudJob>("soundcloud-jobs").sortedByDescending { it.createdAt }
             }
         }
@@ -405,7 +405,7 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
 
     /** Checks that [destination] is available and returns the music server a library download goes into. */
     private suspend fun musicServerFor(profile: SoundCloudProfile, destination: ScGateDestination): String? =
-        if (destination == ScGateDestination.CLIENT) { check(deviceDownloads) { "Downloads to this device are unavailable" }; null }
+        if (destination == ScGateDestination.CLIENT) null
         else {
             check(profile.libraryDestination) { "Your sc-gate-dl server has no music library folder" }
             requireNotNull(server()) { "Connect to your music server first" }.serverId
@@ -638,7 +638,6 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
         val next = if (job.destination == ScGateDestination.LIBRARY) {
             val client = requireNotNull(server()) { "Connect to your music server to add this song" }
             check(client.serverId == job.musicServerId) { "Connect to the music server this song was saved to, then retry" }
-            val changes = requireNotNull(serverChanges) { "Music server changes are unavailable" }
             val name = requireNotNull(job.fileName)
             // Only Navidrome's own API lists real file paths. Other Subsonic servers are matched by the tags below.
             val navidrome = client.isNavidrome()
@@ -661,7 +660,7 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
             // A deleted file's song can be the new file's only with the file to show for it, as a restored old song can share the tags.
             val replaceable = known - missing.toSet()
             client.rescan()
-            val catalogue = changes.refreshLibrary(client, includeFilePaths = navidrome)
+            val catalogue = serverChanges.refreshLibrary(client, includeFilePaths = navidrome)
             // sc-gate-dl tags the file with the same title and artist the search showed, unless they were checked.
             val title = job.tags?.title ?: job.track.title
             val artist = job.tags?.artist ?: job.track.artist
@@ -673,9 +672,8 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
             // A retry after an interrupted import finds the song again, although the library knows it by then.
             if (job.serverSongId != song.id) job.copy(serverSongId = song.id).let { if (replace(job, it)) job = it }
             song.coverArt?.let { cover ->
-                try { artwork?.fetch(track.id, client, cover) }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { /* The next library refresh downloads the cover. */ }
+                // The next library refresh downloads the cover.
+                orNull { artwork?.fetch(track.id, client, cover) }
             }
             if (job.keepOffline) offline?.request(listOf(track.id))
             job.copy(state = SoundCloudJobState.COMPLETE, message = "Added to your music server", trackId = track.id)
@@ -685,24 +683,19 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
 
     /** The music server songs the library knows with the download's tags or, once known, its file name. */
     private suspend fun knownMatches(job: SoundCloudJob, fileName: String?): List<String> {
-        val prefix = "server:${job.musicServerId}:"
         val title = job.tags?.title ?: job.track.title
         val artist = job.tags?.artist ?: job.track.artist
-        return MusicLibrary(store).tracks().flatMap { track ->
+        return library.tracks().flatMap { track ->
             val tagged = track.metadata.title.equals(title, ignoreCase = true) && track.metadata.artist.equals(artist, ignoreCase = true)
-            track.sources.filter { source -> source.kind == SourceKind.SERVER && source.id.startsWith(prefix) &&
-                (tagged || fileName != null && source.filePath.isNamed(fileName)) }
-                .map { it.id.removePrefix(prefix) }
+            track.sources.filter { source -> source.isOnServer(job.musicServerId) && (tagged || fileName != null && source.filePath.isNamed(fileName)) }
+                .map { it.location }
         }.distinct()
     }
 
     /** The music server songs the library knows whose files are gone, such as ones deleted from the server. */
-    private suspend fun missingSongs(job: SoundCloudJob): List<String> {
-        val prefix = "server:${job.musicServerId}:"
-        return MusicLibrary(store).tracks().flatMap { track ->
-            track.sources.filter { it.kind == SourceKind.SERVER && !it.available && it.id.startsWith(prefix) }.map { it.id.removePrefix(prefix) }
-        }.distinct()
-    }
+    private suspend fun missingSongs(job: SoundCloudJob): List<String> = library.tracks().flatMap { track ->
+        track.sources.filter { it.isOnServer(job.musicServerId) && !it.available }.map { it.location }
+    }.distinct()
 
     private suspend fun importLocal(job: SoundCloudJob): SoundCloudJob {
         val track = requireNotNull(localSources) { "Local music access is unavailable" }.scan(requireNotNull(job.location)).firstOrNull()

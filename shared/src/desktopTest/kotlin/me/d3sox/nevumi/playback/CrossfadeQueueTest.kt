@@ -516,7 +516,6 @@ class CrossfadeQueueTest {
         @Volatile var loadFailure: Exception? = null
         override val status = MutableStateFlow(PlaybackStatus())
         fun flush() { while (true) (posted.poll() ?: return)() }
-        override fun load(track: PlayableTrack, positionMs: Long, play: Boolean) = loadQueue(listOf(track), 0, positionMs, play)
         override fun loadQueue(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long, play: Boolean) {
             loadFailure?.let { throw it }
             val track = tracks[startIndex]

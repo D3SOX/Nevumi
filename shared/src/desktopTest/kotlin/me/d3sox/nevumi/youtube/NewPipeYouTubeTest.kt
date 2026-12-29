@@ -20,7 +20,7 @@ class NewPipeYouTubeTest {
 
     @Test fun rememberingAVideoForgetsExpiredAddressesAndIdleLookups() {
         NewPipeYouTube().use { youTube ->
-            val audio = YouTubeAudio("https://media.test/a", "audio/mp4", 1, 128)
+            val audio = YouTubeAudio("https://media.test/a", "audio/mp4", 1)
             youTube.lookups["expired"] = Mutex()
             youTube.lookups["failed"] = Mutex()
             youTube.lookups["running"] = Mutex(locked = true)

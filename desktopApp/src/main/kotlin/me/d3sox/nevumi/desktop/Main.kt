@@ -104,7 +104,7 @@ private suspend fun openPlayer(arguments: Array<String>, raise: () -> Unit, quit
         val musicFolder = me.d3sox.nevumi.soundcloud.musicDirectory()
         val soundCloud = me.d3sox.nevumi.soundcloud.SoundCloudDownloads(store, http, tunnel::scGateUrl,
             me.d3sox.nevumi.soundcloud.DirectoryMusicFiles(File(musicFolder, "SoundCloud").path), localFiles,
-            connection::client, serverChanges, artwork, offline)
+            connection::client, library, serverChanges, artwork, offline)
         val serverFiles = me.d3sox.nevumi.sftp.SftpConnection(store, library, connection::client, credentials,
             File(directory, "server-edits").path, changes = serverChanges, artwork = artwork, tailscale = tunnel::serverFiles)
         val youTube = me.d3sox.nevumi.youtube.NewPipeYouTube().also { resources += { it.close() } }

@@ -30,7 +30,7 @@ class YouTubeStreamProxyTest {
 
     @Test
     fun suffixAndInvertedRangesAreResolvedAgainstTheStreamLength() {
-        YouTubeStreamProxy { _, _ -> YouTubeAudio("http://127.0.0.1:1/unused", "audio/webm", 1_000, 128) }.use { proxy ->
+        YouTubeStreamProxy { _, _ -> YouTubeAudio("http://127.0.0.1:1/unused", "audio/webm", 1_000) }.use { proxy ->
             val location = URI(proxy.location("video"))
             fun head(range: String): String = Socket("127.0.0.1", location.port).use { socket ->
                 socket.soTimeout = 5_000

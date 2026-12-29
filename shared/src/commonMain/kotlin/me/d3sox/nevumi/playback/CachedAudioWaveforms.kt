@@ -1,7 +1,7 @@
 package me.d3sox.nevumi.playback
 
+import me.d3sox.nevumi.app.orNull
 import me.d3sox.nevumi.library.TrackSource
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -59,7 +59,7 @@ class CachedAudioWaveforms(private val directory: String, private val decode: su
             val fs = FileSystem.SYSTEM
             val root = directory.toPath()
             val path = root / "$key.json"
-            try {
+            orNull {
                 readCached(key, rhythm)?.takeIf { !rhythm || it.rhythm != null }?.let { return@withContext it }
                 val analysis = decode(source.location, durationMs, rhythm)
                 require(analysis.valid())
@@ -73,8 +73,7 @@ class CachedAudioWaveforms(private val directory: String, private val decode: su
                     fs.delete(root / "$key.rms.json", mustExist = false)
                 } finally { fs.delete(temporary, mustExist = false) }
                 analysis
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null }
+            }
         } } } finally { withContext(NonCancellable) { SourceLocks.leave("$directory/$key") } }
     }
 }

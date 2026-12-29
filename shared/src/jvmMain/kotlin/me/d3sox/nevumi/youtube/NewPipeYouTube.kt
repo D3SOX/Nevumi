@@ -155,7 +155,7 @@ class NewPipeYouTube : YouTubeSource, AutoCloseable {
             val stream = bestAudio(info.audioStreams) ?: throw YouTubeException("YouTube offers no audio for this video", retryable = false)
             val length = stream.itagItem?.contentLength?.takeIf { it > 0 } ?: 0
             YouTubeAudio(stream.content, if (stream.format == MediaFormat.M4A) "audio/mp4" else stream.format?.mimeType ?: "audio/webm",
-                length, stream.averageBitrate, details(plainText(info.description?.content().orEmpty())))
+                length, details(plainText(info.description?.content().orEmpty())))
         }.also { audio ->
             // Stream addresses name their expiry; refresh them a while before it so a long song does not stop halfway.
             val expires = audio.url.substringAfter("expire=", "").substringBefore('&').toLongOrNull()?.times(1_000)

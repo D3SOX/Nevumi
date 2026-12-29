@@ -52,7 +52,7 @@ class YouTubeSongMenuUiTest {
                 else YouTubeCollection(YouTubeLink("MPREb_p6BGcsuOpGt"), kind, "The Life of a Showgirl")
         }
         override suspend fun browseMore(continuation: YouTubeContinuation) = YouTubePage(emptyList(), null)
-        override suspend fun audio(videoId: String, fresh: Boolean) = YouTubeAudio("https://media.test/$videoId", "audio/mp4", 1, 128)
+        override suspend fun audio(videoId: String, fresh: Boolean) = YouTubeAudio("https://media.test/$videoId", "audio/mp4", 1)
         override fun playbackLocation(videoId: String) = "http://127.0.0.1:9/$videoId"
         override suspend fun artwork(url: String) = ByteArray(0)
     }

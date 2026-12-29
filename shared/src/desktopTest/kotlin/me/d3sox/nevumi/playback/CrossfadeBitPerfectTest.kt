@@ -65,7 +65,6 @@ private class FakeDecoder : PlaybackEngine {
     val closed = MutableStateFlow(false)
     private val mutableStatus = MutableStateFlow(PlaybackStatus())
     override val status = mutableStatus.asStateFlow()
-    override fun load(track: PlayableTrack, positionMs: Long, play: Boolean) = loadQueue(listOf(track), 0, positionMs, play)
     override fun loadQueue(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long, play: Boolean) {
         val track = tracks[startIndex]
         loaded.value = track.entryId

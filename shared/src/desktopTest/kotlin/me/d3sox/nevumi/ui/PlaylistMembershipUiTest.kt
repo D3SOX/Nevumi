@@ -379,7 +379,7 @@ class PlaylistMembershipUiTest {
             override suspend fun search(query: String, kind: YouTubeSearchKind, continuation: YouTubeContinuation?) = YouTubePage(emptyList(), null)
             override suspend fun browse(link: YouTubeLink) = YouTubeBrowsePage("")
             override suspend fun browseMore(continuation: YouTubeContinuation) = YouTubePage(emptyList(), null)
-            override suspend fun audio(videoId: String, fresh: Boolean) = YouTubeAudio("https://media.test/$videoId", "audio/mp4", audio.size.toLong(), 48)
+            override suspend fun audio(videoId: String, fresh: Boolean) = YouTubeAudio("https://media.test/$videoId", "audio/mp4", audio.size.toLong())
             override fun playbackLocation(videoId: String) = stream.toString()
             override suspend fun page(videoId: String, kind: YouTubeCollectionKind): YouTubeCollection? = null
             override suspend fun artwork(url: String) = ByteArray(0)
