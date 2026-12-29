@@ -179,7 +179,7 @@ class SftpConnection(private val store: MusicStore, private val library: MusicLi
     override suspend fun trimHistory(maxAgeMs: Long, maxBytes: Long) = work.withLock {
         val server = client() ?: return@withLock
         for (configuration in store.list<SftpConfiguration>("sftp-profiles").filter { it.serverId == server.serverId })
-            editor(configuration, credentialsRequired = false).trimHistory(maxAgeMs, maxBytes)
+            editor(configuration, credentialsRequired = false).session { trimHistory(maxAgeMs, maxBytes) }
     }
     // Starting Tailscale and reaching the server take seconds, which would otherwise delay opening the first tag editor.
     override suspend fun warmUp() = withContext(Dispatchers.IO) {

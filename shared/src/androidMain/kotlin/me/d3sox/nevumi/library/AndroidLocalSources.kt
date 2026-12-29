@@ -122,9 +122,7 @@ class AndroidLocalSources(private val context: Context, private val library: Mus
     }
 
     override suspend fun pendingRefreshLocations(): List<String> = withContext(Dispatchers.IO) {
-        val changedFiles = LocalFiles(library, artwork).pendingRefreshLocations()
-        if ("device" in roots() && library.localIndexStamp("device") != deviceStamp()) changedFiles + "device"
-        else changedFiles
+        if ("device" in roots() && library.localIndexStamp("device") != deviceStamp()) listOf("device") else emptyList()
     }
 
     // The media store reports a burst of changes for one edit, and names no folder, so a pause leads to one scan of every root.
