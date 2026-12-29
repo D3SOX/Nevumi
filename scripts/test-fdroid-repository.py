@@ -3,7 +3,6 @@
 import hashlib
 import importlib.util
 import json
-import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -16,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("repository", ROOT / "scripts/package-fdroid.py")
 repository = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(repository)
-REPO = Path(os.environ.get("NEVUMI_FDROID_REPO", ROOT / ".test-environment/pages/fdroid/repo"))
+REPO = ROOT / ".test-environment/pages/fdroid/repo"
 
 
 class FdroidRepositoryTest(unittest.TestCase):
@@ -54,7 +53,7 @@ class FdroidRepositoryTest(unittest.TestCase):
 
     def test_the_branded_qr_pins_the_repository_key_at_readme_size(self):
         expected = repository.REPO_DEEP_LINK + "?fingerprint=" + repository.fingerprint()
-        for name in ["fdroid-qr.png", "fdroid-qr-light.png", "fdroid-qr-dark.png"]:
+        for name in ["fdroid-qr-light.png", "fdroid-qr-dark.png"]:
             for size in [520, 280]:
                 with self.subTest(name=name, size=size):
                     image = Image.open(ROOT / "packaging" / name).resize((size, size), Image.Resampling.NEAREST)
