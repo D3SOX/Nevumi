@@ -175,7 +175,8 @@ class AndroidSessionPlayer(private val context: Context, soundEdges: suspend (Pl
         val state = when {
             !prepared || items.isEmpty() || playback.error != null -> Player.STATE_IDLE
             playback.ended -> Player.STATE_ENDED
-            playback.durationMs > 0 || playback.playing -> Player.STATE_READY
+            // A live station has no length, but its audio format is known once it can play.
+            playback.durationMs > 0 || playback.playing || playback.audioInfo != null -> Player.STATE_READY
             else -> Player.STATE_BUFFERING
         }
         val commands = Player.Commands.Builder().addAllReadOnlyCommands().addAll(Player.COMMAND_PLAY_PAUSE,

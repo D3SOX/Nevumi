@@ -18,17 +18,17 @@ class AndroidAudioWaveformsTest {
     @Test fun mediaStoreMp3WaveformsPreemptBackgroundWorkAndStayCachedWhenReturningToTheSong() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val uri = instrumentation.addDeviceSong("waveform-four-minutes.mp3", "Music/NevumiWaveformTests", "nevumi-waveform-${UUID.randomUUID()}.mp3")
         val longFile = instrumentation.fixtureFile("waveform-long.flac")
+        val uri = instrumentation.addDeviceSong("waveform-four-minutes.mp3", "Music/NevumiWaveformTests", "nevumi-waveform-${UUID.randomUUID()}.mp3")
         val prepared = PreparedAudioWaveforms(AndroidAudioWaveforms(context), idleDelayMs = 20)
         try {
             prepared.prepare(listOf(TrackSource("background:${longFile.name}", SourceKind.LOCAL, longFile.toURI().toString()) to 600_000L), true)
             withTimeout(2_000) { prepared.preparation.first { it.running } }
             delay(50)
             val source = TrackSource("foreground:$uri", SourceKind.LOCAL, uri.toString())
-            // Background preparation must not hold this up.
-            val waveform = withTimeout(3_000) { prepared.load(source, 240_000) }
+            val waveform = withTimeout(15_000) { prepared.load(source, 240_000) }
             assertEquals(128, waveform.size)
+            assertEquals("The opened song must not wait for the background song", 0, prepared.preparation.value.prepared)
             // Without the song, only the cache can return its waveform.
             context.contentResolver.delete(uri, null, null)
             assertEquals(waveform, prepared.load(source, 240_000))
