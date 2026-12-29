@@ -41,6 +41,8 @@ import org.jetbrains.compose.resources.stringResource
 internal class SoundCloudSearch(val query: String) : CachedSearch() {
     val results = mutableStateListOf<SoundCloudTrack>()
     var nextOffset by mutableStateOf<Int?>(null)
+    // The page the last failed request asked for, which Retry asks for again.
+    var failedOffset = 0
 }
 
 /**
@@ -60,12 +62,12 @@ internal fun SoundCloudSearchResults(query: String, state: AppState, controller:
         try {
             val page = controller.searchSoundCloud(query, offset)
             if (offset == 0) search.results.clear()
-            search.results += page.results.filter { result -> search.results.none { it.id == result.id } }
+            search.results += page.results.distinctBy { it.id }.filter { result -> search.results.none { it.id == result.id } }
             search.nextOffset = page.nextOffset
             if (offset == 0) search.markLoaded()
             searches.keep(search.query, search)
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Exception) { search.error = failure.message ?: searchFailed }
+        catch (failure: Exception) { search.failedOffset = offset; search.error = failure.message ?: searchFailed }
         finally { search.loading = false }
     }
     LaunchedEffect(search) {
@@ -95,12 +97,17 @@ internal fun SoundCloudSearchResults(query: String, state: AppState, controller:
         }
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
         error?.let { message ->
-            item { Text(message, Modifier.padding(24.dp), color = MaterialTheme.colorScheme.error) }
+            item {
+                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                    if (!loading) ActionButton(stringResource(Res.string.retry), AppIcon.REFRESH, style = ActionStyle.TONAL) { scope.launch { load(search.failedOffset) } }
+                }
+            }
         }
         if (!loading && error == null && results.isEmpty() && nextOffset == null)
             item { Text(stringResource(Res.string.sources_no_soundcloud_results, query.trim()), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         nextOffset?.let { offset ->
-            if (!loading) item { TextButton(onClick = { scope.launch { load(offset) } }, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(Res.string.show_more)) } }
+            if (!loading && error == null) item { TextButton(onClick = { scope.launch { load(offset) } }, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(Res.string.show_more)) } }
         }
     }
     picked?.let { track -> SoundCloudDownloadSheet(track, state, controller) { picked = null } }

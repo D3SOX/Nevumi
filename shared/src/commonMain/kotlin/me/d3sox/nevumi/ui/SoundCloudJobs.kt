@@ -19,47 +19,7 @@ import me.d3sox.nevumi.soundcloud.ScGateBrowser
 import me.d3sox.nevumi.soundcloud.ScGateDestination
 import me.d3sox.nevumi.soundcloud.SoundCloudJob
 import me.d3sox.nevumi.soundcloud.SoundCloudJobState
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.play
-import me.d3sox.nevumi.resources.retry
-import me.d3sox.nevumi.resources.sources_action_for_item
-import me.d3sox.nevumi.resources.sources_add_folder_to_library
-import me.d3sox.nevumi.resources.sources_browser_open_failed
-import me.d3sox.nevumi.resources.sources_cancel_download
-import me.d3sox.nevumi.resources.sources_check_tags
-import me.d3sox.nevumi.resources.sources_choose_bandcamp_song
-import me.d3sox.nevumi.resources.sources_choose_song
-import me.d3sox.nevumi.resources.sources_choose_the_song
-import me.d3sox.nevumi.resources.sources_continue
-import me.d3sox.nevumi.resources.sources_gate_link_hint
-import me.d3sox.nevumi.resources.sources_gate_or_download_link
-import me.d3sox.nevumi.resources.sources_job_attention
-import me.d3sox.nevumi.resources.sources_job_attention_viewer
-import me.d3sox.nevumi.resources.sources_job_excluded_folder
-import me.d3sox.nevumi.resources.sources_job_failed
-import me.d3sox.nevumi.resources.sources_job_needs_link
-import me.d3sox.nevumi.resources.sources_job_needs_tags
-import me.d3sox.nevumi.resources.sources_paste_download_link
-import me.d3sox.nevumi.resources.sources_paste_link
-import me.d3sox.nevumi.resources.sources_remove_from_list
-import me.d3sox.nevumi.resources.sources_save_soundcloud_stream
-import me.d3sox.nevumi.resources.sources_soundcloud_download_description
-import me.d3sox.nevumi.resources.sources_to_music_server
-import me.d3sox.nevumi.resources.sources_to_this_device
-import me.d3sox.nevumi.resources.sources_view_browser
-import me.d3sox.nevumi.resources.sources_paste_different_link
-import me.d3sox.nevumi.resources.sources_paste_different_link_hint
-import me.d3sox.nevumi.resources.sources_retry_headed
-import me.d3sox.nevumi.resources.sources_retry_headed_hint
-import me.d3sox.nevumi.resources.sources_retry_headless
-import me.d3sox.nevumi.resources.sources_retry_headless_hint
-import me.d3sox.nevumi.resources.sources_retry_xvfb
-import me.d3sox.nevumi.resources.sources_retry_xvfb_hint
-import me.d3sox.nevumi.resources.sources_stream_instead
-import me.d3sox.nevumi.resources.sources_stream_instead_hint
-import me.d3sox.nevumi.resources.sources_try_another_way
-import me.d3sox.nevumi.resources.sources_try_another_way_intro
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -166,7 +126,7 @@ internal fun SoundCloudJobItem(job: SoundCloudJob, controller: MusicController, 
         confirmButton = { TextButton(onClick = { recovering = false }) { Text(stringResource(Res.string.cancel)) } })
     if (choosingTrack) AlertDialog(onDismissRequest = { choosingTrack = false }, title = { Text(stringResource(Res.string.sources_choose_the_song)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(Res.string.sources_choose_bandcamp_song), Modifier.padding(bottom = 8.dp))
                 job.bandcampTracks.forEach { choice ->
                     ListItem(headlineContent = { Text(choice.title) }, modifier = Modifier.clickable {

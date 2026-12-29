@@ -1,5 +1,7 @@
 package me.d3sox.nevumi.ui
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
@@ -160,6 +162,44 @@ class SoundCloudSearchUiTest {
                 assertTrue(Files.exists(directory.resolve("SoundCloud/Other - Night Swim.mp3")))
                 waitUntil(timeoutMillis = 3_000) { onAllNodesWithText("Added “Night Swim”").fetchSemanticsNodes().isNotEmpty() }
                 onNodeWithText("Play").assertExists()
+            }
+        } finally { runBlocking { controller.closeAndJoin() }; http.close(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun aFailedSearchRetriesThePageThatFailed() {
+        val directory = Files.createTempDirectory("soundcloud-retry-ui")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val offsets = mutableListOf<Int>()
+        var failing = true
+        val json = headersOf(HttpHeaders.ContentType, "application/json")
+        fun page(id: Int, next: Int?) = """{"results":[{"id":$id,"url":"https://soundcloud.com/artist/$id","title":"Song $id","artist":"Artist","uploader":"artist","durationMs":1000,"source":"download"}],"nextOffset":$next}"""
+        val http = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath != "/api/search") return@MockEngine respond("""{"search":true,"libraryDestination":false}""", headers = json)
+            val offset = request.url.parameters["offset"]?.toInt() ?: 0
+            offsets += offset
+            if (failing) respond("""{"error":"sc-gate-dl is stopped"}""", HttpStatusCode.ServiceUnavailable, json)
+            else respond(if (offset == 0) page(1, 20) else page(2, null), headers = json)
+        })
+        val downloads = SoundCloudDownloads(store, http)
+        runBlocking { downloads.connect("http://sc-gate.test", ScGateFormat.MP3_320, SoundCloudDestination.ASK) }
+        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), soundCloud = downloads)
+        try {
+            runSkikoComposeUiTest(size = Size(420f, 900f)) {
+                setContent { val state by controller.state.collectAsState(); SoundCloudSearchResults("Night", state, controller) }
+                fun shows(text: String) = waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+                shows("Retry")
+                failing = false
+                onNodeWithText("Retry").performClick()
+                shows("Song 1")
+                failing = true
+                onNodeWithText("Show more").performClick()
+                shows("Retry")
+                onNodeWithText("Show more").assertDoesNotExist()
+                failing = false
+                onNodeWithText("Retry").performClick()
+                shows("Song 2")
+                onNodeWithText("Song 1").assertExists()
+                assertEquals(listOf(0, 0, 20, 20), offsets)
             }
         } finally { runBlocking { controller.closeAndJoin() }; http.close(); store.close(); directory.toFile().deleteRecursively() }
     }
