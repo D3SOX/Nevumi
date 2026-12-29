@@ -12,8 +12,7 @@ import me.d3sox.nevumi.app.MusicController
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_app_volume
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable

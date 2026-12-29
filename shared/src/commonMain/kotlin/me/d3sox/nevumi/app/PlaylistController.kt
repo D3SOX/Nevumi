@@ -21,11 +21,7 @@ import me.d3sox.nevumi.playlists.PlaylistSort
 import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.queue.QueueExportScope
 import me.d3sox.nevumi.queue.QueueSnapshot
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.notice_added_to_playlist
-import me.d3sox.nevumi.resources.notice_playlist_created
-import me.d3sox.nevumi.resources.notice_playlist_updated
-import me.d3sox.nevumi.resources.notice_playlists_updated
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.ui.PlaylistDocument
 
 /** Manages playlists: their songs and order, covers, server publishing, M3U files, smart rules and automatic downloads. */

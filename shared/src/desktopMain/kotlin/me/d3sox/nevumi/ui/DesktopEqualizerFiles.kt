@@ -4,9 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_equalizer_apo_text
-import me.d3sox.nevumi.resources.sources_import_equalizer_profile
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 
 @Composable

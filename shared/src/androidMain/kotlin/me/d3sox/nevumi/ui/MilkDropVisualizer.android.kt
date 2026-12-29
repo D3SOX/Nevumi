@@ -35,13 +35,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_close_visualizer
-import me.d3sox.nevumi.resources.sources_lock_preset
-import me.d3sox.nevumi.resources.sources_milkdrop_visualization
-import me.d3sox.nevumi.resources.sources_preparing_milkdrop
-import me.d3sox.nevumi.resources.sources_presets_open_failed
-import me.d3sox.nevumi.resources.sources_unlock_preset
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 

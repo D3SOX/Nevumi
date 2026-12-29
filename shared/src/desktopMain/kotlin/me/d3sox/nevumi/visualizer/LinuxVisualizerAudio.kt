@@ -4,10 +4,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.*
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_visualizer_monitor_failed
-import me.d3sox.nevumi.resources.sources_visualizer_needs_pulseaudio
-import me.d3sox.nevumi.resources.sources_visualizer_start_playback
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.StringResource
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

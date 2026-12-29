@@ -4,10 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_export_playlist
-import me.d3sox.nevumi.resources.sources_import_playlist
-import me.d3sox.nevumi.resources.sources_m3u_playlists
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 
 @Composable

@@ -3,9 +3,7 @@ package me.d3sox.nevumi.visualizer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_visualizer_unsupported_macos
-import me.d3sox.nevumi.resources.sources_visualizer_unsupported_windows
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.system.DesktopSystem
 import me.d3sox.nevumi.system.SystemNative
 import org.jetbrains.compose.resources.StringResource

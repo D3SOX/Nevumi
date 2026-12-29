@@ -15,13 +15,7 @@ import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.TrackMetadata
 import me.d3sox.nevumi.library.TrackSource
 import me.d3sox.nevumi.queue.QueueAction
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.notice_soundcloud_added
-import me.d3sox.nevumi.resources.notice_soundcloud_check_tags
-import me.d3sox.nevumi.resources.notice_soundcloud_downloading
-import me.d3sox.nevumi.resources.notice_soundcloud_failed
-import me.d3sox.nevumi.resources.notice_soundcloud_needs_choice
-import me.d3sox.nevumi.resources.notice_soundcloud_saved_outside
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.soundcloud.*
 import kotlin.time.Clock
 

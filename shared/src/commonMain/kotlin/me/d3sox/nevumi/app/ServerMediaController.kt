@@ -50,10 +50,7 @@ import me.d3sox.nevumi.navidrome.subscribePodcast
 import me.d3sox.nevumi.navidrome.updateRadioStation
 import me.d3sox.nevumi.playback.PlaybackStatus
 import me.d3sox.nevumi.queue.QueueOrigin
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.notice_share_link_copied
-import me.d3sox.nevumi.resources.podcasts_title
-import me.d3sox.nevumi.resources.radio_title
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 
 /**

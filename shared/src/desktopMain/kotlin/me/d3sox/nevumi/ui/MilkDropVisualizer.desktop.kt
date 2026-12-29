@@ -14,14 +14,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_close_visualizer
-import me.d3sox.nevumi.resources.sources_milkdrop_load_failed
-import me.d3sox.nevumi.resources.sources_milkdrop_open_failed
-import me.d3sox.nevumi.resources.sources_milkdrop_render_failed
-import me.d3sox.nevumi.resources.sources_milkdrop_window_hint
-import me.d3sox.nevumi.resources.sources_preparing_milkdrop
-import me.d3sox.nevumi.resources.sources_preset_load_failed
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource

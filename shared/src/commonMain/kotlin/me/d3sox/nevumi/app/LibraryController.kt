@@ -19,15 +19,7 @@ import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.navidrome.NavidromeChanges
 import me.d3sox.nevumi.playback.PlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.drop_folder_excluded
-import me.d3sox.nevumi.resources.drop_unsupported
-import me.d3sox.nevumi.resources.notice_added_to_favorites
-import me.d3sox.nevumi.resources.notice_rated_one_star
-import me.d3sox.nevumi.resources.notice_rated_stars
-import me.d3sox.nevumi.resources.notice_rating_cleared
-import me.d3sox.nevumi.resources.notice_ratings_cleared
-import me.d3sox.nevumi.resources.notice_removed_from_favorites
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.settings.LibraryPosition
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.settings.MusicSettings

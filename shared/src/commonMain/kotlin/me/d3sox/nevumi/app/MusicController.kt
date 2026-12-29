@@ -44,11 +44,7 @@ import me.d3sox.nevumi.soundcloud.*
 import me.d3sox.nevumi.navidrome.ServerRefreshProgress
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.drop_queue_name
-import me.d3sox.nevumi.resources.notice_song_hidden_by_filters
-import me.d3sox.nevumi.resources.open_queue_name
-import me.d3sox.nevumi.resources.open_unsupported
+import me.d3sox.nevumi.resources.*
 
 data class AppState(
     val tracks: List<Track> = emptyList(),

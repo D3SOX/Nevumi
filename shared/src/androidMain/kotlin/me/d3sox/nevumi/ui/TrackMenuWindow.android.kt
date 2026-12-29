@@ -12,8 +12,7 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_song_actions
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 private class MenuLayer(val render: @Composable () -> Unit, val dismiss: () -> Unit)

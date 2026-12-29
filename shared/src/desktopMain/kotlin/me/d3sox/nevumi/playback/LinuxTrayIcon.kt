@@ -12,13 +12,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.d3sox.nevumi.app.MusicController
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.next_track
-import me.d3sox.nevumi.resources.pause
-import me.d3sox.nevumi.resources.play
-import me.d3sox.nevumi.resources.previous_track
-import me.d3sox.nevumi.resources.tray_quit
-import me.d3sox.nevumi.resources.tray_show
+import me.d3sox.nevumi.resources.*
 import org.freedesktop.dbus.DBusPath
 import org.freedesktop.dbus.TypeRef
 import org.freedesktop.dbus.Struct

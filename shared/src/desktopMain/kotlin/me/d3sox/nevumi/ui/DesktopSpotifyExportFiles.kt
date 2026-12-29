@@ -4,9 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_spotify_file_type
-import me.d3sox.nevumi.resources.sources_spotify_history
+import me.d3sox.nevumi.resources.*
 import okio.Source
 import okio.source
 import org.jetbrains.compose.resources.getString

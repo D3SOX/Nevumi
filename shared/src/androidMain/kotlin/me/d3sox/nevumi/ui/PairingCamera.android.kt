@@ -23,11 +23,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_allow_camera
-import me.d3sox.nevumi.resources.sources_allow_camera_hint
-import me.d3sox.nevumi.resources.sources_android_camera_open_failed
-import me.d3sox.nevumi.resources.sources_pairing_camera_preview
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable

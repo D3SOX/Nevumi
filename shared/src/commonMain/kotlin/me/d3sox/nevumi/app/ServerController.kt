@@ -15,8 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.notice_playlist_edit_discarded
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.artwork.ArtworkLibrary
 import me.d3sox.nevumi.downloads.OfflineMusic
 import me.d3sox.nevumi.library.MusicLibrary
