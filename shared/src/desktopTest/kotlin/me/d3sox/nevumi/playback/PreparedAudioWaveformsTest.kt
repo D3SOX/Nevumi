@@ -215,14 +215,18 @@ class PreparedAudioWaveformsTest {
             prepared.prepare(listOf(source to 1_000L), allowed = true, rhythms = true)
             until { it.prepared == 1 && it.failed == 0 && it.analyzed == 1 }
             assertEquals(1, rhythms)
-            // Both an analysis without a result and one that throws are tried again, but not one that succeeded.
-            for (attempts in listOf(2, 3, 3)) {
+            // Both an analysis without a result and one that throws are tried again.
+            for (attempts in 2..3) {
                 prepared.prepareAll()
                 withTimeout(5_000) { while (rhythms < attempts) delay(10) }
                 until { it.analyzed == 1 }
             }
-            assertEquals(3, rhythms)
-            assertEquals(2, waveforms, "The finished waveform was prepared again")
+            // Only the next request can reach the new song, and it leaves the finished one before it alone.
+            prepared.prepare(listOf(source, source.copy(id = "new")).map { it to 1_000L }, allowed = false, rhythms = true)
+            prepared.prepareAll()
+            until { it.analyzed == 2 }
+            assertEquals(4, rhythms, "The finished analysis was repeated")
+            assertEquals(3, waveforms, "The finished waveform was prepared again")
         } finally { prepared.close() }
     }
 }
