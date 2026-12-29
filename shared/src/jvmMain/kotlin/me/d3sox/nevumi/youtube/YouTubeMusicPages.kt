@@ -75,7 +75,6 @@ internal object YouTubeMusicPages {
         }
     }
 
-    /** The songs of the queue in [response]. */
     private fun queue(response: JsonObject): List<JsonObject> =
         response.path("contents", "singleColumnMusicWatchNextResultsRenderer", "tabbedRenderer", "watchNextTabbedResultsRenderer")
             .array("tabs").firstOrEmpty().path("tabRenderer", "content", "musicQueueRenderer", "content", "playlistPanelRenderer")

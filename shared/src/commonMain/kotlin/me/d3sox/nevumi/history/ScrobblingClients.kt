@@ -61,7 +61,6 @@ class ListenBrainzClient(private val http: HttpClient, private val token: String
         result.getValue("user_name").jsonPrimitive.content
     }
 
-    /** How many plays [username] has. */
     suspend fun playCount(username: String): Int = scrobbleRequest { read(username, "listen-count").getValue("count").jsonPrimitive.int }
 
     /**

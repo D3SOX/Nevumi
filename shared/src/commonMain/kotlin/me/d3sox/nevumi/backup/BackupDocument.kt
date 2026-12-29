@@ -110,7 +110,6 @@ data class RestoreSummary(val settings: Boolean = false, val favorites: Int = 0,
     val signInRequired: List<SignInRequired> = emptyList(), val playlistsSkipped: Int = 0,
     val serverPlaylistsLackingSongs: Int = 0, val playlistDownloads: Int = 0, val songDownloads: Int = 0)
 
-/** The sections this backup holds data for. */
 fun BackupDocument.sections(): Set<BackupSection> = buildSet {
     if (settings != null) add(BackupSection.SETTINGS)
     // An empty Playlists order still clears the destination's.

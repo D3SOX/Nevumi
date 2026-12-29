@@ -47,7 +47,6 @@ data class SoundCloudProfile(val baseUrl: String, val format: ScGateFormat = ScG
     val browser: ScGateBrowser? = null,
     /** New downloads wait until their tags are checked. */
     val reviewTags: Boolean = false,
-    /** The browser modes sc-gate-dl offers. */
     val browserModes: List<ScGateBrowser> = emptyList(),
     /**
      * sc-gate-dl offers a viewer for its visible browser, such as noVNC. Its address can carry a password, so it is not saved
