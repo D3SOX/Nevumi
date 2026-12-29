@@ -18,9 +18,7 @@ import me.d3sox.nevumi.releases.ImportableArtist
 import me.d3sox.nevumi.releases.NOVA
 import me.d3sox.nevumi.releases.releaseDate
 import me.d3sox.nevumi.releases.releaseId
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.notice_following_artist
-import me.d3sox.nevumi.resources.notice_imported_artists_unmatched
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.storage.openMusicStore
 import java.nio.file.Files

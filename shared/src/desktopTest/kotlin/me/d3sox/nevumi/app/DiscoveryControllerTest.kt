@@ -18,9 +18,7 @@ import me.d3sox.nevumi.navidrome.ServerCredentials
 import me.d3sox.nevumi.navidrome.ServerDiscovery
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.discovery_nothing_similar
-import me.d3sox.nevumi.resources.discovery_playing_similar_songs
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.security.CredentialVault
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.storage.openMusicStore

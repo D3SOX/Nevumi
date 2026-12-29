@@ -32,8 +32,7 @@ import me.d3sox.nevumi.playback.PlaybackEngine
 import me.d3sox.nevumi.playback.PlaybackStatus
 import me.d3sox.nevumi.playback.RepeatMode
 import me.d3sox.nevumi.queue.PlaybackQueue
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.notice_continue_queue_from
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.security.SecretServiceVault
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.storage.MusicStore

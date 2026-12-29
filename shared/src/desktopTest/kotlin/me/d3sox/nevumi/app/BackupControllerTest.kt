@@ -9,9 +9,7 @@ import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.queue.PlaybackQueue
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.backup_notice_exported
-import me.d3sox.nevumi.resources.backup_notice_restored
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.settings.ThemeMode
 import me.d3sox.nevumi.storage.openMusicStore
