@@ -136,10 +136,7 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
         DefaultMediaSourceFactory(sources, ExactMp3Extractors(sources) { automix }))
         .setLoadControl(localFileLoadControl())
         .setAudioAttributes(AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-            .setUsage(C.USAGE_MEDIA).build(), false).build().also { created ->
-            created.addListener(listener)
-            created.addAnalyticsListener(AudioUnderrunRecorder(appContext, created))
-        }
+            .setUsage(C.USAGE_MEDIA).build(), false).build().also { it.addListener(listener) }
 
     init {
         onMain {

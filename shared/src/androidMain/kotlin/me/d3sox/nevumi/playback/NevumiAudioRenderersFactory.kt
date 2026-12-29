@@ -76,7 +76,6 @@ class NevumiAudioRenderersFactory(context: Context, private val outputMonitor: A
                 .setAudioOutputProvider(bitPerfectOutput(context))
             else setAudioProcessorChain(chain).setEnableFloatOutput(false)
         }.setEnableAudioOutputPlaybackParameters(false).build()
-        val watchdog = PlaybackStallWatchdog(context)
         return object : ForwardingAudioSink(sink) {
             private var streamOffsetUs = 0L
             init {
@@ -94,7 +93,6 @@ class NevumiAudioRenderersFactory(context: Context, private val outputMonitor: A
             private var paddingUs = 0L
             private var firstTimeUs: Long? = null
             override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
-                watchdog.offered()
                 // Without a change of tempo the sink counts what it played, which leaves the padding out. Each change starts the count
                 // from the time of the next buffer, though, and that time includes the padding.
                 val first = firstTimeUs ?: presentationTimeUs.also { firstTimeUs = it }
@@ -102,14 +100,7 @@ class NevumiAudioRenderersFactory(context: Context, private val outputMonitor: A
                 energyMonitor?.startBuffer(timeUs)
                 return super.handleBuffer(buffer, timeUs, encodedAccessUnitCount)
             }
-            // The thread offers nothing once the song's last audio is written, until a seek flushes the output.
-            private var playing = false
-            override fun play() { super.play(); playing = true; watchdog.playing() }
-            override fun playToEndOfStream() { watchdog.stopped(); super.playToEndOfStream() }
-            override fun flush() { super.flush(); paddingUs = 0; firstTimeUs = null; if (playing) watchdog.playing() }
-            override fun pause() { playing = false; watchdog.stopped(); super.pause() }
-            override fun reset() { playing = false; watchdog.stopped(); super.reset() }
-            override fun release() { playing = false; watchdog.stopped(); super.release() }
+            override fun flush() { super.flush(); paddingUs = 0; firstTimeUs = null }
         }
     }
 }
