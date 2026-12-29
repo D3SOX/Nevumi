@@ -118,6 +118,25 @@ class YouTubeControllerTest {
         } finally { controller.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
     }
 
+    @Test fun aStreamThatDoesNotOpenShowsWhyYouTubeRefusedIt() = runBlocking {
+        val directory = Files.createTempDirectory("youtube-refused")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val library = MusicLibrary(store)
+        val preferences = MusicPreferences(store)
+        preferences.update { it.copy(youTube = true) }
+        val song = library.importTrack(TrackMetadata("Night Drive", "Artist"), TrackSource("youtube:aaaaaaaaaaa", SourceKind.YOUTUBE, "aaaaaaaaaaa"))
+        val refused = object : YouTubeSource by Source {
+            override fun audioError(videoId: String) = "This video is unavailable in your country".takeIf { videoId == "aaaaaaaaaaa" }
+        }
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences, youTube = refused)
+        try {
+            withTimeout(5_000) { controller.state.first { it.libraryReady && it.preferences.youTube } }
+            controller.playTrack(song.id, listOf(song.id), 0).join()
+            withTimeout(10_000) { controller.state.first { it.playback.error != null } }
+            assertEquals("This video is unavailable in your country", withTimeout(5_000) { controller.state.first { it.error != null } }.error)
+        } finally { controller.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
     @Test fun aSlowVideoLookupDoesNotReplaceASongPlayedMeanwhile() = runBlocking {
         val directory = Files.createTempDirectory("youtube-controller")
         val store = openMusicStore(directory.resolve("library.db").toString())

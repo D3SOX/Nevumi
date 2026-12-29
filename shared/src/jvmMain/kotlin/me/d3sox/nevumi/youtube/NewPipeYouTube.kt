@@ -73,6 +73,7 @@ class NewPipeYouTube : YouTubeSource, AutoCloseable {
     internal class Found(val audio: YouTubeAudio, val expiresAt: Long)
     internal val found = ConcurrentHashMap<String, Found>()
     internal val lookups = ConcurrentHashMap<String, Mutex>()
+    private val failures = ConcurrentHashMap<String, String>()
 
     init { initialize() }
 
@@ -146,8 +147,16 @@ class NewPipeYouTube : YouTubeSource, AutoCloseable {
 
     override suspend fun browseMore(continuation: YouTubeContinuation): YouTubePage = extract { YouTubeMusicPages.more(continuation) }
 
+    override fun audioError(videoId: String): String? = failures[videoId]
+
     override suspend fun audio(videoId: String, fresh: Boolean): YouTubeAudio {
         require(videoId.matches(VIDEO_ID)) { "This is not a YouTube video" }
+        return try { findAudio(videoId, fresh).also { failures.remove(videoId) } }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: YouTubeException) { failure.message?.let { failures[videoId] = it }; throw failure }
+    }
+
+    private suspend fun findAudio(videoId: String, fresh: Boolean): YouTubeAudio {
         // The player may open a stream twice at once, such as for its length and its first bytes; one lookup answers both.
         return lookups.computeIfAbsent(videoId) { Mutex() }.withLock {
             found[videoId]?.takeIf { !fresh && it.expiresAt > System.currentTimeMillis() }?.audio ?: extract {
