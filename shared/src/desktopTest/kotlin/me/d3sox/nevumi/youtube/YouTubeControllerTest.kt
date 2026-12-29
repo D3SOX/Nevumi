@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.youtube
 
+import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -23,6 +24,8 @@ import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.storage.openMusicStore
 import me.d3sox.nevumi.ui.BackupFiles
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -125,7 +128,13 @@ class YouTubeControllerTest {
         val preferences = MusicPreferences(store)
         preferences.update { it.copy(youTube = true) }
         val song = library.importTrack(TrackMetadata("Night Drive", "Artist"), TrackSource("youtube:aaaaaaaaaaa", SourceKind.YOUTUBE, "aaaaaaaaaaa"))
+        // Answers as the app's stream server does; Windows takes seconds to give up on a closed port.
+        val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+            createContext("/") { it.sendResponseHeaders(502, -1); it.close() }
+            start()
+        }
         val refused = object : YouTubeSource by Source {
+            override fun playbackLocation(videoId: String) = "http://127.0.0.1:${server.address.port}/$videoId"
             override fun audioError(videoId: String) = "This video is unavailable in your country".takeIf { videoId == "aaaaaaaaaaa" }
         }
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences, youTube = refused)
@@ -134,7 +143,7 @@ class YouTubeControllerTest {
             controller.playTrack(song.id, listOf(song.id), 0).join()
             withTimeout(10_000) { controller.state.first { it.playback.error != null } }
             assertEquals("This video is unavailable in your country", withTimeout(5_000) { controller.state.first { it.error != null } }.error)
-        } finally { controller.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
+        } finally { controller.closeAndJoin(); server.stop(0); store.close(); directory.toFile().deleteRecursively() }
     }
 
     @Test fun aSlowVideoLookupDoesNotReplaceASongPlayedMeanwhile() = runBlocking {
