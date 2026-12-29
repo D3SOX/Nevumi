@@ -11,3 +11,8 @@ After implementing or fixing a UI change, inspect the running app and include a 
 - Do not add production code that only tests use, or switches that are always on.
 - Long-lived coroutine collectors must survive one failure.
 - Clickable rows with visible text use `onClickLabel`, not `contentDescription`.
+
+## Tests that pull requests skip
+
+- Pull requests don't run the Android instrumentation tests or the Windows and macOS packages, which run after each push to `master`. Before a pull request is merged, run the Android tests it affects on a local emulator. If it changes native code, packaging or a pinned library for Windows or macOS, run everything on its branch once with `gh workflow run tests.yml --ref <branch>`.
+- After merging, follow the Tests run on `master` that covers the merge (`gh run list --workflow tests.yml --event push`). A newer push replaces a waiting run, so if yours was cancelled, follow the newest one. Fix what the merge broke.
