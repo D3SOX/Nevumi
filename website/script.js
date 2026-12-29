@@ -269,12 +269,9 @@
   try {
     renderer = createRenderer();
   } catch {
-    renderer = null;
+    // The page works without the visualizer.
   }
-  if (!renderer) {
-    canvas.hidden = true;
-    motionButton.hidden = true;
-  }
+  if (!renderer) canvas.hidden = true;
 
   canvas.addEventListener("webglcontextlost", event => {
     event.preventDefault();
