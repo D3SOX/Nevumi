@@ -77,7 +77,7 @@ class AndroidSessionPrivacyTest {
                     val reply = response.get(5, TimeUnit.SECONDS)
                     assertEquals(SessionResult.RESULT_SUCCESS, reply.resultCode)
                     assertEquals("private-source", SessionPlaybackCommands.decodeStatus(reply.extras).sourceId)
-                    assertFalse(requireNotNull(reply.extras.getString("status")).contains(file.absolutePath))
+                    assertFalse(requireNotNull(reply.extras.getString("value")).contains(file.absolutePath))
                 } finally {
                     engine.pause(); engine.close()
                     instrumentation.runOnMainSync { reader.release() }
