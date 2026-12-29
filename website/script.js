@@ -263,7 +263,6 @@
   function syncMotionUi() {
     motionButton.hidden = !renderer || reducedQuery.matches;
     motionButton.textContent = paused ? "Play" : "Pause";
-    motionButton.setAttribute("aria-pressed", String(paused));
     if (reducedQuery.matches) still();
   }
 
@@ -285,7 +284,11 @@
     update();
   });
 
-  nextButton.addEventListener("click", nextPreset);
+  nextButton.addEventListener("click", () => {
+    nextPreset();
+    // The timer also changes presets, so only a click announces the name to screen readers.
+    status.textContent = presets[index].name;
+  });
   motionButton.addEventListener("click", () => {
     paused = !paused;
     if (!paused) start = performance.now() - frame * 16;
