@@ -1,10 +1,5 @@
 package me.d3sox.nevumi
 
-import android.Manifest
-import android.content.ContentValues
-import android.os.Build
-import android.os.ParcelFileDescriptor
-import android.provider.MediaStore
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -28,15 +23,9 @@ class AndroidFolderPickerTest {
         val app = instrumentation.targetContext.applicationContext as MusicApplication
         val folder = "AAA Nevumi picker ${UUID.randomUUID()}"
         val path = "/storage/emulated/0/Music/$folder"
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${app.packageName} $permission")).use { it.readBytes() }
+        instrumentation.grantAudioPermission()
         val resolver = app.contentResolver
-        val song = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "fixture.flac")
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/$folder")
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-        }))
+        val song = instrumentation.addDeviceSong("fixture.flac", "Music/$folder")
         fun nodes(root: AccessibilityNodeInfo): List<AccessibilityNodeInfo> = listOf(root) +
             (0 until root.childCount).mapNotNull { root.getChild(it) }.flatMap(::nodes)
         fun clickNative(label: String, titleOnly: Boolean = false) {
@@ -58,8 +47,6 @@ class AndroidFolderPickerTest {
             clickNative("Allow")
         }
         try {
-            instrumentation.context.assets.open("fixture.flac").use { input -> requireNotNull(resolver.openOutputStream(song)).use { input.copyTo(it) } }
-            resolver.update(song, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
             ActivityScenario.launch(MainActivity::class.java).use {
                 runBlocking { app.controller.importSource("device").join() }
                 compose.onNodeWithContentDescription("Settings").performClick()

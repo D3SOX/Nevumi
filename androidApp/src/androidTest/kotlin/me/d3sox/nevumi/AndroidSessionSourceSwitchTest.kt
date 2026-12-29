@@ -13,8 +13,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class AndroidSessionSourceSwitchTest {
@@ -22,11 +20,7 @@ class AndroidSessionSourceSwitchTest {
     fun changingTheSourceOfTheSameQueueEntryFinishesPreparingThePublicPlayer() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val files = (1..2).map { index ->
-            File(context.cacheDir, "source-switch-$index-${UUID.randomUUID()}.flac").also { file ->
-                instrumentation.context.assets.open("fixture.flac").use { input -> file.outputStream().use { input.copyTo(it) } }
-            }
-        }
+        val files = List(2) { instrumentation.fixtureFile("fixture.flac") }
         fun item(index: Int) = MediaItem.Builder().setMediaId("same-queue-entry").setUri(files[index].toURI().toString())
             .setMediaMetadata(MediaMetadata.Builder().setTitle("Source ${index + 1}")
                 .setExtras(Bundle().apply { putString("trackId", "same-song"); putString("sourceId", "source-$index") }).build()).build()

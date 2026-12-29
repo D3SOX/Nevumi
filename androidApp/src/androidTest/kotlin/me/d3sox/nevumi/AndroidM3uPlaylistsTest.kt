@@ -1,6 +1,5 @@
 package me.d3sox.nevumi
 
-import android.content.ContentValues
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -22,14 +21,8 @@ class AndroidM3uPlaylistsTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
         val resolver = app.contentResolver
-        val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "fixture.flac")
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nevumi-m3u-${UUID.randomUUID()}")
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-        }))
+        val uri = instrumentation.addDeviceSong("fixture.flac", "Music/Nevumi-m3u-${UUID.randomUUID()}")
         try {
-            instrumentation.context.assets.open("fixture.flac").use { input -> requireNotNull(resolver.openOutputStream(uri)).use { input.copyTo(it) } }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
             val path = requireNotNull(resolver.query(uri, arrayOf(MediaStore.Audio.Media.DATA), null, null, null)).use {
                 check(it.moveToFirst()); it.getString(0)
             }

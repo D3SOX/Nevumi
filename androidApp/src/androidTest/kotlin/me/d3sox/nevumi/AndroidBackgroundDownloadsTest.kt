@@ -2,7 +2,6 @@ package me.d3sox.nevumi
 
 import android.app.job.JobScheduler
 import android.net.NetworkCapabilities
-import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -73,8 +72,7 @@ class AndroidBackgroundDownloadsTest {
             }
             assertTrue(periodic.isPersisted)
             assertEquals(15 * 60_000L, periodic.intervalMillis)
-            val output = ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-                "cmd jobscheduler run -f ${context.packageName} ${periodic.id}")).bufferedReader().use { it.readText() }
+            val output = instrumentation.shell("cmd jobscheduler run -f ${context.packageName} ${periodic.id}")
             check("Running job" in output) { output }
             val updated = withTimeout(30_000) { controller.state.first { state ->
                 val collection = state.playlists.firstOrNull { it.id == playlist.id }
@@ -105,16 +103,14 @@ class AndroidBackgroundDownloadsTest {
         val controller = app.controller
         val preferences = MusicPreferences(app.store)
         val original = preferences.load()
-        fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
-            instrumentation.uiAutomation.executeShellCommand(command)).bufferedReader().use { it.readText() }
-        val policy = shell("cmd netpolicy list wifi-networks").lineSequence().filter { it.startsWith("AndroidWifi;") }.distinct().single()
+        val policy = instrumentation.shell("cmd netpolicy list wifi-networks").lineSequence().filter { it.startsWith("AndroidWifi;") }.distinct().single()
         val originalMetered = policy.substringAfter(';').let { if (it == "none") "undefined" else it }
-        val originalMobile = shell("settings get global mobile_data").trim()
+        val originalMobile = instrumentation.shell("settings get global mobile_data").trim()
         check(originalMobile in listOf("0", "1"))
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            shell("svc data disable")
-            shell("cmd netpolicy set metered-network AndroidWifi true")
+            instrumentation.shell("svc data disable")
+            instrumentation.shell("cmd netpolicy set metered-network AndroidWifi true")
             withTimeout(10_000) { controller.state.first { it.downloadNetwork.connected && it.downloadNetwork.metered } }
             controller.updatePreferences { it.copy(downloadsPaused = false, downloadOnMetered = false) }.join()
             controller.connectServer("http://127.0.0.1:14533", "fixture", "fixture-password").join()
@@ -135,7 +131,7 @@ class AndroidBackgroundDownloadsTest {
             assertTrue(job.isPersisted)
             assertTrue(job.requiredNetwork?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true)
             scenario.close()
-            shell("cmd netpolicy set metered-network AndroidWifi false")
+            instrumentation.shell("cmd netpolicy set metered-network AndroidWifi false")
             val completed = withTimeout(30_000) {
                 controller.state.first { it.downloads[track.id]?.status == DownloadStatus.COMPLETE }
             }.downloads.getValue(track.id)
@@ -143,8 +139,8 @@ class AndroidBackgroundDownloadsTest {
             controller.removeDownload(track.id).join()
         } finally {
             controller.updatePreferences { original }.join()
-            shell("cmd netpolicy set metered-network AndroidWifi $originalMetered")
-            shell(if (originalMobile == "1") "svc data enable" else "svc data disable")
+            instrumentation.shell("cmd netpolicy set metered-network AndroidWifi $originalMetered")
+            instrumentation.shell(if (originalMobile == "1") "svc data enable" else "svc data disable")
             scenario.close()
         }
     }
@@ -185,8 +181,7 @@ class AndroidBackgroundDownloadsTest {
             }
             assertTrue(job.isPersisted)
             assertTrue(job.requiredNetwork?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true)
-            val output = ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-                "cmd jobscheduler run -f ${context.packageName} ${job.id}")).bufferedReader().use { it.readText() }
+            val output = instrumentation.shell("cmd jobscheduler run -f ${context.packageName} ${job.id}")
             check("Running job" in output) { output }
             val completed = withTimeout(20_000) {
                 controller.state.first { it.downloads[track.id]?.status == DownloadStatus.COMPLETE }
@@ -205,22 +200,21 @@ class AndroidBackgroundDownloadsTest {
 
     /** Select Wi-Fi explicitly; Android can prefer validated cellular data while Wi-Fi validation is pending. */
     private fun useUnmeteredWifi(): () -> Unit {
-        fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
-            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)).bufferedReader().use { it.readText() }
-        val originalMetered = shell("cmd netpolicy list wifi-networks").lineSequence().firstOrNull { it.startsWith("AndroidWifi;") }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val originalMetered = instrumentation.shell("cmd netpolicy list wifi-networks").lineSequence().firstOrNull { it.startsWith("AndroidWifi;") }
             ?.substringAfter(';')?.let { if (it == "none") "undefined" else it } ?: "undefined"
-        val wifiWasOn = shell("settings get global wifi_on").trim() != "0"
-        val originalMobile = shell("settings get global mobile_data").trim()
+        val wifiWasOn = instrumentation.shell("settings get global wifi_on").trim() != "0"
+        val originalMobile = instrumentation.shell("settings get global mobile_data").trim()
         check(originalMobile in listOf("0", "1"))
         val restore: () -> Unit = {
-            shell("cmd netpolicy set metered-network AndroidWifi $originalMetered")
-            if (!wifiWasOn) shell("svc wifi disable")
-            shell(if (originalMobile == "1") "svc data enable" else "svc data disable")
+            instrumentation.shell("cmd netpolicy set metered-network AndroidWifi $originalMetered")
+            if (!wifiWasOn) instrumentation.shell("svc wifi disable")
+            instrumentation.shell(if (originalMobile == "1") "svc data enable" else "svc data disable")
         }
         try {
-            shell("svc data disable")
-            shell("svc wifi enable")
-            shell("cmd netpolicy set metered-network AndroidWifi false")
+            instrumentation.shell("svc data disable")
+            instrumentation.shell("svc wifi enable")
+            instrumentation.shell("cmd netpolicy set metered-network AndroidWifi false")
         } catch (failure: Throwable) {
             runCatching { restore() }
             throw failure

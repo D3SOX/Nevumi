@@ -17,8 +17,7 @@ class AndroidMilkDropTest {
     @Test fun realPlaybackAudioDrivesBothCollectionsAndExternalTexturesOnAnOpenGlEsContext() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val audio = File(context.cacheDir, "milkdrop-audio.wav")
-        instrumentation.context.assets.open("fixture.wav").use { input -> audio.outputStream().use { input.copyTo(it) } }
+        val audio = instrumentation.fixtureFile("fixture.wav")
         lateinit var player: ExoPlayer
         VisualizerPcm.subscribe().use {
             instrumentation.runOnMainSync {

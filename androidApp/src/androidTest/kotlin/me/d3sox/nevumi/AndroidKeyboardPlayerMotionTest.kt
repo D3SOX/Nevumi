@@ -24,7 +24,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import kotlin.math.abs
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -36,8 +35,7 @@ class AndroidKeyboardPlayerMotionTest {
     fun heldMiniPlayerDragStaysWithTheFingerWhileTheKeyboardCloses() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val audio = File(app.cacheDir, "keyboard-held-drag.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> audio.outputStream().use(input::copyTo) }
+        val audio = instrumentation.fixtureFile("fixture.flac")
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 compose.waitForLibrary(app.controller)
@@ -91,8 +89,7 @@ class AndroidKeyboardPlayerMotionTest {
     fun expandingThePlayerDismissesTheSearchKeyboardAndClearsItsCursorForTapsAndSwipes() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val audio = File(app.cacheDir, "keyboard-expand.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> audio.outputStream().use(input::copyTo) }
+        val audio = instrumentation.fixtureFile("fixture.flac")
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 compose.waitForLibrary(app.controller)
@@ -129,8 +126,7 @@ class AndroidKeyboardPlayerMotionTest {
     fun hidingTheSearchKeyboardSlidesTheMiniPlayerWithoutResizingArtwork() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val audio = File(app.cacheDir, "keyboard-motion.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> audio.outputStream().use { input.copyTo(it) } }
+        val audio = instrumentation.fixtureFile("fixture.flac")
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 compose.waitUntil(5_000) { !app.controller.state.value.loading }

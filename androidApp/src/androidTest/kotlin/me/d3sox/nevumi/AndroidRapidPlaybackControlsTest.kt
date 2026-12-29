@@ -21,7 +21,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -32,8 +31,7 @@ class AndroidRapidPlaybackControlsTest {
     fun albumShuffleAndRestoreKeepALargeAndroidQueuePlayable(): Unit = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val audio = File(app.cacheDir, "album-shuffle-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> audio.outputStream().use { input.copyTo(it) } }
+        val audio = instrumentation.fixtureFile("fixture.flac")
         val tracks = (0 until 500).map { index ->
             app.controller.library.importTrack(TrackMetadata("Album song $index", "Fixture artist",
                 album = "Album ${index / 10}", albumArtist = "Fixture artist", trackNumber = index % 10 + 1),
@@ -50,10 +48,7 @@ class AndroidRapidPlaybackControlsTest {
                 controller.pause().join()
                 controller.seek(1_000).join()
                 withTimeout(5_000) { controller.state.first { !it.playback.playing && it.playback.positionMs in 950..1_100 } }
-                lateinit var connection: com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaController>
-                instrumentation.runOnMainSync { connection = androidx.media3.session.MediaController.Builder(app,
-                    androidx.media3.session.SessionToken(app, android.content.ComponentName(app, PlaybackService::class.java))).buildAsync() }
-                val controls = connection.get(10, TimeUnit.SECONDS).also { reader = it }
+                val controls = instrumentation.connectMediaController().also { reader = it }
                 val original = controller.state.value.queue
                 suspend fun awaitPlayerOrder(expected: List<String>) {
                     withTimeout(10_000) {
@@ -92,8 +87,7 @@ class AndroidRapidPlaybackControlsTest {
     fun movingAnOccurrenceInALargeQueueUpdatesTheAndroidPlayerPromptly() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val audio = File(app.cacheDir, "large-queue-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> audio.outputStream().use { input.copyTo(it) } }
+        val audio = instrumentation.fixtureFile("fixture.flac")
         val track = app.controller.library.importTrack(TrackMetadata("Large queue"), TrackSource("large-queue", SourceKind.LOCAL, audio.path))
         var reader: androidx.media3.session.MediaController? = null
         try {
@@ -103,10 +97,7 @@ class AndroidRapidPlaybackControlsTest {
                 withTimeout(10_000) { app.controller.state.first { it.playback.playing } }
                 app.controller.pause().join()
                 withTimeout(5_000) { app.controller.state.first { !it.playback.playing } }
-                lateinit var connection: com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaController>
-                instrumentation.runOnMainSync { connection = androidx.media3.session.MediaController.Builder(app,
-                    androidx.media3.session.SessionToken(app, android.content.ComponentName(app, PlaybackService::class.java))).buildAsync() }
-                val controls = connection.get(10, TimeUnit.SECONDS).also { reader = it }
+                val controls = instrumentation.connectMediaController().also { reader = it }
                 val before = app.controller.state.value.queue
                 val last = before.entries.last()
                 val started = android.os.SystemClock.elapsedRealtime()
@@ -136,8 +127,7 @@ class AndroidRapidPlaybackControlsTest {
         val context = instrumentation.targetContext
         val id = UUID.randomUUID().toString()
         val name = "linked-playback-$id.db"
-        val audio = File(context.cacheDir, "linked-playback-$id.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> audio.outputStream().use { input.copyTo(it) } }
+        val audio = instrumentation.fixtureFile("fixture.flac")
         val store = openMusicStore(context, name)
         val library = MusicLibrary(store)
         val keep = library.importTrack(TrackMetadata("Kept song"), TrackSource("keep", SourceKind.LOCAL, audio.path))
@@ -171,8 +161,7 @@ class AndroidRapidPlaybackControlsTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val name = "rapid-repeat-${UUID.randomUUID()}.db"
-        val audio = File(context.cacheDir, "rapid-repeat-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> audio.outputStream().use { input.copyTo(it) } }
+        val audio = instrumentation.fixtureFile("fixture.flac")
         val store = openMusicStore(context, name)
         val library = MusicLibrary(store)
         val track = library.importTrack(TrackMetadata("Rapid repeat"), TrackSource("repeat", SourceKind.LOCAL, audio.path))
@@ -208,8 +197,7 @@ class AndroidRapidPlaybackControlsTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val name = "rapid-next-${UUID.randomUUID()}.db"
-        val audio = File(context.cacheDir, "rapid-next.flac")
-        instrumentation.context.assets.open("waveform-long.flac").use { input -> audio.outputStream().use { input.copyTo(it) } }
+        val audio = instrumentation.fixtureFile("waveform-long.flac")
         val store = openMusicStore(context, name)
         val library = MusicLibrary(store)
         val tracks = (1..3).map { index ->
@@ -246,8 +234,7 @@ class AndroidRapidPlaybackControlsTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val name = "rapid-controls-${UUID.randomUUID()}.db"
-        val audio = File(context.cacheDir, "rapid-controls.flac")
-        instrumentation.context.assets.open("waveform-long.flac").use { input -> audio.outputStream().use { output -> input.copyTo(output) } }
+        val audio = instrumentation.fixtureFile("waveform-long.flac")
         val store = openMusicStore(context, name)
         val library = MusicLibrary(store)
         val track = library.importTrack(TrackMetadata("Rapid controls"), TrackSource("rapid-controls", SourceKind.LOCAL, audio.toURI().toString()))

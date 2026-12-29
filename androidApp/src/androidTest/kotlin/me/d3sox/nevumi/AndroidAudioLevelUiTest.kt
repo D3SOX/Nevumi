@@ -13,10 +13,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentHashMap
-import android.os.ParcelFileDescriptor
 import me.d3sox.nevumi.artwork.ArtworkLibrary
 import kotlin.math.PI
 import kotlin.math.exp
@@ -28,17 +25,10 @@ class AndroidAudioLevelUiTest {
     @Test fun thePlayingCoverBouncesWithTheBeatOfEverySongAndRestsWhenPaused() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MusicApplication
         val file = File(app.cacheDir, "real-beats.wav")
-        val frames = 8_000 * 12
-        val pcm = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN)
-        pcm.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVEfmt ".toByteArray())
-            .putInt(16).putShort(1).putShort(1).putInt(8_000).putInt(16_000).putShort(2).putShort(16)
-            .put("data".toByteArray()).putInt(frames * 2)
-        repeat(frames) { sample ->
-            val sinceKick = sample % 4_000 / 8_000.0
-            val sound = .3 * sin(2 * PI * 440 * sample / 8_000) + .6 * sin(2 * PI * 60 * sinceKick) * exp(-sinceKick / .06)
-            pcm.putShort((sound * 32_767).toInt().toShort())
+        file.writeWav(8_000, 12) { frame, _ ->
+            val sinceKick = frame % 4_000 / 8_000.0
+            (.3 * sin(2 * PI * 440 * frame / 8_000) + .6 * sin(2 * PI * 60 * sinceKick) * exp(-sinceKick / .06)) * 32_767
         }
-        file.writeBytes(pcm.array())
         val next = file.copyTo(File(app.cacheDir, "real-beats-next.wav"), overwrite = true)
         try {
             val tracks = runBlocking {
@@ -66,7 +56,6 @@ class AndroidAudioLevelUiTest {
                         hit = it > .5f || hit && it > .2f
                     }
                 }
-                shell("dumpsys gfxinfo ${app.packageName} reset")
                 var largest = 0f
                 // The second song follows without a gap, so its beats are measured while the first one still plays.
                 try {
@@ -75,9 +64,6 @@ class AndroidAudioLevelUiTest {
                         app.controller.state.value.playback.run { trackId == tracks.last().id && positionMs > 6_000 }
                     }
                 } finally { counting.cancel() }
-                File(app.filesDir, "native-test-output/pulse-framestats.txt").apply {
-                    parentFile?.mkdirs(); writeText(shell("dumpsys gfxinfo ${app.packageName} framestats"))
-                }
                 // Both have a beat each half second, of which a slow emulator misses some.
                 for (track in tracks) assertTrue("The cover must keep bouncing in every song: $beats", (beats[track.id] ?: 0) >= 3)
                 runBlocking { app.controller.pause().join() }
@@ -85,7 +71,4 @@ class AndroidAudioLevelUiTest {
             }
         } finally { runBlocking { app.controller.pause().join() }; file.delete(); next.delete() }
     }
-
-    private fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
-        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)).bufferedReader().use { it.readText() }
 }

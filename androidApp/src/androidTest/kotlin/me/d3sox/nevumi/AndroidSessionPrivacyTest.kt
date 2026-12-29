@@ -1,9 +1,6 @@
 package me.d3sox.nevumi
 
-import android.content.ComponentName
 import android.os.Bundle
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
 import androidx.media3.session.SessionResult
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -22,8 +19,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.Assert.*
-import java.io.File
-import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
@@ -32,8 +27,7 @@ class AndroidSessionPrivacyTest {
     fun aPendingQueueLoadAlsoKeepsLocationsAndSourceDetailsOutOfThePublicPlayerState() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val file = File(context.cacheDir, "pending-private-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val file = instrumentation.fixtureFile("fixture.flac")
         try {
             instrumentation.runOnMainSync {
                 val player = AndroidSessionPlayer(context)
@@ -54,16 +48,12 @@ class AndroidSessionPrivacyTest {
     fun thePublicTimelineContainsMetadataWithoutFileLocationsOrPrivateSourceIdentifiers() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val file = File(context.cacheDir, "private-source-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val file = instrumentation.fixtureFile("fixture.flac")
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 (context.applicationContext as MusicApplication).controller.reload().join()
                 val engine = AndroidPlaybackEngine(context, PlaybackService::class.java)
-                lateinit var connection: ListenableFuture<MediaController>
-                instrumentation.runOnMainSync { connection = MediaController.Builder(context,
-                    SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync() }
-                val reader = connection.get(10, TimeUnit.SECONDS)
+                val reader = instrumentation.connectMediaController()
                 try {
                     engine.load(PlayableTrack("private-track", file.toURI().toString(), title = "Private fixture",
                         artist = "Fixture Artist", entryId = "opaque-entry", sourceId = "private-source"))
@@ -90,7 +80,7 @@ class AndroidSessionPrivacyTest {
                     assertFalse(requireNotNull(reply.extras.getString("status")).contains(file.absolutePath))
                 } finally {
                     engine.pause(); engine.close()
-                    instrumentation.runOnMainSync { MediaController.releaseFuture(connection) }
+                    instrumentation.runOnMainSync { reader.release() }
                 }
             }
         } finally { file.delete() }

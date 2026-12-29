@@ -14,8 +14,6 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.Properties
 import java.util.UUID
-import android.content.ContentValues
-import android.provider.MediaStore
 import me.d3sox.nevumi.library.SourceKind
 
 @RunWith(AndroidJUnit4::class)
@@ -36,13 +34,7 @@ class AndroidSftpEditingUiTest {
         val relative = "Android uploads/$id/song.mp3"
         val bytes = instrumentation.context.assets.open("fixture.mp3").use { it.readBytes() }
         val resolver = app.contentResolver
-        val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "upload-$id.mp3")
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nevumi-sftp-upload-$id")
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-        }))
-        requireNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
-        resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+        val uri = instrumentation.addDeviceSong("fixture.mp3", "Music/Nevumi-sftp-upload-$id", "upload-$id.mp3")
         val received = File(app.cacheDir, "uploaded-$id.mp3")
         try {
             app.controller.connectServer("http://127.0.0.1:14536", "fixture", "fixture-password").join()
@@ -81,8 +73,7 @@ class AndroidSftpEditingUiTest {
         val authentication = SftpAuthentication(privateKey = File("/data/local/tmp/nevumi-sftp-client").readText())
         val remote = SftpFiles(profile, authentication)
         val relative = "Fixture Artist/Fixture Album/01 Northern Light.flac"
-        val original = File(app.cacheDir, "sftp-original-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> original.outputStream().use { input.copyTo(it) } }
+        val original = instrumentation.fixtureFile("fixture.flac")
         var appliedId: String? = null
         try {
             runBlocking {

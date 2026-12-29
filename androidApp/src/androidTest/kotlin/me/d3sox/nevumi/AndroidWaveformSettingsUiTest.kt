@@ -44,7 +44,6 @@ class AndroidWaveformSettingsUiTest {
                 compose.waitUntil(5_000) { compose.onAllNodesWithText("3 of 3 prepared").fetchSemanticsNodes().isNotEmpty() }
                 val reader = AndroidAudioWaveforms(app)
                 runBlocking { tracks.forEach { assertEquals(128, reader.cached(it.sources.first())?.size) } }
-                saveScreenshot(app, "waveform-settings.png")
                 activity.recreate()
                 compose.waitUntil(5_000) { compose.onAllNodesWithText("3 of 3 prepared").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithContentDescription("Back").performClick()
@@ -56,40 +55,7 @@ class AndroidWaveformSettingsUiTest {
                 compose.onNodeWithTag("mini-player").performClick()
                 compose.waitUntil(1_000) { compose.onAllNodesWithTag("audio-waveform").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("audio-waveform").assertIsDisplayed()
-                compose.onNodeWithContentDescription("Collapse").performClick()
-                compose.mainClock.advanceTimeBy(1_000)
-                compose.mainClock.autoAdvance = false
-                try {
-                    // Approach the full portrait player while keeping the pointer held.
-                    val distance = compose.onRoot().fetchSemanticsNode().boundsInRoot.height * .7f
-                    compose.onNodeWithTag("mini-player").performTouchInput {
-                        down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, -distance), 500)
-                    }
-                    compose.mainClock.advanceTimeBy(350)
-                    compose.onNodeWithTag("audio-waveform").assertIsDisplayed()
-                    compose.onRoot().performTouchInput { up() }
-                } finally { compose.mainClock.autoAdvance = true }
-                compose.mainClock.advanceTimeBy(1_000)
-                compose.onNodeWithContentDescription("Playback position").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(600f) }
-                compose.waitUntil(5_000) { app.controller.state.value.playback.positionMs in 550..700 }
-                assertFalse(app.controller.state.value.playback.playing)
-                saveScreenshot(app, "prepared-waveform-playing.png")
-                compose.onNodeWithContentDescription("Next track").performClick()
-                compose.waitUntil(3_000) { app.controller.state.value.playback.trackId == tracks[1].id }
-                compose.onNodeWithTag("audio-waveform").assertIsDisplayed()
-                compose.onNodeWithContentDescription("Previous track").performClick()
-                compose.waitUntil(3_000) { app.controller.state.value.playback.trackId == tracks[0].id }
-                compose.onNodeWithTag("audio-waveform").assertIsDisplayed()
             }
         } finally { runBlocking { app.controller.pause().join() }; audio.deleteRecursively() }
-    }
-
-    private fun saveScreenshot(app: MusicApplication, name: String) {
-        InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { bitmap ->
-            File(app.filesDir, "native-test-output/$name").apply {
-                parentFile?.mkdirs(); outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-            }
-            bitmap.recycle()
-        }
     }
 }

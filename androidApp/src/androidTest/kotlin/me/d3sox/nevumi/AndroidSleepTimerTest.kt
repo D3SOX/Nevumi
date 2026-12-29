@@ -19,7 +19,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -31,8 +30,7 @@ class AndroidSleepTimerTest {
     @Test fun mediaControlsCanSkipWhileWaitingForTheSongToEnd() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val audio = File(app.cacheDir, "sleep-skip-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> audio.outputStream().use(input::copyTo) }
+        val audio = instrumentation.fixtureFile("fixture.flac")
         val tracks = (1..3).map { app.controller.library.importTrack(TrackMetadata("Sleep skip $it"),
             TrackSource("sleep-skip-$it-${UUID.randomUUID()}", SourceKind.LOCAL, audio.path)) }
         var controls: androidx.media3.session.MediaController? = null
@@ -43,10 +41,7 @@ class AndroidSleepTimerTest {
                 controller.playTrack(tracks[0].id, tracks.map { it.id }).join()
                 withTimeout(10_000) { controller.state.first { it.playback.playing && it.playback.durationMs > 0 } }
                 controller.setSleepAfterSong().join()
-                lateinit var connection: com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaController>
-                instrumentation.runOnMainSync { connection = androidx.media3.session.MediaController.Builder(app,
-                    androidx.media3.session.SessionToken(app, android.content.ComponentName(app, PlaybackService::class.java))).buildAsync() }
-                val session = connection.get(10, java.util.concurrent.TimeUnit.SECONDS).also { controls = it }
+                val session = instrumentation.connectMediaController().also { controls = it }
                 // A headset, the notification or a car sends Next to the session, which still holds the whole queue.
                 withTimeout(5_000) {
                     var count = 0
@@ -73,8 +68,7 @@ class AndroidSleepTimerTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val name = "sleep-timer-${UUID.randomUUID()}.db"
-        val file = File(context.cacheDir, "sleep-timer-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> file.outputStream().use(input::copyTo) }
+        val file = instrumentation.fixtureFile("fixture.flac")
         val store = openMusicStore(context, name)
         val library = MusicLibrary(store)
         val first = library.importTrack(TrackMetadata("First"), TrackSource("sleep-first", SourceKind.LOCAL, file.toURI().toString()))

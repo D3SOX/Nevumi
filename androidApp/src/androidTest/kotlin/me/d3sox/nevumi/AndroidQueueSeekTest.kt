@@ -9,7 +9,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 
 class AndroidQueueSeekTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -19,8 +18,7 @@ class AndroidQueueSeekTest {
     private fun checkSeek(waitForLoad: Boolean) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val controller = (instrumentation.targetContext.applicationContext as MusicApplication).controller
-        val audio = File(instrumentation.targetContext.cacheDir, "queue-seek.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> audio.outputStream().use(input::copyTo) }
+        val audio = instrumentation.fixtureFile("fixture.flac")
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.waitForLibrary(controller)

@@ -29,10 +29,8 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.UUID
 
 /**
  * Plays songs through the bit-perfect pipeline into a stand-in for a USB DAC's mixer, which takes only part of each buffer per
@@ -60,8 +58,7 @@ class AndroidBitPerfectOutputTest {
         assumeTrue(android.os.Build.VERSION.SDK_INT >= 34)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val source = File(context.cacheDir, "bit-perfect-${UUID.randomUUID()}-$fixture")
-        instrumentation.context.assets.open(fixture).use { input -> source.outputStream().use(input::copyTo) }
+        val source = instrumentation.fixtureFile(fixture)
         // The fixtures' samples come from this generator, stored losslessly as stereo at 48 kHz.
         var state = 1L
         val expected = IntArray(12_000 * 2) {

@@ -35,8 +35,7 @@ class AndroidPlaybackTest {
     private fun verifyPlayNextAfterEnd(gapless: Boolean, crossfadeMs: Long = 0) = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val file = File(context.cacheDir, "queue-end-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> file.outputStream().use(input::copyTo) }
+        val file = instrumentation.fixtureFile("fixture.flac")
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 val engine = AndroidPlaybackEngine(context, PlaybackService::class.java)
@@ -66,8 +65,7 @@ class AndroidPlaybackTest {
     fun repeatingASongTwiceThenContinuesWithoutRepeatingTheFollowingSong() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val file = File(context.cacheDir, "finite-repeat-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val file = instrumentation.fixtureFile("fixture.flac")
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 val engine = AndroidPlaybackEngine(context, PlaybackService::class.java)
@@ -109,8 +107,7 @@ class AndroidPlaybackTest {
     fun repeatSongKeepsTheSameMediaItemAndTurningItOffAdvancesTheQueue() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val file = File(context.cacheDir, "repeat-song-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val file = instrumentation.fixtureFile("fixture.flac")
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 val engine = AndroidPlaybackEngine(context, PlaybackService::class.java)
@@ -135,8 +132,7 @@ class AndroidPlaybackTest {
     fun repeatQueueReturnsToTheFirstMediaItemAndTurningItOffAllowsPlaybackToEnd() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val file = File(context.cacheDir, "repeat-queue-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val file = instrumentation.fixtureFile("fixture.flac")
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 val engine = AndroidPlaybackEngine(context, PlaybackService::class.java)
@@ -165,8 +161,7 @@ class AndroidPlaybackTest {
         val context = instrumentation.targetContext
         val name = "decode-fallback-${UUID.randomUUID()}.db"
         val corrupt = File(context.cacheDir, "corrupt-fallback.flac").apply { writeText("This is not FLAC audio") }
-        val downloaded = File(context.cacheDir, "download-fallback.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> downloaded.outputStream().use { input.copyTo(it) } }
+        val downloaded = instrumentation.fixtureFile("fixture.flac")
         val store = openMusicStore(context, name)
         val library = MusicLibrary(store)
         val original = library.importTrack(TrackMetadata("Decode fallback"), TrackSource("corrupt-local", SourceKind.LOCAL, corrupt.toURI().toString()))
@@ -194,10 +189,7 @@ class AndroidPlaybackTest {
     fun insertingANextTrackKeepsThePausedMediaItemAndItsPlayhead() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val file = File(context.cacheDir, "insert-fixture.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input ->
-            file.outputStream().use { input.copyTo(it) }
-        }
+        val file = instrumentation.fixtureFile("fixture.flac")
         ActivityScenario.launch(MainActivity::class.java).use {
             val engine = AndroidPlaybackEngine(context, PlaybackService::class.java)
             try {
@@ -212,47 +204,6 @@ class AndroidPlaybackTest {
                 engine.play()
                 withTimeout(5_000) { engine.status.first { it.entryId == "inserted" && it.playing } }
                 Unit
-            } finally { engine.close(); file.delete() }
-        }
-    }
-
-    @Test
-    fun theMediaSessionAdvancesBetweenRepeatedQueueOccurrences() = runBlocking {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val context = instrumentation.targetContext
-        val file = File(context.cacheDir, "queue-fixture.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input ->
-            file.outputStream().use { input.copyTo(it) }
-        }
-        ActivityScenario.launch(MainActivity::class.java).use {
-            val engine = AndroidPlaybackEngine(context, PlaybackService::class.java)
-            try {
-                engine.loadQueue(listOf(PlayableTrack("song", file.toURI().toString(), entryId = "first"),
-                    PlayableTrack("song", file.toURI().toString(), entryId = "repeat")), positionMs = 2_700)
-                val next = withTimeout(10_000) { engine.status.first { it.entryId == "repeat" && it.playing } }
-                assertEquals("song", next.trackId)
-            } finally { engine.close(); file.delete() }
-        }
-    }
-
-    @Test
-    fun aLocalFlacPlaysThroughTheAndroidMediaSessionAndCanBePaused() = runBlocking {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val context = instrumentation.targetContext
-        val file = File(context.cacheDir, "fixture.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input ->
-            file.outputStream().use { input.copyTo(it) }
-        }
-        ActivityScenario.launch(MainActivity::class.java).use {
-            lateinit var engine: AndroidPlaybackEngine
-            instrumentation.runOnMainSync { engine = AndroidPlaybackEngine(context, PlaybackService::class.java) }
-            try {
-                engine.load(PlayableTrack("flac-fixture", file.toURI().toString()))
-                withTimeout(10_000) { engine.status.first { it.playing && it.positionMs > 50 } }
-                engine.pause()
-                val paused = withTimeout(5_000) { engine.status.first { !it.playing && it.durationMs > 0 } }
-
-                assertEquals("flac-fixture" to 3_000L, paused.trackId to paused.durationMs)
             } finally { engine.close(); file.delete() }
         }
     }

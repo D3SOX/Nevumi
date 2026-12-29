@@ -1,8 +1,6 @@
 package me.d3sox.nevumi
 
-import android.Manifest
 import android.net.Uri
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,13 +24,10 @@ class AndroidFileConsentTest {
     fun changingAFileWhileAndroidEditPermissionIsPendingPreservesTheExternalChange() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(
-            instrumentation.uiAutomation.executeShellCommand(command)).bufferedReader().use { it.readText() }
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        shell("pm grant ${app.packageName} $permission")
+        instrumentation.grantAudioPermission()
         val id = UUID.randomUUID().toString()
-        shell("content insert --uri content://media/external/audio/media --bind _display_name:s:fixture.flac --bind relative_path:s:Music/Nevumi-consent-$id --bind is_pending:i:0")
-        val created = shell("content query --uri content://media/external/audio/media --projection _id --where relative_path='Music/Nevumi-consent-$id/'")
+        instrumentation.shell("content insert --uri content://media/external/audio/media --bind _display_name:s:fixture.flac --bind relative_path:s:Music/Nevumi-consent-$id --bind is_pending:i:0")
+        val created = instrumentation.shell("content query --uri content://media/external/audio/media --projection _id --where relative_path='Music/Nevumi-consent-$id/'")
         val row = requireNotNull(Regex("_id=(\\d+)").find(created)) { "The shell-owned music fixture was not created: $created" }.groupValues[1]
         val uri = Uri.parse("content://media/external/audio/media/$row")
         fun writeAsOwner(bytes: ByteArray) {
@@ -47,7 +42,7 @@ class AndroidFileConsentTest {
         val backups = File(app.filesDir, "consent-$id")
         try {
             writeAsOwner(bytes)
-            shell("content update --uri $uri --bind is_pending:i:0")
+            instrumentation.shell("content update --uri $uri --bind is_pending:i:0")
             val audio = AudioFileIO.read(external)
             audio.tag.setField(FieldKey.TITLE, "Changed in another app")
             audio.commit()
@@ -76,8 +71,8 @@ class AndroidFileConsentTest {
                 } finally { editing.cancelAndJoin() }
             }
         } finally {
-            shell("content delete --uri $uri")
-            shell("rmdir /sdcard/Music/Nevumi-consent-$id")
+            instrumentation.shell("content delete --uri $uri")
+            instrumentation.shell("rmdir /sdcard/Music/Nevumi-consent-$id")
             store.close(); app.deleteDatabase(database); backups.deleteRecursively(); external.delete()
         }
         Unit

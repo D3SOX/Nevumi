@@ -1,10 +1,5 @@
 package me.d3sox.nevumi
 
-import android.Manifest
-import android.content.ContentValues
-import android.os.Build
-import android.os.ParcelFileDescriptor
-import android.provider.MediaStore
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
@@ -32,17 +27,13 @@ class AndroidArtworkUiTest {
     fun aLocalEmbeddedCoverReachesThePublicAndroidMediaControls() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val file = java.io.File(app.cacheDir, "session-cover-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture-cover.flac").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val file = instrumentation.fixtureFile("fixture-cover.flac")
         var reader: androidx.media3.session.MediaController? = null
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 app.controller.importSource(file.path).join()
                 val track = app.controller.state.value.songAt(file.canonicalPath)!!
-                lateinit var connection: com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaController>
-                instrumentation.runOnMainSync { connection = androidx.media3.session.MediaController.Builder(app,
-                    androidx.media3.session.SessionToken(app, android.content.ComponentName(app, PlaybackService::class.java))).buildAsync() }
-                val controls = connection.get(10, java.util.concurrent.TimeUnit.SECONDS)
+                val controls = instrumentation.connectMediaController()
                 reader = controls
                 app.controller.playTrack(track.id, listOf(track.id, track.id, track.id), 1).join()
                 app.controller.pause().join()
@@ -82,20 +73,10 @@ class AndroidArtworkUiTest {
         instrumentation.awaitMediaStoreIdle()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
         val original = runBlocking { MusicPreferences(app.store).load() }
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${app.packageName} $permission")).use { it.readBytes() }
+        instrumentation.grantAudioPermission()
         val resolver = app.contentResolver
-        val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "fixture-cover.flac")
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/MusicPlayer-Cover-${UUID.randomUUID()}")
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-        }))
+        val uri = instrumentation.addDeviceSong("fixture-cover.flac", "Music/MusicPlayer-Cover-${UUID.randomUUID()}")
         try {
-            instrumentation.context.assets.open("fixture-cover.flac").use { input ->
-                requireNotNull(resolver.openOutputStream(uri)).use { input.copyTo(it) }
-            }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
             runBlocking {
                 app.controller.importSource("device").join()
                 app.controller.updatePreferences { it.copy(themeMode = ThemeMode.LIGHT, colors = ColorMode.ARTWORK) }.join()

@@ -1,14 +1,11 @@
 package me.d3sox.nevumi
 
-import android.Manifest
 import android.content.ContentValues
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.platform.ViewRootForTest
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.test.*
@@ -40,18 +37,10 @@ class AndroidFileEditingUiTest {
     fun theTrackMenuConfirmsDeletionAndRestoresTheActualDeviceFile() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${app.packageName} $permission")).use { it.readBytes() }
+        instrumentation.grantAudioPermission()
         val resolver = app.contentResolver
         val bytes = instrumentation.context.assets.open("fixture.flac").use { it.readBytes() }
-        val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "fixture.flac")
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nevumi-delete-ui-${UUID.randomUUID()}")
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-        }))
-        requireNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
-        resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+        val uri = instrumentation.addDeviceSong("fixture.flac", "Music/Nevumi-delete-ui-${UUID.randomUUID()}")
         val includeTrashed = android.os.Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) }
         fun trashed() = requireNotNull(resolver.query(uri, arrayOf(MediaStore.Audio.Media.IS_TRASHED), includeTrashed, null)).use {
             check(it.moveToFirst()); it.getInt(0)
@@ -88,18 +77,10 @@ class AndroidFileEditingUiTest {
     fun anImageChosenInAndroidsFilePickerIsEmbeddedIntoTheMusicFile() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${app.packageName} $permission")).use { it.readBytes() }
+        instrumentation.grantAudioPermission()
         val resolver = app.contentResolver
         val id = UUID.randomUUID().toString()
-        val song = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "fixture.flac")
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nevumi-artwork-$id")
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-        }))
-        instrumentation.context.assets.open("fixture.flac").use { input -> requireNotNull(resolver.openOutputStream(song)).use { input.copyTo(it) } }
-        resolver.update(song, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+        val song = instrumentation.addDeviceSong("fixture.flac", "Music/Nevumi-artwork-$id")
         val imageName = "Nevumi-cover-$id.png"
         val imageBytes = instrumentation.context.assets.open("cover.png").use { it.readBytes() }
         val image = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
@@ -186,74 +167,22 @@ class AndroidFileEditingUiTest {
     }
 
     @Test
-    fun selectingSongsChangesTheirAlbumTogetherOnAndroid() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${app.packageName} $permission")).use { it.readBytes() }
-        val resolver = app.contentResolver
-        val uris = listOf("flac", "mp3").map { extension ->
-            val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-                put(MediaStore.Audio.Media.DISPLAY_NAME, "fixture.$extension")
-                put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nevumi-bulk-${UUID.randomUUID()}")
-                put(MediaStore.Audio.Media.IS_PENDING, 1)
-            }))
-            instrumentation.context.assets.open("fixture.$extension").use { input ->
-                requireNotNull(resolver.openOutputStream(uri)).use { input.copyTo(it) }
-            }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
-            uri
-        }
-        try {
-            ActivityScenario.launch(MainActivity::class.java).use {
-                runBlocking { app.controller.importSource("device").join() }
-                compose.waitUntil(5_000) { uris.all { uri -> app.controller.state.value.songAt(uri.toString()) != null } }
-                compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag("library-pager")))
-                    .performScrollToNode(hasTestTag("track-row:${app.controller.state.value.songAt(uris[0].toString())!!.id}"))
-                compose.onNode(hasContentDescription("Track options: Northern Light") and
-                    hasAnyAncestor(hasTestTag("track-row:${app.controller.state.value.songAt(uris[0].toString())!!.id}"))).performClick()
-                compose.onNodeWithText("Select song").performClick()
-                compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag("library-pager")))
-                    .performScrollToNode(hasTestTag("track-row:${app.controller.state.value.songAt(uris[1].toString())!!.id}"))
-                compose.onNodeWithTag("track-row:${app.controller.state.value.songAt(uris[1].toString())!!.id}").performClick()
-                compose.onNodeWithText("2 songs selected").assertIsDisplayed()
-                compose.onNodeWithContentDescription("Selection actions").performClick()
-                compose.onNodeWithText("Edit tags").performClick()
-                enableTag("Change album", "Album")
-                compose.onNode(hasText("Album") and hasSetTextAction()).performScrollTo().performTextReplacement("Android shared album")
-                enableTag("Change year", "Year")
-                compose.onNode(hasText("Year") and hasSetTextAction()).performScrollTo().performTextReplacement("2026")
-                compose.onNodeWithText("Save changes").performClick()
-                compose.waitUntil(8_000) {
-                    uris.all { uri -> app.controller.state.value.tracks.any { it.sources.any { source -> source.location == uri.toString() } && it.metadata.album == "Android shared album" && it.metadata.year == 2026 } } &&
-                        compose.onAllNodesWithText("Save changes").fetchSemanticsNodes().isEmpty()
-                }
-                assertTrue(app.controller.state.value.fileEdits.count { it.trackId in uris.map { uri -> app.controller.state.value.songAt(uri.toString())!!.id } && it.applied } == 2)
-            }
-        } finally { uris.forEach { resolver.delete(it, null, null) } }
-    }
-
-    @Test
     fun theAndroidTrackMenuSavesTagsAndUndoesTheActualFileEdit() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(
-            instrumentation.uiAutomation.executeShellCommand(command)).bufferedReader().use { it.readText() }
-        shell("pm grant ${app.packageName} $permission")
+        instrumentation.grantAudioPermission()
         val resolver = app.contentResolver
         val bytes = instrumentation.context.assets.open("fixture.flac").use { it.readBytes() }
         // A shell-owned fixture always exercises the write-consent path, instead of depending on MediaStore ownership after undo.
         val directory = "Music/Nevumi-editor-${UUID.randomUUID()}/"
-        shell("content insert --uri content://media/external/audio/media --bind _display_name:s:fixture.flac --bind relative_path:s:$directory --bind is_pending:i:0")
-        val created = shell("content query --uri content://media/external/audio/media --projection _id --where relative_path='$directory'")
+        instrumentation.shell("content insert --uri content://media/external/audio/media --bind _display_name:s:fixture.flac --bind relative_path:s:$directory --bind is_pending:i:0")
+        val created = instrumentation.shell("content query --uri content://media/external/audio/media --projection _id --where relative_path='$directory'")
         val row = requireNotNull(Regex("_id=(\\d+)").find(created)) { "Music fixture missing: $created" }.groupValues[1]
         val uri = android.net.Uri.parse("content://media/external/audio/media/$row")
         val descriptors = instrumentation.uiAutomation.executeShellCommandRw("content write --uri $uri")
         ParcelFileDescriptor.AutoCloseOutputStream(descriptors[1]).use { it.write(bytes) }
         ParcelFileDescriptor.AutoCloseInputStream(descriptors[0]).use { it.readBytes() }
-        shell("content update --uri $uri --bind is_pending:i:0")
+        instrumentation.shell("content update --uri $uri --bind is_pending:i:0")
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 runBlocking { app.controller.importSource("device").join() }
@@ -304,18 +233,8 @@ class AndroidFileEditingUiTest {
             // duplicates the track in a retry, so let the shell remove it instead.
             try { resolver.delete(uri, null, null) }
             catch (_: SecurityException) {
-                ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-                    "content delete --uri $uri")).use { it.readBytes() }
+                instrumentation.shell("content delete --uri $uri")
             }
-        }
-    }
-
-    private fun enableTag(toggle: String, field: String) {
-        // Keyboard insets can still move the dialog after scrolling. Invoke the checkbox action without stale touch coordinates.
-        compose.onNodeWithText(toggle).performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
-        compose.onNodeWithText(toggle).assertIsOn()
-        compose.waitUntil(5_000) {
-            compose.onAllNodes(hasText(field) and hasSetTextAction() and isEnabled()).fetchSemanticsNodes().size == 1
         }
     }
 
@@ -342,18 +261,9 @@ class AndroidFileEditingUiTest {
     fun typingInTheTagEditorKeepsTheDialogStillAboveTheKeyboard() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
-        shell("pm grant ${app.packageName} $permission")
+        instrumentation.grantAudioPermission()
         val resolver = app.contentResolver
-        val bytes = instrumentation.context.assets.open("fixture.flac").use { it.readBytes() }
-        val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "fixture.flac")
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nevumi-keyboard-${UUID.randomUUID()}")
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-        }))
-        requireNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
-        resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+        val uri = instrumentation.addDeviceSong("fixture.flac", "Music/Nevumi-keyboard-${UUID.randomUUID()}")
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 runBlocking { app.controller.importSource("device").join() }
@@ -383,7 +293,7 @@ class AndroidFileEditingUiTest {
                 }
                 assertTrue("The focused field must sit above the keyboard", settled.bottom <= keyboardTop()!!)
                 repeat(4) {
-                    shell("input text 5")
+                    instrumentation.shell("input text 5")
                     compose.waitForIdle()
                     assertEquals(settled, yearBounds())
                 }

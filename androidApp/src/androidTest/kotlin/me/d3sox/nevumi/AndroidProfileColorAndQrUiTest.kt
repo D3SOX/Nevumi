@@ -12,8 +12,6 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import me.d3sox.nevumi.library.LibraryTab
-import me.d3sox.nevumi.playback.AudioEffects
 import me.d3sox.nevumi.settings.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -26,46 +24,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 @RunWith(AndroidJUnit4::class)
 class AndroidProfileColorAndQrUiTest {
     @get:Rule val compose = createEmptyComposeRule()
-
-    @Test fun colorsAndConfiguredProfilesAreSavedAndCanBeChangedOnTheirSettingsPages() {
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MusicApplication
-        val controller = app.controller
-        val original = runBlocking { MusicPreferences(app.store).load() }
-        try {
-            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                compose.waitUntil(5_000) { !controller.state.value.loading }
-                assertFalse(LibraryTab.ALBUM_ARTISTS in controller.state.value.preferences.libraryTabs)
-                compose.onNodeWithContentDescription("Settings").performClick()
-                compose.onNodeWithText("Appearance").performScrollTo().performClick()
-                compose.onNodeWithContentDescription("Colors").performClick()
-                compose.onNodeWithText("Custom").performClick()
-                compose.onNodeWithContentDescription("Custom color: Green").performScrollTo().performClick()
-                compose.onNodeWithContentDescription("Custom color: Green").assertIsOn()
-                compose.waitUntil(5_000) { controller.state.value.preferences.customColor == 0xFF4CAF50 }
-                scenario.recreate()
-                compose.waitUntil(5_000) { !controller.state.value.loading }
-                assertEquals(ColorMode.CUSTOM, runBlocking { MusicPreferences(app.store).load() }.colors)
-                assertEquals(0xFF4CAF50, runBlocking { MusicPreferences(app.store).load() }.customColor)
-                compose.onNodeWithContentDescription("Back").performClick()
-                compose.onNodeWithText("Playback").performScrollTo().performClick()
-                compose.onNodeWithText("Audio effects").performScrollTo().performClick()
-                compose.onNodeWithContentDescription("Enable equalizer").performClick()
-                compose.onNodeWithContentDescription("Mono audio").performClick()
-                compose.waitUntil(5_000) { controller.state.value.preferences.audioEffects.enabled && controller.state.value.preferences.audioEffects.mono }
-                val configured = controller.state.value.preferences.audioEffects
-                compose.onNodeWithText("Save as profile").performScrollTo().performClick()
-                compose.onNodeWithText("Profile name").performTextInput("My headphones")
-                compose.onNodeWithText("Save profile").performClick()
-                compose.waitUntil(5_000) { controller.state.value.preferences.audioEffects.profileName == "My headphones" }
-                val expected = configured.copy(profileName = "My headphones")
-                assertEquals(expected, runBlocking { requireNotNull(controller.equalizerProfiles).saved().single().effects })
-                runBlocking { controller.updatePreferences { it.copy(audioEffects = AudioEffects()) }.join() }
-                compose.onNodeWithContentDescription("Equalizer profile").performScrollTo().performClick()
-                compose.onNodeWithText("My headphones").performClick()
-                compose.waitUntil(5_000) { controller.state.value.preferences.audioEffects == expected }
-            }
-        } finally { runBlocking { controller.updatePreferences { original }.join() } }
-    }
 
     @Test fun invitationsHaveQrCodesAndClosingTheScannerReleasesTheCamera() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

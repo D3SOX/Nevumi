@@ -21,8 +21,6 @@ import java.nio.ByteOrder
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.sin
-import kotlin.math.cos
-import kotlin.math.hypot
 
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -32,13 +30,7 @@ class AndroidCrossfadeTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val sources = listOf(440, 660).mapIndexed { index, frequency ->
             val source = File(context.cacheDir, "crossfade-$index-${UUID.randomUUID()}.wav")
-            val frames = 48_000 * 3
-            val wav = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN)
-            wav.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVEfmt ".toByteArray())
-                .putInt(16).putShort(1).putShort(1).putInt(48_000).putInt(96_000).putShort(2).putShort(16)
-                .put("data".toByteArray()).putInt(frames * 2)
-            repeat(frames) { wav.putShort((sin(2 * PI * frequency * it / 48_000) * 6_000).toInt().toShort()) }
-            source.writeBytes(wav.array())
+            source.writeWav(48_000, 3) { frame, _ -> sin(2 * PI * frequency * frame / 48_000) * 6_000 }
             source
         }
         val captures = mutableListOf<ByteArrayOutputStream>()
@@ -81,7 +73,7 @@ class AndroidCrossfadeTest {
                 val samples = ByteBuffer.wrap(synchronized(capture) { capture.toByteArray() }).order(ByteOrder.LITTLE_ENDIAN)
                 val pcm = ShortArray(samples.remaining() / 2) { samples.short }
                 assertTrue("The real decoder did not render the track", pcm.size >= 140_000)
-                assertEquals(6_000.0, amplitude(pcm, if (index == 0) 440 else 660), 20.0)
+                assertEquals(6_000.0, pcm.toneAmplitude(if (index == 0) 440 else 660), 20.0)
             }
         } finally {
             engine.close()
@@ -95,13 +87,7 @@ class AndroidCrossfadeTest {
         // The first song falls silent halfway through and the second starts after a second of silence.
         val files = listOf<(Int) -> Boolean>({ it < 1_500 }, { it >= 1_000 }).mapIndexed { index, audible ->
             val file = File(context.cacheDir, "edges-$index-${UUID.randomUUID()}.wav")
-            val frames = 48_000 * 3
-            val wav = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN)
-            wav.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVEfmt ".toByteArray())
-                .putInt(16).putShort(1).putShort(1).putInt(48_000).putInt(96_000).putShort(2).putShort(16)
-                .put("data".toByteArray()).putInt(frames * 2)
-            repeat(frames) { wav.putShort(if (audible(it / 48)) (sin(2 * PI * 440 * it / 48_000) * 6_000).toInt().toShort() else 0) }
-            file.writeBytes(wav.array())
+            file.writeWav(48_000, 3) { frame, _ -> if (audible(frame / 48)) sin(2 * PI * 440 * frame / 48_000) * 6_000 else 0.0 }
             file
         }
         val waveforms = me.d3sox.nevumi.playback.AndroidAudioWaveforms(context)
@@ -126,16 +112,5 @@ class AndroidCrossfadeTest {
             engine.close()
             files.forEach { it.delete() }
         }
-    }
-
-    private fun amplitude(samples: ShortArray, frequency: Int): Double {
-        var real = 0.0
-        var imaginary = 0.0
-        for (frame in 24_000 until 72_000) {
-            val phase = 2 * PI * frequency * frame / 48_000
-            real += samples[frame] * cos(phase)
-            imaginary += samples[frame] * sin(phase)
-        }
-        return 2 * hypot(real, imaginary) / 48_000
     }
 }

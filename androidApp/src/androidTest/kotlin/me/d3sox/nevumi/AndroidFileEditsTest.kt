@@ -1,10 +1,6 @@
 package me.d3sox.nevumi
 
-import android.Manifest
-import android.content.ContentValues
 import android.media.MediaPlayer
-import android.os.Build
-import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -34,13 +30,7 @@ class AndroidFileEditsTest {
         val id = UUID.randomUUID().toString()
         val folder = "Music/Nevumi-expired-trash-$id/"
         val bytes = instrumentation.context.assets.open("fixture.flac").use { it.readBytes() }
-        val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "fixture.flac")
-            put(MediaStore.Audio.Media.RELATIVE_PATH, folder)
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-        }))
-        requireNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
-        resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+        val uri = instrumentation.addDeviceSong("fixture.flac", folder)
         val database = "expired-trash-$id.db"
         var store = openMusicStore(context, database)
         val backups = File(context.filesDir, "expired-trash-$id")
@@ -80,13 +70,7 @@ class AndroidFileEditsTest {
         val resolver = context.contentResolver
         val id = UUID.randomUUID().toString()
         val uris = listOf("flac", "mp3", "wav").map { extension ->
-            val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-                put(MediaStore.Audio.Media.DISPLAY_NAME, "fixture.$extension")
-                put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nevumi-partial-$id")
-                put(MediaStore.Audio.Media.IS_PENDING, 1)
-            }))
-            instrumentation.context.assets.open("fixture.$extension").use { input -> requireNotNull(resolver.openOutputStream(uri)).use { input.copyTo(it) } }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+            val uri = instrumentation.addDeviceSong("fixture.$extension", "Music/Nevumi-partial-$id")
             uri
         }
         val database = "partial-edits-$id.db"
@@ -120,13 +104,7 @@ class AndroidFileEditsTest {
         val resolver = context.contentResolver
         val id = UUID.randomUUID().toString()
         val bytes = instrumentation.context.assets.open("fixture.flac").use { it.readBytes() }
-        val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "fixture.flac")
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nevumi-delete-$id")
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-        }))
-        requireNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
-        resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+        val uri = instrumentation.addDeviceSong("fixture.flac", "Music/Nevumi-delete-$id")
         fun trashed() = requireNotNull(resolver.query(uri, arrayOf(MediaStore.Audio.Media.IS_TRASHED),
             android.os.Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) }, null)).use {
             check(it.moveToFirst()); it.getInt(0)
@@ -185,20 +163,11 @@ class AndroidFileEditsTest {
     fun editingOneSongRefreshesThatFileWithoutRescanningTheWholeDevice() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${context.packageName} $permission")).use { it.readBytes() }
+        instrumentation.grantAudioPermission()
         val resolver = context.contentResolver
         val id = UUID.randomUUID().toString()
-        val bytes = instrumentation.context.assets.open("fixture.flac").use { it.readBytes() }
         fun insert(name: String): android.net.Uri {
-            val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-                put(MediaStore.Audio.Media.DISPLAY_NAME, name)
-                put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nevumi-targeted-$id")
-                put(MediaStore.Audio.Media.IS_PENDING, 1)
-            }))
-            requireNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+            val uri = instrumentation.addDeviceSong("fixture.flac", "Music/Nevumi-targeted-$id", name)
             return uri
         }
         val edited = insert("edited.flac")
@@ -225,19 +194,11 @@ class AndroidFileEditsTest {
     fun deviceMusicCanBeRenamedAndRestoredWithoutChangingItsUriOrFavorite() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${context.packageName} $permission")).use { it.readBytes() }
+        instrumentation.grantAudioPermission()
         val resolver = context.contentResolver
         val id = UUID.randomUUID().toString()
         val bytes = instrumentation.context.assets.open("fixture.flac").use { it.readBytes() }
-        val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "fixture.flac")
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nevumi-rename-$id")
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-        }))
-        requireNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
-        resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+        val uri = instrumentation.addDeviceSong("fixture.flac", "Music/Nevumi-rename-$id")
         val database = "rename-$id.db"
         var store = openMusicStore(context, database)
         val backups = File(context.filesDir, "rename-$id")
@@ -266,22 +227,14 @@ class AndroidFileEditsTest {
     fun deviceMusicTagsAreWrittenToTheActualFileAndCanBeUndone() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${context.packageName} $permission")).use { it.readBytes() }
+        instrumentation.grantAudioPermission()
         val resolver = context.contentResolver
         val id = UUID.randomUUID().toString()
         val originals = listOf("fixture.flac", "fixture.mp3", "fixture.wav").associateWith { name ->
             instrumentation.context.assets.open(name).use { it.readBytes() }
         }
         val uris = originals.map { (name, bytes) ->
-            val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-                put(MediaStore.Audio.Media.DISPLAY_NAME, name)
-                put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nevumi-edits-$id")
-                put(MediaStore.Audio.Media.IS_PENDING, 1)
-            }))
-            requireNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+            val uri = instrumentation.addDeviceSong(name, "Music/Nevumi-edits-$id")
             name to uri
         }
         val database = "file-edits-$id.db"

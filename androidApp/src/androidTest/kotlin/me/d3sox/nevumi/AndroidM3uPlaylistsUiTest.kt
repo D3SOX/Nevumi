@@ -27,11 +27,7 @@ class AndroidM3uPlaylistsUiTest {
         val app = instrumentation.targetContext.applicationContext as MusicApplication
         val resolver = app.contentResolver
         val id = UUID.randomUUID().toString()
-        val song = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "fixture.flac")
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nevumi-m3u-$id")
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-        }))
+        val song = instrumentation.addDeviceSong("fixture.flac", "Music/Nevumi-m3u-$id")
         val folder = "Nevumi-m3u-$id"
         val name = "Evening-$id"
         val exported = "Exported-$id"
@@ -90,8 +86,6 @@ class AndroidM3uPlaylistsUiTest {
             clickPickerItem(filename)
         }
         try {
-            instrumentation.context.assets.open("fixture.flac").use { input -> requireNotNull(resolver.openOutputStream(song)).use { input.copyTo(it) } }
-            resolver.update(song, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
             requireNotNull(resolver.openOutputStream(document)).bufferedWriter().use {
                 it.write("#EXTM3U\nMusic/$folder/fixture.flac\n$song\n")
             }
@@ -129,8 +123,7 @@ class AndroidM3uPlaylistsUiTest {
             }
         } finally {
             resolver.delete(song, null, null); resolver.delete(document, null, null)
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-                "rm -f /sdcard/Download/$folder/$exported.m3u8")).use { it.readBytes() }
+            instrumentation.shell("rm -f /sdcard/Download/$folder/$exported.m3u8")
         }
     }
 }

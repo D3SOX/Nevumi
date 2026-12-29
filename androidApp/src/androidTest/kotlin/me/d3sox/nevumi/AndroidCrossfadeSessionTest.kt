@@ -12,8 +12,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.Assert.*
-import java.io.File
-import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class AndroidCrossfadeSessionTest {
@@ -21,8 +19,7 @@ class AndroidCrossfadeSessionTest {
     fun theMediaSessionReportsBothAudibleTracksAndPausesThemTogether() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val file = File(context.cacheDir, "session-crossfade-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val file = instrumentation.fixtureFile("fixture.flac")
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 (context.applicationContext as MusicApplication).controller.reload().join()

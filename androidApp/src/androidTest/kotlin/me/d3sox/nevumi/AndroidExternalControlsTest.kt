@@ -14,7 +14,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class AndroidExternalControlsTest {
@@ -23,8 +22,7 @@ class AndroidExternalControlsTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
         val player = app.controller
-        val audio = File(app.filesDir, "external-controls.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> audio.outputStream().use { input.copyTo(it) } }
+        val audio = instrumentation.fixtureFile("fixture.flac")
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 withTimeout(10_000) { player.state.first { it.started } }

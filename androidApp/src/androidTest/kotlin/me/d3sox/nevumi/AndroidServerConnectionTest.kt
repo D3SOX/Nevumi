@@ -11,12 +11,13 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class AndroidServerConnectionTest {
     @Test
-    fun theServerPasswordSurvivesRestartUsingAndroidKeystore() = runBlocking {
+    fun theServerPasswordSurvivesRestartUsingAndroidKeystoreUntilDisconnecting() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val id = UUID.randomUUID().toString()
         val name = "server-$id.db"
@@ -29,9 +30,13 @@ class AndroidServerConnectionTest {
             store.close()
             val restored = openMusicStore(context, name)
             try {
-                val client = NavidromeConnection(restored, http, AndroidCredentialVault(context, "test.$id")).client()
+                val connection = NavidromeConnection(restored, http, AndroidCredentialVault(context, "test.$id"))
+                val client = connection.client()
                 assertEquals(setOf("Northern Light", "Long Way Home", "Night Walk"),
                     client?.songs()?.map { it.metadata.title }?.toSet())
+                connection.disconnect()
+                assertNull(connection.client())
+                assertNull("Disconnecting deletes the saved password", AndroidCredentialVault(context, "test.$id").read("navidrome"))
             } finally { restored.close() }
         } finally { store.close(); vault.delete("navidrome"); http.close(); context.deleteDatabase(name) }
     }

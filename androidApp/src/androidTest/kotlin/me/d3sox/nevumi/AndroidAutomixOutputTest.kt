@@ -55,7 +55,7 @@ class AndroidAutomixOutputTest {
 
     @Test
     fun aTempoThatGlidesLeavesNoClicks() = runBlocking {
-        val file = File(context.cacheDir, "bass.wav").apply { writeBass(this, seconds = 8) }
+        val file = File(context.cacheDir, "bass.wav").apply { writeBass(seconds = 8) }
         try {
             val sound = play(file) { engine, parts ->
                 // Filters that start over with each change would click as well.
@@ -114,14 +114,7 @@ class AndroidAutomixOutputTest {
      * A low tone at nine tenths of full scale, in which every wrong sample stands out. Media3 reads the file in tenths of a second,
      * which are no whole periods of 57 Hz, so the changes of tempo do not all fall where the tone is silent.
      */
-    private fun writeBass(file: File, seconds: Int) {
-        val frames = 44_100 * seconds
-        val wave = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN)
-        wave.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
-            .putInt(44_100).putInt(88_200).putShort(2).putShort(16).put("data".toByteArray()).putInt(frames * 2)
-        repeat(frames) { wave.putShort((29_490 * sin(2 * PI * 57 * it / 44_100)).toInt().toShort()) }
-        file.writeBytes(wave.array())
-    }
+    private fun File.writeBass(seconds: Int) = writeWav(44_100, seconds) { frame, _ -> 29_490 * sin(2 * PI * 57 * frame / 44_100) }
 
     private companion object { const val FRAME_MS = 1_152 / 44.1 }
 }
