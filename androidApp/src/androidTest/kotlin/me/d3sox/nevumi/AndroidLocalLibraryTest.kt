@@ -1,9 +1,6 @@
 package me.d3sox.nevumi
 
-import android.Manifest
 import android.content.ContentValues
-import android.os.Build
-import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -23,17 +20,9 @@ class AndroidLocalLibraryTest {
         val context = instrumentation.targetContext
         val resolver = context.contentResolver
         val name = "modified-${UUID.randomUUID()}"
-        val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "$name.flac")
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nevumi-$name")
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-        }))
+        val uri = instrumentation.addDeviceSong("fixture.flac", "Music/Nevumi-$name", "$name.flac")
         val store = openMusicStore(context, "$name.db")
         try {
-            instrumentation.context.assets.open("fixture.flac").use { input ->
-                requireNotNull(resolver.openOutputStream(uri)).use { input.copyTo(it) }
-            }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
             val audio = requireNotNull(resolver.query(uri, arrayOf(MediaStore.Audio.Media.DATA), null, null, null)).use {
                 check(it.moveToFirst()); java.io.File(it.getString(0))
             }
@@ -52,9 +41,7 @@ class AndroidLocalLibraryTest {
     fun deviceMusicImportsValidFilesAndReconcilesDeletedSongsWithoutLosingFavorites() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${context.packageName} $permission")).use { it.readBytes() }
+        instrumentation.grantAudioPermission()
         val id = UUID.randomUUID().toString()
         val resolver = context.contentResolver
         val files = listOf("corrupt.flac", "fixture.flac", "fixture.mp3", "fixture.wav").map { asset ->
@@ -112,9 +99,7 @@ class AndroidLocalLibraryTest {
     fun cachedDeviceIndexNeedsNoRescanUntilMediaOrFolderRulesChange() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${context.packageName} $permission")).use { it.readBytes() }
+        instrumentation.grantAudioPermission()
         instrumentation.awaitMediaStoreIdle()
         val name = "checkpoint-${UUID.randomUUID()}.db"
         var store = openMusicStore(context, name)
@@ -124,15 +109,7 @@ class AndroidLocalLibraryTest {
             store.close(); store = openMusicStore(context, name)
             var scanner = AndroidLocalSources(context, MusicLibrary(store))
             assertEquals(emptyList<String>(), scanner.pendingRefreshLocations())
-            uri = requireNotNull(context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-                put(MediaStore.Audio.Media.DISPLAY_NAME, "checkpoint.flac")
-                put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nevumi-checkpoint")
-                put(MediaStore.Audio.Media.IS_PENDING, 1)
-            }))
-            instrumentation.context.assets.open("fixture.flac").use { input ->
-                requireNotNull(context.contentResolver.openOutputStream(uri)).use { input.copyTo(it) }
-            }
-            context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+            uri = instrumentation.addDeviceSong("fixture.flac", "Music/Nevumi-checkpoint", "checkpoint.flac")
             assertEquals(listOf("device"), scanner.pendingRefreshLocations())
             instrumentation.awaitMediaStoreIdle()
             scanner.scan("device")

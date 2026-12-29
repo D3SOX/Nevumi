@@ -1,10 +1,7 @@
 package me.d3sox.nevumi
 
-import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
-import android.os.Build
-import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,24 +22,14 @@ class AndroidOpenedSongsTest {
     fun anOpenedSongIsIndexedUnderItsMediaStoreEntryAndStaysAvailableInAnExcludedFolder() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${context.packageName} $permission")).use { it.readBytes() }
+        instrumentation.grantAudioPermission()
         val id = UUID.randomUUID().toString()
         val folder = "Music/Nevumi-opened-$id"
         val resolver = context.contentResolver
-        val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "opened-$id.flac")
-            put(MediaStore.Audio.Media.RELATIVE_PATH, folder)
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-        }))
+        val uri = instrumentation.addDeviceSong("fixture.flac", folder, "opened-$id.flac")
         val name = "opened-$id.db"
         val store = openMusicStore(context, name)
         try {
-            instrumentation.context.assets.open("fixture.flac").use { input ->
-                requireNotNull(resolver.openOutputStream(uri)).use { input.copyTo(it) }
-            }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
             val library = MusicLibrary(store)
             MusicPreferences(store).update { it.copy(excludeFolders = listOf(folder)) }
             val sources = AndroidLocalSources(context, library)
@@ -67,9 +54,7 @@ class AndroidOpenedSongsTest {
     fun aSongSharedThroughAnotherAppsProviderIsMatchedByItsContents() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${context.packageName} $permission")).use { it.readBytes() }
+        instrumentation.grantAudioPermission()
         val id = UUID.randomUUID().toString()
         val song = "shared-$id.wav"
         val resolver = context.contentResolver

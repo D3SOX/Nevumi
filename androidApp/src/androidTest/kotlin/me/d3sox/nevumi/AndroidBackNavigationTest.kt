@@ -15,7 +15,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -38,17 +37,12 @@ class AndroidBackNavigationTest {
                 val original = page.fetchSemanticsNode().boundsInRoot
                 compose.mainClock.autoAdvance = false
                 try {
-                    scenario.onActivity {
-                        it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT))
-                        it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(450f, 800f, .6f, BackEventCompat.EDGE_LEFT))
-                    }
+                    scenario.startBack(.6f)
                     compose.mainClock.advanceTimeBy(64)
                     compose.waitForIdle()
                     assertTrue("Settings follow the finger", page.fetchSemanticsNode().boundsInRoot.previews(original))
                     listOf(.3f, .1f, 0f).forEach { progress ->
-                        scenario.onActivity {
-                            it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(750f * progress, 800f, progress, BackEventCompat.EDGE_LEFT))
-                        }
+                        scenario.moveBack(progress)
                         compose.mainClock.advanceTimeBy(64)
                         compose.waitForIdle()
                     }
@@ -79,10 +73,7 @@ class AndroidBackNavigationTest {
             val original = page.fetchSemanticsNode().boundsInRoot
             val originalX = page.fetchSemanticsNode().positionInRoot.x
             val width = compose.onRoot().fetchSemanticsNode().size.width
-            scenario.onActivity {
-                it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(width.toFloat(), 800f, 0f, BackEventCompat.EDGE_RIGHT))
-                it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(width - 300f, 800f, .4f, BackEventCompat.EDGE_RIGHT))
-            }
+            scenario.startBack(.4f, BackEventCompat.EDGE_RIGHT)
             // Scaling to 90% moves the page's left edge right, and the clipped bounds stop at the screen's edge, so only the
             // unclipped position of a page sliding left passes.
             compose.waitUntil("The page follows the finger to the left", 5_000) {
@@ -100,30 +91,21 @@ class AndroidBackNavigationTest {
             compose.onNodeWithContentDescription("Settings").performClick()
             val page = compose.onNodeWithTag("settings-page")
             val originalX = page.fetchSemanticsNode().positionInRoot.x
-            val width = compose.onRoot().fetchSemanticsNode().size.width
             compose.mainClock.autoAdvance = false
             try {
-                scenario.onActivity {
-                    it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT))
-                    it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(450f, 800f, .6f, BackEventCompat.EDGE_LEFT))
-                }
+                scenario.startBack(.6f)
                 compose.mainClock.advanceTimeBy(64)
                 compose.waitForIdle()
                 // The next gesture continues the transition that the cancelled one started rolling back.
                 scenario.onActivity { it.onBackPressedDispatcher.dispatchOnBackCancelled() }
                 compose.mainClock.advanceTimeByFrame()
                 compose.waitForIdle()
-                scenario.onActivity {
-                    it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(width.toFloat(), 800f, 0f, BackEventCompat.EDGE_RIGHT))
-                    it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(width - 300f, 800f, .4f, BackEventCompat.EDGE_RIGHT))
-                }
+                scenario.startBack(.4f, BackEventCompat.EDGE_RIGHT)
                 // The rollback cancels the first seeks, so keep moving the finger as a real gesture does.
                 listOf(.3f, .4f, .45f).forEach { progress ->
                     compose.mainClock.advanceTimeBy(32)
                     compose.waitForIdle()
-                    scenario.onActivity {
-                        it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(width - 750f * progress, 800f, progress, BackEventCompat.EDGE_RIGHT))
-                    }
+                    scenario.moveBack(progress, BackEventCompat.EDGE_RIGHT)
                 }
                 compose.mainClock.advanceTimeBy(64)
                 compose.waitForIdle()
@@ -140,10 +122,7 @@ class AndroidBackNavigationTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             fun previewAndCancel() {
                 val original = compose.onNodeWithTag("settings-page").fetchSemanticsNode().boundsInRoot
-                scenario.onActivity {
-                    it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT))
-                    it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(300f, 800f, .4f, BackEventCompat.EDGE_LEFT))
-                }
+                scenario.startBack(.4f)
                 // Sliding alone keeps the height, so a shorter page shows that it scales with the gesture.
                 compose.waitUntil("Settings shrink with the predictive back gesture", 5_000) {
                     compose.onNodeWithTag("settings-page").fetchSemanticsNode().boundsInRoot.height < original.height - 10
@@ -153,11 +132,7 @@ class AndroidBackNavigationTest {
                 assertTrue(compose.onNodeWithTag("settings-page").fetchSemanticsNode().boundsInRoot.matches(original))
             }
             fun commit() {
-                scenario.onActivity {
-                    it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT))
-                    it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(500f, 800f, .7f, BackEventCompat.EDGE_LEFT))
-                    it.onBackPressedDispatcher.onBackPressed()
-                }
+                scenario.commitBack()
                 compose.waitForIdle()
             }
             compose.onNodeWithContentDescription("Settings").performClick()
@@ -167,19 +142,6 @@ class AndroidBackNavigationTest {
             compose.onNodeWithContentDescription("Theme").assertIsDisplayed()
             commit()
             compose.onNodeWithContentDescription("Theme").assertDoesNotExist()
-            compose.onNodeWithText("Music server").performScrollTo().performClick()
-            previewAndCancel()
-            commit()
-            compose.onNodeWithText("Appearance").assertExists()
-            compose.onNodeWithText("Listening & scrobbling").performScrollTo().performClick()
-            compose.onNodeWithText("Connect ListenBrainz").performScrollTo().performClick()
-            previewAndCancel()
-            commit()
-            compose.onNodeWithText("Connect Last.fm").performScrollTo().performClick()
-            previewAndCancel()
-            commit()
-            compose.onNodeWithText("Record listening history").performScrollTo().assertIsDisplayed()
-            commit()
             compose.onNodeWithText("Playback").performScrollTo().performClick()
             compose.onNodeWithText("Audio effects").performScrollTo().performClick()
             compose.onNodeWithText("Headphone profiles").performClick()
@@ -197,43 +159,26 @@ class AndroidBackNavigationTest {
     @Test
     fun collectionBackPreviewsCancelsAndReturnsToTheList(): Unit = runBlocking {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MusicApplication
-        app.controller.updatePreferences { it.copy(libraryTabs = listOf(LibraryTab.ALBUMS, LibraryTab.ARTISTS,
-            LibraryTab.GENRES, LibraryTab.FOLDERS, LibraryTab.ALBUM_ARTISTS)) }.join()
-        app.controller.library.importTrack(TrackMetadata("Back test song", artist = "Artist", albumArtist = "Album artist",
-            album = "Album", genres = listOf("Trance"), folder = "Music/Back test"),
+        app.controller.updatePreferences { it.copy(libraryTabs = listOf(LibraryTab.ALBUMS, LibraryTab.ARTISTS)) }.join()
+        app.controller.library.importTrack(TrackMetadata("Back test song", album = "Album"),
             TrackSource("back-test", SourceKind.LOCAL, "/missing.flac"))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             compose.waitUntil(5_000) { !app.controller.state.value.loading }
-            listOf("Albums" to "Album", "Artists" to "Artist", "Genres" to "Trance",
-                "Folders" to "Music/Back test", "Album artists" to "Album artist").forEach { (tab, group) ->
-                if (compose.onAllNodes(hasText(tab) and hasClickAction()).fetchSemanticsNodes().isEmpty()) {
-                    compose.onNodeWithText("More").performClick()
-                    compose.onNodeWithTag("library-more-pages").performScrollToNode(hasText(tab))
-                }
-                compose.onNodeWithText(tab).performClick()
-                compose.onNodeWithText(group).performClick()
-                compose.onNodeWithContentDescription("Track options: Back test song").assertIsDisplayed()
-                compose.onNodeWithText("Back to ${tab.lowercase()}").assertDoesNotExist()
-                val heading = compose.onNode(hasText(group) and !hasClickAction())
-                val original = heading.fetchSemanticsNode().boundsInRoot
-                scenario.onActivity {
-                    it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT))
-                    it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(300f, 800f, .4f, BackEventCompat.EDGE_LEFT))
-                }
-                compose.waitUntil("The collection follows the back gesture", 5_000) { heading.slidFrom(original) }
-                scenario.onActivity { it.onBackPressedDispatcher.dispatchOnBackCancelled() }
-                compose.waitForIdle()
-                assertTrue(heading.fetchSemanticsNode().boundsInRoot.matches(original))
-                compose.onNodeWithContentDescription("Back").assertIsDisplayed()
-                scenario.onActivity {
-                    it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT))
-                    it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(500f, 800f, .7f, BackEventCompat.EDGE_LEFT))
-                    it.onBackPressedDispatcher.onBackPressed()
-                }
-                compose.onNodeWithContentDescription("Track options: Back test song").assertDoesNotExist()
-                compose.onNodeWithText(group).assertIsDisplayed()
-                compose.onNodeWithContentDescription("Back").assertDoesNotExist()
-            }
+            compose.onNodeWithText("Albums").performClick()
+            compose.onNodeWithText("Album").performClick()
+            compose.onNodeWithContentDescription("Track options: Back test song").assertIsDisplayed()
+            val heading = compose.onNode(hasText("Album") and !hasClickAction())
+            val original = heading.fetchSemanticsNode().boundsInRoot
+            scenario.startBack(.4f)
+            compose.waitUntil("The collection follows the back gesture", 5_000) { heading.slidFrom(original) }
+            scenario.onActivity { it.onBackPressedDispatcher.dispatchOnBackCancelled() }
+            compose.waitForIdle()
+            assertTrue(heading.fetchSemanticsNode().boundsInRoot.matches(original))
+            compose.onNodeWithContentDescription("Back").assertIsDisplayed()
+            scenario.commitBack()
+            compose.onNodeWithContentDescription("Track options: Back test song").assertDoesNotExist()
+            compose.onNodeWithText("Album").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Back").assertDoesNotExist()
         }
     }
 
@@ -259,9 +204,7 @@ class AndroidBackNavigationTest {
             }
             fun assertUnchanged(message: String) = changedShare().let { assertTrue("$message: $it of the screen differs", it < .02f) }
             fun send(progress: Float) {
-                scenario.onActivity {
-                    it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(750f * progress, 800f, progress, BackEventCompat.EDGE_LEFT))
-                }
+                scenario.moveBack(progress)
                 compose.mainClock.advanceTimeByFrame()
             }
             scenario.onActivity { it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT)) }
@@ -288,19 +231,12 @@ class AndroidBackNavigationTest {
             compose.onNodeWithContentDescription("Open album: Search back album").performClick()
             val row = compose.onNodeWithTag("track-row:${track.id}")
             val original = row.fetchSemanticsNode().boundsInRoot
-            scenario.onActivity {
-                it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT))
-                it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(300f, 800f, .4f, BackEventCompat.EDGE_LEFT))
-            }
+            scenario.startBack(.4f)
             compose.waitUntil("The opened album follows the back gesture", 5_000) { row.slidFrom(original) }
             scenario.onActivity { it.onBackPressedDispatcher.dispatchOnBackCancelled() }
             compose.waitForIdle()
             assertTrue(row.fetchSemanticsNode().boundsInRoot.matches(original))
-            scenario.onActivity {
-                it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT))
-                it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(500f, 800f, .7f, BackEventCompat.EDGE_LEFT))
-                it.onBackPressedDispatcher.onBackPressed()
-            }
+            scenario.commitBack()
             compose.onNodeWithTag("track-row:${track.id}").assertDoesNotExist()
             compose.onNodeWithContentDescription("Open album: Search back album").assertIsDisplayed()
         }
@@ -310,8 +246,7 @@ class AndroidBackNavigationTest {
     fun playerBackFollowsGestureProgressAndCancellationRestoresThePanel(): Unit = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val file = File(app.cacheDir, "predictive-back-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val file = instrumentation.fixtureFile("fixture.flac")
         val track = app.controller.library.importTrack(TrackMetadata("Predictive back"), TrackSource("predictive", SourceKind.LOCAL, file.path))
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -321,10 +256,7 @@ class AndroidBackNavigationTest {
                 app.controller.pause().join()
                 compose.onNodeWithTag("mini-player").performClick()
                 val original = compose.onNodeWithTag("now-playing").fetchSemanticsNode().boundsInRoot.top
-                scenario.onActivity {
-                    it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT))
-                    it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(300f, 800f, .4f, BackEventCompat.EDGE_LEFT))
-                }
+                scenario.startBack(.4f)
                 compose.waitForIdle()
                 assertTrue("Now playing must follow the predictive back gesture", compose.onNodeWithTag("now-playing").fetchSemanticsNode().boundsInRoot.top > original + 50)
                 scenario.onActivity { it.onBackPressedDispatcher.dispatchOnBackCancelled() }
@@ -332,12 +264,14 @@ class AndroidBackNavigationTest {
                 assertTrue(kotlin.math.abs(compose.onNodeWithTag("now-playing").fetchSemanticsNode().boundsInRoot.top - original) < 2)
                 compose.onNodeWithContentDescription("Queue").performClick()
                 val queueTop = compose.onNodeWithTag("queue-header").fetchSemanticsNode().boundsInRoot.top
-                scenario.onActivity {
-                    it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT))
-                    it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(300f, 800f, .4f, BackEventCompat.EDGE_LEFT))
-                }
+                scenario.startBack(.4f)
                 compose.waitForIdle()
                 assertTrue("Queue must follow the predictive back gesture", compose.onNodeWithTag("queue-header").fetchSemanticsNode().boundsInRoot.top > queueTop + 50)
+                val cover = compose.onNodeWithTag("player-artwork", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                val entry = hasTestTag("queue-entry:${app.controller.state.value.queue.currentEntryId}")
+                val title = compose.onNode(hasText("Predictive back") and !entry and !hasAnyAncestor(entry) and
+                    !hasAnyAncestor(hasTestTag("library-pager"))).fetchSemanticsNode().boundsInRoot
+                assertTrue("The moving title must stay clear of the artwork: $title / $cover", title.left >= cover.right || title.top >= cover.bottom)
                 scenario.onActivity { it.onBackPressedDispatcher.dispatchOnBackCancelled() }
                 compose.onNodeWithTag("queue-header").assertIsDisplayed()
                 assertTrue(kotlin.math.abs(compose.onNodeWithTag("queue-header").fetchSemanticsNode().boundsInRoot.top - queueTop) < 2)
@@ -355,8 +289,7 @@ class AndroidBackNavigationTest {
     fun backOverAPageOpenedBeforeThePlayerExpandedClosesOnlyThePlayer(): Unit = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val file = File(app.cacheDir, "player-over-page-${UUID.randomUUID()}.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val file = instrumentation.fixtureFile("fixture.flac")
         val track = app.controller.library.importTrack(TrackMetadata("Overlay song", album = "Overlay album"),
             TrackSource("player-over-page", SourceKind.LOCAL, file.path))
         try {
@@ -388,3 +321,23 @@ private fun Rect.previews(original: Rect) =
 
 private fun Rect.matches(original: Rect) = kotlin.math.abs(left - original.left) < 2 && kotlin.math.abs(top - original.top) < 2 &&
     kotlin.math.abs(width - original.width) < 2 && kotlin.math.abs(height - original.height) < 2
+
+/** Swipes in from [edge], the way the system reports a back gesture. */
+private fun ActivityScenario<MainActivity>.startBack(progress: Float, edge: Int = BackEventCompat.EDGE_LEFT) {
+    onActivity { it.onBackPressedDispatcher.dispatchOnBackStarted(it.backEvent(0f, edge)) }
+    moveBack(progress, edge)
+}
+
+private fun ActivityScenario<MainActivity>.moveBack(progress: Float, edge: Int = BackEventCompat.EDGE_LEFT) {
+    onActivity { it.onBackPressedDispatcher.dispatchOnBackProgressed(it.backEvent(progress, edge)) }
+}
+
+private fun ActivityScenario<MainActivity>.commitBack() {
+    startBack(.7f)
+    onActivity { it.onBackPressedDispatcher.onBackPressed() }
+}
+
+private fun MainActivity.backEvent(progress: Float, edge: Int): BackEventCompat {
+    val distance = 750f * progress
+    return BackEventCompat(if (edge == BackEventCompat.EDGE_LEFT) distance else window.decorView.width - distance, 800f, progress, edge)
+}

@@ -11,7 +11,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -20,8 +19,7 @@ class AndroidLocalFileMatchingTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
         val id = UUID.randomUUID().toString()
-        val file = File(app.cacheDir, "$id.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val file = instrumentation.fixtureFile("fixture.flac")
         val uri = requireNotNull(app.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, "nevumi-test-$id.flac")
             put(MediaStore.Audio.Media.MIME_TYPE, "audio/flac")

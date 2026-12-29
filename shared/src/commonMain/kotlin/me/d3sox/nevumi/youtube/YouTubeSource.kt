@@ -101,6 +101,8 @@ interface YouTubeSource {
     suspend fun browseMore(continuation: YouTubeContinuation): YouTubePage
     /** The best audio stream for downloading and playback; [fresh] skips a stream found earlier, such as one that expired. */
     suspend fun audio(videoId: String, fresh: Boolean = false): YouTubeAudio
+    /** Why the last search for [videoId]'s audio failed, since a player that opens [playbackLocation] only learns that it did. */
+    fun audioError(videoId: String): String? = null
     /** An address on this device that the player streams [videoId] from, finding its audio only when the player opens it. */
     fun playbackLocation(videoId: String): String
     /** Artwork of a search result, fetched from YouTube's image servers. */

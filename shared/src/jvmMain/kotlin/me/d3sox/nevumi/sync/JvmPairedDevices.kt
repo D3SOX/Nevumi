@@ -105,7 +105,8 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         var result: SyncResponse? = null
         val snapshot = playback?.let { library.songs(deviceId, it.queue.entries.map { entry -> entry.trackId }.toSet()) }
         connect(peer.host, peer.port, peer.certificateSha256) { socket ->
-            if (action == "prepare-playback") socket.soTimeout = MATCHING_TIMEOUT_MS
+            // The other device may read whole song files to identify the songs it receives or returns.
+            if (action == "prepare-playback" || action == "return-playback") socket.soTimeout = MATCHING_TIMEOUT_MS
             write(socket, SyncRequest(action = action, deviceId = requireNotNull(ownId), name = name,
                 listeningPort = requireNotNull(server).localPort, snapshot = snapshot, playback = playback, transferId = transferId,
                 positionMs = positionMs, playWhenReady = playWhenReady))
@@ -141,8 +142,11 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         val saved = store.read<Int>("sync:listening-port") ?: 0
         // Another program may hold the saved port after a restart; peers learn the new one on the next exchange.
         val listener = try { bound(saved) } catch (error: java.net.BindException) { if (saved == 0) throw error; bound(0) }
-        server = listener
-        store.put("sync:listening-port", "sync-settings", listener.localPort)
+        // Leaving the pairing page can cancel the write, which must not leave a port open that nobody answers.
+        try {
+            store.put("sync:listening-port", "sync-settings", listener.localPort)
+            server = listener
+        } finally { if (server == null) listener.close() }
         mutableState.update { it.copy(listeningPort = listener.localPort) }
         acceptor = scope.launch {
             while (isActive && !listener.isClosed) {

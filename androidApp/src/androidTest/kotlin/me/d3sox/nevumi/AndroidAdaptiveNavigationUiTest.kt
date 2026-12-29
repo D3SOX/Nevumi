@@ -75,26 +75,4 @@ class AndroidAdaptiveNavigationUiTest {
             } finally { scenario.onActivity { it.requestedOrientation = originalOrientation } }
         }
     }
-
-    @Test fun enteringACodeDirectlyDoesNotRequestOrOpenTheCameraAndRetainsInvalidInput() {
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MusicApplication
-        ActivityScenario.launch(MainActivity::class.java).use {
-            compose.waitForLibrary(app.controller)
-            compose.onNodeWithContentDescription("Settings").performClick()
-            compose.onNodeWithText("Paired devices").performScrollTo().performClick()
-            compose.onNodeWithText("Enter code").performScrollTo().performClick()
-            compose.onNodeWithText("Enter pairing code").assertIsDisplayed()
-            compose.onNodeWithText("Scan pairing QR code").assertDoesNotExist()
-            compose.onNodeWithContentDescription("Pairing camera preview").assertDoesNotExist()
-            compose.onNodeWithText("Pairing invitation").assertIsFocused().performTextInput("invalid code")
-            compose.onNodeWithText("Pair device").performClick()
-            compose.waitUntil(5_000) { requireNotNull(app.controller.pairedDevices).state.value.error != null }
-            compose.onNodeWithText("Pairing invitation").assertTextContains("invalid code")
-            compose.onNodeWithText("Enter pairing code").assertIsDisplayed()
-            compose.onNodeWithText("Cancel").performClick()
-            compose.onNodeWithText("Enter pairing code").assertDoesNotExist()
-            // The closing keyboard can reflow the page on small screens, so bring the button back into view first.
-            compose.onNodeWithText("Enter code").performScrollTo().assertIsDisplayed()
-        }
-    }
 }

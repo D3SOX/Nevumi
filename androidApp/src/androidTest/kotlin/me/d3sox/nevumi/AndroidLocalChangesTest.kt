@@ -1,10 +1,6 @@
 package me.d3sox.nevumi
 
-import android.Manifest
-import android.content.ContentValues
 import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -23,26 +19,12 @@ class AndroidLocalChangesTest {
     fun newDeviceMusicAppearsWithoutRefreshingOrMovingThePausedPlayhead() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+        instrumentation.grantAudioPermission()
         val controller = (context.applicationContext as MusicApplication).controller
         val resolver = context.contentResolver
         val folder = "Music/Nevumi-watch-${UUID.randomUUID()}"
         val created = mutableListOf<Uri>()
-        fun add(asset: String): Uri {
-            val values = ContentValues().apply {
-                put(MediaStore.Audio.Media.DISPLAY_NAME, asset)
-                put(MediaStore.Audio.Media.RELATIVE_PATH, folder)
-                put(MediaStore.Audio.Media.IS_PENDING, 1)
-            }
-            val uri = requireNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values))
-            created += uri
-            instrumentation.context.assets.open(asset).use { input ->
-                requireNotNull(resolver.openOutputStream(uri)).use { input.copyTo(it) }
-            }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
-            return uri
-        }
+        fun add(asset: String) = instrumentation.addDeviceSong(asset, folder).also { created += it }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         var phase = "seek paused song"
         try {

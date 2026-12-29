@@ -235,7 +235,8 @@ class AndroidSessionPlayer(private val context: Context, soundEdges: suspend (Pl
         PlayableTrack(requireNotNull(item.mediaMetadata.extras?.getString("trackId") ?: item.mediaId),
             requireNotNull(item.localConfiguration).uri.toString(), item.mediaMetadata.title?.toString().orEmpty(),
             item.mediaMetadata.artist?.toString().orEmpty(), item.mediaId, item.mediaMetadata.extras?.getString("sourceId"),
-            continuesAlbum = item.mediaMetadata.extras?.getBoolean("continuesAlbum") == true)
+            continuesAlbum = item.mediaMetadata.extras?.getBoolean("continuesAlbum") == true,
+            live = item.mediaMetadata.extras?.getBoolean("live") == true)
     }
     private suspend fun awaitSelection(entry: String, previousId: String?, request: Long,
         previousSource: String? = null, selectedSource: String? = null) = withTimeout(10_000) {

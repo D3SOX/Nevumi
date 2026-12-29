@@ -1,6 +1,7 @@
 package me.d3sox.nevumi.library
 
 import me.d3sox.nevumi.artwork.ArtworkLibrary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -8,6 +9,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.retryWhen
 import me.d3sox.nevumi.system.DesktopSystem
 import java.io.IOException
 import java.nio.file.FileSystems
@@ -33,9 +35,19 @@ class WatchingLocalFiles(private val library: MusicLibrary, artwork: ArtworkLibr
     /**
      * The folders to scan again: each one that had a music file or a subfolder change, emitted once its changes pause for
      * 300 ms (or after a second of steady writes). A cover, a sidecar or a partial download changes nothing in the library, so it
-     * is ignored, and an unrelated change no longer rescans every library folder.
+     * is ignored, and an unrelated change no longer rescans every library folder. While the system refuses to watch, such as when all
+     * of its watchers are in use, the folders are compared with the library now and then instead.
      */
-    override val changes: Flow<List<String>> = (if (DesktopSystem.current == DesktopSystem.LINUX) folderWatches else treeWatches).flowOn(Dispatchers.IO)
+    override val changes: Flow<List<String>> = (if (DesktopSystem.current == DesktopSystem.LINUX) folderWatches else treeWatches)
+        .retryWhen { error, _ ->
+            System.err.println("Watching for music changes failed: ${error.message}")
+            delay(RETRY_MS)
+            val changed = try { pendingRefreshLocations() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { emptyList() }
+            if (changed.isNotEmpty()) emit(changed)
+            true
+        }.flowOn(Dispatchers.IO)
 
     private val folderWatches: Flow<List<String>> get() = flow {
         FileSystems.getDefault().newWatchService().use { watcher ->
@@ -197,4 +209,6 @@ class WatchingLocalFiles(private val library: MusicLibrary, artwork: ArtworkLibr
             kept.apply { if (none { path.startsWith(it) }) add(path) }
         }.map { it.toString() }
     }
+
+    private companion object { const val RETRY_MS = 30_000L }
 }

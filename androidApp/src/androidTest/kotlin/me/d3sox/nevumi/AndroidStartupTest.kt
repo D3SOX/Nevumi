@@ -1,6 +1,5 @@
 package me.d3sox.nevumi
 
-import android.os.SystemClock
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -51,7 +50,6 @@ class AndroidStartupTest {
     @Test
     fun coldOpenShowsTheCachedArtistsPageWithoutASongsFrame() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MusicApplication
-        val started = SystemClock.elapsedRealtime()
         compose.mainClock.autoAdvance = false
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
@@ -70,7 +68,6 @@ class AndroidStartupTest {
                     }
                 }
                 assertNotNull("Cached library must become visible", firstLibraryFrame)
-                println("STARTUP_CACHE_VISIBLE_MS=${SystemClock.elapsedRealtime() - started}")
                 assertEquals(600, app.controller.state.value.tracks.size)
                 compose.mainClock.autoAdvance = true
                 compose.onNodeWithText("Albums").performClick()

@@ -21,7 +21,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
@@ -35,14 +34,10 @@ class AndroidPlaybackSettingsTest {
     /** A 48 kHz mono WAV: a second of tone, five of silence and another second of tone. */
     private fun gapFile(): File {
         val file = File(context.cacheDir, "gap-${UUID.randomUUID()}.wav")
-        val parts = listOf(440 to 1, 0 to 5, 660 to 1)
-        val frames = parts.sumOf { it.second } * 48_000
-        val wav = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN)
-        wav.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVEfmt ".toByteArray())
-            .putInt(16).putShort(1).putShort(1).putInt(48_000).putInt(96_000).putShort(2).putShort(16)
-            .put("data".toByteArray()).putInt(frames * 2)
-        for ((frequency, seconds) in parts) repeat(seconds * 48_000) { wav.putShort((sin(2 * PI * frequency * it / 48_000) * 6_000).toInt().toShort()) }
-        file.writeBytes(wav.array())
+        file.writeWav(48_000, 7) { frame, _ ->
+            val frequency = when (frame / 48_000) { 0 -> 440; 6 -> 660; else -> 0 }
+            sin(2 * PI * frequency * frame / 48_000) * 6_000
+        }
         return file
     }
 

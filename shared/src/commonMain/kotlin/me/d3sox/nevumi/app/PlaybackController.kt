@@ -222,8 +222,8 @@ class PlaybackController internal constructor(private val context: ControllerCon
                 val preferences = context.state.value.preferences
                 listeningHistory?.record(playback, enabled = preferences.recordListeningHistory, scrobbling = preferences)
                 scrobbling?.onPlayback(playback)
-                context.update { it.copy(playback = playback, queue = snapshot,
-                    error = if (playback.error != null && !recovered) playback.error else it.error) }
+                val error = if (playback.error != null && !recovered) youTubeError(playback) ?: playback.error else null
+                context.update { it.copy(playback = playback, queue = snapshot, error = error ?: it.error) }
                 // The song the sleep timer waited for has ended. Waiting at the start of the next song, a later play continues the queue.
                 if (context.state.value.sleepAfterSong && playback.ended && previous?.ended != true) {
                     // Paused first, so the engine does not move on by itself once it may again.
@@ -242,6 +242,10 @@ class PlaybackController internal constructor(private val context: ControllerCon
             }
         } }
     }
+
+    /** YouTube's own reason why its song cannot play; the player only knows that the stream did not open. */
+    private suspend fun youTubeError(playback: PlaybackStatus): String? = playback.trackId?.let { library.findTrack(it) }?.sources
+        ?.firstOrNull { it.id == playback.sourceId && it.kind == SourceKind.YOUTUBE }?.let { youTube?.audioError(it.location) }
 
     fun play() = requestPlayback(true)
     fun pause() = requestPlayback(false)

@@ -12,7 +12,6 @@ import me.d3sox.nevumi.library.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 
 class AndroidPlayerResumeUiTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -21,8 +20,7 @@ class AndroidPlayerResumeUiTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
         val controller = app.controller
-        val audio = File(app.cacheDir, "resume-fixture.flac")
-        instrumentation.context.assets.open("fixture.flac").use { input -> audio.outputStream().use { input.copyTo(it) } }
+        val audio = instrumentation.fixtureFile("fixture.flac")
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.waitForLibrary(controller)

@@ -25,8 +25,7 @@ class AndroidMilkDropUiTest {
     @Test fun presetsCanBeSelectedAndTheVisualizerStopsInTheBackgroundAndWhenClosed() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val file = File(app.filesDir, "milkdrop-ui.wav")
-        instrumentation.context.assets.open("fixture.wav").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val file = instrumentation.fixtureFile("fixture.wav")
         val track = runBlocking {
             app.controller.updatePreferences { it.copy(precomputeWaveforms = false,
                 milkDrop = me.d3sox.nevumi.visualizer.MilkDropSettings()) }.join()
@@ -76,22 +75,9 @@ class AndroidMilkDropUiTest {
                 }
                 preset.performClick()
                 waitForText("Flexi + Rovastar - postcard from Fractopia")
-                compose.waitForIdle()
-                requireNotNull(instrumentation.uiAutomation.takeScreenshot()).let { bitmap ->
-                    val values = android.content.ContentValues().apply {
-                        put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "milkdrop-ui-${android.os.Build.VERSION.SDK_INT}.png")
-                        put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
-                        put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/NevumiTests")
-                    }
-                    val uri = requireNotNull(app.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
-                    requireNotNull(app.contentResolver.openOutputStream(uri)).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                    bitmap.recycle()
-                }
-                fun shell(command: String) = android.os.ParcelFileDescriptor.AutoCloseInputStream(
-                    instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
-                shell("input keyevent 3")
+                instrumentation.shell("input keyevent 3")
                 compose.waitUntil(15_000) { !VisualizerPcm.enabled }
-                shell("am start --user 0 -W --activity-single-top --activity-clear-top -n me.d3sox.nevumi/.MainActivity")
+                instrumentation.shell("am start --user 0 -W --activity-single-top --activity-clear-top -n me.d3sox.nevumi/.MainActivity")
                 compose.waitUntil(15_000) { VisualizerPcm.enabled }
                 compose.waitForIdle()
                 compose.onNodeWithContentDescription("MilkDrop visualization").assertIsDisplayed()
@@ -123,8 +109,7 @@ class AndroidMilkDropUiTest {
     @Test fun theVisualizerCanAnimateBehindTheNowPlayingScreenOnlyWhileItIsVisible() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MusicApplication
-        val file = File(app.filesDir, "milkdrop-background.wav")
-        instrumentation.context.assets.open("fixture.wav").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val file = instrumentation.fixtureFile("fixture.wav")
         val preset = runBlocking { milkDropLibrary(File(app.filesDir, "milkdrop")) }.presets
             .single { it.name == "Flexi + Rovastar - postcard from Fractopia" }
         val track = runBlocking {
@@ -133,8 +118,6 @@ class AndroidMilkDropUiTest {
             app.controller.library.importTrack(TrackMetadata("MilkDrop background", artist = "Nevumi", durationMs = 2000),
                 TrackSource("milkdrop:background", SourceKind.LOCAL, file.toURI().toString())).also { app.controller.reload().join() }
         }
-        fun shell(command: String) = android.os.ParcelFileDescriptor.AutoCloseInputStream(
-            instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.waitForLibrary(app.controller)
@@ -165,9 +148,9 @@ class AndroidMilkDropUiTest {
                     assertEquals("Full dimming must hide the background", 1, pixels.distinct().size)
                     dimmed.recycle()
                 }
-                shell("input keyevent 3")
+                instrumentation.shell("input keyevent 3")
                 compose.waitUntil(15_000) { !VisualizerPcm.enabled }
-                shell("am start --user 0 -W --activity-single-top --activity-clear-top -n me.d3sox.nevumi/.MainActivity")
+                instrumentation.shell("am start --user 0 -W --activity-single-top --activity-clear-top -n me.d3sox.nevumi/.MainActivity")
                 compose.waitUntil(15_000) { VisualizerPcm.enabled }
                 compose.onNodeWithContentDescription("Collapse").performClick()
                 compose.waitUntil(15_000) { !VisualizerPcm.enabled }
