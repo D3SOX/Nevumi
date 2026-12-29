@@ -1,5 +1,7 @@
 package me.d3sox.nevumi.ui
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,25 +18,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.playback.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.remove
-import me.d3sox.nevumi.resources.settings_autoeq_catalog
-import me.d3sox.nevumi.resources.settings_autoeq_download_catalog
-import me.d3sox.nevumi.resources.settings_autoeq_license
-import me.d3sox.nevumi.resources.settings_autoeq_no_matches
-import me.d3sox.nevumi.resources.settings_autoeq_privacy
-import me.d3sox.nevumi.resources.settings_catalog_profile_action
-import me.d3sox.nevumi.resources.settings_could_not_load_equalizer_profile
-import me.d3sox.nevumi.resources.settings_download_profile
-import me.d3sox.nevumi.resources.settings_headphone_profiles
-import me.d3sox.nevumi.resources.settings_import_profile
-import me.d3sox.nevumi.resources.settings_refresh_catalog
-import me.d3sox.nevumi.resources.settings_remove_saved_profile_named
-import me.d3sox.nevumi.resources.settings_saved_profiles
-import me.d3sox.nevumi.resources.settings_search_headphones
-import me.d3sox.nevumi.resources.settings_use_profile
-import me.d3sox.nevumi.resources.settings_use_saved_profile
-import me.d3sox.nevumi.resources.settings_use_saved_profile_named
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -44,16 +28,13 @@ internal fun AutoEqScreen(profiles: AutoEqProfiles, controller: MusicController,
     val files = LocalEqualizerFiles.current
     var query by remember { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
-    var catalog by remember { mutableStateOf(emptyList<AutoEqCatalogEntry>()) }
+    var entries by remember { mutableStateOf(emptyList<AutoEqCatalogEntry>()) }
+    val catalog by produceState(emptyList<AutoEqCatalogEntry>(), entries, query) { value = withContext(Dispatchers.Default) { entries.matching(query) } }
     var saved by remember { mutableStateOf(emptyList<EqualizerProfile>()) }
     var working by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var license by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(query, revision) {
-        catalog = profiles.search(query)
-        saved = profiles.saved()
-    }
     fun action(catalogRefresh: Boolean = false, operation: suspend () -> Unit) {
         if (if (catalogRefresh) refreshing else working) return
         if (catalogRefresh) refreshing = true else working = true
@@ -69,8 +50,11 @@ internal fun AutoEqScreen(profiles: AutoEqProfiles, controller: MusicController,
         controller.updatePreferences { it.copy(audioEffects = if (profile.id.startsWith("equalizer-custom:")) profile.effects
             else profile.effects.copy(mono = it.audioEffects.mono)) }.join()
     }
-    LaunchedEffect(Unit) {
-        if (profiles.search("", limit = 1).isEmpty()) action(catalogRefresh = true) { profiles.refreshCatalog() }
+    LaunchedEffect(revision) {
+        // The catalog lists thousands of headphones, so it is read and filtered off the main thread, and only read again after a change.
+        entries = withContext(Dispatchers.Default) { profiles.catalog() }
+        saved = profiles.saved()
+        if (revision == 0 && entries.isEmpty()) action(catalogRefresh = true) { profiles.refreshCatalog() }
     }
     AnimatedNavigation(license, false, canGoBack = license, onBack = { license = false }, depth = { if (it) 1 else 0 }) { showLicense ->
     if (showLicense) {

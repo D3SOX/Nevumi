@@ -19,6 +19,15 @@ data class AutoEqCatalogEntry(val name: String, val path: String, val attributio
 data class EqualizerProfile(val id: String, val name: String, val effects: AudioEffects, val attribution: String,
     val source: String? = null)
 
+/** The first headphones that contain every word of [query]. */
+fun List<AutoEqCatalogEntry>.matching(query: String, limit: Int = 200): List<AutoEqCatalogEntry> {
+    val terms = query.lowercase().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return asSequence().filter { entry ->
+        val text = "${entry.name} ${entry.attribution}".lowercase()
+        terms.all { it in text }
+    }.take(limit).toList()
+}
+
 class AutoEqProfiles(private val store: MusicStore, private val http: HttpClient) {
     private val root = "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/"
 
@@ -34,14 +43,7 @@ class AutoEqProfiles(private val store: MusicStore, private val http: HttpClient
         store.put("autoeq:catalog", "autoeq-catalog", entries)
     }
 
-    suspend fun search(query: String, limit: Int = 200): List<AutoEqCatalogEntry> {
-        require(limit in 1..1_000)
-        val terms = query.lowercase().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        return (store.read<List<AutoEqCatalogEntry>>("autoeq:catalog") ?: emptyList()).asSequence().filter { entry ->
-            val text = "${entry.name} ${entry.attribution}".lowercase()
-            terms.all { it in text }
-        }.take(limit).toList()
-    }
+    suspend fun catalog(): List<AutoEqCatalogEntry> = store.read<List<AutoEqCatalogEntry>>("autoeq:catalog") ?: emptyList()
 
     suspend fun saved(): List<EqualizerProfile> = store.list<EqualizerProfile>("equalizer-profile").sortedBy { it.name.lowercase() }
 
