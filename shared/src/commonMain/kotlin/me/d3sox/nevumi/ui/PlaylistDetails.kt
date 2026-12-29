@@ -228,6 +228,8 @@ internal fun PlaylistSort.icon() = when (this) {
     PlaylistSort.CUSTOM -> AppIcon.DRAG; PlaylistSort.TITLE -> AppIcon.TITLE; PlaylistSort.ARTIST -> AppIcon.ARTIST
     PlaylistSort.ALBUM -> AppIcon.ALBUM; PlaylistSort.RECENT -> AppIcon.RECENT
 }
+/** Whether songs can be added, removed and rearranged; other playlists follow their rules, their owner or YouTube Music. */
+internal val Playlist.editable get() = rule == null && server?.readOnly != true && youTube == null
 internal fun Playlist.orderedTracks(catalog: Map<String, Track>): List<IndexedValue<Track>> {
     val original = trackIds.mapIndexedNotNull { index, id -> catalog[id]?.let { IndexedValue(index, it) } }
     val comparator = when (sort) {

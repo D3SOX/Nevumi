@@ -194,9 +194,8 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
             }
             songRadioOption(track) { menu = false }
             shareLink?.let { share -> option(shareLabel, AppIcon.SHARE, click = share) }
-            val playlistIndex = playlistPosition ?: contextIndex
-            if (playlistId != null && playlistIndex != null) {
-                option(stringResource(Res.string.player_remove_from_playlist), AppIcon.REMOVE) { controller.removePlaylistTrack(playlistId, playlistIndex) }
+            if (playlistId != null && playlistPosition != null) {
+                option(stringResource(Res.string.player_remove_from_playlist), AppIcon.REMOVE) { controller.removePlaylistTrack(playlistId, playlistPosition) }
             }
         }
         val fileOptions = buildList {

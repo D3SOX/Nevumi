@@ -12,7 +12,7 @@ import androidx.compose.ui.text.TextRange
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
-import me.d3sox.nevumi.playlists.Playlists
+import me.d3sox.nevumi.playlists.*
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.storage.openMusicStore
@@ -122,6 +122,44 @@ class GlobalSearchUiTest {
                 onNodeWithContentDescription("Search your library")
                     .assertTextEquals("Signal song mix")
                     .assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(15)))
+            }
+        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun removingASongFromASortedPlaylistOpenedFromSearchRemovesThatSong() {
+        val directory = Files.createTempDirectory("search-playlist-removal-ui")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val library = MusicLibrary(store)
+        val playlists = Playlists(store)
+        val songs = runBlocking { listOf("C song", "A song", "B song").map {
+            library.importTrack(TrackMetadata(it, genres = listOf("Rock")), TrackSource(it, SourceKind.LOCAL, "/music/$it.flac"))
+        } }
+        val mix = runBlocking {
+            playlists.createSmart("Evening rock", LibraryQuery(genre = "Rock"))
+            playlists.create("Evening mix", songs.map { it.id }).also { playlists.setSort(it.id, PlaylistSort.TITLE, false) }
+        }
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), playlists = playlists, preferences = MusicPreferences(store))
+        try {
+            runSkikoComposeUiTest(size = Size(420f, 900f)) {
+                setContent { MusicPlayerApp(controller) }
+                waitUntil(timeoutMillis = 5_000) { controller.state.value.playlists.size == 2 }
+                onNodeWithContentDescription("Search").performClick()
+                onNodeWithContentDescription("Search your library").performTextInput("Evening")
+                fun remove(playlist: String, song: Track) {
+                    waitUntil(timeoutMillis = 5_000) { onAllNodes(hasClickLabel("Open playlist: $playlist")).fetchSemanticsNodes().isNotEmpty() }
+                    onNode(hasClickLabel("Open playlist: $playlist")).performClick()
+                    onNodeWithTag("track-row:${song.id}").performTouchInput { longClick() }
+                }
+                remove("Evening mix", songs[1])
+                onNodeWithText("Remove from playlist").performScrollTo().performClick()
+                waitUntil(timeoutMillis = 5_000) { controller.state.value.playlists.first { it.id == mix.id }.trackIds.size == 2 }
+                assertEquals(listOf(songs[0].id, songs[2].id), controller.state.value.playlists.first { it.id == mix.id }.trackIds)
+                onNodeWithTag("track-row:${songs[1].id}").assertDoesNotExist()
+                onNodeWithContentDescription("Close search").performClick()
+                // A smart playlist's songs follow its rules, so none can be removed.
+                remove("Evening rock", songs[1])
+                onNodeWithText("Play next").assertExists()
+                onNodeWithText("Remove from playlist").assertDoesNotExist()
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
