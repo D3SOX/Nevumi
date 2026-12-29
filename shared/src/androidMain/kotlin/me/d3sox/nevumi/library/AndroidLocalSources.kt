@@ -129,8 +129,6 @@ class AndroidLocalSources(private val context: Context, private val library: Mus
 
     override suspend fun scan(location: String, force: Boolean, onProgress: suspend (LocalScanProgress) -> Unit): List<Track> = withContext(Dispatchers.IO) {
         TagOptionSingleton.getInstance().isAndroid = true
-        if (location != "device" && !location.startsWith("content:"))
-            return@withContext LocalFiles(library, artwork).scan(location, force, onProgress)
         val wholeDevice = location == "device"
         val stamp = if (wholeDevice) deviceStamp() else null
         require(wholeDevice || location.startsWith("content://media/")) { "Choose device music" }

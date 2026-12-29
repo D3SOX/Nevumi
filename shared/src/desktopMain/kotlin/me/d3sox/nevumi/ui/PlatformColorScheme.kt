@@ -12,7 +12,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -62,7 +62,7 @@ internal fun portalAccents(address: String? = null): Flow<Color?> = callbackFlow
             .ReadOne(APPEARANCE, ACCENT)))
         awaitClose()
     }
-}.catch { emit(null) }.flowOn(Dispatchers.IO)
+}.retryWhen { _, _ -> emit(null); delay(30_000); true }.flowOn(Dispatchers.IO)
 
 /** Red, green and blue from 0 to 1; values outside that range mean that no accent is set. */
 private fun accentColor(value: Variant<*>): Color? {

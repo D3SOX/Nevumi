@@ -80,7 +80,8 @@ class LocalFiles(private val library: MusicLibrary, private val artwork: Artwork
         val folders = library.localFolderRules()
         val chosen = library.chosenSongs()
         val indexedPaths by lazy {
-            indexed.values.filter { it.available && !it.location.startsWith("content:") }.associateWith { File(it.location).toPath() }
+            val resolve = storedPaths()
+            indexed.values.filter { it.available && !it.location.startsWith("content:") }.associateWith { resolve(it.location) }
         }
         roots().filter { location ->
             if (location.startsWith("content:") || location == "device") return@filter false
@@ -157,11 +158,21 @@ class LocalFiles(private val library: MusicLibrary, private val artwork: Artwork
             track
             } finally { onProgress(LocalScanProgress(index + 1, files.size)) }
         }
+        val resolve = storedPaths()
         val missing = library.tracks().flatMap { it.sources }.filter {
-            it.kind == SourceKind.LOCAL && it.id !in seen && File(it.location).toPath().startsWith(root.toPath())
+            it.kind == SourceKind.LOCAL && it.id !in seen && resolve(it.location).startsWith(root.toPath())
         }.map { it.id }.toSet()
         library.setSourceAvailability(missing, false)
         imported
+    }
+}
+
+/** Resolves where stored songs are now, as their folder may have moved behind a link since. Each folder is looked up once. */
+private fun storedPaths(): (String) -> java.nio.file.Path {
+    val folders = mutableMapOf<File, File>()
+    return { location ->
+        val file = File(location).absoluteFile
+        folders.getOrPut(file.parentFile) { file.parentFile.canonicalFile }.resolve(file.name).toPath()
     }
 }
 

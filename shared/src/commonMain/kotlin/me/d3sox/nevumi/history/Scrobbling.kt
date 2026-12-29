@@ -223,12 +223,17 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
     }
 
     /** Sends the listens again that the music server rejected with its earlier login; an account that is turned off stays off. */
-    suspend fun serverSignedIn(client: NavidromeClient) = sending.withLock {
-        store.transaction {
-            profiles().filter { it.service == ScrobblingService.NAVIDROME && it.serverId == client.serverId && it.username == client.username }
-                .forEach { requeueRejected(it.id) }
-        }
-        wake.trySend(Unit)
+    fun serverSignedIn(client: NavidromeClient) {
+        // Listens being sent to another service hold the lock, which can take minutes.
+        scope.launch { orNull {
+            sending.withLock {
+                store.transaction {
+                    profiles().filter { it.service == ScrobblingService.NAVIDROME && it.serverId == client.serverId && it.username == client.username }
+                        .forEach { requeueRejected(it.id) }
+                }
+            }
+            wake.trySend(Unit)
+        } }
     }
 
     private suspend fun requeueRejected(profileId: String) {

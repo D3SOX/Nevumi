@@ -234,7 +234,8 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     fun importSource(location: String) = libraryController.importSource(location)
     /** Adds [folders] to the library, then plays [songs], which may live outside it. */
     fun addMusic(folders: List<String>, songs: List<String>): kotlinx.coroutines.Job {
-        val request = context.reservePlayRequest()
+        // Folders alone play nothing, so they do not replace what was asked to play before.
+        val request = if (songs.isEmpty()) null else context.reservePlayRequest()
         return context.action(serialized = false) {
             val ids = libraryController.addMusic(folders, songs)
             if (ids.isNotEmpty()) queueController.playTrack(ids.first(), ids, 0, getString(Res.string.drop_queue_name), request = request).join()
@@ -250,11 +251,14 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
         }
     }
     /** Shuffles every song in the library, once startup has loaded it. */
-    fun shuffleLibrary() = context.action(serialized = false) {
-        val ids = state.first { it.started && it.libraryReady }.tracks.filter { it.inLibrary }.map { it.id }
-        if (ids.isEmpty()) return@action
-        val index = shuffleStart(ids)
-        playTrack(ids[index], ids, index, getString(Res.string.songs), shuffleContext = true)
+    fun shuffleLibrary(): kotlinx.coroutines.Job {
+        val request = context.reservePlayRequest()
+        return context.action(serialized = false) {
+            val ids = state.first { it.started && it.libraryReady }.tracks.filter { it.inLibrary }.map { it.id }
+            if (ids.isEmpty()) return@action
+            val index = shuffleStart(ids)
+            queueController.playTrack(ids[index], ids, index, getString(Res.string.songs), shuffleContext = true, request = request)
+        }
     }
     /** Continues the queue, once startup has restored it. */
     fun resumeQueue() = context.action(serialized = false) {

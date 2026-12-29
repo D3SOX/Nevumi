@@ -96,8 +96,8 @@ internal class LinuxVisualizerAudio : DesktopVisualizerAudio {
                 catch (_: Exception) {
                     mutableNotice.value = Res.string.sources_visualizer_needs_pulseaudio
                 }
-                // Each search starts three processes, so once the stream is found it waits for a change.
-                if (stream != null) withTimeoutOrNull(30_000) { select { changes.onReceive {}; reader?.onJoin {} } }
+                // Each search starts three processes, so once the stream is found it waits for a change, if those are reported.
+                if (stream != null && events.get() != null) withTimeoutOrNull(30_000) { select { changes.onReceive {}; reader?.onJoin {} } }
                 delay(1_000)
             }
         }
