@@ -27,6 +27,24 @@ class PlaybackQueueTest {
     }
 
     @Test
+    fun sortingUpNextKeepsItsOrderWhenShuffleIsTurnedOff() = runBlocking {
+        withQueue { queue ->
+            queue.replace(listOf("playing", "a", "b", "c", "d", "e"))
+            listOf("one", "two", "three").forEach { queue.append(it) }
+            val sorted = queue.snapshot().upNext.reversed()
+            val context = queue.snapshot().context
+            queue.arrange(sorted, QueueSection.MANUAL)
+            assertEquals(null, queue.snapshot().unshuffledEntryIds, "Sorting Up next is no shuffle")
+            assertEquals(sorted to context, queue.snapshot().upNext to queue.snapshot().context)
+            queue.shuffle(true, Random(71))
+            val resorted = sorted.drop(1) + sorted.first()
+            queue.arrange(resorted, QueueSection.MANUAL)
+            queue.shuffle(false)
+            assertEquals(resorted to context, queue.snapshot().upNext to queue.snapshot().context)
+        }
+    }
+
+    @Test
     fun smartShuffleOnlyWeighsTheContextAndTurningItOffRestoresTheOriginalOrder() = runBlocking {
         withQueue { queue ->
             queue.replace(listOf("playing", "a", "b", "c", "d", "favorite"))
