@@ -53,8 +53,6 @@ jobs:
                       languages.add('javascript-typescript')
                   if path.startswith(('.github/workflows/', '.github/actions/')):
                       languages.add('actions')
-                  if path.startswith('.github/codeql/'):
-                      return all_languages
               return languages
 
           all_languages = {'java-kotlin', 'c-cpp', 'go', 'python', 'javascript-typescript', 'actions'}
@@ -103,11 +101,11 @@ jobs:
         with:
           go-version-file: native/tailscale/go.mod
           cache-dependency-path: native/tailscale/go.sum
-      - if: matrix.build-mode == 'manual'
+      - if: matrix.language == 'java-kotlin' || matrix.language == 'c-cpp'
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           log-accepted-android-sdk-licenses: false
-      - if: matrix.build-mode == 'manual'
+      - if: matrix.language == 'java-kotlin' || matrix.language == 'c-cpp'
         run: bash scripts/sdkmanager-retry.sh --package_file=scripts/android-sdk-packages
       # Cache the Gradle distribution so services.gradle.org outages do not fail the analysis.
       - if: matrix.language == 'java-kotlin' || matrix.language == 'c-cpp'

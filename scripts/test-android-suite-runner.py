@@ -237,6 +237,7 @@ else:
             self.source(name.split(".")[-1])
         matrix = self.matrix()
         self.assertEqual(matrix, self.matrix(), "Planning must be deterministic")
+        self.assertEqual(1, sum(shard["pairing"] for shard in matrix))
         for shard in matrix:
             result = self.run_suite("--shard", f"{shard['index']}/{shard['total']}", ANDROID_SERIAL="emulator-5554")
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -298,6 +299,7 @@ else:
         result = self.run_suite(SKIPPED="true")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Passed 0 Android checks", result.stdout)
+        self.assertFalse((self.root / "invocations").exists())
 
     def test_runtime_skip_counts_as_a_reported_result_but_not_an_executed_test(self):
         self.source("AndroidExampleTest", tests=2)

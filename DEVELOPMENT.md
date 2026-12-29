@@ -16,9 +16,18 @@ Set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to your Android SDK. Gradle detects
 
 The first native build downloads checksum-verified projectM 4.1.8 and its evaluator. Subsequent builds reuse those sources. On Linux, native dependencies remain shared libraries. On Windows and macOS, the first build also compiles FFmpeg, mpv and their dependencies from pinned sources, which takes several minutes, and links them into the libraries it bundles. The Tailscale client in `native/tailscale` builds with Go modules pinned in its `go.sum`.
 
-The acceptance suite uses disposable Navidrome, gonic, SFTP, scrobbling and internet radio fixtures. The gonic fixture also serves a podcast feed to itself. CI runs desktop tests and Android instrumentation on API 31 and API 36 with 16 KB memory pages. Release checks also install the optimized APK and open MilkDrop. Development and release builds test the Arch package and its signed repository in an Arch container. The fixture helpers under `scripts/` can start the same services locally. Use an emulator for instrumentation tests, which clear the app's test data.
+The acceptance suite uses disposable Navidrome, gonic, SFTP and internet radio fixtures. The gonic fixture also serves a podcast feed to itself. CI runs desktop tests and Android instrumentation on API 31 and API 36 with 16 KB memory pages. Release checks also install the optimized APK and open MilkDrop. Development and release builds test the Arch package and its signed repository in an Arch container. The fixture helpers under `scripts/` can start the same services locally. Use an emulator for instrumentation tests, which clear the app's test data.
 
-Pull requests run the app suites when app, build, fixture or app-packaging inputs change, including edits to the test workflow itself. Website-only PRs check JavaScript syntax and site packaging instead. CodeQL scans the languages affected by a change; scheduled and manual security scans cover every language. Release and manual acceptance runs always run both app suites.
+`AndroidLocalNetworkUiTest` needs Android 17, so CI never runs it. Before a release, run it by hand on an API 37 emulator. Start the servers with `python3 scripts/test-navidrome.py start`, `python3 scripts/test-navidrome.py start --sftp` and `python3 scripts/test-sftp.py`, which keeps running, then:
+
+```sh
+adb reverse tcp:14536 tcp:14536
+adb push .test-environment/sftp-fixture/client /data/local/tmp/nevumi-sftp-client
+adb push .test-environment/sftp-fixture/android-fixture.properties /data/local/tmp/nevumi-sftp-fixture.properties
+./gradlew :androidApp:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.d3sox.nevumi.AndroidLocalNetworkUiTest
+```
+
+Pull requests run the app suites when app, build, fixture or desktop-packaging inputs change, including edits to the test workflow itself. Only nightly and release builds check the scripts for the Arch package, the AppImage, F-Droid and signing. Website-only PRs check JavaScript syntax and site packaging instead. CodeQL scans the languages affected by a change; scheduled and manual security scans cover every language. Release and manual acceptance runs always run both app suites.
 
 ```sh
 ./gradlew :shared:desktopTest
@@ -35,7 +44,7 @@ Desktop UI tests need a display, such as `xvfb-run`, and the audio-monitor test 
 
 ### Baseline profile
 
-The APK carries a baseline profile, so Android compiles the code for starting the app and browsing the library ahead of time instead of interpreting it first. The profile is committed in `androidApp/src/main/generated/baselineProfiles`, so every build uses it, F-Droid's included, without a device. Regenerate it after larger changes to startup or the library screens, on a phone-sized emulator with API 33 or newer, English as its language and no other music:
+The APK carries a baseline profile, so Android compiles the code for starting the app and browsing the library ahead of time instead of interpreting it first. The profile is committed in `androidApp/src/main/generated/baselineProfiles`, so every build uses it without a device. Regenerate it after larger changes to startup or the library screens, on a phone-sized emulator with API 33 or newer, English as its language and no other music:
 
 ```sh
 ANDROID_SERIAL=emulator-5554 ./gradlew :androidApp:generateBaselineProfile

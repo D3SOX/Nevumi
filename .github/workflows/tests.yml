@@ -20,8 +20,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Check development publication
-        run: python3 scripts/test-development-publication.py
       - name: Check whether this change affects the apps
         id: scope
         env:
@@ -36,8 +34,12 @@ jobs:
 
           include = ['.github/workflows/tests.yml', '.github/workflows/packages.yml', '.github/actions/*', 'androidApp/*', 'baselineprofile/*', 'desktopApp/*',
                      'shared/*', 'native/*', 'gradle/*', '*.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat',
-                     'scripts/*', 'packaging/*', '.fdroid.yml', 'config/*']
-          exclude = ['scripts/package-website.py', 'packaging/screenshots/*', 'packaging/fdroid-qr*.png']
+                     'scripts/*', 'packaging/*', 'config/*']
+          # No test uses these. The nightly, release, website and pin workflows run them.
+          exclude = ['scripts/package-website.py', 'packaging/screenshots/*', 'packaging/fdroid-qr*.png', 'packaging/nevumi-fdroid.pem',
+                     'scripts/requirements.*', 'scripts/*fdroid*', 'scripts/package-appimage.py', 'scripts/package-linux.py',
+                     'scripts/package-repository.py', 'scripts/*-linux-packaging.*', 'scripts/ci-package-linux.sh', 'scripts/sign-android.py',
+                     'scripts/test-android-package.py', 'scripts/check-release-version.py', 'scripts/update-pins.py']
           # Like `on: paths`, `*` matches `/`, but patterns without a `/` only match files at the root.
           def matches(path, patterns):
               return any(fnmatch(path, pattern) and ('/' in pattern or '/' not in path) for pattern in patterns)
@@ -79,21 +81,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - uses: ./.github/actions/linux-desktop-setup
         with:
-          distribution: temurin
-          java-version: |
-            25
-            21
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: native/tailscale/go.mod
-          cache-dependency-path: native/tailscale/go.sum
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - uses: ./.github/actions/apt-install
-        with:
-          packages: ffmpeg mpv libmpv-dev libsecret-tools gnome-keyring openssh-server xvfb xauth dbus cmake ninja-build libsdl2-dev libgl1-mesa-dev pulseaudio pulseaudio-utils meson pkg-config libavcodec-dev libavfilter-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev libplacebo-dev libass-dev libpulse-dev libasound2-dev
-      - run: python3 scripts/build_mpv.py --prefix .test-environment/mpv-runtime
+          packages: gnome-keyring openssh-server xauth pulseaudio
       - run: dbus-run-session -- bash scripts/ci-tests.sh desktop
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -130,34 +120,22 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc /usr/share/swift /opt/hostedtoolcache/CodeQL \
             /usr/local/share/powershell /usr/local/julia* /opt/az /usr/local/share/chromium
           df -h /
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: native/tailscale/go.mod
-          cache-dependency-path: native/tailscale/go.sum
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          log-accepted-android-sdk-licenses: false
-      - run: bash scripts/sdkmanager-retry.sh --package_file=scripts/android-sdk-packages
-      # Every shard needs the same Gradle state. When all 18 saved it, the cache overflowed GitHub's 10 GB limit and
+      # Every shard needs the same Gradle state. When all of them saved it, the cache overflowed GitHub's 10 GB limit and
       # evicted the dependencies, so each shard downloaded them again and Maven Central rate-limited the runs with 429s.
-      # One shard saves the entry, and the others restore it.
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      # One shard saves the entry, and the others restore it. The pairing shard also resolves the desktop dependencies.
+      - uses: ./.github/actions/android-setup
         with:
           cache-read-only: >-
             ${{ github.ref_name != github.event.repository.default_branch
-            || matrix.device.api != 36 || matrix.shard.index != 1 }}
+            || matrix.device.api != 36 || !matrix.shard.pairing }}
       - uses: ./.github/actions/apt-install
         with:
-          packages: ffmpeg mpv libsecret-tools openssh-server cmake ninja-build libsdl2-dev libgl1-mesa-dev pulseaudio-utils
+          packages: openssh-server
       - name: Build test artifacts before starting the emulator
         run: >-
           ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx4g --max-workers=2
           -Pkotlin.compiler.execution.strategy=in-process
-          :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest :shared:desktopTestClasses
+          :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest ${{ matrix.shard.pairing && ':shared:desktopTestClasses' || '' }}
       - name: Enable emulator hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -184,7 +162,7 @@ jobs:
           # Google apps still push the low memory killer into perceptible processes and crash the instrumentation.
           ram-size: 6144M
           emulator-options: -no-window -no-snapshot -gpu swangle -noaudio -no-boot-anim -camera-back virtualscene -camera-front emulated
-          script: NEVUMI_ANDROID_SHARD=${{ matrix.shard.index }}/${{ matrix.shard.total }} bash scripts/ci-tests.sh android
+          script: NEVUMI_ANDROID_SHARD=${{ matrix.shard.index }}/${{ matrix.shard.total }} NEVUMI_ANDROID_PAIRING=${{ matrix.shard.pairing }} bash scripts/ci-tests.sh android
       # Hosted emulators occasionally freeze and exit mid-suite: memory is to spare, and neither the host nor the guest
       # kernel logs a cause. Some fresh API 36 emulators also never route keys or the keyboard to the app. The suite
       # then leaves its unfinished classes, or those that failed twice, and a new emulator runs them once.
@@ -222,19 +200,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: native/tailscale/go.mod
-          cache-dependency-path: native/tailscale/go.sum
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          log-accepted-android-sdk-licenses: false
-      - run: bash scripts/sdkmanager-retry.sh --package_file=scripts/android-sdk-packages
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: ./.github/actions/android-setup
       # Development and release builds run these through this workflow before they build. Compiling the baseline profile
       # generator catches dependency updates that break it, which nothing else builds.
       - run: ./gradlew :androidApp:lintDevelopment :androidApp:lintRelease :baselineprofile:compileNonMinifiedReleaseKotlin --console=plain

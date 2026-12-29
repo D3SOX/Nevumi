@@ -6,7 +6,6 @@ permissions:
   contents: read
 concurrency:
   group: release
-  cancel-in-progress: false
 jobs:
   acceptance:
     uses: ./.github/workflows/tests.yml
@@ -20,20 +19,8 @@ jobs:
           persist-credentials: false
           # The version check compares versionCode with the previous release tag.
           fetch-tags: true
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: native/tailscale/go.mod
-          cache-dependency-path: native/tailscale/go.sum
       - run: python3 scripts/check-release-version.py --version-code "$GITHUB_REF_NAME"
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          log-accepted-android-sdk-licenses: false
-      - run: bash scripts/sdkmanager-retry.sh --package_file=scripts/android-sdk-packages
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: ./.github/actions/android-setup
       - run: ./gradlew :androidApp:assembleRelease --console=plain
       - uses: ./.github/actions/apt-install
         with:
@@ -70,7 +57,6 @@ jobs:
           trap 'rm -rf -- "$signing_directory"' EXIT
           printf '%s' "$NEVUMI_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$signing_directory/nevumi.jks"
           chmod 600 "$signing_directory/nevumi.jks"
-          mkdir -p .test-environment/android-release
           python3 scripts/sign-android.py --input androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk \
             --output ".test-environment/android-release/nevumi-${GITHUB_REF_NAME#v}.apk" \
             --keystore "$signing_directory/nevumi.jks" --alias "$NEVUMI_ANDROID_KEY_ALIAS"
@@ -89,22 +75,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: |
-            25
-            21
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: native/tailscale/go.mod
-          cache-dependency-path: native/tailscale/go.sum
       - run: python3 scripts/check-release-version.py "$GITHUB_REF_NAME"
-      - uses: ./.github/actions/apt-install
+      - uses: ./.github/actions/linux-desktop-setup
         with:
-          packages: ffmpeg mpv libmpv-dev libsecret-tools xvfb x11-utils dbus cmake ninja-build libsdl2-dev libgl1-mesa-dev pulseaudio-utils meson pkg-config libavcodec-dev libavfilter-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev libplacebo-dev libass-dev libpulse-dev libasound2-dev
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - run: python3 scripts/build_mpv.py --prefix .test-environment/mpv-runtime
+          packages: x11-utils
       - run: ./gradlew --configure-on-demand :desktopApp:createDistributable --console=plain
       - run: python3 scripts/test-linux-player.py
       # Needs the distributable, so it runs here instead of in tests.yml.

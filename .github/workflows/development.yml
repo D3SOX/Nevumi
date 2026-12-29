@@ -7,7 +7,6 @@ permissions:
   contents: read
 concurrency:
   group: development-builds
-  cancel-in-progress: false
 jobs:
   # The nightly run skips when no app or build input changed since the current development release.
   changes:
@@ -48,19 +47,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: native/tailscale/go.mod
-          cache-dependency-path: native/tailscale/go.sum
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          log-accepted-android-sdk-licenses: false
-      - run: bash scripts/sdkmanager-retry.sh --package_file=scripts/android-sdk-packages
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: ./.github/actions/android-setup
       - run: ./gradlew :androidApp:assembleDevelopment --console=plain
       - run: mkdir -p .test-environment/development && cp androidApp/build/outputs/apk/development/androidApp-development.apk .test-environment/development/nevumi-dev.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -79,21 +66,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - uses: ./.github/actions/linux-desktop-setup
         with:
-          distribution: temurin
-          java-version: |
-            25
-            21
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: native/tailscale/go.mod
-          cache-dependency-path: native/tailscale/go.sum
-      - uses: ./.github/actions/apt-install
-        with:
-          packages: ffmpeg mpv libmpv-dev libsecret-tools xvfb x11-utils dbus cmake ninja-build libsdl2-dev libgl1-mesa-dev pulseaudio-utils meson pkg-config libavcodec-dev libavfilter-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev libplacebo-dev libass-dev libpulse-dev libasound2-dev
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - run: python3 scripts/build_mpv.py --prefix .test-environment/mpv-runtime
+          packages: x11-utils
       - run: ./gradlew --configure-on-demand :desktopApp:createDistributable --console=plain
       - run: python3 scripts/test-linux-player.py
       # Needs the distributable, so it runs here instead of in tests.yml.
@@ -105,12 +80,12 @@ jobs:
         run: |
           version=$(sed -n 's/^appVersion=//p' gradle.properties)
           docker compose -f scripts/compose.yaml run --rm -T -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
-            -e "NEVUMI_BUILD_UID=$(id -u)" -e "NEVUMI_VERSION=$version" -e GITHUB_RUN_NUMBER -e GITHUB_RUN_ID \
+            -e "NEVUMI_BUILD_UID=$(id -u)" -e "NEVUMI_VERSION=$version" -e GITHUB_RUN_NUMBER \
             arch \
             bash -euc 'pacman -Syu --noconfirm base-devel python
               useradd --uid "$NEVUMI_BUILD_UID" --create-home builder
               runuser -u builder -- python3 scripts/package-linux.py --image desktopApp/build/compose/binaries/main/app/nevumi \
-                --output .test-environment/development --version "$NEVUMI_VERSION" --pkgrel "0.$GITHUB_RUN_NUMBER" --release-tag "development-$GITHUB_RUN_ID"'
+                --output .test-environment/development --version "$NEVUMI_VERSION" --pkgrel "0.$GITHUB_RUN_NUMBER"'
       - name: Create the AppImage
         env:
           GH_TOKEN: ${{ github.token }}
