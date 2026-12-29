@@ -1,9 +1,8 @@
 package me.d3sox.nevumi.ui
 
+import me.d3sox.nevumi.testing.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.CompositionLocalProvider
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.history.Listen
@@ -16,7 +15,6 @@ import me.d3sox.nevumi.settings.HomeSectionId
 import me.d3sox.nevumi.storage.openMusicStore
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.test.*
 import java.awt.EventQueue
 import java.util.concurrent.CountDownLatch
@@ -24,10 +22,7 @@ import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalTestApi::class)
 class HomeUiTest {
-    @Test fun aLoadingHomeFeedDoesNotClaimAnExistingLibraryIsEmpty() {
-        val directory = Files.createTempDirectory("nevumi-home-loading")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val library = MusicLibrary(store)
+    @Test fun aLoadingHomeFeedDoesNotClaimAnExistingLibraryIsEmpty() = withUiLibrary {
         runBlocking { library.importTrack(TrackMetadata("Home song"), TrackSource("home", SourceKind.LOCAL, "/music/song.flac")) }
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
         val started = CountDownLatch(1)
@@ -61,8 +56,6 @@ class HomeUiTest {
         } finally {
             release.countDown()
             runBlocking { controller.closeAndJoin() }
-            store.close()
-            directory.toFile().deleteRecursively()
         }
     }
 
@@ -77,7 +70,7 @@ class HomeUiTest {
             val initial = controller
             runComposeUiTest {
                 setContent { MusicPlayerApp(initial) }
-                waitForLibrary(initial)
+                waitForStartup(initial)
                 onNodeWithContentDescription("Home").performClick()
                 onNodeWithContentDescription("Customize Home").performClick()
                 captureUiSnapshot("home-customization")
@@ -105,7 +98,7 @@ class HomeUiTest {
             val restored = controller
             runComposeUiTest {
                 setContent { MusicPlayerApp(restored) }
-                waitForLibrary(restored)
+                waitForStartup(restored)
                 assertEquals(HomeSectionId.ADDED, restored.state.value.preferences.homeSections.first())
                 assertEquals(setOf(HomeSectionId.RECENT), restored.state.value.preferences.disabledHomeSections)
                 onNodeWithTag("home-section:Recent listens").assertDoesNotExist()
@@ -119,7 +112,7 @@ class HomeUiTest {
         val database = directory.resolve("library.db").toString()
         var store = openMusicStore(database)
         var library = MusicLibrary(store)
-        val audio = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.flac").toString()
+        val audio = testAssets.resolve("fixture.flac").toString()
         val tracks = runBlocking { (1..4).map { number -> library.importTrack(TrackMetadata("Song $number", "Artist", "Album", durationMs = 3_000,
             trackNumber = number), TrackSource("source:$number", SourceKind.LOCAL, audio)) } }
         runBlocking {
@@ -135,18 +128,12 @@ class HomeUiTest {
             val initial = controller
             runComposeUiTest {
                 setContent { MusicPlayerApp(initial) }
-                waitForLibrary(initial)
+                waitForStartup(initial)
                 onNodeWithContentDescription("Songs").assertIsSelected()
                 assertNull(initial.state.value.preferences.startupTab)
                 onNodeWithContentDescription("Home").performClick()
                 onNodeWithText("Mixes").assertIsDisplayed()
-                System.getenv("NEVUMI_UI_SNAPSHOTS")?.let { directory ->
-                    val pixels = onRoot().captureToImage().toPixelMap()
-                    val image = java.awt.image.BufferedImage(pixels.width, pixels.height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-                    for (y in 0 until pixels.height) for (x in 0 until pixels.width) image.setRGB(x, y, pixels[x, y].toArgb())
-                    val target = Path.of(directory).also(Files::createDirectories).resolve("home-desktop.png")
-                    javax.imageio.ImageIO.write(image, "png", target.toFile())
-                }
+                captureUiSnapshot("home-desktop")
                 onNode(hasClickLabel("Open mix: Favorites mix")).performClick()
                 onNodeWithText("Play mix").performClick()
                 waitUntil(timeoutMillis = 5_000) { initial.state.value.playback.trackId == tracks[0].id }
@@ -172,7 +159,7 @@ class HomeUiTest {
             val restored = controller
             runComposeUiTest {
                 setContent { MusicPlayerApp(restored) }
-                waitForLibrary(restored)
+                waitForStartup(restored)
                 onNode(hasContentDescription("Home") and hasAnyAncestor(hasTestTag("library-navigation"))).assertIsSelected()
                 onNodeWithTag("home-page").assertIsDisplayed()
                 assertNull(restored.state.value.preferences.startupTab)
@@ -180,20 +167,16 @@ class HomeUiTest {
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
 
-    @Test fun theEmptyHomepageOffersMusicSettings() {
-        val directory = Files.createTempDirectory("nevumi-home-empty")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForLibrary(controller)
-                onNodeWithContentDescription("Home").performClick()
-                onNodeWithText("No music yet").assertIsDisplayed()
-                onNodeWithText("Music settings").performClick()
-                onNodeWithText("Local music").assertExists()
-                onNodeWithText("Music server").assertExists()
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    @Test fun theEmptyHomepageOffersMusicSettings() = withUiLibrary {
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store)).closing()
+        runComposeUiTest {
+            setContent { MusicPlayerApp(controller) }
+            waitForStartup(controller)
+            onNodeWithContentDescription("Home").performClick()
+            onNodeWithText("No music yet").assertIsDisplayed()
+            onNodeWithText("Music settings").performClick()
+            onNodeWithText("Local music").assertExists()
+            onNodeWithText("Music server").assertExists()
+        }
     }
 }

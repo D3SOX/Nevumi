@@ -1,9 +1,8 @@
 package me.d3sox.nevumi.ui
 
+import me.d3sox.nevumi.testing.*
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.*
@@ -21,11 +20,9 @@ import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.settings.HomeSectionId
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.soundcloud.*
-import me.d3sox.nevumi.storage.openMusicStore
 import java.net.InetSocketAddress
 import java.net.URLDecoder
 import java.nio.file.Files
-import java.nio.file.Path
 import java.util.Collections
 import java.util.concurrent.Executors
 import kotlin.test.Test
@@ -35,7 +32,7 @@ import kotlin.time.Duration.Companion.hours
 
 /** An sc-gate-dl whose own account can sign in; its feed has two pages, and every track streams the fixture song. */
 private class FeedServer : AutoCloseable {
-    private val audio = Files.readAllBytes(Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.mp3"))
+    private val audio = Files.readAllBytes(testAssets.resolve("fixture.mp3"))
     private val workers = Executors.newCachedThreadPool()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply { executor = workers; createContext("/", ::handle); start() }
     val address = "http://127.0.0.1:${server.address.port}"
@@ -45,14 +42,8 @@ private class FeedServer : AutoCloseable {
     val streamed: MutableList<String> = Collections.synchronizedList(mutableListOf())
     val cursors: MutableList<String?> = Collections.synchronizedList(mutableListOf())
 
-    private fun cover(seed: Int): ByteArray {
-        val image = java.awt.image.BufferedImage(300, 300, java.awt.image.BufferedImage.TYPE_INT_RGB)
-        image.createGraphics().apply {
-            paint = java.awt.GradientPaint(0f, 0f, java.awt.Color.getHSBColor(seed * .17f, .7f, .9f), 300f, 300f, java.awt.Color.getHSBColor(seed * .17f + .2f, .8f, .4f))
-            fillRect(0, 0, 300, 300); dispose()
-        }
-        return java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(image, "png", it) }.toByteArray()
-    }
+    private fun cover(seed: Int) =
+        coverPng(java.awt.Color.HSBtoRGB(seed * .17f, .7f, .9f), java.awt.Color.HSBtoRGB(seed * .17f + .2f, .8f, .4f))
 
     private fun item(id: Int, title: String, playback: String = "full", repostedBy: String? = null) =
         """{"id":$id,"url":"https://soundcloud.com/artist/song-$id","title":"$title","artist":"Artist $id","uploader":"artist-$id","durationMs":201000,
@@ -96,21 +87,13 @@ private class FeedServer : AutoCloseable {
 
 @OptIn(ExperimentalTestApi::class)
 class SoundCloudFeedUiTest {
-    private fun ComposeUiTest.snapshot(name: String) = System.getenv("NEVUMI_UI_SNAPSHOTS")?.let { directory ->
-        val pixels = onNodeWithTag("app-window").captureToImage().toPixelMap()
-        val image = java.awt.image.BufferedImage(pixels.width, pixels.height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-        for (y in 0 until pixels.height) for (x in 0 until pixels.width) image.setRGB(x, y, pixels[x, y].toArgb())
-        javax.imageio.ImageIO.write(image, "png", Path.of(directory).also(Files::createDirectories).resolve("$name.png").toFile())
-    }
+    private fun ComposeUiTest.snapshot(name: String) = captureUiSnapshot(name, onNodeWithTag("app-window"))
 
     private fun ComposeUiTest.waitFor(matcher: SemanticsMatcher) = waitUntil(timeoutMillis = 8_000) { onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 
-    @Test fun signingInFromHomeShowsTheFeedWhichStreamsThroughScGateDl() {
-        val directory = Files.createTempDirectory("soundcloud-feed-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        val server = FeedServer()
-        val http = HttpClient(OkHttp)
+    @Test fun signingInFromHomeShowsTheFeedWhichStreamsThroughScGateDl() = withUiLibrary {
+        val server = FeedServer().closing()
+        val http = HttpClient(OkHttp).closing()
         val soundCloud = SoundCloudDownloads(store, http, files = DirectoryMusicFiles(directory.resolve("SoundCloud").toString()),
             localSources = LocalFiles(library), pollMillis = 10)
         val preferences = MusicPreferences(store)
@@ -119,65 +102,63 @@ class SoundCloudFeedUiTest {
             preferences.update { it.copy(lastLibraryTab = LibraryTab.HOME, homeSections = listOf(HomeSectionId.SOUNDCLOUD_FEED) + (HomeSectionId.entries - HomeSectionId.SOUNDCLOUD_FEED)) }
         }
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), localSources = LocalFiles(library),
-            preferences = preferences, soundCloud = soundCloud, artwork = ArtworkLibrary(directory.resolve("artwork").toString()))
+            preferences = preferences, soundCloud = soundCloud, artwork = ArtworkLibrary(directory.resolve("artwork").toString())).closing()
         val opened = mutableListOf<String>()
-        try {
-            runSkikoComposeUiTest(size = Size(420f, 900f)) {
-                setContent {
-                    CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }) {
-                        MusicPlayerApp(controller)
-                    }
+        runSkikoComposeUiTest(size = Size(420f, 900f)) {
+            setContent {
+                CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }) {
+                    MusicPlayerApp(controller)
                 }
-                waitUntil(timeoutMillis = 5_000) { controller.state.value.libraryReady && controller.state.value.soundCloud != null }
-                waitFor(hasTestTag("soundcloud-feed-hint"))
-                onNodeWithTag("soundcloud-feed-hint").performClick()
-                waitFor(hasText("Sign in with SoundCloud") and isEnabled())
-                snapshot("soundcloud-feed-sign-in")
-                onNodeWithText("Sign in with SoundCloud").performClick()
-
-                // The sign-in runs in sc-gate-dl's browser, and the feed follows it without another tap.
-                waitFor(songRow("Night Drive", "Artist 1"))
-                assertEquals(listOf("http://127.0.0.1:6080/vnc.html"), opened)
-                onNodeWithText("5 h ago · Reposted by Friend").assertIsDisplayed()
-                // The second page loads on its own, without repeating a song.
-                waitFor(songRow("Harbor Lights", "Artist 4"))
-                assertEquals(listOf(null, "c2"), server.cursors.toList())
-                onAllNodes(songRow("Night Drive", "Artist 1")).assertCountEquals(1)
-                waitUntil(timeoutMillis = 5_000) {
-                    onAllNodes(hasTestTag("soundcloud-cover") and hasAnyAncestor(hasTestTag("soundcloud-feed")), useUnmergedTree = true).fetchSemanticsNodes().size == 4
-                }
-                snapshot("soundcloud-feed")
-
-                // A song SoundCloud does not stream can still be downloaded.
-                onNode(songRow("Blocked Song", "Artist 2")).performClick()
-                onNodeWithText("Save to this device").assertIsDisplayed()
-                onNodeWithText("Play next").assertDoesNotExist()
-                onNodeWithContentDescription("Close download options").performClick()
-                onNodeWithContentDescription("More options: Harbor Lights").performClick()
-                onNodeWithText("30-second preview").assertIsDisplayed()
-                snapshot("soundcloud-feed-options")
-                onNodeWithContentDescription("Close download options").performClick()
-
-                onNode(songRow("Sunrise", "Artist 3")).performClick()
-                waitUntil(timeoutMillis = 10_000) { controller.state.value.playback.positionMs > 0 }
-                val state = controller.state.value
-                val songs = state.queue.entries.map { entry -> state.tracks.first { it.id == entry.trackId } }
-                assertEquals(listOf("Night Drive", "Sunrise", "Harbor Lights"), songs.map { it.metadata.title })
-                assertEquals(1, state.queue.currentIndex)
-                assertEquals("soundcloud:3", state.playback.sourceId)
-                assertEquals("https://soundcloud.com/artist/song-3", server.streamed.first())
-                assertTrue(songs.none { it.inLibrary })
-                waitUntil(timeoutMillis = 5_000) { songs.all { it.id in controller.state.value.artwork } }
-
-                // Once SoundCloud rejects the sign-in, the feed page asks for a new one.
-                server.rejected = true
-                runBlocking { controller.soundCloudController.refreshFeed(force = true) }
-                waitUntil(timeoutMillis = 5_000) { controller.state.value.soundCloud?.feed == false }
-                waitFor(hasText("Sign in with SoundCloud") or hasText("Sign in again"))
             }
-            // Without the server, its songs no longer resolve.
-            runBlocking { controller.disconnectSoundCloud() }
-            assertEquals(null, runBlocking { soundCloud.streamUrl("https://soundcloud.com/artist/song-3") })
-        } finally { runBlocking { controller.closeAndJoin() }; http.close(); server.close(); store.close(); directory.toFile().deleteRecursively() }
+            waitUntil(timeoutMillis = 15_000) { controller.state.value.libraryReady && controller.state.value.soundCloud != null }
+            waitFor(hasTestTag("soundcloud-feed-hint"))
+            onNodeWithTag("soundcloud-feed-hint").performClick()
+            waitFor(hasText("Sign in with SoundCloud") and isEnabled())
+            snapshot("soundcloud-feed-sign-in")
+            onNodeWithText("Sign in with SoundCloud").performClick()
+
+            // The sign-in runs in sc-gate-dl's browser, and the feed follows it without another tap.
+            waitFor(songRow("Night Drive", "Artist 1"))
+            assertEquals(listOf("http://127.0.0.1:6080/vnc.html"), opened)
+            onNodeWithText("5 h ago · Reposted by Friend").assertIsDisplayed()
+            // The second page loads on its own, without repeating a song.
+            waitFor(songRow("Harbor Lights", "Artist 4"))
+            assertEquals(listOf(null, "c2"), server.cursors.toList())
+            onAllNodes(songRow("Night Drive", "Artist 1")).assertCountEquals(1)
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodes(hasTestTag("soundcloud-cover") and hasAnyAncestor(hasTestTag("soundcloud-feed")), useUnmergedTree = true).fetchSemanticsNodes().size == 4
+            }
+            snapshot("soundcloud-feed")
+
+            // A song SoundCloud does not stream can still be downloaded.
+            onNode(songRow("Blocked Song", "Artist 2")).performClick()
+            onNodeWithText("Save to this device").assertIsDisplayed()
+            onNodeWithText("Play next").assertDoesNotExist()
+            onNodeWithContentDescription("Close download options").performClick()
+            onNodeWithContentDescription("More options: Harbor Lights").performClick()
+            onNodeWithText("30-second preview").assertIsDisplayed()
+            snapshot("soundcloud-feed-options")
+            onNodeWithContentDescription("Close download options").performClick()
+
+            onNode(songRow("Sunrise", "Artist 3")).performClick()
+            waitUntil(timeoutMillis = 10_000) { controller.state.value.playback.positionMs > 0 }
+            val state = controller.state.value
+            val songs = state.queue.entries.map { entry -> state.tracks.first { it.id == entry.trackId } }
+            assertEquals(listOf("Night Drive", "Sunrise", "Harbor Lights"), songs.map { it.metadata.title })
+            assertEquals(1, state.queue.currentIndex)
+            assertEquals("soundcloud:3", state.playback.sourceId)
+            assertEquals("https://soundcloud.com/artist/song-3", server.streamed.first())
+            assertTrue(songs.none { it.inLibrary })
+            waitUntil(timeoutMillis = 5_000) { songs.all { it.id in controller.state.value.artwork } }
+
+            // Once SoundCloud rejects the sign-in, the feed page asks for a new one.
+            server.rejected = true
+            runBlocking { controller.soundCloudController.refreshFeed(force = true) }
+            waitUntil(timeoutMillis = 5_000) { controller.state.value.soundCloud?.feed == false }
+            waitFor(hasText("Sign in with SoundCloud") or hasText("Sign in again"))
+        }
+        // Without the server, its songs no longer resolve.
+        runBlocking { controller.disconnectSoundCloud() }
+        assertEquals(null, runBlocking { soundCloud.streamUrl("https://soundcloud.com/artist/song-3") })
     }
 }

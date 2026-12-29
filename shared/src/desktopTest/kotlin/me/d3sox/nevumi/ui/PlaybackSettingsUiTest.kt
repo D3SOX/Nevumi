@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import me.d3sox.nevumi.testing.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.test.*
@@ -30,7 +31,7 @@ class PlaybackSettingsUiTest {
             runComposeUiTest {
                 setContent { MaterialTheme { PlaybackQuickSettings(controller.state.collectAsState().value,
                     controller, { openedEffects = true }, {}) } }
-                waitUntil(timeoutMillis = 5_000) { controller.state.value.libraryReady }
+                waitForStartup(controller)
                 onNodeWithContentDescription("Increase Crossfade").performClick()
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.preferences.crossfadeDurationMs == 1_000L }
                 onNodeWithContentDescription("Decrease Crossfade").performClick()
@@ -67,47 +68,39 @@ class PlaybackSettingsUiTest {
         } finally { restored.close(); directory.toFile().deleteRecursively() }
     }
 
-    @Test fun previousTrackLimitButtonsChangeTheLimitByOneTrack() {
-        val directory = Files.createTempDirectory("nevumi-previous-limit")
-        val store = openMusicStore(directory.resolve("music.db").toString())
+    @Test fun previousTrackLimitButtonsChangeTheLimitByOneTrack() = withUiLibrary {
         val preferences = MusicPreferences(store)
         runBlocking { preferences.update { it.copy(showPreviousQueueTracks = true, previousQueueTrackLimit = 51) } }
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences)
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForLibrary(controller)
-                onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Playback").performScrollTo().performClick()
-                onNodeWithContentDescription("Decrease Previous track limit").performScrollTo().performClick()
-                waitUntil(timeoutMillis = 5_000) { controller.state.value.preferences.previousQueueTrackLimit == 50 }
-                onNodeWithContentDescription("Increase Previous track limit").performClick()
-                waitUntil(timeoutMillis = 5_000) { controller.state.value.preferences.previousQueueTrackLimit == 51 }
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences).closing()
+        runComposeUiTest {
+            setContent { MusicPlayerApp(controller) }
+            waitForStartup(controller)
+            onNodeWithContentDescription("Settings").performClick()
+            onNodeWithText("Playback").performScrollTo().performClick()
+            onNodeWithContentDescription("Decrease Previous track limit").performScrollTo().performClick()
+            waitUntil(timeoutMillis = 5_000) { controller.state.value.preferences.previousQueueTrackLimit == 50 }
+            onNodeWithContentDescription("Increase Previous track limit").performClick()
+            waitUntil(timeoutMillis = 5_000) { controller.state.value.preferences.previousQueueTrackLimit == 51 }
+        }
     }
 
-    @Test fun linuxWindowSettingsKeepMusicPlayingAndShowTheTrayIconWhenChosen() {
-        val directory = Files.createTempDirectory("nevumi-window-settings")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForLibrary(controller)
-                assertFalse(controller.state.value.preferences.keepPlayingInBackground)
-                assertFalse(controller.state.value.preferences.trayIcon)
-                onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Playback").performScrollTo().performClick()
-                onNodeWithContentDescription("Keep playing after closing").performScrollTo().performClick()
-                waitUntil(timeoutMillis = 5_000) { controller.state.value.preferences.keepPlayingInBackground }
-                onNodeWithContentDescription("Tray icon").performScrollTo().performClick()
-                waitUntil(timeoutMillis = 5_000) { controller.state.value.preferences.trayIcon }
-                onNodeWithContentDescription("Back").performClick()
-                onNodeWithContentDescription("Search settings").performClick()
-                onNodeWithContentDescription("Search settings query").performTextInput("tray")
-                onNodeWithText("Tray icon").assertIsDisplayed()
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+    @Test fun linuxWindowSettingsKeepMusicPlayingAndShowTheTrayIconWhenChosen() = withUiLibrary {
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store)).closing()
+        runComposeUiTest {
+            setContent { MusicPlayerApp(controller) }
+            waitForStartup(controller)
+            assertFalse(controller.state.value.preferences.keepPlayingInBackground)
+            assertFalse(controller.state.value.preferences.trayIcon)
+            onNodeWithContentDescription("Settings").performClick()
+            onNodeWithText("Playback").performScrollTo().performClick()
+            onNodeWithContentDescription("Keep playing after closing").performScrollTo().performClick()
+            waitUntil(timeoutMillis = 5_000) { controller.state.value.preferences.keepPlayingInBackground }
+            onNodeWithContentDescription("Tray icon").performScrollTo().performClick()
+            waitUntil(timeoutMillis = 5_000) { controller.state.value.preferences.trayIcon }
+            onNodeWithContentDescription("Back").performClick()
+            onNodeWithContentDescription("Search settings").performClick()
+            onNodeWithContentDescription("Search settings query").performTextInput("tray")
+            onNodeWithText("Tray icon").assertIsDisplayed()
+        }
     }
 }

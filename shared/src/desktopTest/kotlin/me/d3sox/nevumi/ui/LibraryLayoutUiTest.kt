@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import me.d3sox.nevumi.testing.*
 import androidx.compose.ui.test.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -22,48 +23,43 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class LibraryLayoutUiTest {
     @Test
-    fun defaultGridsFitTheWindowAndAnExplicitColumnChoiceStillWins() {
-        val directory = Files.createTempDirectory("adaptive-grid")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
+    fun defaultGridsFitTheWindowAndAnExplicitColumnChoiceStillWins() = withUiLibrary {
         runBlocking { ('A'..'H').forEach { letter -> library.importTrack(TrackMetadata("Song $letter", album = "Album $letter"),
             TrackSource("local-$letter", SourceKind.LOCAL, "/music/$letter.flac")) } }
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"),
-            preferences = me.d3sox.nevumi.settings.MusicPreferences(store))
+            preferences = me.d3sox.nevumi.settings.MusicPreferences(store)).closing()
         var width by androidx.compose.runtime.mutableStateOf(360)
-        try {
-            runComposeUiTest {
-                setContent { Box(Modifier.size(width.dp, 740.dp)) {
-                    MusicPlayerApp(controller)
-                } }
-                waitForLibrary(controller)
-                onNodeWithText("Albums").performClick()
-                fun top(label: String) = onNodeWithText(label).fetchSemanticsNode().boundsInRoot.top
-                assertTrue(kotlin.math.abs(top("Album A") - top("Album B")) < 2)
-                assertTrue(top("Album C") > top("Album A") + 20)
-                runOnIdle { width = 460 }
-                assertTrue(kotlin.math.abs(top("Album A") - top("Album C")) < 2,
-                    "Automatic should fit three columns at the Pixel 8 Pro's 460 dp width")
-                assertTrue(top("Album D") > top("Album A") + 20)
-                runOnIdle { width = 1000 }
-                assertTrue(kotlin.math.abs(top("Album A") - top("Album D")) < 2,
-                    "A laptop window should fit at least four cards instead of two oversized cards")
-                onNodeWithContentDescription("Collection view").performClick()
-                onNodeWithText("Automatic").assertIsSelected()
-                onNodeWithText("3 columns").performClick()
-                assertTrue(kotlin.math.abs(top("Album A") - top("Album C")) < 2)
-                assertTrue(top("Album D") > top("Album A") + 20)
-                runOnIdle { width = 460 }
-                onNodeWithContentDescription("Collection view").performClick()
-                onNodeWithText("2 columns").performClick()
-                assertTrue(kotlin.math.abs(top("Album A") - top("Album B")) < 2)
-                assertTrue(top("Album C") > top("Album A") + 20)
-                onNodeWithContentDescription("Collection view").performClick()
-                onNodeWithText("Automatic").performClick()
-                assertTrue(kotlin.math.abs(top("Album A") - top("Album C")) < 2)
-                assertTrue(top("Album D") > top("Album A") + 20)
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+        runComposeUiTest {
+            setContent { Box(Modifier.size(width.dp, 740.dp)) {
+                MusicPlayerApp(controller)
+            } }
+            waitForStartup(controller)
+            onNodeWithText("Albums").performClick()
+            fun top(label: String) = onNodeWithText(label).fetchSemanticsNode().boundsInRoot.top
+            assertTrue(kotlin.math.abs(top("Album A") - top("Album B")) < 2)
+            assertTrue(top("Album C") > top("Album A") + 20)
+            runOnIdle { width = 460 }
+            assertTrue(kotlin.math.abs(top("Album A") - top("Album C")) < 2,
+                "Automatic should fit three columns at the Pixel 8 Pro's 460 dp width")
+            assertTrue(top("Album D") > top("Album A") + 20)
+            runOnIdle { width = 1000 }
+            assertTrue(kotlin.math.abs(top("Album A") - top("Album D")) < 2,
+                "A laptop window should fit at least four cards instead of two oversized cards")
+            onNodeWithContentDescription("Collection view").performClick()
+            onNodeWithText("Automatic").assertIsSelected()
+            onNodeWithText("3 columns").performClick()
+            assertTrue(kotlin.math.abs(top("Album A") - top("Album C")) < 2)
+            assertTrue(top("Album D") > top("Album A") + 20)
+            runOnIdle { width = 460 }
+            onNodeWithContentDescription("Collection view").performClick()
+            onNodeWithText("2 columns").performClick()
+            assertTrue(kotlin.math.abs(top("Album A") - top("Album B")) < 2)
+            assertTrue(top("Album C") > top("Album A") + 20)
+            onNodeWithContentDescription("Collection view").performClick()
+            onNodeWithText("Automatic").performClick()
+            assertTrue(kotlin.math.abs(top("Album A") - top("Album C")) < 2)
+            assertTrue(top("Album D") > top("Album A") + 20)
+        }
     }
 
     @Test
@@ -83,7 +79,7 @@ class LibraryLayoutUiTest {
         try {
             runComposeUiTest {
                 setContent { Box(Modifier.size(360.dp, 740.dp)) { androidx.compose.runtime.key(active) { MusicPlayerApp(active) } } }
-                waitUntil(timeoutMillis = 3_000) { !active.state.value.loading }
+                waitForStartup(active)
                 onNodeWithContentDescription("Collection view").assertDoesNotExist()
                 onNodeWithText("Albums").performClick()
                 fun bounds(label: String) = onNodeWithText(label).fetchSemanticsNode().boundsInRoot
@@ -116,7 +112,7 @@ class LibraryLayoutUiTest {
                 assertTrue(kotlin.math.abs(bounds("Album A").top - bounds("Album C").top) < 2)
                 runBlocking { active.closeAndJoin() }
                 runOnIdle { active = controller() }
-                waitUntil(timeoutMillis = 3_000) { !active.state.value.loading }
+                waitForStartup(active)
                 onNodeWithText("Artists").performClick()
                 assertTrue(kotlin.math.abs(bounds("Artist A").top - bounds("Artist B").top) < 2,
                     "An explicit grid choice should survive restart")
@@ -138,63 +134,54 @@ class LibraryLayoutUiTest {
     }
 
     @Test
-    fun sortDirectionNamesDescribeTheVisibleOrderAndCanBeToggled() {
-        val directory = Files.createTempDirectory("song-direction-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
+    fun sortDirectionNamesDescribeTheVisibleOrderAndCanBeToggled() = withUiLibrary {
         runBlocking {
             listOf("Alpha", "Zulu").forEach { library.importTrack(TrackMetadata(it), TrackSource(it, SourceKind.LOCAL, "/music/$it.flac")) }
         }
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"),
-            preferences = me.d3sox.nevumi.settings.MusicPreferences(store))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForStartup(controller)
-                onNodeWithContentDescription("Song order").performClick()
-                onNodeWithText("Ascending").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.songOrderReversed }
-                assertTrue(onNodeWithText("Zulu").fetchSemanticsNode().boundsInRoot.top < onNodeWithText("Alpha").fetchSemanticsNode().boundsInRoot.top)
-                onNodeWithContentDescription("Song order").performClick()
-                onNodeWithText("Descending").assertIsDisplayed()
-                onNodeWithText("Descending").performClick()
-                runBlocking { controller.updatePreferences { it.copy(songSort = LibrarySort.RECENT, songOrderReversed = false) }.join() }
-                onNodeWithContentDescription("Song order").performClick()
-                onNodeWithText("Descending").assertIsDisplayed()
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+            preferences = me.d3sox.nevumi.settings.MusicPreferences(store)).closing()
+        runComposeUiTest {
+            setContent { MusicPlayerApp(controller) }
+            waitForStartup(controller)
+            onNodeWithContentDescription("Song order").performClick()
+            onNodeWithText("Ascending").performClick()
+            waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.songOrderReversed }
+            assertTrue(onNodeWithText("Zulu").fetchSemanticsNode().boundsInRoot.top < onNodeWithText("Alpha").fetchSemanticsNode().boundsInRoot.top)
+            onNodeWithContentDescription("Song order").performClick()
+            onNodeWithText("Descending").assertIsDisplayed()
+            onNodeWithText("Descending").performClick()
+            runBlocking { controller.updatePreferences { it.copy(songSort = LibrarySort.RECENT, songOrderReversed = false) }.join() }
+            onNodeWithContentDescription("Song order").performClick()
+            onNodeWithText("Descending").assertIsDisplayed()
+        }
     }
 
     @Test
-    fun pickedFoldersAreSavedCancellationDoesNothingAndRulesCanBeRemoved() {
-        val directory = Files.createTempDirectory("picked-folder-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun pickedFoldersAreSavedCancellationDoesNothingAndRulesCanBeRemoved() = withUiLibrary {
         val preferences = me.d3sox.nevumi.settings.MusicPreferences(store)
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences)
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences).closing()
         val answers = java.util.ArrayDeque<String>().apply { add("/music"); add("/music/Podcasts") }
         var scanRequests = 0
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller, onAddMusic = { scanRequests++ }, folderPicker = FolderPicker { answers.pollFirst() }) }
-                waitForStartup(controller)
-                onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Local music").performClick()
-                onNodeWithText("Scan music").performClick()
-                kotlin.test.assertEquals(1, scanRequests)
-                onNodeWithContentDescription("Add included folder").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.includeFolders == listOf("/music") }
-                onNodeWithContentDescription("Add excluded folder").performScrollTo().performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.excludeFolders == listOf("/music/Podcasts") }
-                onNodeWithContentDescription("Add included folder").performScrollTo().performClick()
-                waitForIdle()
-                kotlin.test.assertEquals(listOf("/music"), controller.state.value.preferences.includeFolders)
-                onNodeWithContentDescription("Remove included folder: /music").performScrollTo().performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.includeFolders.isEmpty() }
-                onNodeWithContentDescription("Remove excluded folder: /music/Podcasts").performScrollTo().performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.excludeFolders.isEmpty() }
-                kotlin.test.assertEquals(emptyList(), runBlocking { preferences.load() }.includeFolders)
-                kotlin.test.assertEquals(emptyList(), runBlocking { preferences.load() }.excludeFolders)
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+        runComposeUiTest {
+            setContent { MusicPlayerApp(controller, onAddMusic = { scanRequests++ }, folderPicker = FolderPicker { answers.pollFirst() }) }
+            waitForStartup(controller)
+            onNodeWithContentDescription("Settings").performClick()
+            onNodeWithText("Local music").performClick()
+            onNodeWithText("Scan music").performClick()
+            kotlin.test.assertEquals(1, scanRequests)
+            onNodeWithContentDescription("Add included folder").performClick()
+            waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.includeFolders == listOf("/music") }
+            onNodeWithContentDescription("Add excluded folder").performScrollTo().performClick()
+            waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.excludeFolders == listOf("/music/Podcasts") }
+            onNodeWithContentDescription("Add included folder").performScrollTo().performClick()
+            waitForIdle()
+            kotlin.test.assertEquals(listOf("/music"), controller.state.value.preferences.includeFolders)
+            onNodeWithContentDescription("Remove included folder: /music").performScrollTo().performClick()
+            waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.includeFolders.isEmpty() }
+            onNodeWithContentDescription("Remove excluded folder: /music/Podcasts").performScrollTo().performClick()
+            waitUntil(timeoutMillis = 3_000) { controller.state.value.preferences.excludeFolders.isEmpty() }
+            kotlin.test.assertEquals(emptyList(), runBlocking { preferences.load() }.includeFolders)
+            kotlin.test.assertEquals(emptyList(), runBlocking { preferences.load() }.excludeFolders)
+        }
     }
 }

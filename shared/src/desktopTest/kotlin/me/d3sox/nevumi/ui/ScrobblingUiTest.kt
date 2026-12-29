@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import me.d3sox.nevumi.testing.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.foundation.layout.Box
@@ -18,7 +19,6 @@ import me.d3sox.nevumi.history.*
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
-import me.d3sox.nevumi.security.SecretServiceVault
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.settings.MusicSettings
 import me.d3sox.nevumi.settings.ThemeMode
@@ -28,9 +28,7 @@ import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.test.*
-import kotlin.uuid.Uuid
 import java.io.IOException
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalUriHandler
@@ -42,37 +40,33 @@ import io.ktor.client.request.HttpRequestData
 @OptIn(ExperimentalTestApi::class)
 class ScrobblingUiTest {
     @Test
-    fun thresholdControlsRemainReadableWithLargeTextOnSmallScreensAndInLandscape() {
-        val directory = Files.createTempDirectory("scrobbling-layout-ui")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val player = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"))
-        try {
-            for ((width, height, theme) in listOf(Triple(375, 812, ThemeMode.LIGHT), Triple(667, 375, ThemeMode.DARK))) {
-                runComposeUiTest {
-                    val settings = MusicSettings(themeMode = theme)
-                    setContent {
-                        CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
-                            MusicTheme(settings, null) {
-                                Box(Modifier.size(width.dp, height.dp)) {
-                                    SettingsScreen({}, { androidx.compose.material3.Text("Listening & scrobbling") }, {
-                                        Column(Modifier.verticalScroll(rememberScrollState())) {
-                                            ScrobblingSettingsContent(AppState(preferences = settings), player) {}
-                                        }
-                                    })
-                                }
+    fun thresholdControlsRemainReadableWithLargeTextOnSmallScreensAndInLandscape() = withUiLibrary {
+        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null")).closing()
+        for ((width, height, theme) in listOf(Triple(375, 812, ThemeMode.LIGHT), Triple(667, 375, ThemeMode.DARK))) {
+            runComposeUiTest {
+                val settings = MusicSettings(themeMode = theme)
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                        MusicTheme(settings, null) {
+                            Box(Modifier.size(width.dp, height.dp)) {
+                                SettingsScreen({}, { androidx.compose.material3.Text("Listening & scrobbling") }, {
+                                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                                        ScrobblingSettingsContent(AppState(preferences = settings), player) {}
+                                    }
+                                })
                             }
                         }
                     }
-                    for (label in listOf("Scrobble after", "Or after")) {
-                        onNodeWithContentDescription(label).performScrollTo().assertIsDisplayed()
-                        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-                        onNodeWithText(label).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-                        assertTrue(layouts.isNotEmpty() && layouts.none { it.hasVisualOverflow })
-                    }
-                    captureUiSnapshot("scrobbling-$width-$theme")
                 }
+                for (label in listOf("Scrobble after", "Or after")) {
+                    onNodeWithContentDescription(label).performScrollTo().assertIsDisplayed()
+                    val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                    onNodeWithText(label).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                    assertTrue(layouts.isNotEmpty() && layouts.none { it.hasVisualOverflow })
+                }
+                captureUiSnapshot("scrobbling-$width-$theme")
             }
-        } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+        }
     }
 
     @Test
@@ -84,13 +78,13 @@ class ScrobblingUiTest {
         fun controller(): MusicController {
             val library = MusicLibrary(store)
             return MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store),
-                scrobbling = Scrobbling(store, library, http, SecretServiceVault("me.d3sox.nevumi.tests.threshold-ui")))
+                scrobbling = Scrobbling(store, library, http, MemoryVault()))
         }
         var player = controller()
         try {
             runComposeUiTest {
                 setContent { MusicPlayerApp(player) }
-                waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+                waitForStartup(player)
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Listening & scrobbling").performScrollTo().performClick()
                 captureUiSnapshot("scrobbling-settings")
@@ -105,7 +99,7 @@ class ScrobblingUiTest {
             player = controller()
             runComposeUiTest {
                 setContent { MusicPlayerApp(player) }
-                waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+                waitForStartup(player)
                 assertEquals(75, player.state.value.preferences.scrobblePercent)
                 assertEquals(0, player.state.value.preferences.scrobbleMaxSeconds)
                 onNodeWithContentDescription("Settings").performClick()
@@ -123,11 +117,8 @@ class ScrobblingUiTest {
     }
 
     @Test
-    fun lastFmSignInOpensTheAuthorizationPageAndKeepsThePendingSignInWhenAuthorizationIsNotGrantedYet() {
-        val directory = Files.createTempDirectory("lastfm-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        val vault = SecretServiceVault("me.d3sox.nevumi.tests.${Uuid.random()}")
+    fun lastFmSignInOpensTheAuthorizationPageAndKeepsThePendingSignInWhenAuthorizationIsNotGrantedYet() = withUiLibrary {
+        val vault = MemoryVault()
         val opened = mutableListOf<String>()
         var authorized = false
         val http = HttpClient(MockEngine { request ->
@@ -138,7 +129,7 @@ class ScrobblingUiTest {
                     else """{"error":14,"message":"Token not authorized"}"""
                 else -> error("Unexpected Last.fm method")
             }, headers = headersOf(HttpHeaders.ContentType, "application/json"))
-        })
+        }).closing()
         val service = Scrobbling(store, library, http, vault)
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"),
             listeningHistory = ListeningHistory(store, library), preferences = MusicPreferences(store), scrobbling = service)
@@ -181,17 +172,13 @@ class ScrobblingUiTest {
                 assertEquals(1, controller.state.value.scrobbling.profiles.size)
             }
         } finally {
-            runBlocking { controller.closeAndJoin(); vault.delete("lastfm:authorization"); service.profiles().forEach { vault.delete("scrobbling:${it.id}") } }
-            http.close(); store.close(); directory.toFile().deleteRecursively()
+            runBlocking { controller.closeAndJoin() }
         }
     }
 
     @Test
-    fun anUnconfirmedListenCanBeReviewedAndOnlyRetriedAfterConfirmingThePossibleDuplicate() {
-        val directory = Files.createTempDirectory("uncertain-scrobbling-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        val vault = SecretServiceVault("me.d3sox.nevumi.tests.${Uuid.random()}")
+    fun anUnconfirmedListenCanBeReviewedAndOnlyRetriedAfterConfirmingThePossibleDuplicate() = withUiLibrary {
+        val vault = MemoryVault()
         var requests = 0
         val http = HttpClient(MockEngine { request ->
             if (request.url.encodedPath.endsWith("validate-token"))
@@ -203,13 +190,12 @@ class ScrobblingUiTest {
                 }
                 respond("""{"status":"ok"}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
             }
-        })
+        }).closing()
         val service = Scrobbling(store, library, http, vault)
         runBlocking {
             service.connectListenBrainz("fixture-token")
             library.importTrack(TrackMetadata("Northern Light", "Fixture Artist", durationMs = 3_000),
-                TrackSource("local", SourceKind.LOCAL, Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                    "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac").toString()))
+                TrackSource("local", SourceKind.LOCAL, northernLight.toString()))
         }
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"),
             listeningHistory = ListeningHistory(store, library), preferences = MusicPreferences(store), scrobbling = service)
@@ -233,17 +219,13 @@ class ScrobblingUiTest {
                 onNodeWithText("Pending listens").assertDoesNotExist()
             }
         } finally {
-            runBlocking { controller.closeAndJoin(); service.profiles().forEach { vault.delete("scrobbling:${it.id}") } }
-            http.close(); store.close(); directory.toFile().deleteRecursively()
+            runBlocking { controller.closeAndJoin() }
         }
     }
 
     @Test
-    fun connectingListenBrainzThroughSettingsScrobblesARealSongAndCanBeDisabled() {
-        val directory = Files.createTempDirectory("scrobbling-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        val vault = SecretServiceVault("me.d3sox.nevumi.tests.${Uuid.random()}")
+    fun connectingListenBrainzThroughSettingsScrobblesARealSongAndCanBeDisabled() = withUiLibrary {
+        val vault = MemoryVault()
         var requests = 0
         var nowPlaying = 0
         val http = HttpClient(MockEngine { request ->
@@ -253,12 +235,11 @@ class ScrobblingUiTest {
                 if (listenType(request) == "single") requests++ else nowPlaying++
                 respond("""{"status":"ok"}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
             }
-        })
+        }).closing()
         val scrobbling = Scrobbling(store, library, http, vault)
         runBlocking {
             library.importTrack(TrackMetadata("Northern Light", "Fixture Artist", durationMs = 3_000),
-                TrackSource("local", SourceKind.LOCAL, Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                    "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac").toString()))
+                TrackSource("local", SourceKind.LOCAL, northernLight.toString()))
         }
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"),
             listeningHistory = ListeningHistory(store, library), preferences = MusicPreferences(store), scrobbling = scrobbling)
@@ -301,8 +282,7 @@ class ScrobblingUiTest {
                 assertEquals(2, runBlocking { ListeningHistory(store, library).all() }.size)
             }
         } finally {
-            runBlocking { controller.closeAndJoin(); scrobbling.profiles().forEach { vault.delete("scrobbling:${it.id}") } }
-            http.close(); store.close(); directory.toFile().deleteRecursively()
+            runBlocking { controller.closeAndJoin() }
         }
     }
     private fun listenType(request: HttpRequestData) = Json.parseToJsonElement(

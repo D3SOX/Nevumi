@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import me.d3sox.nevumi.testing.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
@@ -18,9 +19,6 @@ import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.settings.MusicPreferences
-import me.d3sox.nevumi.storage.openMusicStore
-import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -31,23 +29,18 @@ class AdaptiveLayoutUiTest {
     private var width by mutableStateOf(400.dp)
     private var height by mutableStateOf(800.dp)
 
-    private fun withApp(startWidth: Dp, test: ComposeUiTest.(MusicController, List<Track>) -> Unit) {
+    private fun withApp(startWidth: Dp, test: ComposeUiTest.(MusicController, List<Track>) -> Unit) = withUiLibrary {
         width = startWidth
         height = 800.dp
-        val directory = Files.createTempDirectory("adaptive-layout-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        val audio = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.flac").toString()
+        val audio = testAssets.resolve("fixture.flac").toString()
         val tracks = runBlocking { (0 until 12).map { library.importTrack(TrackMetadata("Track $it", "Artist $it", durationMs = 3_000), TrackSource("source:$it", SourceKind.LOCAL, audio)) } }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
-        try {
-            // Large enough for the widest layout, so each test's box sets the space the app gets.
-            runSkikoComposeUiTest(size = Size(1400f, 900f)) {
-                setContent { Box(Modifier.size(width, height)) { MusicPlayerApp(controller) } }
-                waitForLibrary(controller)
-                test(controller, tracks)
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store)).closing()
+        // Large enough for the widest layout, so each test's box sets the space the app gets.
+        runSkikoComposeUiTest(size = Size(1400f, 900f)) {
+            setContent { Box(Modifier.size(width, height)) { MusicPlayerApp(controller) } }
+            waitForStartup(controller)
+            test(controller, tracks)
+        }
     }
 
     private fun ComposeUiTest.play(controller: MusicController, tracks: List<Track>) {

@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import me.d3sox.nevumi.testing.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,12 +19,9 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.app.AppState
-import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.navidrome.NavidromeConnection
 import me.d3sox.nevumi.navidrome.ServerCredentials
 import me.d3sox.nevumi.navidrome.ServerProfile
@@ -34,8 +32,6 @@ import me.d3sox.nevumi.settings.ThemeMode
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.security.CredentialVault
-import me.d3sox.nevumi.storage.openMusicStore
-import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -43,9 +39,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class ServerRefreshUiTest {
     @Test
-    fun aStalledRefreshShowsItsStageAndCountAndCanBeCancelled() {
-        val directory = Files.createTempDirectory("nevumi-refresh-feedback")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun aStalledRefreshShowsItsStageAndCountAndCanBeCancelled() = withUiLibrary {
         val waiting = CompletableDeferred<Unit>()
         val http = HttpClient(MockEngine { request ->
             if (request.url.encodedPath.endsWith("search3.view")) {
@@ -53,7 +47,7 @@ class ServerRefreshUiTest {
                     respond("""{"subsonic-response":{"status":"ok","searchResult3":{"song":[{"id":"one","title":"One song"}]}}}""")
                 else { waiting.complete(Unit); awaitCancellation() }
             } else respond("""{"subsonic-response":{"status":"ok"}}""")
-        })
+        }).closing()
         val vault = object : CredentialVault {
             private var password: String? = null
             override suspend fun save(key: String, secret: String) { password = secret }
@@ -62,96 +56,83 @@ class ServerRefreshUiTest {
         }
         val connection = NavidromeConnection(store, http, vault)
         runBlocking { connection.connect("https://music.example.test", ServerCredentials("fixture", "test")) }
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), connection)
-        try {
-            runBlocking { withTimeout(3_000) { controller.state.first { it.libraryReady } } }
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Music server").performScrollTo().performClick()
-                onNodeWithText("Refresh library").performClick()
-                waitUntil(timeoutMillis = 3_000) { waiting.isCompleted }
-                onNodeWithText("Loading songs").assertExists()
-                onNodeWithText("1 song received").assertExists()
-                captureUiSnapshot("server-refresh-loading")
-                onNodeWithContentDescription("Back").performClick()
-                onNodeWithContentDescription("Back").performClick()
-                onNodeWithText("Loading songs").assertExists()
-                onNodeWithText("1 song received").assertExists()
-                onNodeWithText("Cancel refresh").performClick()
-                waitUntil(timeoutMillis = 3_000) {
-                    onAllNodesWithText("Refresh cancelled").fetchSemanticsNodes().isNotEmpty()
-                }
-                assertFalse(controller.state.value.loading)
-                onNodeWithText("Dismiss").performClick()
-                onNodeWithText("Refresh cancelled").assertDoesNotExist()
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), connection).closing()
+        runBlocking { controller.awaitStartup() }
+        runComposeUiTest {
+            setContent { MusicPlayerApp(controller) }
+            onNodeWithContentDescription("Settings").performClick()
+            onNodeWithText("Music server").performScrollTo().performClick()
+            onNodeWithText("Refresh library").performClick()
+            waitUntil(timeoutMillis = 3_000) { waiting.isCompleted }
+            onNodeWithText("Loading songs").assertExists()
+            onNodeWithText("1 song received").assertExists()
+            captureUiSnapshot("server-refresh-loading")
+            onNodeWithContentDescription("Back").performClick()
+            onNodeWithContentDescription("Back").performClick()
+            onNodeWithText("Loading songs").assertExists()
+            onNodeWithText("1 song received").assertExists()
+            onNodeWithText("Cancel refresh").performClick()
+            waitUntil(timeoutMillis = 3_000) {
+                onAllNodesWithText("Refresh cancelled").fetchSemanticsNodes().isNotEmpty()
             }
-        } finally {
-            runBlocking { controller.closeAndJoin() }
-            http.close(); store.close(); directory.toFile().deleteRecursively()
+            assertFalse(controller.state.value.loading)
+            onNodeWithText("Dismiss").performClick()
+            onNodeWithText("Refresh cancelled").assertDoesNotExist()
         }
     }
 
     @Test
-    fun refreshFeedbackFitsSmallScreensAndLandscapeWithLargeTextAndReducedMotion() {
-        val directory = Files.createTempDirectory("nevumi-refresh-layout")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"))
-        try {
-            for ((width, height, theme) in listOf(Triple(375, 812, ThemeMode.LIGHT), Triple(667, 375, ThemeMode.DARK))) {
-                runSkikoComposeUiTest(size = Size(width * 2f, height * 2f),
-                    effectContext = object : MotionDurationScale { override val scaleFactor = 0f }) {
-                    setContent {
-                        CompositionLocalProvider(LocalDensity provides Density(2f, 2f)) {
-                            MusicTheme(MusicSettings(themeMode = theme), null) {
-                                Box(Modifier.size(width.dp, height.dp)) {
-                                    ServerSettings(AppState(loading = true, server = ServerProfile("https://music.example.test", "fixture"),
-                                        serverRefresh = ServerRefreshProgress(ServerRefreshStage.ARTWORK, 3210, 4000, downloaded = 120)), controller, {})
-                                }
+    fun refreshFeedbackFitsSmallScreensAndLandscapeWithLargeTextAndReducedMotion() = withUiLibrary {
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null")).closing()
+        for ((width, height, theme) in listOf(Triple(375, 812, ThemeMode.LIGHT), Triple(667, 375, ThemeMode.DARK))) {
+            runSkikoComposeUiTest(size = Size(width * 2f, height * 2f),
+                effectContext = object : MotionDurationScale { override val scaleFactor = 0f }) {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(2f, 2f)) {
+                        MusicTheme(MusicSettings(themeMode = theme), null) {
+                            Box(Modifier.size(width.dp, height.dp)) {
+                                ServerSettings(AppState(loading = true, server = ServerProfile("https://music.example.test", "fixture"),
+                                    serverRefresh = ServerRefreshProgress(ServerRefreshStage.ARTWORK, 3210, 4000, downloaded = 120)), controller, {})
                             }
                         }
                     }
-                    for (text in listOf("Updating artwork", "3210 of 4000 covers checked, 120 downloaded"))
-                        assertFullyReadable(text, "$width x $height")
-                    onNodeWithText("Cancel refresh").performScrollTo().assertIsDisplayed()
-                    captureUiSnapshot("server-refresh-$width-$theme")
                 }
+                for (text in listOf("Updating artwork", "3210 of 4000 covers checked, 120 downloaded"))
+                    assertFullyReadable(text, "$width x $height")
+                onNodeWithText("Cancel refresh").performScrollTo().assertIsDisplayed()
+                captureUiSnapshot("server-refresh-$width-$theme")
             }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+        }
     }
 
     @Test
-    fun aRefreshThatSkippedItemsCompletesAndSaysWhatTheNextRefreshTriesAgain() {
-        val directory = Files.createTempDirectory("nevumi-refresh-skipped")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"))
+    fun aRefreshThatSkippedItemsCompletesAndSaysWhatTheNextRefreshTriesAgain() = withUiLibrary {
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null")).closing()
         val progress = ServerRefreshProgress(ServerRefreshStage.COMPLETE, 10_816, skippedPlaylists = 1, skippedCovers = 12)
-        try {
-            runSkikoComposeUiTest(size = Size(375 * 2f, 812 * 2f), effectContext = object : MotionDurationScale { override val scaleFactor = 0f }) {
-                setContent {
-                    CompositionLocalProvider(LocalDensity provides Density(2f, 2f)) {
-                        MusicTheme(MusicSettings(themeMode = ThemeMode.LIGHT), null) {
-                            Box(Modifier.size(375.dp, 812.dp)) {
-                                ServerSettings(AppState(loading = false, server = ServerProfile("https://music.example.test", "fixture"), serverRefresh = progress), controller, {})
-                            }
+        runSkikoComposeUiTest(size = Size(375 * 2f, 812 * 2f), effectContext = object : MotionDurationScale { override val scaleFactor = 0f }) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f, 2f)) {
+                    MusicTheme(MusicSettings(themeMode = ThemeMode.LIGHT), null) {
+                        Box(Modifier.size(375.dp, 812.dp)) {
+                            ServerSettings(AppState(loading = false, server = ServerProfile("https://music.example.test", "fixture"), serverRefresh = progress), controller, {})
                         }
                     }
                 }
-                for (text in listOf("Library refreshed", "10816 songs updated",
-                    "Couldn’t download 1 playlist and 12 covers. The next refresh tries again."))
-                    assertFullyReadable(text, "double text size")
-                onNodeWithText("Dismiss").performScrollTo().assertIsDisplayed()
-                captureUiSnapshot("server-refresh-skipped")
             }
-            runSkikoComposeUiTest(size = Size(375 * 2f, 812 * 2f)) {
-                setContent {
-                    CompositionLocalProvider(LocalDensity provides Density(2f)) {
-                        ServerRefreshStatus(progress.copy(skippedPlaylists = 0, skippedCovers = 1), {}, {})
-                    }
+            for (text in listOf("Library refreshed", "10816 songs updated",
+                "Couldn’t download 1 playlist and 12 covers. The next refresh tries again."))
+                assertFullyReadable(text, "double text size")
+            onNodeWithText("Dismiss").performScrollTo().assertIsDisplayed()
+            captureUiSnapshot("server-refresh-skipped")
+        }
+        runSkikoComposeUiTest(size = Size(375 * 2f, 812 * 2f)) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                    ServerRefreshStatus(progress.copy(skippedPlaylists = 0, skippedCovers = 1), {}, {})
                 }
-                onNodeWithText("Couldn’t download 1 cover. The next refresh tries again.").assertExists()
             }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+            onNodeWithText("Couldn’t download 1 cover. The next refresh tries again.").assertExists()
+        }
     }
 
     private fun ComposeUiTest.assertFullyReadable(text: String, context: String) {
