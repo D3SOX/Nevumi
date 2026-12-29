@@ -114,9 +114,8 @@ internal fun PlayerMotionElements(motion: PlayerMotion, state: AppState, control
                 val queue = if (title) theme.titleSmall else theme.bodySmall
                 val style = if (queueProgress > 0) lerp(full, queue, queueProgress) else lerp(small, full, expansion)
                 Box(modifier.then(drag), contentAlignment = Alignment.CenterStart) {
-                    PlayerMarquee(if (title) track.metadata.title else track.metadata.artist.ifBlank { stringResource(Res.string.unknown_artist) },
-                        style = style, centerProgress = 0f,
-                        marqueeState = motion.marquee(element, if (title) track.metadata.title else track.metadata.artist.ifBlank { stringResource(Res.string.unknown_artist) }),
+                    val text = if (title) track.metadata.title else artistLine(track, state)
+                    PlayerMarquee(text, style = style, centerProgress = 0f, marqueeState = motion.marquee(element, text),
                         color = if (title) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -50,9 +51,7 @@ internal fun SongsToMatch(devices: PairedDevices, songs: List<SyncUnmatched>, tr
                         else LazyColumn(Modifier.weight(1f).testTag("songs-to-match"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(songs, key = { key(it) }) { shared ->
                                 val matchDescription = stringResource(Res.string.player_match_shared_song, shared.track.metadata.title)
-                                Card(onClick = { selected = key(shared); error = null }, modifier = Modifier.fillMaxWidth().semantics {
-                                    contentDescription = matchDescription
-                                }) {
+                                Card(Modifier.fillMaxWidth().clip(CardDefaults.shape).clickable(onClickLabel = matchDescription) { selected = key(shared); error = null }) {
                                     MatchingSong(shared.track.metadata, peer = peers.peers.firstOrNull { it.deviceId == shared.peerDeviceId }?.name ?: stringResource(Res.string.player_another_device),
                                         trailing = { Icon(AppIcon.FORWARD.vector, null) })
                                 }
@@ -83,7 +82,7 @@ internal fun SongsToMatch(devices: PairedDevices, songs: List<SyncUnmatched>, tr
                                 val chooseDescription = stringResource(Res.string.player_choose_this_copy, track.metadata.title)
                                 val matchFailed = stringResource(Res.string.player_could_not_match)
                                 Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-                                    Box(Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                                    Box(Modifier.fillMaxWidth().clickable(enabled = !busy, onClickLabel = chooseDescription) {
                                         busy = true; error = null
                                         scope.launch {
                                             try { devices.library.mapTrack(song.peerDeviceId, song.track.key, track.id); selected = null }
@@ -91,7 +90,7 @@ internal fun SongsToMatch(devices: PairedDevices, songs: List<SyncUnmatched>, tr
                                             catch (failure: Exception) { error = failure.message ?: matchFailed }
                                             finally { busy = false }
                                         }
-                                    }.semantics { contentDescription = chooseDescription }) {
+                                    }) {
                                         MatchingSong(track.metadata, artwork = artwork[track.id], peer = track.metadata.folder,
                                             trailing = { Icon(AppIcon.LINK.vector, null, tint = MaterialTheme.colorScheme.primary) })
                                     }

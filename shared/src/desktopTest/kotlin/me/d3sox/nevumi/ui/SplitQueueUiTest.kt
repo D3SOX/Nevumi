@@ -74,7 +74,7 @@ class SplitQueueUiTest {
                     val semantics = node.fetchSemanticsNode()
                     return semantics.positionOnScreen - semantics.positionInRoot + semantics.boundsInRoot.center
                 }
-                val cover = onNodeWithContentDescription("Queue artwork: ${entry.id}", useUnmergedTree = true)
+                val cover = onNodeWithTag("queue-artwork:${entry.id}", useUnmergedTree = true)
                 val origin = screenCenter(cover)
                 mainClock.autoAdvance = false
                 onNode(hasContentDescription("Track options: ${tracks[1].metadata.title}") and hasAnyAncestor(row)).performClick()

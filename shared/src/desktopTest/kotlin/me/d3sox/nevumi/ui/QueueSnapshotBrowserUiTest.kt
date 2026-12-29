@@ -67,12 +67,12 @@ class QueueSnapshotBrowserUiTest {
                 val appearance = controller.state.value.preferences
                 for (theme in listOf(ThemeMode.DARK, ThemeMode.LIGHT)) for (seed in listOf(0xFFFF0000, 0xFF00FF00, 0xFF0000FF)) {
                     runBlocking { controller.updatePreferences { it.copy(themeMode = theme, colors = ColorMode.CUSTOM, customColor = seed) }.join() }
-                    val label = "Snapshot song: ${fixed.snapshot.currentEntryId}"
-                    val pixels = onNodeWithContentDescription(label).captureToImage().toPixelMap()
+                    val tag = "snapshot-song:${fixed.snapshot.currentEntryId}"
+                    val pixels = onNodeWithTag(tag).captureToImage().toPixelMap()
                     val background = pixels[pixels.width / 2, pixels.height / 2].luminance()
                     for (text in listOf("Song 2", "Artist")) {
                         val layouts = mutableListOf<TextLayoutResult>()
-                        onNode(hasText(text) and hasAnyAncestor(hasContentDescription(label)), useUnmergedTree = true)
+                        onNode(hasText(text) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
                             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
                         val foreground = layouts.single().layoutInput.style.color.luminance()
                         val contrast = (maxOf(background, foreground) + .05f) / (minOf(background, foreground) + .05f)
@@ -89,7 +89,7 @@ class QueueSnapshotBrowserUiTest {
                 onNodeWithContentDescription("Saved queue options: Live copy").performClick()
                 onNodeWithText("Convert to live queue").performClick()
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.savedQueues.first { it.name == "Live copy" }.kind == SavedQueueKind.LIVE }
-                onNodeWithContentDescription("Live queues").assertIsSelected()
+                onNodeWithText("Live queues ·", substring = true).assertIsSelected()
                 onNodeWithContentDescription("Load queue: Live copy").performClick()
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.queue.selectedSavedQueueId != null }
                 runBlocking { controller.enqueue(tracks[0].id, QueueAction.APPEND).join() }
@@ -97,7 +97,7 @@ class QueueSnapshotBrowserUiTest {
                 onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss))[0]
                     .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss) { it() }
                 onNodeWithText("Saved queues").performScrollTo().performClick()
-                onNodeWithContentDescription("Snapshots").performClick()
+                onNodeWithText("Snapshots ·", substring = true).performClick()
                 onNode(hasText("Checkpoint") and hasClickAction()).performClick()
                 onNodeWithText("Export queue").performClick()
                 onNodeWithContentDescription("Include").performClick()
@@ -108,7 +108,7 @@ class QueueSnapshotBrowserUiTest {
                 onNodeWithText("Export queue").performClick()
                 onNodeWithText("Export M3U").performClick()
                 waitUntil(timeoutMillis = 5_000) { document != null }
-                assertEquals("Checkpoint.m3u", document!!.first)
+                assertEquals("Checkpoint.m3u8", document!!.first)
                 assertEquals(5, document!!.second.lineSequence().count { it.isNotBlank() && !it.startsWith('#') })
                 onNodeWithText("Restore snapshot").performClick()
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.queue.currentEntryId == fixed.snapshot.currentEntryId && controller.state.value.queue.selectedSavedQueueId == null }

@@ -162,9 +162,8 @@ private fun ReleaseCover(release: ArtistRelease, controller: MusicController, mo
         releaseCovers[release.id] = value
         if (releaseCovers.size > 200) releaseCovers.remove(releaseCovers.keys.first())
     }
-    val description = stringResource(Res.string.releases_cover, release.title)
     Surface(modifier, color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
-        image?.let { Image(it, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             ?: Box(contentAlignment = Alignment.Center) {
                 Icon(AppIcon.ALBUM.vector, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
             }
@@ -192,8 +191,8 @@ internal fun HomeReleases(title: String, state: AppState, feed: ReleaseFeed, alb
             else -> LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(feed.all.take(20), key = { it.id }) { release ->
                     val description = stringResource(Res.string.options_for, release.title)
-                    Card(Modifier.width(152.dp).clip(RoundedCornerShape(16.dp)).clickable { open(release) }
-                        .semantics { contentDescription = description }.testTag("home-release:${release.id}")) {
+                    Card(Modifier.width(152.dp).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = description) { open(release) }
+                        .testTag("home-release:${release.id}")) {
                         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             ReleaseCover(release, controller, Modifier.fillMaxWidth().aspectRatio(1f))
                             Text(release.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -253,8 +252,8 @@ internal fun ReleaseFeedPage(state: AppState, feed: ReleaseFeed, albums: Map<Str
                 if (releases.isNotEmpty()) item(key = "heading:$part") { FeedHeading(stringResource(heading)) }
                 items(releases, key = { it.id }) { release ->
                     val description = stringResource(Res.string.options_for, release.title)
-                    ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { open(release) }
-                        .semantics { contentDescription = description }.testTag("release:${release.id}"),
+                    ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = description) { open(release) }
+                        .testTag("release:${release.id}"),
                         headlineContent = { Text(release.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text("${release.artist}\n${release.details()}", maxLines = 3, overflow = TextOverflow.Ellipsis) },
                         leadingContent = { ReleaseCover(release, controller, Modifier.size(56.dp)) },

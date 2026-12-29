@@ -124,8 +124,8 @@ class SavedQueuesUiTest {
                 onNodeWithContentDescription("Saved queues").performClick()
                 onNode(hasText("Evening") and hasAnyAncestor(isPopup())).performTouchInput { longClick() }
                 onNodeWithText("Select queue").assertIsDisplayed()
-                onNodeWithContentDescription("Snapshot song: ${entries[30].id}").assertIsDisplayed()
-                onNodeWithContentDescription("Snapshot song: ${entries[0].id}").assertDoesNotExist()
+                onNodeWithTag("snapshot-song:${entries[30].id}").assertIsDisplayed()
+                onNodeWithTag("snapshot-song:${entries[0].id}").assertDoesNotExist()
                 assertNull(controller.state.value.queue.selectedSavedQueueId)
                 onNodeWithContentDescription("Back").performClick()
                 onNodeWithText("Save current queue").assertIsDisplayed()

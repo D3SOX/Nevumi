@@ -300,6 +300,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                         }
                         val index = displayedEntries.indexOfFirst { it.id == entry.id }
                         val track = catalog[entry.trackId]
+                        val title = track?.metadata?.title ?: stringResource(Res.string.player_unavailable_track)
                         val upcoming = index > state.queue.currentIndex
                         var rowTop by remember(entry.id) { mutableFloatStateOf(0f) }
                         var artworkBounds by remember(entry.id) { mutableStateOf<Rect?>(null) }
@@ -314,7 +315,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                         val nowPlaying = stringResource(Res.string.now_playing)
                         val moveUp = stringResource(Res.string.move_up)
                         val moveDown = stringResource(Res.string.move_down)
-                        val reorderDescription = stringResource(Res.string.player_reorder, track?.metadata?.title.toString())
+                        val reorderDescription = stringResource(Res.string.player_reorder, title)
                         ReorderableItem(reorderable, entry.id, enabled = upcoming) { isDragging ->
                         QueueSwipe(entry.id, { controller.removeQueueEntry(entry.id) }) {
                         val item: @Composable ((() -> Unit)?, Boolean) -> Unit = { openMenu, menuOpen ->
@@ -340,7 +341,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                                     else controller.selectQueueEntry(entry.id)
                                 }
                             }),
-                            headlineContent = { Text(track?.metadata?.title ?: stringResource(Res.string.player_unavailable_track), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text(track?.metadata?.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             leadingContent = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -358,17 +359,17 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                                             onDragStarted = { queueList.draggingEntry = entry.id },
                                             onDragStopped = { finishDrag(entry.id, boundary.atBoundary) }),
                                         contentAlignment = Alignment.Center) { Icon(AppIcon.DRAG.vector, null) }
-                                    Surface(Modifier.size(48.dp).onGloballyPositioned { artworkBounds = Rect(it.positionOnScreen(), it.size.toSize()) }
+                                    Surface(Modifier.size(48.dp).testTag("queue-artwork:${entry.id}").onGloballyPositioned { artworkBounds = Rect(it.positionOnScreen(), it.size.toSize()) }
                                         .graphicsLayer { alpha = if (menuOpen) 0f else 1f },
                                         shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                                        MusicArtwork(state, entry.trackId, stringResource(Res.string.player_queue_artwork, entry.id))
+                                        MusicArtwork(state, entry.trackId)
                                     }
                                 }
                             }, trailingContent = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (track != null && track.metadata.durationMs > 0) Text(playbackTime(track.metadata.durationMs),
                                     style = MaterialTheme.typography.labelMedium, color = supporting)
-                                if (openMenu != null && state.preferences.showMoreButtons) AppIconButton(AppIcon.MORE, stringResource(Res.string.track_options, track?.metadata?.title.toString()), onClick = openMenu)
+                                if (openMenu != null && state.preferences.showMoreButtons) AppIconButton(AppIcon.MORE, stringResource(Res.string.track_options, title), onClick = openMenu)
                             }
                         },
                             colors = ListItemDefaults.colors(headlineColor = foreground, supportingColor = supporting,

@@ -12,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,9 +60,9 @@ private fun MediaHint(text: String, icon: AppIcon) {
 }
 
 @Composable
-private fun MediaCard(title: String, subtitle: String, artwork: String?, icon: AppIcon, description: String, playing: Boolean = false,
+private fun MediaCard(title: String, subtitle: String, artwork: String?, icon: AppIcon, openLabel: String, playing: Boolean = false,
     modifier: Modifier = Modifier, open: () -> Unit) {
-    Card(modifier.width(152.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = open).semantics { contentDescription = description }) {
+    Card(modifier.width(152.dp).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = openLabel, onClick = open)) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // What plays shows the equalizer, in place of the icon or on top of a cover.
             CollectionArtwork(artwork, if (playing) AppIcon.EQUALIZER else icon, Modifier.fillMaxWidth().aspectRatio(1f),
@@ -143,8 +142,8 @@ internal fun RadioPage(media: ServerMedia, controller: MusicController, back: ()
                 var menu by remember { mutableStateOf(false) }
                 val current = playing == "radio:${media.serverId}:${station.id}"
                 val description = stringResource(Res.string.radio_play_named, station.name)
-                ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { radio.playStation(station) }
-                    .semantics { contentDescription = description }.testTag("station:${station.id}"),
+                ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = description) { radio.playStation(station) }
+                    .testTag("station:${station.id}"),
                     colors = if (current) ListItemDefaults.colors(headlineColor = MaterialTheme.colorScheme.primary) else ListItemDefaults.colors(),
                     headlineContent = { Text(station.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(host(station.homepageUrl.ifBlank { station.streamUrl }), maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -224,8 +223,8 @@ internal fun PodcastsPage(state: AppState, media: ServerMedia, controller: Music
             if (channels.isNotEmpty()) item(key = "subscriptions") { PageHeading(stringResource(Res.string.podcasts_subscriptions)) }
             items(channels, key = { "channel:${it.id}" }) { channel ->
                 val description = stringResource(Res.string.open_named, channel.title)
-                ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { open(channel.id) }
-                    .semantics { contentDescription = description }.testTag("podcast:${channel.id}"),
+                ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = description) { open(channel.id) }
+                    .testTag("podcast:${channel.id}"),
                     headlineContent = { Text(channel.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     supportingContent = {
                         Text(if (channel.status == PodcastStatus.ERROR) stringResource(Res.string.podcasts_channel_error, channel.error.ifBlank { "?" })
