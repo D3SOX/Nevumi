@@ -164,8 +164,16 @@ class PlayerDetailsUiTest {
                     assertTrue(kotlin.math.abs(info.center.y - output.center.y) < 2f)
                 } else assertTrue(info.top >= maxOf(output.bottom, queue.bottom))
             }
+            fun assertKeepsHeightWhileUnknown() {
+                val known = audioInfo
+                val height = onNodeWithTag("test-toolbar").fetchSemanticsNode().size.height
+                runOnIdle { audioInfo = "" }
+                assertEquals(height, onNodeWithTag("test-toolbar").fetchSemanticsNode().size.height)
+                runOnIdle { audioInfo = known }
+            }
             bounds("Lyrics")
             assertInfo(inline = true)
+            assertKeepsHeightWhileUnknown()
             runOnIdle { audioInfo = "DSD_LSBF_PLA · 11290 kb/s · 352.8 kHz · 188 BPM · G♯m" }
             assertInfo(inline = false)
             onNodeWithContentDescription("Audio effects").performClick()
@@ -174,9 +182,11 @@ class PlayerDetailsUiTest {
             runOnIdle { audioInfo = "MP3 · 32 kb/s · 48 kHz · 131 BPM · G" }
             assertInfo(inline = false)
             onNodeWithTag("playing-audio-info").assertTextEquals("MP3 · 32 kb/s · 48 kHz · 131 BPM · G")
+            assertKeepsHeightWhileUnknown()
             runOnIdle { fontScale = 2f }
             assertInfo(inline = false)
             onNodeWithTag("playing-audio-info").assertTextEquals("MP3 · 32 kb/s\n48 kHz · 131 BPM · G")
+            assertKeepsHeightWhileUnknown()
             runOnIdle { width = 640.dp }
             assertInfo(inline = false)
             runOnIdle { fontScale = 1f; width = 272.dp }
