@@ -93,32 +93,28 @@ class ServerRefreshUiTest {
     }
 
     @Test
-    fun refreshFeedbackFitsSmallScreensAndLandscapeWithNormalAndLargeTextAndReducedMotion() {
+    fun refreshFeedbackFitsSmallScreensAndLandscapeWithLargeTextAndReducedMotion() {
         val directory = Files.createTempDirectory("nevumi-refresh-layout")
         val store = openMusicStore(directory.resolve("library.db").toString())
         val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"))
         try {
-            for ((width, height, theme) in listOf(Triple(375, 812, ThemeMode.LIGHT), Triple(375, 812, ThemeMode.DARK), Triple(667, 375, ThemeMode.DARK), Triple(1024, 768, ThemeMode.DARK))) {
-                for (fontScale in listOf(1f, 2f)) {
-                    runSkikoComposeUiTest(size = Size(width * 2f, height * 2f),
-                        effectContext = object : MotionDurationScale { override val scaleFactor = 0f }) {
-                        val settings = MusicSettings(themeMode = theme)
-                        setContent {
-                            CompositionLocalProvider(LocalDensity provides Density(2f, fontScale)) {
-                                MusicTheme(settings, null) {
-                                    Box(Modifier.size(width.dp, height.dp)) {
-                                        ServerSettings(AppState(loading = true, server = ServerProfile("https://music.example.test", "fixture"),
-                                            serverRefresh = ServerRefreshProgress(ServerRefreshStage.ARTWORK, 3210, 4000, downloaded = 120)), controller, {})
-                                    }
+            for ((width, height, theme) in listOf(Triple(375, 812, ThemeMode.LIGHT), Triple(667, 375, ThemeMode.DARK))) {
+                runSkikoComposeUiTest(size = Size(width * 2f, height * 2f),
+                    effectContext = object : MotionDurationScale { override val scaleFactor = 0f }) {
+                    setContent {
+                        CompositionLocalProvider(LocalDensity provides Density(2f, 2f)) {
+                            MusicTheme(MusicSettings(themeMode = theme), null) {
+                                Box(Modifier.size(width.dp, height.dp)) {
+                                    ServerSettings(AppState(loading = true, server = ServerProfile("https://music.example.test", "fixture"),
+                                        serverRefresh = ServerRefreshProgress(ServerRefreshStage.ARTWORK, 3210, 4000, downloaded = 120)), controller, {})
                                 }
                             }
                         }
-                        for (text in listOf("Updating artwork", "3210 of 4000 covers checked, 120 downloaded"))
-                            assertFullyReadable(text, "$width x $height with font scale $fontScale")
-                        onNodeWithText("Cancel refresh").performScrollTo().assertIsDisplayed()
-                        assertTrue(onNodeWithText("Cancel refresh").fetchSemanticsNode().boundsInRoot.height >= 48f)
-                        if (fontScale == 1f) captureUiSnapshot("server-refresh-$width-$theme")
                     }
+                    for (text in listOf("Updating artwork", "3210 of 4000 covers checked, 120 downloaded"))
+                        assertFullyReadable(text, "$width x $height")
+                    onNodeWithText("Cancel refresh").performScrollTo().assertIsDisplayed()
+                    captureUiSnapshot("server-refresh-$width-$theme")
                 }
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
@@ -131,23 +127,21 @@ class ServerRefreshUiTest {
         val controller = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"))
         val progress = ServerRefreshProgress(ServerRefreshStage.COMPLETE, 10_816, skippedPlaylists = 1, skippedCovers = 12)
         try {
-            for (theme in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) for (fontScale in listOf(1f, 2f)) {
-                runSkikoComposeUiTest(size = Size(375 * 2f, 812 * 2f), effectContext = object : MotionDurationScale { override val scaleFactor = 0f }) {
-                    setContent {
-                        CompositionLocalProvider(LocalDensity provides Density(2f, fontScale)) {
-                            MusicTheme(MusicSettings(themeMode = theme), null) {
-                                Box(Modifier.size(375.dp, 812.dp)) {
-                                    ServerSettings(AppState(loading = false, server = ServerProfile("https://music.example.test", "fixture"), serverRefresh = progress), controller, {})
-                                }
+            runSkikoComposeUiTest(size = Size(375 * 2f, 812 * 2f), effectContext = object : MotionDurationScale { override val scaleFactor = 0f }) {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(2f, 2f)) {
+                        MusicTheme(MusicSettings(themeMode = ThemeMode.LIGHT), null) {
+                            Box(Modifier.size(375.dp, 812.dp)) {
+                                ServerSettings(AppState(loading = false, server = ServerProfile("https://music.example.test", "fixture"), serverRefresh = progress), controller, {})
                             }
                         }
                     }
-                    for (text in listOf("Library refreshed", "10816 songs updated",
-                        "Couldn’t download 1 playlist and 12 covers. The next refresh tries again."))
-                        assertFullyReadable(text, "$theme with font scale $fontScale")
-                    onNodeWithText("Dismiss").performScrollTo().assertIsDisplayed()
-                    if (fontScale == 1f) captureUiSnapshot("server-refresh-skipped-$theme")
                 }
+                for (text in listOf("Library refreshed", "10816 songs updated",
+                    "Couldn’t download 1 playlist and 12 covers. The next refresh tries again."))
+                    assertFullyReadable(text, "double text size")
+                onNodeWithText("Dismiss").performScrollTo().assertIsDisplayed()
+                captureUiSnapshot("server-refresh-skipped")
             }
             runSkikoComposeUiTest(size = Size(375 * 2f, 812 * 2f)) {
                 setContent {

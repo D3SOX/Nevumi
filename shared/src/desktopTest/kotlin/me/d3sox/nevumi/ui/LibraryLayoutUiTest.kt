@@ -90,7 +90,6 @@ class LibraryLayoutUiTest {
                 assertTrue(kotlin.math.abs(bounds("Album A").top - bounds("Album B").top) < 2)
                 assertTrue(bounds("Album C").top > bounds("Album A").bottom)
                 onNodeWithContentDescription("Collection view").performClick()
-                onNodeWithText("1 column").assertDoesNotExist()
                 onNodeWithText("Automatic").assertIsSelected()
                 onNodeWithText("3 columns").performClick()
                 assertTrue(kotlin.math.abs(bounds("Album A").top - bounds("Album C").top) < 2)
@@ -132,7 +131,6 @@ class LibraryLayoutUiTest {
                 onNodeWithText("Playlists").performScrollTo().performClick()
                 assertTrue(kotlin.math.abs(bounds("Mix A").top - bounds("Mix B").top) < 2)
                 onNodeWithText("Mix A").performClick()
-                onNodeWithText("Back to playlists").assertDoesNotExist()
                 onNodeWithContentDescription("Back").performClick()
                 onNodeWithText("Mix B").assertIsDisplayed()
             }

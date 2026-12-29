@@ -18,7 +18,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.settings.TrackAction
-import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicLong
 
 @OptIn(ExperimentalTestApi::class)
@@ -138,7 +137,7 @@ class DownloadUiTest {
             runComposeUiTest {
                 setContent { MusicPlayerApp(controller) }
                 waitForStartup(controller)
-                runBlocking { delay(500) }
+                runBlocking { worker.runPending() }
                 assertEquals(null, runBlocking { SourceResolver.resolve(library.findTrack(track.id)!!.sources, online = false) })
                 runBlocking { controller.downloadTracks(listOf(track.id)).join() }
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.downloads[track.id]?.status == DownloadStatus.COMPLETE }

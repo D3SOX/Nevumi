@@ -211,11 +211,17 @@ class PlaylistsUiTest {
                 openLibraryPage("Playlists")
                 onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(hasText("Mixed sources"))
                 onNodeWithText("Mixed sources").performClick()
+                onNodeWithContentDescription("Playlist options").performClick()
+                onNodeWithText("Export M3U").assertExists()
                 onNodeWithText("Publish to your music server").assertDoesNotExist()
+                onNode(isPopup()).performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Escape) }
                 onNodeWithContentDescription("Back").performClick()
                 onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(hasText("Smart selection"))
                 onNodeWithText("Smart selection").performClick()
+                onNodeWithContentDescription("Playlist options").performClick()
+                onNodeWithText("Export M3U").assertExists()
                 onNodeWithText("Publish to your music server").assertDoesNotExist()
+                onNode(isPopup()).performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Escape) }
                 onNodeWithContentDescription("Back").performClick()
                 onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(hasText(name))
                 onNodeWithText(name).performClick()

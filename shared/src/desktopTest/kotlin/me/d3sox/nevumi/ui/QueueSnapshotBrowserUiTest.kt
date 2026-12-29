@@ -56,8 +56,9 @@ class QueueSnapshotBrowserUiTest {
                 val fixed = controller.state.value.savedQueues.single()
                 assertEquals(SavedQueueKind.SNAPSHOT, fixed.kind)
                 assertNull(controller.state.value.queue.selectedSavedQueueId)
-                val dismissals = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
-                if (dismissals.fetchSemanticsNodes().isNotEmpty()) dismissals[0].performSemanticsAction(SemanticsActions.Dismiss) { it() }
+                val notice = SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)
+                waitUntil(timeoutMillis = 5_000) { onAllNodes(notice).fetchSemanticsNodes().isNotEmpty() }
+                onAllNodes(notice)[0].performSemanticsAction(SemanticsActions.Dismiss) { it() }
                 captureUiSnapshot("queue-snapshot-browser")
                 onNode(hasText("Checkpoint") and hasClickAction()).performClick()
                 onNodeWithText("Previously played").assertIsDisplayed()

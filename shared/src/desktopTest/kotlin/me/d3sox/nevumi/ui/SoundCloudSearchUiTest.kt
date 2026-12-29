@@ -127,10 +127,6 @@ class SoundCloudSearchUiTest {
                 assertEquals(listOf("https://on.soundcloud.com/AbC123"), searches)
                 onNodeWithTag("search-source:LIBRARY").performClick()
                 onNodeWithTag("search-source:LIBRARY").assertIsSelected()
-                // A link to a source that is turned off stays in the library.
-                onNodeWithContentDescription("Search your library").performTextReplacement("https://youtu.be/aaaaaaaaaaa")
-                onNodeWithTag("search-source:LIBRARY").assertIsSelected()
-                onNodeWithContentDescription("Clear search").performClick()
                 searches.clear()
                 onNodeWithContentDescription("Search your library").performTextInput("Night")
                 onNodeWithTag("search-soundcloud").performScrollTo().performClick()

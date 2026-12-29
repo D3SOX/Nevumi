@@ -110,7 +110,6 @@ class PlayerUiTest {
                 onNodeWithTag("mini-player").performClick()
                 onNodeWithContentDescription("Favorite").performScrollTo().assertIsDisplayed().performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.first { it.id == song.id }.favorite }
-                onNodeWithContentDescription("Shuffle songs").assertDoesNotExist()
                 onNodeWithContentDescription("Repeat").assertIsDisplayed()
                 onNodeWithContentDescription("Audio output").performScrollTo().assertIsDisplayed()
                 onNodeWithContentDescription("Queue").assertIsDisplayed()

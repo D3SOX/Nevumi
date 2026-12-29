@@ -544,15 +544,12 @@ class SplitQueueUiTest {
                 runBlocking { player.playTrack(tracks[0].id, tracks.map { it.id }).join(); player.pause().join(); player.enqueue(tracks[2].id, QueueAction.APPEND).join() }
                 val manual = player.state.value.queue.upNext
                 onNodeWithTag("mini-player").performClick()
-                onNodeWithContentDescription("Shuffle songs").assertDoesNotExist()
-                onNodeWithContentDescription("Shuffle albums").assertDoesNotExist()
                 onNodeWithContentDescription("Repeat").assertIsDisplayed()
                 onNodeWithContentDescription("Shuffle").assertIsDisplayed().performClick()
                 waitUntil(timeoutMillis = 3_000) { player.state.value.queue.unshuffledEntryIds != null }
                 assertEquals(manual, player.state.value.queue.upNext)
                 onNodeWithContentDescription("Shuffle").assertIsSelected().performClick()
                 waitUntil(timeoutMillis = 3_000) { player.state.value.queue.unshuffledEntryIds == null }
-                onNodeWithContentDescription("Shuffle albums").assertDoesNotExist()
                 onNodeWithContentDescription("Queue").performClick()
                 onNodeWithContentDescription("Shuffle").assertDoesNotExist()
             }

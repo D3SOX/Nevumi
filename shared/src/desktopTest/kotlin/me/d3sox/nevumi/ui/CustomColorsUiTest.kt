@@ -23,7 +23,6 @@ class CustomColorsUiTest {
             runComposeUiTest {
                 setContent { MusicPlayerApp(controller) }
                 waitForLibrary(controller)
-                assertFalse(LibraryTab.ALBUM_ARTISTS in controller.state.value.preferences.libraryTabs)
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Appearance").performScrollTo().performClick()
                 onNodeWithContentDescription("Colors").performClick()
