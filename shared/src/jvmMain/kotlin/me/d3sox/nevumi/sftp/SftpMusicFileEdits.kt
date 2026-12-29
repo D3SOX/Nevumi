@@ -12,31 +12,25 @@ import java.io.File
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.nio.file.Files
-import okio.ByteString.Companion.encodeUtf8
 import me.d3sox.nevumi.artwork.ArtworkLibrary
 import org.jaudiotagger.audio.AudioFileIO
-import me.d3sox.nevumi.tunnel.Tailscale
 
 class SftpMusicFileEdits private constructor(private val access: SftpFileEditAccess, store: MusicStore, library: MusicLibrary,
     backupDirectory: String) : MusicFileEdits by LocalFileEdits(store, library, backupDirectory, files = access, localSources = access) {
-    constructor(store: MusicStore, library: MusicLibrary, client: NavidromeClient, profile: SftpProfile, authentication: SftpAuthentication,
-        backupDirectory: String, libraryId: Long = 1, changes: NavidromeChanges = NavidromeChanges(store, library) { client },
-        artwork: ArtworkLibrary? = null, tailscale: Tailscale? = null) :
-        this(store, library, client, SftpFiles(profile, authentication, tailscale), profile, backupDirectory, libraryId, changes, artwork)
-
     /** Uses [files], whose connection outlives this editor, so the next edit can reuse it. */
-    constructor(store: MusicStore, library: MusicLibrary, client: NavidromeClient, files: SftpFiles, profile: SftpProfile,
-        backupDirectory: String, libraryId: Long, changes: NavidromeChanges, artwork: ArtworkLibrary?) :
-        this(SftpFileEditAccess(files, profile, File(backupDirectory, ".staging"), client, libraryId, library, changes, artwork), store, library, backupDirectory)
+    constructor(store: MusicStore, library: MusicLibrary, client: NavidromeClient, files: SftpFiles, configuration: SftpConfiguration,
+        backupDirectory: String, changes: NavidromeChanges, artwork: ArtworkLibrary?) :
+        this(SftpFileEditAccess(files, configuration, File(backupDirectory, ".staging"), client, library, changes, artwork), store, library, backupDirectory)
 
     /** Runs [block] with one SSH connection for all of its file steps. */
     suspend fun <T> session(block: suspend MusicFileEdits.() -> T): T = access.remote.session { block() }
 }
 
-private class SftpFileEditAccess(val remote: SftpFiles, profile: SftpProfile, private val staging: File,
-    private val client: NavidromeClient, private val libraryId: Long, private val library: MusicLibrary,
+private class SftpFileEditAccess(val remote: SftpFiles, configuration: SftpConfiguration, private val staging: File,
+    private val client: NavidromeClient, private val library: MusicLibrary,
     private val serverChanges: NavidromeChanges, private val artwork: ArtworkLibrary?) : FileEditAccess, LocalSources {
-    private val serverId = client.serverId
+    private val serverId = configuration.serverId
+    private val libraryId = configuration.libraryId
     // A written file stays staged until its scan, which then reads its artwork without downloading it again.
     private var written: Pair<String, File>? = null
 
@@ -73,15 +67,13 @@ private class SftpFileEditAccess(val remote: SftpFiles, profile: SftpProfile, pr
         } finally { temporary?.let(Files::deleteIfExists) }
     }
 
-    override val providerId = "sftp:" + listOf(serverId, libraryId.toString(), profile.host, profile.port.toString(),
-        profile.username, profile.musicDirectory, profile.hostKeySha256).joinToString("\u0000").encodeUtf8().sha256().hex()
+    override val providerId = configuration.id
     override val atomicWrites = true
     override fun sourceLocation(source: TrackSource): String? = source.filePath.takeIf {
         source.kind == SourceKind.SERVER && source.available && source.id.startsWith("server:$serverId:") && source.fileLibraryId == libraryId
     }
     override fun normalize(location: String): String {
-        require(location.isNotBlank() && !location.startsWith('/') && location.none { it in "\\\u0000\r\n" } &&
-            location.split('/').none { it.isBlank() || it == "." || it == ".." }) { "Choose a file inside the server music directory" }
+        require(isServerPath(location)) { "Choose a file inside the server music directory" }
         return location
     }
     override fun name(location: String) = normalize(location).substringAfterLast('/')
@@ -129,7 +121,8 @@ private class SftpFileEditAccess(val remote: SftpFiles, profile: SftpProfile, pr
     }
     override fun renamedLocation(location: String, name: String): String =
         normalize(folder(location).let { if (it.isBlank()) name else "$it/$name" })
-    override suspend fun rename(location: String, name: String) = remote.rename(normalize(location), renamedLocation(location, name))
+    override suspend fun rename(location: String, name: String) =
+        remote.move(normalize(location), renamedLocation(location, name), createParents = false)
     override suspend fun reserveMove(library: MusicLibrary, trackId: String, location: String) {}
     override suspend fun releaseMove(library: MusicLibrary, trackId: String, location: String) {}
     override suspend fun relocate(library: MusicLibrary, trackId: String, sourceId: String, from: String, to: String) =

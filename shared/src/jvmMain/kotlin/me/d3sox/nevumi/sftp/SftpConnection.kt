@@ -143,8 +143,8 @@ class SftpConnection(private val store: MusicStore, private val library: MusicLi
         val authentication = secret?.let { store.json.decodeFromString<SftpAuthentication>(it) } ?: SftpAuthentication()
         val key = Triple(configuration.connection, secret, tailscale())
         val files = remote?.takeIf { it.first == key }?.second ?: SftpFiles(key.first, authentication, key.third).also { remote?.second?.close(); remote = key to it }
-        return SftpMusicFileEdits(store, library, server, files, configuration.connection,
-            File(backupDirectory, configuration.id.substringAfter(':')).path, configuration.libraryId, changes, artwork)
+        return SftpMusicFileEdits(store, library, server, files, configuration,
+            File(backupDirectory, configuration.id.substringAfter(':')).path, changes, artwork)
     }
     // Kept across editors, so saving reuses the connection the tag editor just opened.
     private var remote: Pair<Triple<SftpProfile, String?, Tailscale?>, SftpFiles>? = null

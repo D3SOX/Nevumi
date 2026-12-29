@@ -296,21 +296,14 @@ class SftpFiles(private val profile: SftpProfile, private val authentication: Sf
 
     fun hash(relativePath: String): String = connected { client -> hash(client, path(client, relativePath)) }
 
-    fun rename(relativePath: String, destination: String) = connected { client ->
-        recent = null
-        val source = path(client, relativePath)
-        val target = path(client, destination, mustExist = false)
-        if (client.statExistence(target) != null) throw SftpFailure(SftpFailure.Kind.CONFLICT)
-        client.rename(source, target)
-    }
-
     fun delete(relativePath: String) = connected { client -> recent = null; client.rm(path(client, relativePath)) }
 
-    /** Moves a file to [destination], creating its folders; with [removeEmptyFolder] it then deletes the folder it left if that is empty. */
-    fun move(relativePath: String, destination: String, removeEmptyFolder: Boolean = false) = connected { client ->
+    /** Moves a file to [destination], with [createParents] into folders it creates; with [removeEmptyFolder] it then deletes the folder it left if that is empty. */
+    fun move(relativePath: String, destination: String, createParents: Boolean = true,
+        removeEmptyFolder: Boolean = false) = connected { client ->
         recent = null
         val source = path(client, relativePath)
-        val target = path(client, destination, mustExist = false, createParents = true)
+        val target = path(client, destination, mustExist = false, createParents = createParents)
         if (client.statExistence(target) != null) throw SftpFailure(SftpFailure.Kind.CONFLICT)
         client.rename(source, target)
         if (removeEmptyFolder) removeIfEmpty(client, source.substringBeforeLast('/'))
