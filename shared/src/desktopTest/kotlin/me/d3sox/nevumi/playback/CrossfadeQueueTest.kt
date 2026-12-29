@@ -176,25 +176,21 @@ class CrossfadeQueueTest {
 
     @Test
     fun singleSongQueueRepeatAndFiniteSongRepeatContinueToWorkWithCrossfadeEnabled() = runBlocking {
-        val nativePlayers = mutableListOf<MpvPlaybackEngine>()
-        val engine = CrossfadePlaybackEngine { MpvPlaybackEngine("null").also { nativePlayers += it } }
+        val engine = CrossfadePlaybackEngine { MpvPlaybackEngine("null") }
         try {
             val song = PlayableTrack("song", audio, entryId = "first")
             val next = song.copy(entryId = "second")
             engine.setCrossfadeDuration(1_000)
             engine.setRepeat(RepeatMode.ALL)
             engine.load(song, 2_600)
-            val first = try { withTimeout(3_000) { engine.status.first { it.playing && it.positionMs >= 2_550 } } }
-            catch (failure: Throwable) { throw AssertionError("Initial repeat playback failed: ${engine.status.value}; native: ${nativePlayers.map { it.status.value }}", failure) }
+            val first = withTimeout(3_000) { engine.status.first { it.playing && it.positionMs >= 2_550 } }
             val repeated = withTimeout(3_000) { engine.status.first { it.playing && it.positionMs < 250 && it.playbackId != first.playbackId } }
             assertEquals(RepeatMode.ALL, repeated.repeatMode)
             assertNull(repeated.fadingOut)
             engine.setRepeat(RepeatMode.ONE, 2)
             engine.loadQueue(listOf(song, next), positionMs = 2_600)
-            try { withTimeout(3_000) { engine.status.first { it.playing && it.repeatPlays == 2 && it.positionMs >= 2_550 } } }
-            catch (failure: Throwable) { throw AssertionError("Starting finite repeat failed: ${engine.status.value.let { listOf(it.entryId, it.positionMs, it.playing, it.repeatMode, it.repeatPlays) }}; native: ${nativePlayers.map { it.status.value.let { s -> listOf(s.entryId, s.positionMs, s.playing, s.repeatMode, s.repeatPlays) } }}", failure) }
-            val remaining = try { withTimeout(3_000) { engine.status.first { it.playing && it.repeatPlays == 1 && it.positionMs < 250 } } }
-            catch (failure: Throwable) { throw AssertionError("Finite repeat failed: ${engine.status.value.let { listOf(it.entryId, it.positionMs, it.playing, it.repeatMode, it.repeatPlays) }}; native: ${nativePlayers.map { it.status.value.let { s -> listOf(s.entryId, s.positionMs, s.playing, s.repeatMode, s.repeatPlays) } }}", failure) }
+            withTimeout(3_000) { engine.status.first { it.playing && it.repeatPlays == 2 && it.positionMs >= 2_550 } }
+            val remaining = withTimeout(3_000) { engine.status.first { it.playing && it.repeatPlays == 1 && it.positionMs < 250 } }
             assertNull(remaining.fadingOut)
             val advanced = withTimeout(5_000) { engine.status.first { it.entryId == "second" && it.playing } }
             assertEquals(RepeatMode.OFF, advanced.repeatMode)

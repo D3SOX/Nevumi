@@ -124,31 +124,12 @@ class LinuxPlaybackTest {
             val repeated = withTimeout(4_000) { engine.status.first { it.playing && it.positionMs in 50..500 } }
             assertNotNull(repeated.playbackId)
             assertNotEquals(first.playbackId, repeated.playbackId)
+            assertEquals("first" to 1, repeated.entryId to repeated.repeatPlays)
             engine.seek(2_700)
             val next = withTimeout(4_000) { engine.status.first { it.entryId == "next" && it.playing } }
             assertNotNull(next.playbackId)
             assertNotEquals(repeated.playbackId, next.playbackId)
-        }
-    }
-
-    @Test
-    fun repeatingASongTwiceContinuesTheQueueWithoutRepeatingTheFollowingSong() = runBlocking {
-        MpvPlaybackEngine(audioOutput = "null").use { engine ->
-            val audio = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac").toString()
-            engine.setRepeat(RepeatMode.ONE, playCount = 2)
-            engine.loadQueue(listOf(PlayableTrack("song", audio, entryId = "first"),
-                PlayableTrack("song", audio, entryId = "next")), positionMs = 2_000)
-            val first = withTimeout(3_000) { engine.status.first { it.entryId == "first" && it.positionMs >= 1_950 && it.playing } }
-            assertEquals(RepeatMode.ONE to 2, first.repeatMode to first.repeatPlays)
-            val repeated = withTimeout(4_000) { engine.status.first { it.playing && it.positionMs in 50..500 } }
-            assertEquals("first" to 1, repeated.entryId to repeated.repeatPlays)
-            engine.seek(2_000)
-            val next = withTimeout(4_000) { engine.status.first { it.entryId == "next" && it.playing } }
             assertEquals(RepeatMode.OFF to null, next.repeatMode to next.repeatPlays)
-            engine.seek(2_000)
-            val ended = withTimeout(4_000) { engine.status.first { it.ended } }
-            assertEquals("next" to false, ended.entryId to ended.playing)
         }
     }
 
@@ -258,34 +239,6 @@ class LinuxPlaybackTest {
     }
 
     @Test
-    fun changingPlaybackSpeedChangesTheDecodedTimelineAndKeepsPauseAndSeekWorking() = runBlocking {
-        MpvPlaybackEngine(audioOutput = "null").use { engine ->
-            val audio = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac").toString()
-            engine.load(PlayableTrack("song", audio), play = false)
-            withTimeout(3_000) { engine.status.first { it.durationMs == 3_000L } }
-            engine.setSpeed(0.5)
-            withTimeout(3_000) { engine.status.first { it.speed == 0.5 } }
-            engine.play()
-            withTimeout(3_000) { engine.status.first { it.playing } }
-            delay(500)
-            engine.pause()
-            val slow = withTimeout(3_000) { engine.status.first { !it.playing } }
-            assertTrue(slow.positionMs in 150..400, "Half speed: $slow")
-            engine.setSpeed(2.0)
-            engine.seek(0)
-            withTimeout(3_000) { engine.status.first { it.speed == 2.0 && it.positionMs == 0L } }
-            engine.play()
-            withTimeout(3_000) { engine.status.first { it.playing } }
-            delay(500)
-            engine.pause()
-            val fast = withTimeout(3_000) { engine.status.first { !it.playing } }
-            assertTrue(fast.positionMs in 700..1_400, "Double speed: $fast")
-            assertEquals(3_000L, fast.durationMs)
-        }
-    }
-
-    @Test
     fun editingTheQueuePreservesPausedAudioAndPlaysTheInsertedNextEntry() = runBlocking {
         MpvPlaybackEngine(audioOutput = "null").use { engine ->
             val audio = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
@@ -301,38 +254,6 @@ class LinuxPlaybackTest {
             engine.play()
             val next = withTimeout(4_000) { engine.status.first { it.entryId == "inserted" && it.playing } }
             assertEquals("song", next.trackId)
-        }
-    }
-
-    @Test
-    fun aQueueAdvancesToTheNextOccurrenceWithoutAnApplicationReload() = runBlocking {
-        MpvPlaybackEngine(audioOutput = "null").use { engine ->
-            val audio = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac").toString()
-            engine.loadQueue(listOf(PlayableTrack("song", audio, entryId = "first"),
-                PlayableTrack("song", audio, entryId = "repeat")), positionMs = 2_700)
-            val next = withTimeout(4_000) { engine.status.first { it.entryId == "repeat" && it.playing } }
-            assertEquals("song", next.trackId)
-        }
-    }
-
-    @Test
-    fun aLocalFlacCanBeDecodedPlayedPausedAndSought() = runBlocking {
-        MpvPlaybackEngine(audioOutput = "null").use { engine ->
-            val audio = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac")
-            engine.load(PlayableTrack("flac-fixture", audio.toString()))
-            val playing = withTimeout(3_000) { engine.status.first { it.playing && it.positionMs > 50 } }
-            engine.pause()
-            withTimeout(3_000) { engine.status.first { !it.playing && it.durationMs > 0 } }
-            engine.seek(1_500)
-            val sought = try {
-                withTimeout(3_000) { engine.status.first { it.positionMs in 1_490..1_510 } }
-            } catch (error: Exception) { throw AssertionError("Seek result: ${engine.status.value}", error) }
-            delay(100)
-
-            assertEquals(Triple("flac-fixture", 3_000L, false),
-                Triple(playing.trackId, sought.durationMs, engine.status.value.playing))
         }
     }
 

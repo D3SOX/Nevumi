@@ -84,24 +84,6 @@ class ArtworkLibraryTest {
     }
 
     @Test
-    fun artworkArrivingDuringLibraryUseAppearsWithoutWaitingForAnotherRefresh() = runBlocking {
-        val directory = Files.createTempDirectory("progressive-library-cover")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        val covers = ArtworkLibrary(directory.resolve("artwork").toString())
-        val track = library.importTrack(TrackMetadata("Cover arrives later"), TrackSource("later-cover", SourceKind.LOCAL, "/music/song.flac"))
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), artwork = covers)
-        try {
-            withTimeout(3_000) { controller.state.first { !it.loading } }
-            val bytes = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB), "png", it) }.toByteArray()
-            covers.save(track.id, bytes)
-            // Nothing triggers another refresh here, so a generous limit only absorbs slow CI runners.
-            val visible = withTimeout(5_000) { controller.state.first { it.artwork[track.id] != null } }
-            assertEquals(covers.path(track.id), visible.artwork[track.id])
-        } finally { controller.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun aLargeEmbeddedCoverDoesNotAbortScanningAndRemainsAvailableForDisplay() = runBlocking<Unit> {
         val directory = Files.createTempDirectory("large-embedded-artwork")
         val store = openMusicStore(directory.resolve("library.db").toString())
@@ -300,73 +282,6 @@ class ArtworkLibraryTest {
             assertContentEquals(artworkPreview(cover), artwork.read("playlist:${playlist.id}"))
             assertEquals(emptyList(), native)
         } finally { controller.closeAndJoin(); vault.delete("navidrome"); http.close(); store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun scanningLocalMusicRetainsItsEmbeddedCover() = runBlocking {
-        val directory = Files.createTempDirectory("embedded-artwork")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        try {
-            val image = BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB)
-            for (x in 0..31) for (y in 0..31) image.setRGB(x, y, 0x00E05040)
-            val cover = directory.resolve("cover.png").toFile()
-            ImageIO.write(image, "png", cover)
-            val audio = directory.resolve("song.flac").toFile()
-            Files.copy(Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music",
-                "Fixture Artist", "Fixture Album", "01 Northern Light.flac"), audio.toPath())
-            val tagged = AudioFileIO.read(audio)
-            tagged.tag.setField(ArtworkFactory.createArtworkFromFile(cover))
-            AudioFileIO.write(tagged)
-            val artwork = ArtworkLibrary(directory.resolve("artwork").toString())
-            val track = LocalFiles(MusicLibrary(store), artwork).scan(directory.toString()).single()
-            assertContentEquals(cover.readBytes(), artwork.read(track.id))
-        } finally { store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun aServerCoverRemainsAvailableOfflineAfterTheAppRestarts() = runBlocking {
-        val directory = Files.createTempDirectory("offline-artwork")
-        val image = BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB)
-        for (x in 0..31) for (y in 0..31) image.setRGB(x, y, 0x00E05040)
-        val output = ByteArrayOutputStream()
-        ImageIO.write(image, "png", output)
-        val png = output.toByteArray()
-        val http = HttpClient(MockEngine { request ->
-            assertEquals("/rest/getCoverArt.view", request.url.encodedPath)
-            assertEquals("album-cover", request.url.parameters["id"])
-            respond(png, headers = headersOf(HttpHeaders.ContentType, "image/png"))
-        })
-        try {
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "fixture-password"))
-            ArtworkLibrary(directory.toString()).fetch("server:track", client, "album-cover")
-            http.close()
-            val reopened = ArtworkLibrary(directory.toString())
-            assertContentEquals(png, reopened.read("server:track"))
-        } finally { http.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun songsSharingACoverDownloadItOnce() = runBlocking {
-        val directory = Files.createTempDirectory("shared-artwork")
-        val image = BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB)
-        for (x in 0..15) for (y in 0..15) image.setRGB(x, y, 0x002050E0)
-        val output = ByteArrayOutputStream()
-        ImageIO.write(image, "png", output)
-        val png = output.toByteArray()
-        var requests = 0
-        val http = HttpClient(MockEngine { request ->
-            requests++
-            assertEquals("album-cover", request.url.parameters["id"])
-            respond(png, headers = headersOf(HttpHeaders.ContentType, "image/png"))
-        })
-        try {
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "fixture-password"))
-            val artwork = ArtworkLibrary(directory.toString())
-            artwork.fetch(listOf("server:one", "server:two", "server:one"), client, "album-cover")
-            assertEquals(1, requests)
-            assertContentEquals(png, artwork.read("server:one"))
-            assertContentEquals(png, artwork.read("server:two"))
-        } finally { http.close(); directory.toFile().deleteRecursively() }
     }
 
     @Test

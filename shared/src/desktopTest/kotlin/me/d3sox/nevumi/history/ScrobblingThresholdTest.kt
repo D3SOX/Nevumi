@@ -106,7 +106,7 @@ class ScrobblingThresholdTest {
     }
 
     @Test
-    fun aListenIsScrobbledToNavidromeOnceALaterRefreshLinksItsSongToTheServer() = runBlocking {
+    fun aKeptListenIsScrobbledToNavidromeOnceALaterRefreshLinksItsSongToTheServer() = runBlocking {
         val directory = Files.createTempDirectory("scrobbling-late-link")
         val store = openMusicStore(directory.resolve("music.db").toString())
         val http = HttpClient(MockEngine { error("Offline listens must remain queued") })
@@ -120,37 +120,15 @@ class ScrobblingThresholdTest {
             store.put("scrobbling-profile:${profile.id}", "scrobbling-profiles", profile)
             val listen = Listen("listen", track.id, "play", 1_000, track.metadata, playedMs = 100_000, durationMs = 180_000)
             store.put("listen:${listen.id}", "listens", listen)
+            store.put("listen:deleted", "listens", listen.copy(id = "deleted", playbackId = "deleted-play"))
             scrobbling.enqueueEligible()
             assertEquals(emptyList(), scrobbling.submissions(), "The song is not on the server yet")
+            store.database.records().delete("listen:deleted")
             // A server refresh links the song; neither the listen nor the scrobbling rules change.
             store.put("track:${track.id}", "tracks", track.copy(sources = track.sources +
                 TrackSource("server:fixture:song", SourceKind.SERVER, "server-song")))
             scrobbling.enqueueEligible()
-            assertEquals(listOf("server-song"), scrobbling.submissions().map { it.songId })
-        } finally { scrobbling.closeAndJoin(); http.close(); store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun aDeferredListenThatWasDeletedIsNotScrobbledOnceItsSongIsLinked() = runBlocking {
-        val directory = Files.createTempDirectory("scrobbling-deleted-deferred")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val http = HttpClient(MockEngine { error("Offline listens must remain queued") })
-        val scrobbling = Scrobbling(store, MusicLibrary(store), http, SecretServiceVault("me.d3sox.nevumi.tests.deleted-deferred"),
-            network = MutableStateFlow(DownloadNetwork(connected = false)))
-        try {
-            val library = MusicLibrary(store)
-            val track = library.importTrack(TrackMetadata("Song", "Artist", durationMs = 180_000),
-                TrackSource("local:song", SourceKind.LOCAL, directory.resolve("song.flac").toString()))
-            val profile = ScrobblingProfile("navidrome", ScrobblingService.NAVIDROME, "fixture", "https://example.test", 0, serverId = "fixture")
-            store.put("scrobbling-profile:${profile.id}", "scrobbling-profiles", profile)
-            val listen = Listen("listen", track.id, "play", 1_000, track.metadata, playedMs = 100_000, durationMs = 180_000)
-            store.put("listen:${listen.id}", "listens", listen)
-            scrobbling.enqueueEligible()
-            store.database.records().delete("listen:${listen.id}")
-            store.put("track:${track.id}", "tracks", track.copy(sources = track.sources +
-                TrackSource("server:fixture:song", SourceKind.SERVER, "server-song")))
-            scrobbling.enqueueEligible()
-            assertEquals(emptyList(), scrobbling.submissions(), "A deleted listen must not be scrobbled")
+            assertEquals(listOf("play" to "server-song"), scrobbling.submissions().map { it.playbackId to it.songId })
         } finally { scrobbling.closeAndJoin(); http.close(); store.close(); directory.toFile().deleteRecursively() }
     }
 

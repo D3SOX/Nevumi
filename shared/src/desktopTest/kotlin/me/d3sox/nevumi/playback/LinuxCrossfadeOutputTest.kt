@@ -123,14 +123,6 @@ class LinuxCrossfadeOutputTest {
             }
             return longest * 0.01
         }
-        // Printed for comparing transitions by ear or in a chart: the RMS level of each 50 ms of output in dBFS.
-        for ((name, samples) in listOf("plain" to plain, "analyzed" to analyzed)) {
-            val (start, end) = sound(samples)
-            println("Crossfade output $name: " + (start until end step 2_400).joinToString(",") { window ->
-                val rms = sqrt((window until minOf(window + 2_400, samples.size)).sumOf { samples[it].toDouble().pow(2) } / 2_400)
-                "%.1f".format(20 * log10(rms.coerceAtLeast(1e-6)))
-            })
-        }
         assertTrue(longestGap(plain) > 1.2, "Without analysis the trailing and leading silence stay: ${longestGap(plain)}s")
         assertTrue(longestGap(analyzed) < 0.1, "The analyzed transition must not fall silent: ${longestGap(analyzed)}s")
         val (start, end) = sound(analyzed)
@@ -164,7 +156,6 @@ class LinuxCrossfadeOutputTest {
         }
         val (outgoing, incoming) = markers.map { beatTimes(output, it) }
         val apart = outgoing.filter { it in incoming.first()..incoming.last() }.map { beat -> incoming.minBy { abs(it - beat) } - beat }
-        println("Automix beats apart in ms: " + apart.joinToString { "%.1f".format(it * 1_000) })
         assertTrue(apart.size >= 8, "The songs did not overlap: $apart")
         // A busy machine may interrupt one of the songs for a moment, so a few beats may be further apart.
         assertTrue(apart.map(::abs).sorted()[apart.size / 2] < 0.006, "The beats of the two songs fell apart: $apart")

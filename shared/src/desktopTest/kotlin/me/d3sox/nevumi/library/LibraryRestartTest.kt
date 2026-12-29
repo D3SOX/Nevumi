@@ -34,14 +34,17 @@ class LibraryRestartTest {
     @Test
     fun filesChangedWhileTheAppWasClosedAreIndexedOnReopening() = runBlocking {
         val directory = Files.createTempDirectory("changed-library-restart")
-        val store = openMusicStore(directory.resolve("music.db").toString())
+        val path = directory.resolve("music.db").toString()
+        var store = openMusicStore(path)
         val music = Files.createDirectory(directory.resolve("music"))
         val fixture = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac")
         val first = Files.copy(fixture, music.resolve("song.flac"))
-        val library = MusicLibrary(store)
-        val song = LocalFiles(library).scan(music.toString()).single()
+        val song = LocalFiles(MusicLibrary(store)).scan(music.toString()).single()
+        store.close()
         Files.delete(first)
         val second = Files.copy(fixture, music.resolve("new.flac"))
+        store = openMusicStore(path)
+        val library = MusicLibrary(store)
         val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), localSources = WatchingLocalFiles(library))
         try {
             withTimeout(3_000) { player.state.first { state ->

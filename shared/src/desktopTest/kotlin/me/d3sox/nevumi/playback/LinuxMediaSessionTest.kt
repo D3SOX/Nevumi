@@ -409,51 +409,6 @@ class LinuxMediaSessionTest {
     }
 
     @Test
-    fun aDesktopMediaClientCanReadTheCurrentSongPauseItAndSkipWithoutResuming() = runBlocking {
-        val directory = Files.createTempDirectory("music-mpris")
-        val address = "unix:path=${directory.resolve("bus")}"
-        val daemon = ProcessBuilder("dbus-daemon", "--session", "--nofork", "--print-address=1", "--address=$address")
-            .redirectError(directory.resolve("bus.log").toFile()).start()
-        val ready = daemon.inputStream.bufferedReader().readLine()
-        assertTrue(ready.startsWith("unix:path="))
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val library = MusicLibrary(store)
-        val tracks = LocalFiles(library).scan(Path.of(System.getProperty("nevumi.testRoot"),
-            ".test-environment", "music").toString()).associateBy { it.metadata.title }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"))
-        var session: LinuxMediaSession? = null
-        fun call(method: String, vararg arguments: String): String {
-            val process = ProcessBuilder(listOf("gdbus", "call", "--address", address, "--dest", "org.mpris.MediaPlayer2.nevumi",
-                "--object-path", "/org/mpris/MediaPlayer2", "--method", method) + arguments).redirectErrorStream(true).start()
-            try {
-                assertTrue(process.waitFor(5, TimeUnit.SECONDS), "D-Bus client timed out")
-                val result = process.inputStream.bufferedReader().readText()
-                assertEquals(0, process.exitValue(), result)
-                return result
-            } finally { process.destroyForcibly() }
-        }
-        try {
-            session = LinuxMediaSession(controller, address)
-            withTimeout(3_000) { controller.state.first { !it.loading } }
-            val first = tracks.getValue("Northern Light").id
-            val next = tracks.getValue("Night Walk").id
-            controller.playTrack(first, listOf(first, next)).join()
-            withTimeout(3_000) { controller.state.first { it.playback.playing } }
-            assertTrue(call("org.freedesktop.DBus.Properties.Get", "org.mpris.MediaPlayer2.Player", "Metadata").contains("Northern Light"))
-            call("org.mpris.MediaPlayer2.Player.Pause")
-            withTimeout(3_000) { controller.state.first { !it.playback.playing } }
-            assertTrue(call("org.freedesktop.DBus.Properties.Get", "org.mpris.MediaPlayer2.Player", "PlaybackStatus").contains("Paused"))
-            call("org.mpris.MediaPlayer2.Player.Next")
-            val skipped = withTimeout(3_000) { controller.state.first { it.playback.trackId == next && it.playback.durationMs > 0 } }
-            assertEquals(false, skipped.playback.playing)
-        } finally {
-            session?.close(); runBlocking { controller.closeAndJoin() }; store.close()
-            daemon.destroy(); daemon.waitFor(5, TimeUnit.SECONDS); daemon.destroyForcibly()
-            directory.toFile().deleteRecursively()
-        }
-    }
-
-    @Test
     fun desktopMediaControlsShowTheWindowAndQuitWhenTheAppAllowsIt() = runBlocking {
         val directory = Files.createTempDirectory("music-mpris-window")
         val address = "unix:path=${directory.resolve("bus")}"

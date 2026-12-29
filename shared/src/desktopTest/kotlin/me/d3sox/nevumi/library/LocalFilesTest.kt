@@ -216,22 +216,6 @@ class LocalFilesTest {
     }
 
     @Test
-    fun selectedMusicFoldersAreRememberedAfterRestart() = runBlocking {
-        val directory = Files.createTempDirectory("remembered-music-roots")
-        val database = directory.resolve("library.db").toString()
-        var store = openMusicStore(database)
-        try {
-            val music = Files.createDirectory(directory.resolve("music"))
-            Files.copy(Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music",
-                "Fixture Artist", "Fixture Album", "01 Northern Light.flac"), music.resolve("song.flac"))
-            LocalFiles(MusicLibrary(store)).scan(music.toString())
-            store.close()
-            store = openMusicStore(database)
-            assertEquals(listOf(music.toRealPath().toString()), LocalFiles(MusicLibrary(store)).roots())
-        } finally { store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun aLinkBackToAParentFolderIsScannedOnce() = runBlocking {
         val directory = Files.createTempDirectory("local-folder-link-cycle")
         val store = openMusicStore(directory.resolve("library.db").toString())

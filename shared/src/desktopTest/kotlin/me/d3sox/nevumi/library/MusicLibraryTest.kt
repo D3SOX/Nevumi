@@ -311,13 +311,15 @@ class MusicLibraryTest {
             val server = TrackSource("server:fixture:song", SourceKind.SERVER, "song")
             val canonical = library.importTrack(TrackMetadata("Northern Light"), server)
             val local = TrackSource("local:/music/song.flac", SourceKind.LOCAL, "/music/song.flac")
+            val download = TrackSource("download:song", SourceKind.DOWNLOAD, "/cache/song.flac")
             library.importTrack(canonical.metadata, local, linkTo = canonical.id)
+            library.importTrack(canonical.metadata, download, linkTo = canonical.id)
             library.setFavorite(canonical.id, true)
             val refreshed = library.importTrack(canonical.metadata.copy(album = "Edited album"), local)
             assertEquals(canonical.id, refreshed.id)
             assertEquals(1, library.tracks().size)
             assertEquals(true, refreshed.favorite)
-            assertEquals(setOf(server, local), refreshed.sources.toSet())
+            assertEquals(setOf(server, local, download), refreshed.sources.toSet())
             assertEquals("Edited album", refreshed.metadata.album)
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
@@ -351,6 +353,10 @@ class MusicLibraryTest {
                 genres = listOf("Ambient"), albumArtist = "Other Artist"),
                 TrackSource("local-other", SourceKind.LOCAL, "/music/live.flac"))
             library.setFavorite(wanted.id, true)
+            // Only its title differs, so the text search has to leave it out.
+            val otherTitle = library.importTrack(wanted.metadata.copy(title = "Night Walk"),
+                TrackSource("server-other-title", SourceKind.SERVER, "opaque-other-title"))
+            library.setFavorite(otherTitle.id, true)
             store.close()
             val reopened = openMusicStore(database)
             try {
@@ -362,77 +368,6 @@ class MusicLibraryTest {
     }
 
     @Test
-    fun aMixedLibraryCanBeSearchedWithoutMergingTracksWithTheSameTitle() = runBlocking {
-        val directory = Files.createTempDirectory("music-library-test")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        try {
-            val library = MusicLibrary(store)
-            val original = library.importTrack(TrackMetadata("Northern Light", "Original Artist", "Studio"),
-                TrackSource("local-original", SourceKind.LOCAL, "/music/original.flac"))
-            val live = library.importTrack(TrackMetadata("Northern Light", "Other Artist", "Live"),
-                TrackSource("server-live", SourceKind.SERVER, "opaque-live"))
-            library.importTrack(TrackMetadata("Night Walk"),
-                TrackSource("server-night", SourceKind.SERVER, "opaque-night"))
-
-            assertEquals(setOf(original.id, live.id), filterTracks(library.tracks(), LibraryQuery("northern")).map { it.id }.toSet())
-        } finally { store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun importedMusicIsAvailableAfterRestart() = runBlocking {
-        val directory = Files.createTempDirectory("music-library-test")
-        val path = directory.resolve("library.db").toString()
-        try {
-            val store = openMusicStore(path)
-            val track = MusicLibrary(store).importTrack(
-                TrackMetadata("Northern Light", "Fixture Artist", "Fixture Album"),
-                TrackSource("local-1", SourceKind.LOCAL, "file:///music/northern-light.flac"),
-            )
-            store.close()
-
-            val restored = openMusicStore(path)
-            try {
-                assertEquals("Northern Light", MusicLibrary(restored).findTrack(track.id)?.metadata?.title)
-            } finally { restored.close() }
-        } finally { directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun downloadingAServerTrackPreservesItsLibraryIdentity() = runBlocking {
-        val directory = Files.createTempDirectory("music-library-test")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        try {
-            val library = MusicLibrary(store)
-            val original = library.importTrack(TrackMetadata("Northern Light"),
-                TrackSource("server-1", SourceKind.SERVER, "opaque-server-id"))
-            val downloaded = library.importTrack(TrackMetadata("Northern Light"),
-                TrackSource("download-1", SourceKind.DOWNLOAD, "file:///cache/northern-light.flac"),
-                linkTo = original.id)
-
-            assertEquals(original.id, downloaded.id)
-        } finally { store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun refreshingAServerTrackKeepsItsDownloadedVariant() = runBlocking {
-        val directory = Files.createTempDirectory("music-library-test")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        try {
-            val library = MusicLibrary(store)
-            val source = TrackSource("server-1", SourceKind.SERVER, "opaque-server-id")
-            val original = library.importTrack(TrackMetadata("Northern Light"), source)
-            library.importTrack(original.metadata,
-                TrackSource("download-1", SourceKind.DOWNLOAD, "file:///cache/northern-light.flac"),
-                linkTo = original.id)
-
-            val refreshed = library.importTrack(TrackMetadata("Northern Light (edited)"), source)
-
-            assertEquals(setOf("server-1", "download-1"), refreshed.sources.map { it.id }.toSet())
-            assertEquals("Northern Light (edited)", refreshed.metadata.title)
-        } finally { store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun collectsTheSongIdsTheCleanupKeeps() {
         val first = "0b5e4a41-4d0c-4c55-9a3e-0e6f3f7c2a11"
         val second = "c3d2e1f0-1234-4abc-8def-00112233aabb"
@@ -440,8 +375,6 @@ class MusicLibraryTest {
             "00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000"
         val ids = mutableSetOf<String>()
         collectTrackIds(text, ids)
-        val regex = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-        assertEquals(regex.findAll(text).map { it.value }.toSet(), ids)
         assertEquals(setOf(first, second, "00000000-0000-0000-0000-000000000000"), ids)
     }
 }

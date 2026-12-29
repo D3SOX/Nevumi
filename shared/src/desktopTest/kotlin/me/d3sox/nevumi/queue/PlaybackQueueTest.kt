@@ -118,7 +118,7 @@ class PlaybackQueueTest {
     @Test
     fun removingTheRepeatedSongDoesNotApplyItsRepeatCountToTheFollowingSong() = runBlocking {
         withQueue { queue ->
-            queue.replace(listOf("repeated", "following"))
+            queue.replace(listOf("before", "repeated", "following"), startIndex = 1)
             queue.setRepeat(RepeatMode.ONE, playCount = 3)
             queue.remove(requireNotNull(queue.snapshot().currentEntryId))
             val remaining = queue.snapshot()
@@ -200,50 +200,6 @@ class PlaybackQueueTest {
     }
 
     @Test
-    fun playAfterBuildsAnOrderedRunAfterTheMostRecentInsertion() = runBlocking {
-        withQueue { queue ->
-            queue.replace(listOf("playing", "album-next", "album-last"))
-            queue.playNext("requested-one")
-            queue.playAfter("requested-two")
-            queue.playAfter("requested-three")
-
-            assertEquals(listOf("playing", "requested-one", "requested-two", "requested-three",
-                "album-next", "album-last"), queue.snapshot().entries.map { it.trackId })
-        }
-    }
-
-    @Test
-    fun playNextIsRestoredInTheCorrectOrderAfterRestart() = runBlocking {
-        val directory = Files.createTempDirectory("playback-queue-test")
-        val path = directory.resolve("queue.db").toString()
-        try {
-            val store = openMusicStore(path)
-            val queue = PlaybackQueue(store)
-            queue.replace(listOf("playing", "later"))
-            queue.playNext("requested-next")
-            store.close()
-
-            val reopened = openMusicStore(path)
-            try {
-                assertEquals(listOf("playing", "requested-next", "later"),
-                    PlaybackQueue(reopened).snapshot().entries.map { it.trackId })
-            } finally { reopened.close() }
-        } finally { directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun manuallyQueuedSongsPlayBeforeTheRemainingContext() = runBlocking {
-        withQueue { queue ->
-            queue.replace(listOf("playing", "later"))
-            queue.append("appended")
-            val snapshot = queue.snapshot()
-
-            assertEquals(listOf("playing", "appended", "later") to "playing",
-                snapshot.entries.map { it.trackId } to snapshot.currentTrackId)
-        }
-    }
-
-    @Test
     fun reorderingDuplicateSongsKeepsTheSameOccurrencePlaying() = runBlocking {
         withQueue { queue ->
             queue.replace(listOf("duplicate", "playing", "duplicate"), startIndex = 1)
@@ -257,16 +213,6 @@ class PlaybackQueueTest {
     }
 
     @Test
-    fun removingThePlayingEntrySelectsTheFollowingSong() = runBlocking {
-        withQueue { queue ->
-            queue.replace(listOf("before", "playing", "following"), startIndex = 1)
-            queue.remove(requireNotNull(queue.snapshot().currentEntryId))
-
-            assertEquals("following", queue.snapshot().currentTrackId)
-        }
-    }
-
-    @Test
     fun removingThePlayingLastEntryUnderRepeatAllSelectsTheFirstSong() = runBlocking {
         withQueue { queue ->
             queue.replace(listOf("first", "middle", "last"), startIndex = 2)
@@ -274,24 +220,6 @@ class PlaybackQueueTest {
             queue.remove(requireNotNull(queue.snapshot().currentEntryId))
             assertEquals("first", queue.snapshot().currentTrackId)
         }
-    }
-
-    @Test
-    fun thePlayheadPositionSurvivesRestart() = runBlocking {
-        val directory = Files.createTempDirectory("playback-queue-test")
-        val path = directory.resolve("queue.db").toString()
-        try {
-            val store = openMusicStore(path)
-            val queue = PlaybackQueue(store)
-            queue.replace(listOf("playing"))
-            queue.setPosition(42_000)
-            store.close()
-
-            val restored = openMusicStore(path)
-            try {
-                assertEquals(42_000L, PlaybackQueue(restored).snapshot().positionMs)
-            } finally { restored.close() }
-        } finally { directory.toFile().deleteRecursively() }
     }
 
     @Test

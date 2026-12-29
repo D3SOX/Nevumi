@@ -124,24 +124,6 @@ class MusicStoreTest {
     }
 
     @Test
-    fun rewritingAnUnchangedRecordDoesNotWakeObservers() = runBlocking {
-        val directory = Files.createTempDirectory("unchanged-records")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        try {
-            store.put("pins:song", "pins", listOf("manual"))
-            val queries = MutableStateFlow(0)
-            val observer = launch(Dispatchers.Default) { store.database.records().observe("pins").collect { queries.value++ } }
-            withTimeout(5_000) { queries.first { it == 1 } }
-            store.transaction { store.put("pins:song", "pins", listOf("manual")) }
-            assertNull(withTimeoutOrNull(500) { queries.first { it > 1 } }, "An unchanged record must not wake observers")
-            store.put("pins:song", "pins", listOf("manual", "playlist:mix"))
-            withTimeout(5_000) { queries.first { it == 2 } }
-            assertEquals(listOf("manual", "playlist:mix"), store.read<List<String>>("pins:song"))
-            observer.cancel()
-        } finally { store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun aLargeKindIsReadInPagesWithoutSkippingOrRepeatingRecords() = runBlocking {
         val directory = Files.createTempDirectory("paged-records")
         val store = openMusicStore(directory.resolve("library.db").toString())

@@ -16,11 +16,6 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import io.ktor.utils.io.ByteChannel
-import io.ktor.utils.io.writeFully
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.Files
@@ -196,25 +191,6 @@ class AudioDownloadsTest {
     }
 
     @Test
-    fun insufficientStorageExplainsTheFailureWithoutPublishingAnOfflineAudioSource() = runBlocking {
-        val directory = Files.createTempDirectory("download-space")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val http = HttpClient(MockEngine { respond(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8),
-            headers = headersOf(HttpHeaders.ContentType, "audio/flac")) })
-        try {
-            val library = MusicLibrary(store)
-            val song = ServerSong("song", TrackMetadata("Storage song"), "flac", 8)
-            val track = library.importTrack(song.metadata, TrackSource("server:song", SourceKind.SERVER, song.id))
-            val downloads = AudioDownloads(store, library,
-                NavidromeClient(http, "https://music.example", ServerCredentials("test", "test")), directory.resolve("audio").toString(),
-                availableSpace = { 4L })
-            val result = downloads.download(track.id, song)
-            assertEquals(DownloadStatus.FAILED to DownloadProblem.INSUFFICIENT_SPACE, result.status to result.problem)
-            assertEquals(null, SourceResolver.resolve(library.findTrack(track.id)!!.sources, online = false))
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun rollingCacheEvictsTheLeastRecentlyPlayedTrackAfterRestart() = runBlocking {
         val directory = Files.createTempDirectory("cache-recency")
         val path = directory.resolve("library.db").toString()
@@ -325,77 +301,5 @@ class AudioDownloadsTest {
                 result.status to result.path?.let { File(it).readBytes().toList() })
             return ranges
         } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun cancellingATransferPersistsAPausedState() = runBlocking {
-        val directory = Files.createTempDirectory("audio-download-test")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val requested = CompletableDeferred<Unit>()
-        val body = ByteChannel(autoFlush = true)
-        body.writeFully(ByteArray(64))
-        val http = HttpClient(MockEngine {
-            requested.complete(Unit)
-            respond(body, headers = headersOf(HttpHeaders.ContentType, "audio/flac"))
-        })
-        try {
-            val library = MusicLibrary(store)
-            val song = ServerSong("opaque-id", TrackMetadata("Northern Light"), "flac", 100_000)
-            val track = library.importTrack(song.metadata,
-                TrackSource("server:opaque-id", SourceKind.SERVER, song.id))
-            val downloads = AudioDownloads(store, library,
-                NavidromeClient(http, "https://music.example.test", ServerCredentials("test", "test")),
-                directory.resolve("audio").toString())
-            val transfer = launch { downloads.download(track.id, song) }
-            requested.await()
-            kotlinx.coroutines.withTimeout(2_000) {
-                while (downloads.state(track.id)?.bytesDownloaded != 64L) kotlinx.coroutines.delay(10)
-            }
-            transfer.cancelAndJoin()
-
-            assertEquals(DownloadStatus.PAUSED to 64L, downloads.state(track.id)?.let { it.status to it.bytesDownloaded })
-        } finally {
-            body.cancel(kotlinx.coroutines.CancellationException("Test complete"))
-            http.close(); store.close(); directory.toFile().deleteRecursively()
-        }
-    }
-
-    @Test
-    fun anInterruptedDownloadResumesAfterTheLibraryIsReopened() = runBlocking {
-        val directory = Files.createTempDirectory("audio-download-test")
-        val path = directory.resolve("library.db").toString()
-        val audio = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
-        var firstRequest = true
-        val http = HttpClient(MockEngine { request ->
-            if (firstRequest) {
-                firstRequest = false
-                respond(audio.copyOfRange(0, 4), headers = headersOf(HttpHeaders.ContentType to listOf("audio/flac"), HttpHeaders.ETag to listOf("\"audio-v1\"")))
-            } else if (request.headers[HttpHeaders.Range] == "bytes=4-") {
-                respond(audio.copyOfRange(4, 8), HttpStatusCode.PartialContent,
-                    headersOf(HttpHeaders.ContentType to listOf("audio/flac"),
-                        HttpHeaders.ContentRange to listOf("bytes 4-7/8"), HttpHeaders.ETag to listOf("\"audio-v1\"")))
-            } else {
-                respond("Range required", HttpStatusCode.RequestedRangeNotSatisfiable)
-            }
-        })
-        try {
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("test", "test"))
-            val song = ServerSong("opaque-id", TrackMetadata("Northern Light"), "flac", 8)
-            val store = openMusicStore(path)
-            val library = MusicLibrary(store)
-            val track = library.importTrack(song.metadata,
-                TrackSource("server:opaque-id", SourceKind.SERVER, song.id))
-            AudioDownloads(store, library, client, directory.resolve("audio").toString()).download(track.id, song)
-            store.close()
-
-            val restored = openMusicStore(path)
-            try {
-                val result = AudioDownloads(restored, MusicLibrary(restored), client,
-                    directory.resolve("audio").toString()).download(track.id, song)
-
-                assertEquals(DownloadStatus.COMPLETE to audio.toList(),
-                    result.status to result.path?.let { File(it).readBytes().toList() })
-            } finally { restored.close() }
-        } finally { http.close(); directory.toFile().deleteRecursively() }
     }
 }

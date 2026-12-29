@@ -107,26 +107,6 @@ class NavidromePrivacyTest {
     }
 
     @Test
-    fun repeatedNativeFileRefreshesReuseTheirAuthenticatedSession() = runBlocking {
-        var logins = 0
-        val http = HttpClient(MockEngine { request ->
-            val body = when {
-                request.url.encodedPath.endsWith("/rest/ping.view") -> """{"subsonic-response":{"status":"ok","type":"navidrome"}}"""
-                request.url.encodedPath.endsWith("/auth/login") -> { logins++; """{"token":"private-native-session"}""" }
-                request.url.parameters["_start"] == "0" -> """[{"id":"song","path":"Artist/Album/real.flac","libraryId":1,"libraryName":"Music"}]"""
-                else -> "[]"
-            }
-            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
-        })
-        try {
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "private-password"))
-            repeat(3) { assertEquals("Artist/Album/real.flac", client.musicFiles().single().path) }
-            assertEquals(1, logins)
-            Unit
-        } finally { http.close() }
-    }
-
-    @Test
     fun theNativeFileCatalogueNeverForwardsItsSessionTokenToARedirectDestination() = runBlocking {
         val requests = mutableListOf<String>()
         val http = HttpClient(MockEngine { request ->

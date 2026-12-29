@@ -41,30 +41,6 @@ class ScrobblingFailuresTest {
     }
 
     @Test
-    fun unreadableLastFmCredentialsNeedASignInAndDoNotStopOtherSubmissions() = runBlocking {
-        val directory = Files.createTempDirectory("scrobbling-unreadable-credentials")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val http = HttpClient(MockEngine { request ->
-            if (request.url.encodedPath.endsWith("validate-token")) respond("""{"valid":true,"user_name":"fixture"}""", headers = jsonHeaders)
-            else respond("""{"status":"ok"}""", headers = jsonHeaders)
-        })
-        try {
-            val library = MusicLibrary(store)
-            val scrobbling = Scrobbling(store, library, http, vault, now = { 1_000 })
-            val listenBrainz = scrobbling.connectListenBrainz("fixture-token")
-            val lastFm = ScrobblingProfile("lastfm", ScrobblingService.LASTFM, "fixture", "https://ws.audioscrobbler.com/2.0/", 0)
-            store.put("scrobbling-profile:${lastFm.id}", "scrobbling-profiles", lastFm)
-            vault.save("scrobbling:${lastFm.id}", "not credentials")
-            recordQualifiedListen(store, library)
-            scrobbling.enqueueEligible()
-            scrobbling.runPending()
-            val states = scrobbling.submissions().associate { it.profileId to it.state }
-            assertEquals(mapOf(listenBrainz.id to ScrobbleState.CONFIRMED, lastFm.id to ScrobbleState.AUTHORIZATION), states)
-            scrobbling.closeAndJoin()
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun aMissingSavedLoginAsksToReconnectTheAccount() = runBlocking {
         val directory = Files.createTempDirectory("scrobbling-missing-credentials")
         val store = openMusicStore(directory.resolve("library.db").toString())

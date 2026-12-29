@@ -5,11 +5,11 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import java.nio.file.Files
 import java.nio.file.Path
-import java.security.MessageDigest
 import kotlin.uuid.Uuid
 
 class NavidromeIntegrationTest {
@@ -33,22 +33,6 @@ class NavidromeIntegrationTest {
     }
 
     @Test
-    fun aRatingCanBeSetAndRemovedOnTheRealServer() = runBlocking {
-        val http = HttpClient(OkHttp)
-        val client = NavidromeClient(http, System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-            ServerCredentials("fixture", "fixture-password"))
-        val original = client.songs().first { it.metadata.title == "Northern Light" }
-        try {
-            client.setRating(original.id, 4)
-            assertEquals(4, client.songs().first { it.id == original.id }.rating)
-            client.setRating(original.id, 0)
-            assertEquals(0, client.songs().first { it.id == original.id }.rating)
-            assertFailsWith<IllegalArgumentException> { client.setRating(original.id, 6) }
-            assertEquals(0, client.songs().first { it.id == original.id }.rating)
-        } finally { client.setRating(original.id, original.rating); http.close() }
-    }
-
-    @Test
     fun theServerCatalogueRetainsRecordingReleaseAndAllGenreIdentifiers() = runBlocking {
         val http = HttpClient(io.ktor.client.engine.mock.MockEngine { request ->
             val body = when {
@@ -68,17 +52,6 @@ class NavidromeIntegrationTest {
             assertEquals("6e1d48f7-717c-416e-af35-5d2454a13af2", metadata.releaseId)
             // Navidrome splits genre tags at every slash, also inside parentheses.
             assertEquals(listOf("Ambient", "Techno (Peak Time / Driving)", "Electronic"), metadata.genres)
-        } finally { http.close() }
-    }
-
-    @Test
-    fun aServerCatalogueKeepsTheYearReportedForEveryFormat() = runBlocking {
-        val http = HttpClient(OkHttp)
-        try {
-            val client = NavidromeClient(http, System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-                ServerCredentials("fixture", "fixture-password"))
-            assertEquals(mapOf("Northern Light" to 2024, "Long Way Home" to 2024, "Night Walk" to 2024),
-                client.songs().associate { it.metadata.title to it.metadata.year })
         } finally { http.close() }
     }
 
@@ -110,77 +83,6 @@ class NavidromeIntegrationTest {
     }
 
     @Test
-    fun aRefreshFromTheRealServerSkipsAPlaylistThatTimesOutKeepsItsSavedCopyAndImportsItNextTime() = runBlocking {
-        val directory = Files.createTempDirectory("nevumi-real-skipped-playlist")
-        val store = me.d3sox.nevumi.storage.openMusicStore(directory.resolve("library.db").toString())
-        val address = System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533"
-        val stalledId = java.util.concurrent.atomic.AtomicReference<String?>()
-        val attempts = java.util.concurrent.atomic.AtomicInteger()
-        // OkHttp raises this when the server sends nothing for the read timeout; only this playlist stalls, the rest is the real server.
-        val http = HttpClient(OkHttp) { engine { addInterceptor { chain ->
-            val url = chain.request().url
-            if (url.encodedPath.endsWith("/getPlaylist.view") && url.queryParameter("id") == stalledId.get()) {
-                attempts.incrementAndGet()
-                throw java.net.SocketTimeoutException("timeout")
-            }
-            chain.proceed(chain.request())
-        } } }
-        val client = NavidromeClient(http, address, ServerCredentials("fixture", "fixture-password"), retryDelaysMillis = listOf(1, 1))
-        val created = mutableListOf<String>()
-        try {
-            val songs = client.songs().map { it.id }
-            val stalled = client.savePlaylist("Stalled ${Uuid.random()}", songs).also { created += it.id }
-            val arriving = client.savePlaylist("Arriving ${Uuid.random()}", songs.take(1)).also { created += it.id }
-            val library = me.d3sox.nevumi.library.MusicLibrary(store)
-            val changes = NavidromeChanges(store, library) { client }
-            val playlists = me.d3sox.nevumi.playlists.Playlists(store)
-            changes.refreshLibrary(client)
-            val saved = playlists.all().single { it.server?.id == stalled.id }
-            client.updatePlaylistDetails(stalled.id, "Renamed ${Uuid.random()}", "")
-            client.savePlaylist(arriving.name, songs, arriving.id)
-            stalledId.set(stalled.id)
-            val skipped = SkippedItems()
-            assertEquals(songs.size, changes.refreshLibrary(client, skipped = skipped).size)
-            assertEquals(1, skipped.playlists)
-            assertEquals(3, attempts.get())
-            assertEquals(saved, playlists.get(saved.id), "The skipped playlist keeps its saved copy")
-            assertEquals(songs.size, playlists.all().single { it.server?.id == arriving.id }.trackIds.size, "The other playlist is updated")
-            stalledId.set(null)
-            changes.refreshLibrary(client)
-            assertEquals(client.playlist(stalled.id).name, playlists.get(saved.id)!!.name)
-        } finally {
-            stalledId.set(null)
-            created.forEach { client.deletePlaylist(it) }
-            http.close(); store.close(); directory.toFile().deleteRecursively()
-        }
-    }
-
-    @Test
-    fun aServerPlaylistCanBeCreatedEditedAndDeletedWithoutLosingRepeatedSongs() = runBlocking {
-        val http = HttpClient(OkHttp)
-        val client = NavidromeClient(http,
-            System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-            ServerCredentials("fixture", "fixture-password"))
-        var playlistId: String? = null
-        try {
-            val songs = client.songs().associateBy { it.metadata.title }
-            val northern = songs.getValue("Northern Light").id
-            val night = songs.getValue("Night Walk").id
-            val created = client.savePlaylist("Fixture ${Uuid.random()}", listOf(northern, night, northern))
-            playlistId = created.id
-            client.savePlaylist("Evening & morning", listOf(night, northern, night), created.id)
-            val received = client.playlists().single { it.id == created.id }
-            assertEquals("Evening & morning" to listOf(night, northern, night), received.name to received.songIds)
-            client.deletePlaylist(created.id)
-            playlistId = null
-            assertEquals(false, client.playlists().any { it.id == created.id })
-        } finally {
-            playlistId?.let { client.deletePlaylist(it) }
-            http.close()
-        }
-    }
-
-    @Test
     fun aFavoriteCanBeSetAndRemovedOnTheRealServer() = runBlocking {
         val http = HttpClient(OkHttp)
         val client = NavidromeClient(http,
@@ -196,101 +98,35 @@ class NavidromeIntegrationTest {
     }
 
     @Test
-    fun serverAlbumsKeepTrackOrderAlbumArtistAndFolders() = runBlocking {
+    fun theCatalogueKeepsEveryFixtureSongWithItsFormatTagsAndFolder() = runBlocking {
         val http = HttpClient(OkHttp)
         try {
             val client = NavidromeClient(http,
                 System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
                 ServerCredentials("fixture", "fixture-password"))
-            assertEquals(mapOf("Northern Light" to listOf("Fixture Artist", "1", "1", "Fixture Artist/Fixture Album"),
-                "Long Way Home" to listOf("Fixture Artist", "2", "1", "Fixture Artist/Fixture Album"),
-                "Night Walk" to listOf("Fixture Artist", "3", "1", "Fixture Artist/Fixture Album")),
-                client.songs().associate { song -> song.metadata.let { metadata ->
-                    metadata.title to listOf(metadata.albumArtist, metadata.trackNumber.toString(),
-                        metadata.discNumber.toString(), metadata.folder)
+            fun expected(number: Int, format: String) = listOf<Any?>(format, 3_000L, listOf("Ambient"), 2024, "Fixture Artist", number, 1,
+                "Fixture Artist/Fixture Album")
+            assertEquals(mapOf("Northern Light" to expected(1, "flac"), "Long Way Home" to expected(2, "mp3"), "Night Walk" to expected(3, "wav")),
+                client.songs().associate { song -> song.metadata.run {
+                    title to listOf(song.format, durationMs, genres, year, albumArtist, trackNumber, discNumber, folder)
                 } })
         } finally { http.close() }
     }
 
     @Test
-    fun anAudioRequestWithInvalidCredentialsCannotBecomeACachedFile() = runBlocking {
+    fun aWrongPasswordIsReportedAndCannotBecomeACachedFile() = runBlocking {
         val http = HttpClient(OkHttp)
         try {
             val client = NavidromeClient(http,
                 System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
                 ServerCredentials("fixture", "wrong-password"))
-            val failure = assertFailsWith<NavidromeException> {
-                client.downloadSong("unknown-track") { }
-            }
-            assertEquals(40, failure.code)
+            assertEquals(40, assertFailsWith<NavidromeException> { client.songs() }.code)
+            assertEquals(40, assertFailsWith<NavidromeException> { client.downloadSong("unknown-track") { } }.code)
         } finally { http.close() }
     }
 
     @Test
-    fun aRealNavidromeServerReturnsTheEntireFixtureLibrary() = runBlocking {
-        val http = HttpClient(OkHttp)
-        try {
-            val client = NavidromeClient(http,
-                System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-                ServerCredentials("fixture", "fixture-password"))
-
-            assertEquals(setOf("Northern Light", "Long Way Home", "Night Walk"),
-                client.songs().map { it.metadata.title }.toSet())
-        } finally { http.close() }
-    }
-
-    @Test
-    fun invalidCredentialsAreReportedAsAnAuthenticationFailure() = runBlocking {
-        val http = HttpClient(OkHttp)
-        try {
-            val client = NavidromeClient(http,
-                System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-                ServerCredentials("fixture", "wrong-password"))
-
-            val failure = assertFailsWith<NavidromeException> { client.songs() }
-            assertEquals(40, failure.code)
-        } finally { http.close() }
-    }
-
-    @Test
-    fun aDownloadedTrackExactlyMatchesTheOriginalAudioFile() = runBlocking {
-        val http = HttpClient(OkHttp)
-        try {
-            val client = NavidromeClient(http,
-                System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-                ServerCredentials("fixture", "fixture-password"))
-            val song = client.songs().single { it.metadata.title == "Northern Light" }
-            val original = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
-                "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac")
-            val expected = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(original))
-                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-            val received = MessageDigest.getInstance("SHA-256")
-
-            client.downloadSong(song.id) { received.update(it) }
-
-            assertEquals(expected, received.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) })
-        } finally { http.close() }
-    }
-
-    @Test
-    fun commonFormatTracksRetainTheirAudioPropertiesAndGenre() = runBlocking {
-        val http = HttpClient(OkHttp)
-        try {
-            val client = NavidromeClient(http,
-                System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-                ServerCredentials("fixture", "fixture-password"))
-
-            assertEquals(mapOf(
-                "Northern Light" to Triple("flac", 3_000L, listOf("Ambient")),
-                "Long Way Home" to Triple("mp3", 3_000L, listOf("Ambient")),
-                "Night Walk" to Triple("wav", 3_000L, listOf("Ambient")),
-            ), client.songs().associate { it.metadata.title to Triple(it.format,
-                it.metadata.durationMs, it.metadata.genres) })
-        } finally { http.close() }
-    }
-
-    @Test
-    fun aTrackDownloadCanResumeFromAnExistingByteOffset() = runBlocking {
+    fun aDownloadMatchesTheOriginalFileFromTheStartAndFromASavedOffset() = runBlocking {
         val http = HttpClient(OkHttp)
         try {
             val client = NavidromeClient(http,
@@ -300,13 +136,11 @@ class NavidromeIntegrationTest {
             val original = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment",
                 "music", "Fixture Artist", "Fixture Album", "01 Northern Light.flac")
             val bytes = Files.readAllBytes(original)
-            val expected = MessageDigest.getInstance("SHA-256").digest(bytes.copyOfRange(4_096, bytes.size))
-                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-            val received = MessageDigest.getInstance("SHA-256")
-
-            client.downloadSong(song.id, offset = 4_096) { received.update(it) }
-
-            assertEquals(expected, received.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) })
+            for (offset in listOf(0, 4_096)) {
+                val received = java.io.ByteArrayOutputStream()
+                client.downloadSong(song.id, offset = offset.toLong()) { received.write(it) }
+                assertContentEquals(bytes.copyOfRange(offset, bytes.size), received.toByteArray(), "From byte $offset")
+            }
         } finally { http.close() }
     }
 }

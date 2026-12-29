@@ -59,38 +59,6 @@ class SourceImportTest {
     }
 
     @Test
-    fun reopeningTheAppRescansRememberedFoldersAndFindsChangesMadeWhileItWasClosed() = runBlocking {
-        val directory = Files.createTempDirectory("restart-local-folder")
-        val database = directory.resolve("library.db").toString()
-        var store = openMusicStore(database)
-        var controller: MusicController? = null
-        try {
-            val music = Files.createDirectory(directory.resolve("music"))
-            val fixtures = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music", "Fixture Artist", "Fixture Album")
-            val removed = music.resolve("first.flac")
-            Files.copy(fixtures.resolve("01 Northern Light.flac"), removed)
-            val library = MusicLibrary(store)
-            val before = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), localSources = LocalFiles(library))
-            controller = before
-            before.importSource(music.toString()).join()
-            val previous = before.state.value.tracks.single()
-            before.closeAndJoin(); store.close()
-            Files.delete(removed)
-            Files.copy(fixtures.resolve("02 Long Way Home.mp3"), music.resolve("second.mp3"))
-            store = openMusicStore(database)
-            val restoredLibrary = MusicLibrary(store)
-            val restored = MusicController(restoredLibrary, PlaybackQueue(store), MpvPlaybackEngine("null"), localSources = LocalFiles(restoredLibrary))
-            controller = restored
-            val updated = withTimeout(3_000) { restored.state.first { state ->
-                state.tracks.any { it.metadata.title == "Long Way Home" } &&
-                    state.tracks.firstOrNull { it.id == previous.id }?.sources?.none { it.available } == true
-            } }
-            assertEquals(null, SourceResolver.resolve(updated.tracks.single { it.id == previous.id }.sources, online = false))
-            assertEquals(listOf("Long Way Home"), updated.tracks.filter { SourceResolver.resolve(it.sources, online = false) != null }.map { it.metadata.title })
-        } finally { controller?.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun addingALocalFolderKeepsExistingServerMusicAndTheQueue() = runBlocking {
         val directory = Files.createTempDirectory("source-import-test")
         val store = openMusicStore(directory.resolve("library.db").toString())

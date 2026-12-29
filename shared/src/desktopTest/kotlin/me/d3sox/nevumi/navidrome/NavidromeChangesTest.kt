@@ -428,7 +428,7 @@ class NavidromeChangesTest {
     }
 
     @Test
-    fun importingANewServerCopyPreservesAnExistingLocalRatingAndQueuesItsServerUpdate() = runBlocking {
+    fun importingANewServerCopyKeepsTheLocalFavoriteAndRatingAndQueuesBothForTheServer() = runBlocking {
         val directory = Files.createTempDirectory("linked-rating-import")
         val store = openMusicStore(directory.resolve("library.db").toString())
         val http = HttpClient(OkHttp)
@@ -437,15 +437,16 @@ class NavidromeChangesTest {
             val metadata = TrackMetadata("Northern Light", durationMs = 180_000, trackNumber = 1,
                 recordingId = "189002e7-3285-4e2e-92a3-7f6c30d407a2", releaseId = "6e1d48f7-717c-416e-af35-5d2454a13af2")
             val local = library.importTrack(metadata, TrackSource("local:song", SourceKind.LOCAL, "/music/song.flac"))
+            library.setFavorite(local.id, true)
             library.setRating(local.id, 5)
             val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("test", "test"))
             val changes = NavidromeChanges(store, library) { client }
-            val song = ServerSong("song", metadata, rating = 3)
+            val song = ServerSong("song", metadata, favorite = false, rating = 3)
             val linked = changes.importSong(client, song)
             assertEquals(local.id, linked.id)
-            assertEquals(5, linked.rating)
-            assertEquals(1, changes.pendingCount())
-            assertEquals(5, changes.importSong(client, song).rating)
+            assertEquals(true to 5, linked.favorite to linked.rating)
+            assertEquals(2, changes.pendingCount())
+            assertEquals(true to 5, changes.importSong(client, song).let { it.favorite to it.rating })
         } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
     }
 
@@ -477,6 +478,7 @@ class NavidromeChangesTest {
             restored.synchronize()
             assertEquals(0, client.songs().first { it.id == original.id }.rating)
             assertEquals(0, MusicLibrary(store).findTrack(track.id)!!.rating)
+            assertFailsWith<IllegalArgumentException> { client.setRating(original.id, 6) }
         } finally { client.setRating(original.id, original.rating); http.close(); store.close(); directory.toFile().deleteRecursively() }
     }
 
@@ -661,7 +663,7 @@ class NavidromeChangesTest {
         val http = HttpClient(OkHttp)
         val client = NavidromeClient(http, System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
             ServerCredentials("fixture", "fixture-password"))
-        val name = "Published ${Uuid.random()}"
+        val name = "Published & shared ${Uuid.random()}"
         var playlistId: String? = null
         try {
             val library = MusicLibrary(store)
@@ -687,28 +689,6 @@ class NavidromeChangesTest {
             client.playlists().filter { it.name == name || it.name == "Nevumi pending $playlistId" }.forEach { client.deletePlaylist(it.id) }
             http.close(); store.close(); directory.toFile().deleteRecursively()
         }
-    }
-
-    @Test
-    fun importingANewServerCopyPreservesALocalFavoriteAndQueuesItsServerUpdate() = runBlocking {
-        val directory = Files.createTempDirectory("linked-favorite-import")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val http = HttpClient(OkHttp)
-        try {
-            val library = MusicLibrary(store)
-            val metadata = TrackMetadata("Northern Light", durationMs = 180_000, trackNumber = 1,
-                recordingId = "189002e7-3285-4e2e-92a3-7f6c30d407a2", releaseId = "6e1d48f7-717c-416e-af35-5d2454a13af2")
-            val local = library.importTrack(metadata, TrackSource("local:song", SourceKind.LOCAL, "/music/song.flac"))
-            library.setFavorite(local.id, true)
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("test", "test"))
-            val changes = NavidromeChanges(store, library) { client }
-            val song = ServerSong("song", metadata, favorite = false)
-            val linked = changes.importSong(client, song)
-            assertEquals(local.id, linked.id)
-            assertEquals(true, linked.favorite)
-            assertEquals(1, changes.pendingCount())
-            assertEquals(true, changes.importSong(client, song).favorite)
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
     }
 
     @Test
@@ -777,35 +757,6 @@ class NavidromeChangesTest {
             NavidromeChanges(store, MusicLibrary(store)) { client }.synchronize()
             assertEquals(false, client.playlists().any { it.id == remote.id })
             remoteId = null
-        } finally {
-            remoteId?.let { client.deletePlaylist(it) }
-            store.close(); http.close(); directory.toFile().deleteRecursively()
-        }
-    }
-
-    @Test
-    fun aLocalOnlySongCanJoinAMixedPlaylistButCannotBeAddedToAServerPlaylist() = runBlocking {
-        val directory = Files.createTempDirectory("playlist-sources")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val http = HttpClient(OkHttp)
-        val client = NavidromeClient(http,
-            System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-            ServerCredentials("fixture", "fixture-password"))
-        var remoteId: String? = null
-        try {
-            val library = MusicLibrary(store)
-            val changes = NavidromeChanges(store, library) { client }
-            client.songs().forEach { changes.importSong(client, it) }
-            val remote = client.savePlaylist("Sources ${Uuid.random()}", listOf(client.songs().first().id))
-            remoteId = remote.id
-            changes.importPlaylists(client)
-            val playlists = Playlists(store)
-            val imported = playlists.all().single { it.server?.id == remote.id }
-            val local = library.importTrack(TrackMetadata("Local only"), TrackSource("local-only", SourceKind.LOCAL, "/music/local.flac"))
-            assertFailsWith<IllegalArgumentException> { playlists.append(imported.id, listOf(local.id)) }
-            val mixed = playlists.create("Mixed", imported.trackIds + local.id)
-            assertEquals(imported.trackIds + local.id, mixed.trackIds)
-            assertEquals(imported.trackIds, playlists.get(imported.id)?.trackIds)
         } finally {
             remoteId?.let { client.deletePlaylist(it) }
             store.close(); http.close(); directory.toFile().deleteRecursively()

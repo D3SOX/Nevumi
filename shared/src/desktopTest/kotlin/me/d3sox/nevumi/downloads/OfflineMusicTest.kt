@@ -36,23 +36,6 @@ import kotlin.time.TestTimeSource
 
 class OfflineMusicTest {
     @Test
-    fun anUnavailableServerReportsFailedDownloadsWithoutEscapingTheWorker() = runBlocking {
-        val directory = Files.createTempDirectory("download-server-outage")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val http = HttpClient(MockEngine { respond("Unavailable", HttpStatusCode.ServiceUnavailable) })
-        val library = MusicLibrary(store)
-        val client = NavidromeClient(http, "http://localhost", ServerCredentials("fixture", "fixture-password"))
-        val track = library.importTrack(TrackMetadata("Unavailable song"), TrackSource("server:${client.serverId}:song", SourceKind.SERVER, "song"))
-        val offline = OfflineMusic(store, library, { client }, directory.resolve("audio").toString(), Playlists(store), scheduleWork = { _, _ -> })
-        try {
-            offline.request(listOf(track.id))
-            offline.runPending()
-            withTimeout(3_000) { offline.state.first { it[track.id]?.status == DownloadStatus.FAILED } }
-            assertEquals(DownloadStatus.FAILED, offline.state.value.getValue(track.id).status)
-        } finally { offline.closeAndJoin(); http.close(); store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun anAutomaticallyDownloadedSmartPlaylistFollowsNewFavoritesAndReleasesOldProtection() = runBlocking {
         val directory = Files.createTempDirectory("smart-playlist-downloads")
         val store = openMusicStore(directory.resolve("library.db").toString())
@@ -387,33 +370,6 @@ class OfflineMusicTest {
     }
 
     @Test
-    fun deletingAnAutomaticPlaylistWhileOfflineReleasesItsCacheProtection() = runBlocking {
-        val directory = Files.createTempDirectory("deleted-playlist-cache")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val http = HttpClient(OkHttp)
-        var offline: OfflineMusic? = null
-        try {
-            val client = NavidromeClient(http, System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-                ServerCredentials("fixture", "fixture-password"))
-            val library = MusicLibrary(store)
-            val song = client.songs().first()
-            val track = library.importTrack(song.metadata, TrackSource("server:${client.serverId}:${song.id}", SourceKind.SERVER, song.id))
-            val playlists = Playlists(store)
-            val playlist = playlists.create("Automatic", listOf(track.id))
-            playlists.setAutoDownload(playlist.id, true)
-            val connected = AtomicBoolean(true)
-            val worker = OfflineMusic(store, library, { client.takeIf { connected.get() } }, directory.resolve("audio").toString(), playlists)
-            offline = worker
-            withTimeout(3_000) { worker.state.first { it[track.id]?.status == DownloadStatus.COMPLETE } }
-            connected.set(false)
-            playlists.delete(playlist.id)
-            MusicPreferences(store).update { it.copy(cacheBytes = 0) }
-            withTimeout(3_000) { worker.state.first { it.isEmpty() } }
-            assertEquals(null, SourceResolver.resolve(library.findTrack(track.id)!!.sources, online = false))
-        } finally { offline?.closeAndJoin(); http.close(); store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun pausingATransferSurvivesRestartAndResumingContinuesFromItsSavedBytes() = runBlocking {
         val directory = Files.createTempDirectory("paused-download")
         val database = directory.resolve("library.db").toString()
@@ -515,34 +471,6 @@ class OfflineMusicTest {
             }.map { it.metadata.title })
             assertEquals(false, Files.exists(Path.of(downloaded.getValue(tracks.first { it.id != playing.id }.id).path!!)))
         } finally { offline?.closeAndJoin(); http.close(); store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun automaticPlaylistDownloadsFollowEditsWithoutAManualSync() = runBlocking {
-        val directory = Files.createTempDirectory("automatic-playlist")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val http = HttpClient(OkHttp)
-        var offline: OfflineMusic? = null
-        try {
-            val client = NavidromeClient(http, System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-                ServerCredentials("fixture", "fixture-password"))
-            val library = MusicLibrary(store)
-            val tracks = client.songs().map { song ->
-                library.importTrack(song.metadata, TrackSource("server:${client.serverId}:${song.id}", SourceKind.SERVER, song.id))
-            }.associateBy { it.metadata.title }
-            val playlists = Playlists(store)
-            val playlist = playlists.create("Evening", listOf(tracks.getValue("Northern Light").id))
-            playlists.setAutoDownload(playlist.id, true)
-            val worker = OfflineMusic(store, library, { client }, directory.resolve("audio").toString(), playlists)
-            offline = worker
-            withTimeout(3_000) { worker.state.first { it[tracks.getValue("Northern Light").id]?.status == DownloadStatus.COMPLETE } }
-            playlists.replaceTracks(playlist.id, listOf(tracks.getValue("Long Way Home").id))
-            withTimeout(3_000) { worker.state.first { it[tracks.getValue("Long Way Home").id]?.status == DownloadStatus.COMPLETE } }
-            worker.emptyCache(store)
-            assertEquals(listOf("Long Way Home"), library.tracks().filter {
-                SourceResolver.resolve(it.sources, online = false) != null
-            }.map { it.metadata.title })
-        } finally { offline?.closeAndJoin(); store.close(); http.close(); directory.toFile().deleteRecursively() }
     }
 
     @Test

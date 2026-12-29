@@ -323,6 +323,7 @@ class LocalFileEditsTest {
             Files.copy(file, firstVersion)
             time = 200
             val second = edits.editTags(track.id, track.metadata.copy(title = "Second edit"))
+            assertEquals(listOf(first.id to 100L, second.id to 200L), edits.history().map { it.id to it.createdAt })
             edits.trimHistory(maxAgeMs = 1_000, maxBytes = 1)
             assertEquals(listOf(second.id), edits.history().map { it.id })
             kotlin.test.assertFalse(Files.exists(Path.of(first.backupPath)))
@@ -451,7 +452,7 @@ class LocalFileEditsTest {
     }
 
     @Test
-    fun aBulkYearEditUpdatesRealTagsInAllSupportedFormatsAndCanBeUndone() = runBlocking {
+    fun aBulkEditUpdatesRealTagsInAllSupportedFormatsAndCanBeUndone() = runBlocking {
         val directory = Files.createTempDirectory("edit-music-year")
         val store = openMusicStore(directory.resolve("library.db").toString())
         try {
@@ -463,7 +464,7 @@ class LocalFileEditsTest {
             val tracks = LocalFiles(library).scan(music.toString())
             val before = names.associateWith { decodedAudioHash(music.resolve(it)) }
             val edits = LocalFileEdits(store, library, directory.resolve("edits").toString())
-            val changed = edits.editTags(tracks.map { it.id }, TagChanges(year = 2026))
+            val changed = edits.editTags(tracks.map { it.id }, TagChanges(album = "Compilation", genres = listOf("Jazz"), year = 2026))
             names.forEach { name ->
                 val audio = org.jaudiotagger.audio.AudioFileIO.read(music.resolve(name).toFile())
                 val container = audio.tag
@@ -471,7 +472,8 @@ class LocalFileEditsTest {
                 assertEquals("2026", tag.getFirst(org.jaudiotagger.tag.FieldKey.YEAR))
                 assertEquals(before.getValue(name), decodedAudioHash(music.resolve(name)))
             }
-            assertEquals(listOf(2026, 2026, 2026), library.tracks().map { it.metadata.year })
+            for (track in tracks) assertEquals(track.metadata.copy(album = "Compilation", genres = listOf("Jazz"), year = 2026),
+                library.findTrack(track.id)!!.metadata)
             changed.reversed().forEach { edits.undo(it.id) }
             names.forEach { assertEquals(-1L, Files.mismatch(fixtures.resolve(it), music.resolve(it))) }
         } finally { store.close(); directory.toFile().deleteRecursively() }
@@ -773,33 +775,6 @@ class LocalFileEditsTest {
     }
 
     @Test
-    fun bulkAlbumAndGenreEditsPreserveEachSongsTitleArtistAudioAndFavorite() = runBlocking {
-        val directory = Files.createTempDirectory("bulk-local-tags")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        try {
-            val fixtures = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music",
-                "Fixture Artist", "Fixture Album")
-            val music = Files.createDirectory(directory.resolve("music"))
-            for (name in listOf("01 Northern Light.flac", "02 Long Way Home.mp3")) Files.copy(fixtures.resolve(name), music.resolve(name))
-            val library = MusicLibrary(store)
-            val tracks = LocalFiles(library).scan(music.toString())
-            library.setFavorite(tracks.first().id, true)
-            val before = tracks.associate { it.id to decodedAudioHash(Path.of(it.sources.single().location)) }
-            val edits = LocalFileEdits(store, library, directory.resolve("edits").toString())
-            val changed = edits.editTags(tracks.map { it.id }, TagChanges(album = "Compilation", genres = listOf("Jazz")))
-            assertEquals(2, changed.size)
-            val after = library.tracks().associateBy { it.id }
-            for (track in tracks) {
-                assertEquals(track.metadata.copy(album = "Compilation", genres = listOf("Jazz")), after.getValue(track.id).metadata)
-                assertEquals(before.getValue(track.id), decodedAudioHash(Path.of(track.sources.single().location)))
-            }
-            assertEquals(true, after.getValue(tracks.first().id).favorite)
-            for (edit in changed.asReversed()) edits.undo(edit.id)
-            for (track in tracks) assertEquals(track.metadata, library.findTrack(track.id)!!.metadata)
-        } finally { store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun recoveryRecognizesAnUndoThatFinishedBeforeItsCompletionWasRecorded() = runBlocking {
         val directory = Files.createTempDirectory("interrupted-completed-undo")
         var store = openMusicStore(directory.resolve("library.db").toString())
@@ -936,30 +911,6 @@ class LocalFileEditsTest {
     }
 
     @Test
-    fun consecutiveFileEditsAreListedInCreationOrderAndCanBeUndoneInReverseOrder() = runBlocking {
-        val directory = Files.createTempDirectory("ordered-file-edits")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        try {
-            val original = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music",
-                "Fixture Artist", "Fixture Album", "01 Northern Light.flac")
-            val audio = directory.resolve("song.flac")
-            Files.copy(original, audio)
-            val library = MusicLibrary(store)
-            val track = LocalFiles(library).scan(audio.toString()).single()
-            var time = 100L
-            val edits = LocalFileEdits(store, library, directory.resolve("edits").toString(), now = { time++ })
-            val first = edits.editTags(track.id, track.metadata.copy(title = "First title"))
-            val second = edits.editTags(track.id, track.metadata.copy(title = "Second title"))
-            assertEquals(listOf(first.id, second.id), edits.history().map { it.id })
-            assertEquals(listOf(100L, 101L), edits.history().map { it.createdAt })
-            edits.undo(second.id)
-            assertEquals("First title", library.findTrack(track.id)!!.metadata.title)
-            edits.undo(first.id)
-            assertEquals(-1L, Files.mismatch(original, audio))
-        } finally { store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
     fun undoRefusesADamagedBackupAndLeavesTheEditedSongPlayable() = runBlocking {
         val directory = Files.createTempDirectory("damaged-edit-backup")
         val store = openMusicStore(directory.resolve("library.db").toString())
@@ -1070,7 +1021,7 @@ class LocalFileEditsTest {
     }
 
     @Test
-    fun mp3AndWavTagEditsKeepTheirAudioAndAllGenreValues() = runBlocking {
+    fun tagEditsKeepAudioGenresFavoriteAndIdentityInEveryFormat() = runBlocking {
         val directory = Files.createTempDirectory("common-format-tags")
         val store = openMusicStore(directory.resolve("library.db").toString())
         try {
@@ -1078,17 +1029,19 @@ class LocalFileEditsTest {
                 "Fixture Artist", "Fixture Album")
             val library = MusicLibrary(store)
             val edits = LocalFileEdits(store, library, directory.resolve("edits").toString())
-            for (name in listOf("02 Long Way Home.mp3", "03 Night Walk.wav")) {
+            for (name in listOf("01 Northern Light.flac", "02 Long Way Home.mp3", "03 Night Walk.wav")) {
                 val audio = directory.resolve(name)
                 Files.copy(fixtureDirectory.resolve(name), audio)
                 val before = decodedAudioHash(audio)
                 val track = LocalFiles(library).scan(audio.toString()).single()
+                library.setFavorite(track.id, true)
                 val metadata = track.metadata.copy(title = "Edited ${audio.fileName}", artist = "Changed artist",
                     album = "Changed album", albumArtist = "Various artists", genres = listOf("Jazz", "Ambient"),
                     trackNumber = 7, discNumber = 2)
                 val edit = edits.editTags(track.id, metadata)
                 val reread = LocalFiles(library).scan(audio.toString()).single()
                 assertEquals(metadata, reread.metadata)
+                assertEquals(track.id to true, reread.id to reread.favorite)
                 assertEquals(before, decodedAudioHash(audio))
                 edits.undo(edit.id)
                 assertEquals(-1L, Files.mismatch(fixtureDirectory.resolve(name), audio))
@@ -1299,59 +1252,6 @@ class LocalFileEditsTest {
             assertFailsWith<IllegalStateException> { edits.undo(edit.id) }
             assertEquals(-1L, Files.mismatch(external, audio))
             assertEquals(false, edits.history().single().undone)
-        } finally { store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun aCompletedTagEditCanBeUndoneAfterRestartWithoutLosingFavorites() = runBlocking {
-        val directory = Files.createTempDirectory("local-tag-undo")
-        var store = openMusicStore(directory.resolve("library.db").toString())
-        try {
-            val original = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music",
-                "Fixture Artist", "Fixture Album", "01 Northern Light.flac")
-            val audio = directory.resolve("song.flac")
-            Files.copy(original, audio)
-            val library = MusicLibrary(store)
-            val track = LocalFiles(library).scan(audio.toString()).single()
-            library.setFavorite(track.id, true)
-            val edit = LocalFileEdits(store, library, directory.resolve("edits").toString())
-                .editTags(track.id, track.metadata.copy(title = "Temporary title"))
-            store.close()
-            store = openMusicStore(directory.resolve("library.db").toString())
-            val reopenedLibrary = MusicLibrary(store)
-            val reopenedEdits = LocalFileEdits(store, reopenedLibrary, directory.resolve("edits").toString())
-            assertEquals(edit, reopenedEdits.history().single())
-            reopenedEdits.undo(edit.id)
-            assertEquals(-1L, Files.mismatch(original, audio))
-            val restored = reopenedLibrary.findTrack(track.id)!!
-            assertEquals("Northern Light", restored.metadata.title)
-            assertEquals(true, restored.favorite)
-            assertEquals(true, reopenedEdits.history().single().undone)
-        } finally { store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun editingLocalTagsPreservesPlayableAudioAndAnExactUndoCopy() = runBlocking {
-        val directory = Files.createTempDirectory("local-tag-edit")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        try {
-            val original = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music",
-                "Fixture Artist", "Fixture Album", "01 Northern Light.flac")
-            val audio = directory.resolve("song.flac")
-            Files.copy(original, audio)
-            val before = decodedAudioHash(audio)
-            val library = MusicLibrary(store)
-            val track = LocalFiles(library).scan(audio.toString()).single()
-            library.setFavorite(track.id, true)
-            val edit = LocalFileEdits(store, library, directory.resolve("edits").toString()).editTags(track.id,
-                track.metadata.copy(title = "A new title", artist = "A new artist", genres = listOf("Jazz")))
-            val refreshed = LocalFiles(library).scan(audio.toString()).single()
-            assertEquals(Triple("A new title", "A new artist", listOf("Jazz")),
-                Triple(refreshed.metadata.title, refreshed.metadata.artist, refreshed.metadata.genres))
-            assertEquals(track.id, refreshed.id)
-            assertEquals(true, refreshed.favorite)
-            assertEquals(-1L, Files.mismatch(original, Path.of(edit.backupPath)))
-            assertEquals(before, decodedAudioHash(audio))
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
 

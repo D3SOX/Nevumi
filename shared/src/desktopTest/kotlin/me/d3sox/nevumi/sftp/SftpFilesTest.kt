@@ -123,15 +123,15 @@ class SftpFilesTest {
             }
             assertEquals(1, connections.get())
             assertEquals(true, files.exists("song.flac"))
-            assertEquals(true, files.exists("received.flac"))
-            assertEquals(3, connections.get())
+            assertEquals(-1L, Files.mismatch(original, directory.resolve("received.flac")))
+            assertEquals(2, connections.get())
             // Saving soon after the tag editor opened reuses the editor's connection.
             files.session { assertEquals(true, files.exists("song.flac")) }
-            assertEquals(3, connections.get())
+            assertEquals(2, connections.get())
             // Disconnecting closes the kept connection, so the next session connects again.
             files.close()
             files.session { assertEquals(true, files.exists("song.flac")) }
-            assertEquals(4, connections.get())
+            assertEquals(3, connections.get())
         } finally { proxy.close(); directory.toFile().deleteRecursively() }
     }
 
@@ -293,22 +293,6 @@ class SftpFilesTest {
             assertEquals(SftpFailure.Kind.HOST_KEY, failure.kind)
             assertEquals(null, failure.cause)
             assertEquals(false, Files.exists(directory.resolve("received.flac")))
-        } finally { directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun aPinnedOpenSshServerCanTransferTheOriginalMusicFile() {
-        val directory = Files.createTempDirectory("nevumi-sftp-transfer")
-        try {
-            val fixture = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "sftp-fixture")
-            val original = Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets", "fixture.flac")
-            Files.copy(original, directory.resolve("song.flac"))
-            val files = SftpFiles(SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), directory.toString(),
-                Files.readString(fixture.resolve("fingerprint"))),
-                SftpAuthentication(privateKey = Files.readString(fixture.resolve("client"))))
-            val received = directory.resolve("received.flac")
-            files.download("song.flac", received.toFile())
-            assertEquals(-1L, Files.mismatch(original, received))
         } finally { directory.toFile().deleteRecursively() }
     }
 }
