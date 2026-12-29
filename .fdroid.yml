@@ -10,7 +10,7 @@ Description: |-
   Play local music and your Navidrome library, online or offline.
   Download songs and playlists, organize your queue, and edit music files.
   Choose system or artwork colors, including an AMOLED black theme.
-  Pair with Nevumi on Linux to synchronize playlists and listening history.
+  Pair with Nevumi on your computer to synchronize playlists and listening history.
 
 RepoType: git
 Repo: https://github.com/D3SOX/Nevumi.git
