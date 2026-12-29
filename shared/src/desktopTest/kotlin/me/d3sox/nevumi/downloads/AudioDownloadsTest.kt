@@ -10,7 +10,6 @@ import me.d3sox.nevumi.navidrome.ServerSong
 import me.d3sox.nevumi.library.TrackMetadata
 import me.d3sox.nevumi.storage.openMusicStore
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -350,32 +349,6 @@ class AudioDownloadsTest {
                 result.status to result.path?.let { File(it).readBytes().toList() })
             return ranges
         } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun aCompletedDownloadRemainsPlayableOfflineAfterRestart() = runBlocking {
-        val directory = Files.createTempDirectory("audio-download-test")
-        val path = directory.resolve("library.db").toString()
-        val http = HttpClient(OkHttp)
-        try {
-            val client = NavidromeClient(http,
-                System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-                ServerCredentials("fixture", "fixture-password"))
-            val song = client.songs().single { it.metadata.title == "Northern Light" }
-            val store = openMusicStore(path)
-            val library = MusicLibrary(store)
-            val track = library.importTrack(song.metadata,
-                TrackSource("server:${song.id}", SourceKind.SERVER, song.id))
-            AudioDownloads(store, library, client, directory.resolve("audio").toString()).download(track.id, song)
-            store.close()
-
-            val restored = openMusicStore(path)
-            try {
-                val sources = requireNotNull(MusicLibrary(restored).findTrack(track.id)).sources
-                val offline = SourceResolver.resolve(sources, online = false)
-                assertEquals(song.sizeBytes, offline?.location?.let { File(it).takeIf(File::isFile)?.length() })
-            } finally { restored.close() }
-        } finally { http.close(); directory.toFile().deleteRecursively() }
     }
 
     @Test

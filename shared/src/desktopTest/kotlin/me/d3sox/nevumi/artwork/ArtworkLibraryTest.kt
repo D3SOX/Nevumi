@@ -35,12 +35,18 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.navidrome.NavidromeConnection
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
-import me.d3sox.nevumi.security.SecretServiceVault
-import kotlin.uuid.Uuid
+import me.d3sox.nevumi.security.CredentialVault
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
 
 class ArtworkLibraryTest {
+    private class MemoryVault : CredentialVault {
+        private val secrets = mutableMapOf<String, String>()
+        override suspend fun save(key: String, secret: String) { secrets[key] = secret }
+        override suspend fun read(key: String) = secrets[key]
+        override suspend fun delete(key: String) { secrets.remove(key) }
+    }
+
     @Test
     fun artworkChangesDuringARefreshAreNotReplacedByItsOlderSnapshot() = runBlocking {
         val directory = Files.createTempDirectory("refresh-artwork-change")
@@ -142,7 +148,7 @@ class ArtworkLibraryTest {
                     headers = headersOf(HttpHeaders.ContentType, "application/json"))
             }
         })
-        val vault = SecretServiceVault("me.d3sox.nevumi.tests.${Uuid.random()}")
+        val vault = MemoryVault()
         val library = MusicLibrary(store)
         val artwork = ArtworkLibrary(directory.resolve("artwork").toString())
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"),
@@ -174,7 +180,7 @@ class ArtworkLibraryTest {
             } else respond("""{"subsonic-response":{"status":"ok","searchResult3":{"song":${if (request.url.parameters["songOffset"] == "0") "[$songs]" else "[]"}}}}""",
                 headers = headersOf(HttpHeaders.ContentType, "application/json"))
         })
-        val vault = SecretServiceVault("me.d3sox.nevumi.tests.${Uuid.random()}")
+        val vault = MemoryVault()
         val library = MusicLibrary(store)
         val artwork = ArtworkLibrary(directory.resolve("artwork").toString())
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"),
@@ -227,7 +233,7 @@ class ArtworkLibraryTest {
                 }
             }
         })
-        val vault = SecretServiceVault("me.d3sox.nevumi.tests.${Uuid.random()}")
+        val vault = MemoryVault()
         val library = MusicLibrary(store)
         val artwork = ArtworkLibrary(directory.resolve("artwork").toString())
         val connection = NavidromeConnection(store, http, vault)
@@ -278,7 +284,7 @@ class ArtworkLibraryTest {
                 }
             }
         })
-        val vault = SecretServiceVault("me.d3sox.nevumi.tests.${Uuid.random()}")
+        val vault = MemoryVault()
         val library = MusicLibrary(store)
         val artwork = ArtworkLibrary(directory.resolve("artwork").toString())
         val connection = NavidromeConnection(store, http, vault)

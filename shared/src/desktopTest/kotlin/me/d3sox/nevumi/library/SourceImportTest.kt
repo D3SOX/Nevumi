@@ -4,6 +4,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.storage.openMusicStore
+import me.d3sox.nevumi.system.DesktopSystem
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.nio.file.Path
@@ -15,6 +16,7 @@ import kotlinx.coroutines.withTimeout
 class SourceImportTest {
     @Test
     fun folderChangesAppearWhileTheAppIsOpenWithoutMovingThePausedPlayhead() = runBlocking {
+        org.junit.Assume.assumeTrue("SystemServicesTest covers the other systems", DesktopSystem.current == DesktopSystem.LINUX)
         val directory = Files.createTempDirectory("live-folder-watch")
         val store = openMusicStore(directory.resolve("library.db").toString())
         var controller: MusicController? = null
