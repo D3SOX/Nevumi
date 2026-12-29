@@ -372,7 +372,7 @@ class MusicLibrary(private val store: MusicStore) {
         // Collecting every ID in a record is much faster than searching it for each song; other IDs are searched for directly.
         val unusual = candidates.map { it.id }.filterNot(TRACK_ID::matches)
         for (kind in store.database.records().kinds() - setOf("tracks", "source-owners")) {
-            for (record in store.database.records().list(kind)) {
+            store.forEachRecord(kind) { record ->
                 collectTrackIds(record.key, referenced)
                 collectTrackIds(record.value, referenced)
                 unusual.filterTo(referenced) { it in record.key || it in record.value }

@@ -68,7 +68,7 @@ class YouTubeDownloadsTest {
     private class Fixture(val directory: Path, val downloads: YouTubeDownloads, val library: MusicLibrary, val requests: MutableList<String>,
         val store: me.d3sox.nevumi.storage.MusicStore, val close: () -> Unit)
 
-    private fun fixture(source: YouTubeSource, expired: Set<String> = emptySet(), includeFolder: String? = null,
+    private fun fixture(source: YouTubeSource, expired: Set<String> = emptySet(), expiredStatus: HttpStatusCode = HttpStatusCode.Forbidden, includeFolder: String? = null,
         upload: (suspend (String, String) -> Unit)? = null): Fixture {
         val directory = Files.createTempDirectory("youtube-downloads")
         val store = openMusicStore(directory.resolve("library.db").toString())
@@ -80,7 +80,7 @@ class YouTubeDownloadsTest {
             requests += "${request.url} $range"
             val bytes = range?.removePrefix("bytes=")?.split('-')?.map { it.toInt() }
             when {
-                request.url.toString() in expired -> respond("", HttpStatusCode.Forbidden)
+                request.url.toString() in expired -> respond("", expiredStatus)
                 bytes == null -> respond("", HttpStatusCode.OK)
                 else -> respond(audio.copyOfRange(bytes[0], bytes[1] + 1), HttpStatusCode.PartialContent,
                     headersOf(HttpHeaders.ContentRange, "bytes ${bytes[0]}-${bytes[1]}/${audio.size}"))
@@ -223,13 +223,15 @@ class YouTubeDownloadsTest {
     }
 
     @Test fun anExpiredStreamAddressIsLookedUpAgainAndTheDownloadContinues() = runBlocking {
-        val source = FakeYouTube(audio)
-        val fixture = fixture(source, expired = setOf("https://media.test/1"))
-        try {
-            val job = fixture.downloads.download(track, YouTubeDestination.DEVICE, reviewTags = false)
-            fixture.downloads.awaitJob(job.id) { it.state == YouTubeJobState.COMPLETE }
-            assertEquals(listOf(false, true), source.lookups.toList())
-        } finally { fixture.close() }
+        for (status in listOf(HttpStatusCode.Forbidden, HttpStatusCode.NotFound)) {
+            val source = FakeYouTube(audio)
+            val fixture = fixture(source, expired = setOf("https://media.test/1"), expiredStatus = status)
+            try {
+                val job = fixture.downloads.download(track, YouTubeDestination.DEVICE, reviewTags = false)
+                fixture.downloads.awaitJob(job.id) { it.finished }.let { assertEquals(YouTubeJobState.COMPLETE, it.state, it.message) }
+                assertEquals(listOf(false, true), source.lookups.toList())
+            } finally { fixture.close() }
+        }
     }
 
     @Test fun anUnavailableVideoFailsWithoutARetryWhileAnOutageCanBeRetried() = runBlocking {

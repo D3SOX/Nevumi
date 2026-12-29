@@ -16,6 +16,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 import me.d3sox.nevumi.settings.MusicPreferences
@@ -72,14 +74,14 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
 
     init {
         scope.launch {
-            network.collect {
-                if (!networkPermitted()) processing?.cancel()
-                wake.trySend(Unit)
-            }
-        }
-        scope.launch {
-            store.database.records().observeRevision("settings").distinctUntilChanged().collect {
-                if (preferences.load().downloadsPaused || !networkPermitted()) processing?.cancel()
+            var allowed: Boolean? = null
+            merge(network.map { }, store.database.records().observeRevision("settings").distinctUntilChanged().map { }).collect {
+                val before = allowed
+                val now = !preferences.load().downloadsPaused && networkPermitted()
+                allowed = now
+                if (!now) processing?.cancel()
+                // The earlier failures came from before the pause or the outage, so the wait between retries starts over.
+                else if (before == false) fruitlessPasses = 0
                 wake.trySend(Unit)
             }
         }

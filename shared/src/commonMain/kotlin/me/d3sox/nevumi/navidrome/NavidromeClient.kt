@@ -513,7 +513,7 @@ class NavidromeClient(
                     val entries = Json.parseToJsonElement(body).jsonArray.map { parseMusicFile(it.jsonObject) }
                     if (entries.isEmpty()) break
                     val fresh = entries.filter { seen.add(it.songId) }
-                    check(fresh.isNotEmpty()) { "Navidrome returned a repeated file catalogue page" }
+                    if (fresh.isEmpty()) throw NavidromeRequestException("Navidrome returned a repeated file catalogue page")
                     files += fresh
                     onProgress(ServerRefreshProgress(ServerRefreshStage.FILES, files.size))
                     offset += entries.size
@@ -543,7 +543,7 @@ class NavidromeClient(
                 break
             }
             val fresh = page.filter { seen.add(it.id) }
-            check(fresh.isNotEmpty()) { "Server returned a repeated catalogue page" }
+            if (fresh.isEmpty()) throw NavidromeRequestException("Server returned a repeated catalogue page")
             songs += fresh
             onProgress(ServerRefreshProgress(ServerRefreshStage.SONGS, songs.size))
             offset += page.size
@@ -592,7 +592,7 @@ class NavidromeClient(
                 throw NavidromeException(error?.get("code")?.jsonPrimitive?.intOrNull ?: 0)
             }
             if (offset > 0 && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) return@execute null
-            check(response.status.value in 200..299) { "Audio request failed: HTTP ${response.status.value}" }
+            checkResponse(response)
             val start = if (response.status.value == 206) {
                 val range = response.headers[HttpHeaders.ContentRange].orEmpty()
                 Regex("bytes (\\d+)-\\d+/\\d+").matchEntire(range)?.groupValues?.get(1)?.toLong()

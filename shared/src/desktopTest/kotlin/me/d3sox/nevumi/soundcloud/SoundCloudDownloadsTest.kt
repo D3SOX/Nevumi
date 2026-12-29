@@ -10,6 +10,7 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -99,6 +100,8 @@ class SoundCloudDownloadsTest {
             assertEquals(imported.id, job.trackId)
             assertEquals(SourceKind.LOCAL, imported.sources.single().kind)
             assertTrue("POST /api/job" in fixture.requests && "GET /api/job/j1/file" in fixture.requests)
+            // A job resumed at launch can finish before the app listens, which still has to link the streamed song.
+            assertEquals(job.id, withTimeout(1_000) { fixture.downloads.completed.first() }.id)
         } finally { fixture.close() }
     }
 
@@ -291,6 +294,32 @@ class SoundCloudDownloadsTest {
     }
 
     @Test
+    fun aJobCanceledDuringItsLastStatusRequestStaysCanceled() = runBlocking {
+        val polling = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        val fixture = fixture { request ->
+            when (request.url.encodedPath) {
+                "/api/job" -> respond("""{"jobId":"j1","started":true,"needsGateUrl":false}""", headers = json)
+                "/api/job/j1" -> {
+                    polling.complete(Unit); answer.await()
+                    respond("""{"error":"Job not found"}""", HttpStatusCode.NotFound, json)
+                }
+                else -> null
+            }
+        }
+        try {
+            fixture.downloads.connect("http://sc-gate.test", ScGateFormat.MP3_320, SoundCloudDestination.ASK)
+            val job = fixture.downloads.download(track, ScGateDestination.CLIENT)
+            withTimeout(10_000) { polling.await() }
+            fixture.downloads.cancel(job.id)
+            answer.complete(Unit)
+            // Returns once the pass that made the status request ended.
+            fixture.downloads.runPending()
+            assertEquals(SoundCloudJobState.CANCELLED, fixture.store.read<SoundCloudJob>("soundcloud-job:${job.id}")?.state)
+        } finally { fixture.close() }
+    }
+
+    @Test
     fun aJobForgottenByARestartedServerIsLostAndRetryStartsANewOne() = runBlocking {
         var created = 0
         val fixture = fixture { request ->
@@ -390,7 +419,7 @@ class SoundCloudDownloadsTest {
             assertEquals(folder, saved.excludedFolder)
             assertEquals(emptyList(), fixture.library.tracks())
             preferences.update { it.copy(includeFolders = it.includeFolders + folder) }
-            val imported = async(start = CoroutineStart.UNDISPATCHED) { fixture.downloads.completed.first() }
+            val imported = async(start = CoroutineStart.UNDISPATCHED) { fixture.downloads.completed.first { it.trackId != null } }
             fixture.downloads.importSaved(saved.id)
             val added = withTimeout(10_000) { imported.await() }
             assertEquals(fixture.library.tracks().single().id, added.trackId)

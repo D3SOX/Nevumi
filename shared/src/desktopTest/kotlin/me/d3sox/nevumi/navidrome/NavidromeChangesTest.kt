@@ -236,6 +236,31 @@ class NavidromeChangesTest {
     }
 
     @Test
+    fun aPlaylistTheServerAnswersWithAnErrorIsSkippedUnlessItRejectsTheAccount() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-broken-playlist")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        var code = 70
+        val http = HttpClient(MockEngine { request ->
+            respond("""{"subsonic-response":""" + when (request.url.encodedPath) {
+                "/rest/getPlaylists.view" -> """{"status":"ok","playlists":{"playlist":[{"id":"broken","changed":"t1"},{"id":"fine","changed":"t1"}]}}"""
+                "/rest/getPlaylist.view" -> if (request.url.parameters["id"] == "broken") """{"status":"failed","error":{"code":$code}}"""
+                    else """{"status":"ok","playlist":{"id":"fine","name":"Fine","owner":"fixture","changed":"t1"}}"""
+                else -> error("Unexpected request: ${request.url.encodedPath}")
+            } + "}")
+        })
+        try {
+            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"), retryDelaysMillis = listOf(1, 1))
+            val changes = NavidromeChanges(store, MusicLibrary(store)) { client }
+            val skipped = SkippedItems()
+            changes.importPlaylists(client, skipped = skipped)
+            assertEquals(1, skipped.playlists)
+            assertEquals(listOf("fine"), Playlists(store).all().mapNotNull { it.server?.id })
+            code = 40
+            assertEquals(40, assertFailsWith<NavidromeException> { changes.importPlaylists(client) }.code)
+        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
     fun aRefreshStopsSkippingOnceTheServerIsGoneOrSeveralItemsInARowFail() = runBlocking {
         val slow = NavidromeRequestException("The music server took too long to respond. Try again later.", connectionFailure = true)
         val skipped = SkippedItems(limit = 3)

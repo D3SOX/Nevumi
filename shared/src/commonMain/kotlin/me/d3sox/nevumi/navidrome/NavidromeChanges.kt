@@ -209,6 +209,12 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
             wanted.map { id -> async { limit.withPermit {
                 try { connection.playlist(id).also { skipped.delivered() } }
                 catch (failure: NavidromeRequestException) { skipped.playlist(failure); null }
+                catch (rejected: NavidromeException) {
+                    // Every further request would fail on a rejected login too.
+                    if (rejected.code == 40 || rejected.code == 41) throw rejected
+                    skipped.incomplete()
+                    null
+                }
             } } }.awaitAll().filterNotNull()
         }
         // Playlists deleted on the server leave the app too; one with unsynced edits is settled by synchronize() instead.

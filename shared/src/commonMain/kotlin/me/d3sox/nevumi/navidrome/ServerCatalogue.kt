@@ -123,7 +123,7 @@ internal suspend fun NavidromeClient.catalogueFallback(releases: MutableMap<Stri
             ?.get("albumList2")?.jsonObject?.get("album")?.jsonArray.orEmpty()
         if (page.isEmpty()) break
         val fresh = page.map { it.jsonObject.getValue("id").jsonPrimitive.content }.filter { albums.add(it) }
-        check(fresh.isNotEmpty()) { "Server returned a repeated album catalogue page" }
+        if (fresh.isEmpty()) throw NavidromeRequestException("Server returned a repeated album catalogue page")
         for (id in fresh) {
             val album = request("getAlbum", listOf("id" to id)).getValue("album").jsonObject
             releases[id] = album["musicBrainzId"]?.jsonPrimitive?.content.orEmpty()
