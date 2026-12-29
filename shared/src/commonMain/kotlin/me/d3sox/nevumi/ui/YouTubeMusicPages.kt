@@ -517,9 +517,9 @@ private fun YouTubeItem.artworkUrl() = when (this) {
 private fun YouTubeItem.description() = when (this) {
     is YouTubeTrack -> stringResource(Res.string.sources_youtube_song_description, title, artist)
     is YouTubeCollection -> stringResource(when (kind) {
-        YouTubeCollectionKind.ARTIST -> Res.string.sources_open_artist
-        YouTubeCollectionKind.ALBUM -> Res.string.sources_open_album
-        YouTubeCollectionKind.PLAYLIST -> Res.string.sources_open_playlist
+        YouTubeCollectionKind.ARTIST -> Res.string.library_open_artist
+        YouTubeCollectionKind.ALBUM -> Res.string.library_open_album
+        YouTubeCollectionKind.PLAYLIST -> Res.string.library_open_playlist
         YouTubeCollectionKind.LIST -> Res.string.sources_open_youtube_list
     }, title)
 }

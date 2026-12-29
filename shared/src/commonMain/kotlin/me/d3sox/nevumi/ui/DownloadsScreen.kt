@@ -180,10 +180,8 @@ private fun DownloadedSongMenu(trackId: String, title: String, controller: Music
     Box {
         AppIconButton(AppIcon.MORE, stringResource(Res.string.library_track_options, title)) { expanded = true }
         DropdownMenu(expanded, { expanded = false }) {
-            AppMenuItem(text = { Text(stringResource(Res.string.sources_show_in_songs)) }, leadingIcon = { Icon(AppIcon.MUSIC.vector, null) },
-                onClick = { expanded = false; showInSongs(trackId) })
-            AppMenuItem(text = { Text(TrackAction.ADD_TO_PLAYLIST.displayLabel()) }, leadingIcon = { Icon(TrackAction.ADD_TO_PLAYLIST.icon().vector, null) },
-                onClick = { expanded = false; picking = true })
+            AppMenuItem(stringResource(Res.string.sources_show_in_songs), AppIcon.MUSIC) { expanded = false; showInSongs(trackId) }
+            AppMenuItem(TrackAction.ADD_TO_PLAYLIST.displayLabel(), TrackAction.ADD_TO_PLAYLIST.icon()) { expanded = false; picking = true }
         }
     }
     if (picking) PlaylistPicker(controller, trackId) { picking = false }

@@ -2,6 +2,8 @@ package me.d3sox.nevumi.ui
 
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +24,12 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun AppMenuItem(label: String, icon: AppIcon, enabled: Boolean = true, onClick: () -> Unit) =
     AppMenuItem({ Text(label) }, onClick, leadingIcon = { Icon(icon.vector, null) }, enabled = enabled)
+
+/** A menu item of a choice. The [selected] one has a check mark, and screen readers announce it as selected. */
+@Composable
+internal fun ChoiceMenuItem(label: String, selected: Boolean, icon: AppIcon? = null, onClick: () -> Unit) =
+    AppMenuItem({ Text(label) }, onClick, Modifier.semantics { this.selected = selected }, leadingIcon = icon?.let { { Icon(it.vector, null) } },
+        trailingIcon = if (selected) ({ Icon(AppIcon.CHECK.vector, null) }) else null)
 
 @Composable
 internal fun AppMenuItem(text: @Composable () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier,

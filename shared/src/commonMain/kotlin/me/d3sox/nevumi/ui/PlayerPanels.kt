@@ -41,21 +41,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.toSize
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.player_collapse
-import me.d3sox.nevumi.resources.player_enter_positive_number
-import me.d3sox.nevumi.resources.player_mini_player_artwork
-import me.d3sox.nevumi.resources.player_playing_context
-import me.d3sox.nevumi.resources.player_playing_from
-import me.d3sox.nevumi.resources.player_repeat_this_song
-import me.d3sox.nevumi.resources.player_repeat_this_song_text
-import me.d3sox.nevumi.resources.player_set_repeat_count
-import me.d3sox.nevumi.resources.player_total_plays
-import me.d3sox.nevumi.resources.player_track_options
-import me.d3sox.nevumi.resources.player_track_preview
-import me.d3sox.nevumi.resources.queue_export_up_next
-import me.d3sox.nevumi.resources.queue
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 internal enum class PlayerPanel { MINI, PLAYING, QUEUE }
@@ -77,7 +63,7 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
     }
     val navigateContext = LocalPlayingContextNavigate.current
     val openYouTubeLinkedPage = LocalOpenYouTubeLinkedPage.current
-    val motion = remember(sheet, scope) { PlayerMotion(sheet, scope) }
+    val motion = remember(sheet, scope) { PlayerMotion(scope) }
     var playingArtworkBounds by remember(current.id) { mutableStateOf<Rect?>(null) }
     var showRepeatCount by remember { mutableStateOf(false) }
     var repeatCount by remember { mutableStateOf("2") }
@@ -356,7 +342,7 @@ internal fun MiniTrackInformation(state: AppState, track: Track, modifier: Modif
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Surface(Modifier.size(48.dp).then(motion?.anchor(PlayerPanel.MINI, PlayerElement.ARTWORK, visible) ?: Modifier)
             .then(if (preview == null && visible) Modifier.testTag("player-artwork") else Modifier), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-            MusicArtwork(state, track.id, track.metadata.title,
+            MusicArtwork(state, track.id,
                 if (preview == null) stringResource(Res.string.player_mini_player_artwork, track.metadata.title) else stringResource(Res.string.player_track_preview, preview, track.metadata.title))
         }
         Spacer(Modifier.width(12.dp))

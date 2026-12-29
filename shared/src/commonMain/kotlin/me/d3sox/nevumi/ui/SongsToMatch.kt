@@ -19,21 +19,7 @@ import me.d3sox.nevumi.sync.PairedDevices
 import me.d3sox.nevumi.sync.SyncUnmatched
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.matches
-import me.d3sox.nevumi.resources.player_all_songs_matched
-import me.d3sox.nevumi.resources.player_all_songs_matched_text
-import me.d3sox.nevumi.resources.player_another_device
-import me.d3sox.nevumi.resources.player_choose_this_copy
-import me.d3sox.nevumi.resources.player_choose_your_copy
-import me.d3sox.nevumi.resources.player_could_not_match
-import me.d3sox.nevumi.resources.player_find_your_song
-import me.d3sox.nevumi.resources.player_match_shared_song
-import me.d3sox.nevumi.resources.player_no_songs_found
-import me.d3sox.nevumi.resources.player_songs_to_match
-import me.d3sox.nevumi.resources.player_songs_to_match_text
-import me.d3sox.nevumi.resources.player_your_library_count
-import me.d3sox.nevumi.resources.unknown_artist
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -131,5 +117,5 @@ private fun MatchingSong(metadata: TrackMetadata, artwork: String? = null, peer:
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (peer.isNotBlank()) Text(peer, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        }, leadingContent = { CollectionArtwork(artwork, metadata.title, AppIcon.MUSIC, Modifier.size(64.dp)) }, trailingContent = trailing)
+        }, leadingContent = { CollectionArtwork(artwork, AppIcon.MUSIC, Modifier.size(64.dp)) }, trailingContent = trailing)
 }

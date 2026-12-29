@@ -38,7 +38,6 @@ import me.d3sox.nevumi.soundcloud.SoundCloudTrack
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-/** The results of one SoundCloud search. */
 internal class SoundCloudSearch(val query: String) : CachedSearch() {
     val results = mutableStateListOf<SoundCloudTrack>()
     var nextOffset by mutableStateOf<Int?>(null)

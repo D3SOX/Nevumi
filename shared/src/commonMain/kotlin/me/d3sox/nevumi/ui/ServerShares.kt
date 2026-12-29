@@ -76,13 +76,11 @@ internal fun SharesPage(controller: MusicController, back: () -> Unit) {
                         Box {
                             AppIconButton(AppIcon.MORE, stringResource(Res.string.library_collection_options_for, share.title())) { menu = true }
                             DropdownMenu(menu, { menu = false }) {
-                                AppMenuItem(text = { Text(stringResource(if (sharer.copies) Res.string.shares_copy else Res.string.shares_share)) },
-                                    leadingIcon = { Icon((if (sharer.copies) AppIcon.COPY else AppIcon.SHARE).vector, null) },
-                                    onClick = { menu = false; sharer.share(share.title(), share.url); if (sharer.copies) controller.serverMediaController.announceCopied() })
-                                AppMenuItem(text = { Text(stringResource(Res.string.shares_open)) }, leadingIcon = { Icon(AppIcon.OPEN_EXTERNAL.vector, null) },
-                                    onClick = { menu = false; openLink(share.url) })
-                                AppMenuItem(text = { Text(stringResource(Res.string.shares_delete)) }, leadingIcon = { Icon(AppIcon.REMOVE.vector, null) },
-                                    onClick = { menu = false; deleting = share })
+                                AppMenuItem(stringResource(if (sharer.copies) Res.string.shares_copy else Res.string.shares_share), if (sharer.copies) AppIcon.COPY else AppIcon.SHARE) {
+                                    menu = false; sharer.share(share.title(), share.url); if (sharer.copies) controller.serverMediaController.announceCopied()
+                                }
+                                AppMenuItem(stringResource(Res.string.shares_open), AppIcon.OPEN_EXTERNAL) { menu = false; openLink(share.url) }
+                                AppMenuItem(stringResource(Res.string.shares_delete), AppIcon.REMOVE) { menu = false; deleting = share }
                             }
                         }
                     })

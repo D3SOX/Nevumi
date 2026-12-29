@@ -76,12 +76,8 @@ internal fun PairingSettings(devices: PairedDevices, tracks: List<Track>, dismis
             }
             Text(stringResource(Res.string.sources_pair_another_device), style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = !state.busy, onClick = { scanning = true }) {
-                    Icon(AppIcon.QR_SCAN.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.sources_scan_qr_code))
-                }
-                OutlinedButton(enabled = !state.busy, onClick = { error = null; enteringCode = true }) {
-                    Icon(AppIcon.EDIT.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.sources_enter_code))
-                }
+                ActionButton(stringResource(Res.string.sources_scan_qr_code), AppIcon.QR_SCAN, enabled = !state.busy, style = ActionStyle.OUTLINED) { scanning = true }
+                ActionButton(stringResource(Res.string.sources_enter_code), AppIcon.EDIT, enabled = !state.busy, style = ActionStyle.OUTLINED) { error = null; enteringCode = true }
             }
             OutlinedTextField(address, { address = it }, label = { Text(stringResource(Res.string.sources_device_network_address)) },
                 singleLine = true, enabled = !state.busy, modifier = Modifier.fillMaxWidth())

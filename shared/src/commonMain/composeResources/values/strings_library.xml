@@ -187,6 +187,9 @@
     <string name="library_open_playlist">Open playlist: %1$s</string>
     <string name="library_open_album">Open album: %1$s</string>
     <string name="library_open_artist">Open artist: %1$s</string>
+    <string name="library_open_album_artist">Open album artist: %1$s</string>
+    <string name="library_open_genre">Open genre: %1$s</string>
+    <string name="library_open_folder">Open folder: %1$s</string>
     <string name="library_select_saved_queue">Select saved queue: %1$s</string>
     <string name="library_see_all">See all</string>
     <string name="library_see_all_section">See all %1$s</string>

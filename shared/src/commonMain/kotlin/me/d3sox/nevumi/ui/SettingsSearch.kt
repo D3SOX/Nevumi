@@ -14,14 +14,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.MusicController
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.settings_search_hint
-import me.d3sox.nevumi.resources.settings_search_no_results
-import me.d3sox.nevumi.resources.settings_search_query
-import me.d3sox.nevumi.resources.settings_search_settings
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-/** A search result: [def] with its localized title, page and keywords. */
 private class SettingResult(val def: SettingDef, val title: String, val page: String, val keywords: String)
 
 /** Finds settings by their displayed name, page and keywords, among the settings this device offers. */

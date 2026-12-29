@@ -43,7 +43,7 @@ class ArtworkUiTest {
             runComposeUiTest {
                 setContent {
                     if (visible.value) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.size(64.dp)) {
-                        MusicArtwork(file.path, "Cover", "Cover")
+                        MusicArtwork(file.path, "Cover")
                     }
                 }
                 waitUntil(timeoutMillis = 3_000) {

@@ -32,25 +32,6 @@ import me.d3sox.nevumi.settings.LibraryPosition
 import org.jetbrains.compose.resources.stringResource
 import me.d3sox.nevumi.resources.*
 
-/** Accessibility text of a search result collection and of its options button, by [SearchType]. */
-private fun SearchType.collectionDescriptions() = when (this) {
-    SearchType.ALBUMS -> Res.string.sources_open_album to Res.string.sources_album_options
-    SearchType.ARTISTS -> Res.string.sources_open_artist to Res.string.sources_artist_options
-    SearchType.PLAYLISTS -> Res.string.sources_open_playlist to Res.string.sources_playlist_options
-    SearchType.GENRES -> Res.string.sources_open_genre to Res.string.sources_genre_options
-    else -> Res.string.sources_open_folder to Res.string.sources_folder_options
-}
-
-/** The counted noun of a search result section, as in "See all 143 songs". */
-private fun SearchType.noun() = when (this) {
-    SearchType.SONGS -> Res.plurals.songs
-    SearchType.ALBUMS -> Res.plurals.albums
-    SearchType.ARTISTS -> Res.plurals.artists
-    SearchType.PLAYLISTS -> Res.plurals.playlists
-    SearchType.GENRES -> Res.plurals.genres
-    else -> Res.plurals.folders
-}
-
 @Composable
 internal fun LibrarySearchScreen(state: AppState, controller: MusicController, bottomSpace: Dp, dismiss: (() -> Unit)?, onSettings: (() -> Unit)? = null,
     focusRequest: Int = 0, youTubePage: me.d3sox.nevumi.youtube.YouTubeCollection? = null, onYouTubePageShown: () -> Unit = {}) {
@@ -195,23 +176,22 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
                                     onSelect = { selection.toggle(song.id, songIds, QueueOrigin(LibraryTab.SONGS)) }, contextName = "Search")
                             } else items(collections.take(limit), key = { "${category.name}:${it.id}" }) { collection ->
                                 val tab = requireNotNull(category.tab)
-                                val (openText, optionsText) = category.collectionDescriptions()
-                                val openDescription = stringResource(openText, collection.title)
+                                val nouns = tab.collectionNouns()
                                 val entry = CollectionItem(collection.id, collection.title, collection.subtitle,
                                     collection.tracks.firstNotNullOfOrNull { state.artwork[it.id] }, tab.icon(), collection.tracks.size,
                                     trackIds = collection.tracks.map { it.id })
                                 val open = { openedType = category; openedId = collection.id; stopTyping() }
                                 CollectionActionHost(entry, tab, state, controller, open) { menu ->
-                                ListItem(modifier = Modifier.combinedClickable(onClick = open, onLongClick = menu, onClickLabel = openDescription),
+                                ListItem(modifier = Modifier.combinedClickable(onClick = open, onLongClick = menu, onClickLabel = stringResource(nouns.open, collection.title)),
                                     headlineContent = { Text(collection.title) },
                                     supportingContent = { Text(listOf(collection.subtitle, countLabel(collection.tracks.size, Res.plurals.songs)).filter { it.isNotBlank() }.joinToString(" · ")) },
-                                    leadingContent = { CollectionArtwork(entry.artwork, collection.title, tab.icon(), Modifier.size(48.dp)) },
-                                    trailingContent = { if (state.preferences.showMoreButtons) AppIconButton(AppIcon.MORE, stringResource(optionsText, collection.title), onClick = menu) })
+                                    leadingContent = { CollectionArtwork(entry.artwork, tab.icon(), Modifier.size(48.dp)) },
+                                    trailingContent = { if (state.preferences.showMoreButtons) AppIconButton(AppIcon.MORE, stringResource(nouns.options, collection.title), onClick = menu) })
                                 }
                             }
                             if (total > limit) item(key = "see-all:${category.name}") {
                                 ListItem(modifier = Modifier.clickable(onClick = seeAll).testTag("search-see-all:${category.name}"),
-                                    headlineContent = { Text(stringResource(Res.string.sources_see_all_count, countLabel(total, category.noun())), color = MaterialTheme.colorScheme.primary) },
+                                    headlineContent = { Text(stringResource(Res.string.sources_see_all_count, countLabel(total, if (category == SearchType.SONGS) Res.plurals.songs else requireNotNull(category.tab).collectionNouns().count)), color = MaterialTheme.colorScheme.primary) },
                                     trailingContent = { Icon(AppIcon.FORWARD.vector, null, tint = MaterialTheme.colorScheme.primary) })
                             }
                         }

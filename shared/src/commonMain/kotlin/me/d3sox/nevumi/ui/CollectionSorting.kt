@@ -12,18 +12,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.LibraryTab
 import me.d3sox.nevumi.settings.CollectionLayout
 import me.d3sox.nevumi.settings.CollectionSort
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.artist
-import me.d3sox.nevumi.resources.ascending
-import me.d3sox.nevumi.resources.descending
-import me.d3sox.nevumi.resources.library_collection_order
-import me.d3sox.nevumi.resources.library_custom_order
-import me.d3sox.nevumi.resources.library_rearrange
-import me.d3sox.nevumi.resources.library_recently_added_music
-import me.d3sox.nevumi.resources.library_song_count
-import me.d3sox.nevumi.resources.library_sort_state
-import me.d3sox.nevumi.resources.name
-import me.d3sox.nevumi.resources.year
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -78,12 +67,10 @@ internal fun CollectionOrder(tab: LibraryTab, layout: CollectionLayout, controll
                     else -> emptyList()
                 }
             choices.forEach { sort ->
-                AppMenuItem(text = { Text(sort.label()) }, leadingIcon = { Icon(sort.icon().vector, null) },
-                    trailingIcon = { if (sort == layout.sort) Icon(AppIcon.CHECK.vector, null) },
-                    modifier = Modifier.semantics { selected = sort == layout.sort }, onClick = {
-                        update { it.copy(sort = sort, descending = sort in listOf(CollectionSort.SONG_COUNT, CollectionSort.RECENT)) }
-                        expanded = false
-                    })
+                ChoiceMenuItem(sort.label(), sort == layout.sort, sort.icon()) {
+                    update { it.copy(sort = sort, descending = sort in listOf(CollectionSort.SONG_COUNT, CollectionSort.RECENT)) }
+                    expanded = false
+                }
             }
             if (layout.sort != CollectionSort.CUSTOM) {
                 HorizontalDivider()
@@ -94,10 +81,10 @@ internal fun CollectionOrder(tab: LibraryTab, layout: CollectionLayout, controll
             }
             if (rearrange != null) {
                 HorizontalDivider()
-                AppMenuItem(text = { Text(stringResource(Res.string.library_rearrange)) }, leadingIcon = { Icon(AppIcon.DRAG.vector, null) }, onClick = {
+                AppMenuItem(stringResource(Res.string.library_rearrange), AppIcon.DRAG) {
                     update { it.copy(sort = CollectionSort.CUSTOM, descending = false) }
                     rearrange(); expanded = false
-                })
+                }
             }
         }
     }

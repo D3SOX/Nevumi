@@ -28,40 +28,7 @@ import me.d3sox.nevumi.soundcloud.SoundCloudJob
 import me.d3sox.nevumi.soundcloud.SoundCloudTagReview
 import me.d3sox.nevumi.soundcloud.taggedFileName
 import me.d3sox.nevumi.soundcloud.withoutPromo
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.album
-import me.d3sox.nevumi.resources.artist
-import me.d3sox.nevumi.resources.sources_change_cover
-import me.d3sox.nevumi.resources.sources_check_the_tags
-import me.d3sox.nevumi.resources.sources_chosen_cover
-import me.d3sox.nevumi.resources.sources_copy_album_into_form
-import me.d3sox.nevumi.resources.sources_copy_artist_into_form
-import me.d3sox.nevumi.resources.sources_copy_cover_into_form
-import me.d3sox.nevumi.resources.sources_copy_genre_into_form
-import me.d3sox.nevumi.resources.sources_copy_title_into_form
-import me.d3sox.nevumi.resources.sources_cover_in_file
-import me.d3sox.nevumi.resources.sources_file_cover_unavailable
-import me.d3sox.nevumi.resources.sources_genre
-import me.d3sox.nevumi.resources.sources_keep_file_tags
-import me.d3sox.nevumi.resources.sources_lossy_flac_hint
-import me.d3sox.nevumi.resources.sources_name_file_artist_title
-import me.d3sox.nevumi.resources.sources_choose_image
-import me.d3sox.nevumi.resources.sources_clean_up_tags
-import me.d3sox.nevumi.resources.sources_in_file
-import me.d3sox.nevumi.resources.sources_tags_heading
-import me.d3sox.nevumi.resources.sources_undo_cleanup
-import me.d3sox.nevumi.resources.sources_reset_album_to_original
-import me.d3sox.nevumi.resources.sources_reset_artist_to_original
-import me.d3sox.nevumi.resources.sources_reset_cover
-import me.d3sox.nevumi.resources.sources_reset_genre_to_original
-import me.d3sox.nevumi.resources.sources_reset_title_to_original
-import me.d3sox.nevumi.resources.sources_selected_image_unavailable
-import me.d3sox.nevumi.resources.sources_song_cover
-import me.d3sox.nevumi.resources.sources_tags_intro_device
-import me.d3sox.nevumi.resources.sources_tags_intro_server
-import me.d3sox.nevumi.resources.sources_write_tags
-import me.d3sox.nevumi.resources.sources_write_tags_failed
-import me.d3sox.nevumi.resources.title
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -198,24 +165,22 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
                             coverMenu = true
                         }
                         DropdownMenu(coverMenu, { coverMenu = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(Res.string.sources_choose_image)) },
-                                leadingIcon = { Icon(AppIcon.ARTWORK_COLORS.vector, null) }, onClick = {
-                                    coverMenu = false
-                                    scope.launch {
-                                        try { picker.pick()?.let { cover = it; coverChoice = CoverChoice.CHOSEN } }
-                                        catch (cancelled: CancellationException) { throw cancelled }
-                                        catch (failure: Exception) { error = failure.message ?: imageUnavailable }
-                                    }
-                                })
-                            if (review.fileCover && coverChoice != CoverChoice.FILE) DropdownMenuItem(text = { Text(stringResource(Res.string.sources_copy_cover_into_form)) },
+                            AppMenuItem(stringResource(Res.string.sources_choose_image), AppIcon.ARTWORK_COLORS) {
+                                coverMenu = false
+                                scope.launch {
+                                    try { picker.pick()?.let { cover = it; coverChoice = CoverChoice.CHOSEN } }
+                                    catch (cancelled: CancellationException) { throw cancelled }
+                                    catch (failure: Exception) { error = failure.message ?: imageUnavailable }
+                                }
+                            }
+                            if (review.fileCover && coverChoice != CoverChoice.FILE) AppMenuItem(text = { Text(stringResource(Res.string.sources_copy_cover_into_form)) },
                                 leadingIcon = { CoverThumbnail(fileCover, 24, stringResource(Res.string.sources_cover_in_file), corner = 4) }, onClick = {
                                     coverMenu = false
                                     run(fileCoverUnavailable) { review.loadCover(true)?.let { cover = it; coverChoice = CoverChoice.FILE } }
                                 })
-                            if (cover != null) DropdownMenuItem(text = { Text(stringResource(Res.string.sources_reset_cover)) },
-                                leadingIcon = { Icon(AppIcon.RESET.vector, null) }, onClick = {
-                                    coverMenu = false; cover = null; coverChoice = CoverChoice.SONG
-                                })
+                            if (cover != null) AppMenuItem(stringResource(Res.string.sources_reset_cover), AppIcon.RESET) {
+                                coverMenu = false; cover = null; coverChoice = CoverChoice.SONG
+                            }
                         }
                     }
                 }

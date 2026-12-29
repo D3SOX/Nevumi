@@ -13,36 +13,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.sftp.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.music_library
-import me.d3sox.nevumi.resources.server_files_sftp
-import me.d3sox.nevumi.resources.sources_connect_sftp
-import me.d3sox.nevumi.resources.sources_discard_unfinished_upload_description
-import me.d3sox.nevumi.resources.sources_discard_unfinished_upload_question
-import me.d3sox.nevumi.resources.sources_discard_upload
-import me.d3sox.nevumi.resources.sources_disconnect_sftp
-import me.d3sox.nevumi.resources.sources_host_key_fingerprint
-import me.d3sox.nevumi.resources.sources_host_key_fingerprint_hint
-import me.d3sox.nevumi.resources.sources_key_passphrase_optional
-import me.d3sox.nevumi.resources.sources_password
-import me.d3sox.nevumi.resources.sources_retry_upload
-import me.d3sox.nevumi.resources.sources_server_libraries_read_failed
-import me.d3sox.nevumi.resources.sources_server_music_directory
-import me.d3sox.nevumi.resources.sources_sftp_connect_failed
-import me.d3sox.nevumi.resources.sources_sftp_connect_navidrome_first
-import me.d3sox.nevumi.resources.sources_sftp_connected
-import me.d3sox.nevumi.resources.sources_sftp_disconnect_failed
-import me.d3sox.nevumi.resources.sources_sftp_host
-import me.d3sox.nevumi.resources.sources_sftp_intro
-import me.d3sox.nevumi.resources.sources_sftp_port
-import me.d3sox.nevumi.resources.sources_sftp_tunnel_hint
-import me.d3sox.nevumi.resources.sources_ssh_password
-import me.d3sox.nevumi.resources.sources_ssh_private_key
-import me.d3sox.nevumi.resources.sources_ssh_username
-import me.d3sox.nevumi.resources.sources_unfinished_uploads
-import me.d3sox.nevumi.resources.sources_upload_reconnect_hint
-import me.d3sox.nevumi.resources.ssh_authentication
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -53,7 +24,7 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
     var username by remember { mutableStateOf(saved?.username.orEmpty()) }
     var directory by remember { mutableStateOf(saved?.musicDirectory.orEmpty()) }
     var fingerprint by remember { mutableStateOf(saved?.hostKeySha256.orEmpty()) }
-    var method by remember { mutableStateOf("SSH private key") }
+    var usePassword by remember { mutableStateOf(false) }
     var privateKey by remember { mutableStateOf("") }
     var passphrase by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -80,7 +51,7 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
     }
     val valid = state.server != null && libraryId != null && host.isNotBlank() && port.toIntOrNull() in 1..65535 &&
         username.isNotBlank() && directory.startsWith('/') && directory != "/" && fingerprint.startsWith("SHA256:") &&
-        (if (method == "SSH private key") privateKey.isNotBlank() else password.isNotBlank())
+        (if (usePassword) password.isNotBlank() else privateKey.isNotBlank())
     SettingsScreen(onDismissRequest = { if (!busy) dismiss() }, title = { Text(stringResource(Res.string.server_files_sftp)) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (state.server == null) Text(stringResource(Res.string.sources_sftp_connect_navidrome_first))
@@ -127,9 +98,9 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
             OutlinedTextField(directory, { directory = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_server_music_directory)) }, leadingIcon = { Icon(AppIcon.FOLDER.vector, null) }, singleLine = true, enabled = !busy)
             OutlinedTextField(fingerprint, { fingerprint = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_host_key_fingerprint)) }, leadingIcon = { Icon(AppIcon.KEY.vector, null) }, singleLine = true, enabled = !busy,
                 supportingText = { Text(stringResource(Res.string.sources_host_key_fingerprint_hint)) })
-            SettingChoice(stringResource(Res.string.ssh_authentication), method, listOf("SSH private key" to stringResource(Res.string.sources_ssh_private_key), "Password" to stringResource(Res.string.sources_password)), card = false,
-                choiceIcon = { if (it == "SSH private key") AppIcon.KEY else AppIcon.LOCK }) { method = it }
-            if (method == "SSH private key") {
+            SettingChoice(stringResource(Res.string.ssh_authentication), usePassword, listOf(false to stringResource(Res.string.sources_ssh_private_key), true to stringResource(Res.string.sources_password)), card = false,
+                choiceIcon = { if (it) AppIcon.LOCK else AppIcon.KEY }) { usePassword = it }
+            if (!usePassword) {
                 OutlinedTextField(privateKey, { privateKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_ssh_private_key)) }, leadingIcon = { Icon(AppIcon.KEY.vector, null) }, enabled = !busy,
                     visualTransformation = PasswordVisualTransformation(), maxLines = 3)
                 OutlinedTextField(passphrase, { passphrase = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.sources_key_passphrase_optional)) }, leadingIcon = { Icon(AppIcon.LOCK.vector, null) }, singleLine = true,
@@ -141,8 +112,8 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
                 busy = true; error = null
                 scope.launch {
                     try {
-                        val authentication = if (method == "SSH private key") SftpAuthentication(privateKey = privateKey,
-                            passphrase = passphrase.takeIf { it.isNotEmpty() }) else SftpAuthentication(password = password)
+                        val authentication = if (usePassword) SftpAuthentication(password = password) else SftpAuthentication(privateKey = privateKey,
+                            passphrase = passphrase.takeIf { it.isNotEmpty() })
                         controller.connectServerFiles(SftpProfile(host.trim(), port.toInt(), username.trim(), directory.trim(), fingerprint.trim()),
                             requireNotNull(libraryId), authentication)
                         privateKey = ""; passphrase = ""; password = ""

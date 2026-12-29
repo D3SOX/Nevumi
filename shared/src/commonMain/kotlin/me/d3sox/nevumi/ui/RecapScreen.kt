@@ -41,22 +41,7 @@ import me.d3sox.nevumi.history.playlistTrackIds
 import me.d3sox.nevumi.history.recapYears
 import me.d3sox.nevumi.library.LibraryTab
 import me.d3sox.nevumi.playlists.recapOf
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.recap_choose_year
-import me.d3sox.nevumi.resources.recap_close
-import me.d3sox.nevumi.resources.recap_empty
-import me.d3sox.nevumi.resources.recap_empty_hint
-import me.d3sox.nevumi.resources.recap_pause
-import me.d3sox.nevumi.resources.recap_pause_songs
-import me.d3sox.nevumi.resources.recap_play_songs
-import me.d3sox.nevumi.resources.recap_playlist_description
-import me.d3sox.nevumi.resources.recap_playlist_name
-import me.d3sox.nevumi.resources.recap_playlist_open
-import me.d3sox.nevumi.resources.recap_playlist_save
-import me.d3sox.nevumi.resources.recap_playlist_update
-import me.d3sox.nevumi.resources.recap_replay
-import me.d3sox.nevumi.resources.recap_resume
-import me.d3sox.nevumi.resources.recap_share
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 
@@ -177,8 +162,7 @@ private fun RecapControls(year: Int, years: List<Int>, page: RecapPage?, choose:
                 if (years.size > 1) Icon(AppIcon.DOWN.vector, stringResource(Res.string.recap_choose_year), Modifier.size(20.dp))
             }
             DropdownMenu(menu, { menu = false }) {
-                years.forEach { option -> AppMenuItem({ Text(option.toString()) }, { menu = false; choose(option) },
-                    trailingIcon = if (option == year) ({ Icon(AppIcon.CHECK.vector, null) }) else null) }
+                years.forEach { option -> ChoiceMenuItem(option.toString(), option == year) { menu = false; choose(option) } }
             }
         }
         Spacer(Modifier.weight(1f))

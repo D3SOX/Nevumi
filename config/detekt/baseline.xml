@@ -122,7 +122,6 @@
     <ID>CyclomaticComplexMethod:MilkDropVisualizer.android.kt$MilkDropTextureView$private fun render(texture: SurfaceTexture)</ID>
     <ID>CyclomaticComplexMethod:MilkDropVisualizer.desktop.kt$@Composable internal actual fun MilkDropVisualizer(state: AppState, controller: MusicController, close: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:MilkDropVisualizer.kt$@Composable @OptIn(ExperimentalResourceApi::class) private fun MilkDropPresetPicker(presets: List&lt;MilkDropPresetInfo&gt;, selected: Int, settings: MilkDropSettings, change: ((MilkDropSettings) -&gt; MilkDropSettings) -&gt; Unit, select: (Int) -&gt; Unit, close: () -&gt; Unit)</ID>
-    <ID>CyclomaticComplexMethod:MiniPlayerCarousel.kt$@Composable internal fun MiniPlayerCarousel(state: AppState, controller: MusicController, current: Track, buffering: Boolean, motion: PlayerMotion, visible: Boolean, expand: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:Mp4Defragmenter.kt$Mp4Defragmenter$fun defragment(input: File, output: File)</ID>
     <ID>CyclomaticComplexMethod:Mp4Defragmenter.kt$Mp4Defragmenter$private fun fragmentRuns(file: RandomAccessFile, moof: Box, trexDuration: Int, trexSize: Int): List&lt;Run&gt;</ID>
     <ID>CyclomaticComplexMethod:MpvPlaybackEngine.kt$MpvPlaybackEngine$private fun drainEvents()</ID>
@@ -152,7 +151,7 @@
     <ID>CyclomaticComplexMethod:PlaylistDownloads.kt$PlaylistDownloads$suspend fun synchronize(excluded: Set&lt;String&gt; = emptySet()): Boolean</ID>
     <ID>CyclomaticComplexMethod:PlaylistsScreen.kt$@Composable @OptIn(ExperimentalMaterial3Api::class) internal fun PlaylistPicker(controller: MusicController, trackIds: List&lt;String&gt;, dismiss: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:PlaylistsScreen.kt$@Composable internal fun PlaylistsScreen(state: AppState, controller: MusicController, backEnabled: Boolean = true, destination: LibraryDestination? = null, rearranging: Boolean = false, finishRearranging: () -&gt; Unit = {})</ID>
-    <ID>CyclomaticComplexMethod:PlaylistsScreen.kt$private fun pickerRows(playlists: List&lt;Playlist&gt;, sort: PlaylistPickerSort, layout: CollectionLayout, recentAt: Map&lt;String, Long&gt;, trackIds: Set&lt;String&gt;, memberLabel: String, othersLabel: String): List&lt;PickerRow&gt;</ID>
+    <ID>CyclomaticComplexMethod:PlaylistsScreen.kt$internal fun pickerRows(playlists: List&lt;Playlist&gt;, sort: PlaylistPickerSort, layout: CollectionLayout, recentAt: Map&lt;String, Long&gt;, trackIds: Set&lt;String&gt;, memberLabel: String, othersLabel: String): List&lt;PickerRow&gt;</ID>
     <ID>CyclomaticComplexMethod:QueueController.kt$QueueController$fun playTrack(trackId: String, contextTrackIds: List&lt;String&gt;? = null, contextIndex: Int? = null, contextName: String = "Library", shuffleContext: Boolean = false, origin: QueueOrigin = QueueOrigin(), preserveManualQueue: Boolean = false, confirmed: Boolean = false, /** A play request counted earlier, such as a YouTube Play while its video was looked up; the queue only changes while it is the latest. */ request: Long? = null): Job</ID>
     <ID>CyclomaticComplexMethod:QueuePanel.kt$@Composable internal fun QueuePanel(state: AppState, controller: MusicController, queueList: QueueListState, queueScroll: LazyListState, catalog: Map&lt;String, Track&gt;, sheet: AnchoredDraggableState&lt;PlayerPanel&gt;, motion: PlayerMotion, current: Track, requested: Boolean, buffering: Boolean, queueProgress: Float, docked: Boolean, heightPx: Float, panelThreshold: Float, show: (PlayerPanel) -&gt; Unit, savedQueues: (String?) -&gt; Unit, modifier: Modifier)</ID>
     <ID>CyclomaticComplexMethod:SavedQueuesScreen.kt$@Composable internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dismiss: () -&gt; Unit, initialPage: String? = null, request: Int = 0)</ID>
@@ -165,7 +164,7 @@
     <ID>CyclomaticComplexMethod:ScrobblingSettings.kt$@Composable internal fun ScrobblingSettingsContent(state: AppState, controller: MusicController, connect: (ScrobblingService) -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:ServerCatalogue.kt$internal suspend fun NavidromeClient.catalogueFallback(releases: MutableMap&lt;String, String&gt;, onProgress: (ServerRefreshProgress) -&gt; Unit): List&lt;ServerSong&gt;</ID>
     <ID>CyclomaticComplexMethod:ServerMediaController.kt$ServerMediaController$private suspend fun followEpisodePositions()</ID>
-    <ID>CyclomaticComplexMethod:ServerMediaPages.kt$@Composable private fun EpisodeRow(episode: PodcastEpisode, state: AppState, media: ServerMedia, controller: MusicController, showChannel: Boolean)</ID>
+    <ID>CyclomaticComplexMethod:ServerMediaPages.kt$@Composable private fun EpisodeRow(episode: PodcastEpisode, media: ServerMedia, controller: MusicController, showChannel: Boolean)</ID>
     <ID>CyclomaticComplexMethod:ServerQueueController.kt$ServerQueueController$private suspend fun check(force: Boolean = false)</ID>
     <ID>CyclomaticComplexMethod:ServerRefreshStatus.kt$@Composable internal fun ServerRefreshStatus(progress: ServerRefreshProgress, cancel: () -&gt; Unit, dismiss: () -&gt; Unit, modifier: Modifier = Modifier)</ID>
     <ID>CyclomaticComplexMethod:ServerUploadDialog.kt$@Composable internal fun ServerUploadDialog(track: Track, controller: MusicController, dismiss: () -&gt; Unit)</ID>
@@ -204,7 +203,6 @@
     <ID>DestructuringDeclarationWithTooManyEntries:PlaylistsUiTest.kt$PlaylistsUiTest$val (morning, night, slash, dawn) = runBlocking { listOf("Road ▸ Morning", "Road▸Night", "AC/DC", "Road ▸ Coast ▸ Dawn").map { playlists.create(it, emptyList()).id } }</ID>
     <ID>EmptyFunctionBlock:LibraryPosition.desktop.kt${ }</ID>
     <ID>EmptyFunctionBlock:SftpFiles.kt$SftpCrypto${}</ID>
-    <ID>ForEachOnRange:CollectionViews.kt$2..6</ID>
     <ID>ForEachOnRange:GlobalSearchUiTest.kt$GlobalSearchUiTest$1..25</ID>
     <ID>ForEachOnRange:LibraryLayoutUiTest.kt$LibraryLayoutUiTest$'A'..'F'</ID>
     <ID>ForEachOnRange:LibraryLayoutUiTest.kt$LibraryLayoutUiTest$'A'..'H'</ID>
@@ -391,10 +389,7 @@
     <ID>TooManyFunctions:YouTubeMusicPages.kt$me.d3sox.nevumi.ui.YouTubeMusicPages.kt</ID>
     <ID>TooManyFunctions:YouTubeSearch.kt$me.d3sox.nevumi.ui.YouTubeSearch.kt</ID>
     <ID>TopLevelPropertyNaming:ReplayGain.kt$private const val numberPattern = """[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)"""</ID>
-    <ID>UnusedParameter:MusicArtwork.kt$title: String</ID>
-    <ID>UnusedParameter:ServerMediaPages.kt$state: AppState</ID>
     <ID>UnusedPrivateProperty:PairingCamera.desktop.kt$DesktopCameraCapture$private val errors = Thread { runCatching { process.errorStream.use { it.copyTo(java.io.OutputStream.nullOutputStream()) } } }.apply { isDaemon = true; name = "nevumi-camera-errors"; start() }</ID>
-    <ID>UnusedPrivateProperty:PlayerMotion.kt$PlayerMotion$private val sheet: AnchoredDraggableState&lt;PlayerPanel&gt;</ID>
     <ID>UseCheckOrError:AutoEqProfiles.kt$AutoEqProfiles$throw IllegalStateException("Could not download AutoEQ data. Check your connection and try again.")</ID>
     <ID>UseCheckOrError:PairingCameraUiTest.kt$PairingCameraUiTest$throw IllegalStateException("Camera unavailable")</ID>
     <ID>UseCheckOrError:SoundCloudDownloads.kt$SoundCloudDownloads$throw IllegalStateException("The music server has not indexed the song yet. Retry in a moment.")</ID>

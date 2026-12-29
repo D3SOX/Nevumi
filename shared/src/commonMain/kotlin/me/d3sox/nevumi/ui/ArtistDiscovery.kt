@@ -38,9 +38,7 @@ internal fun ArtistDiscovery(artist: String, tab: LibraryTab, state: AppState, c
     Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ArtistFollowButton(artist, state, controller)
-            FilledTonalButton({ controller.discoveryController.playSimilarToArtist(artist) }) {
-                Icon(AppIcon.RECOMMENDATIONS.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.discovery_play_similar))
-            }
+            ActionButton(stringResource(Res.string.discovery_play_similar), AppIcon.RECOMMENDATIONS) { controller.discoveryController.playSimilarToArtist(artist) }
         }
         discovery?.let { info ->
             if (info.biography.isNotBlank()) {

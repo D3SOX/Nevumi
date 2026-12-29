@@ -9,7 +9,6 @@ import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.sftp.isUploadFolder
 import org.jetbrains.compose.resources.stringResource
 
-/** Opens [UploadFolderDialog]. */
 @Composable
 internal fun UploadFolderSetting(folder: String, controller: MusicController) {
     var editing by remember { mutableStateOf(false) }

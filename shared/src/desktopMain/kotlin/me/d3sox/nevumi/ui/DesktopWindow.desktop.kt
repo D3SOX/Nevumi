@@ -34,7 +34,6 @@ import java.net.URI
 
 internal actual val desktopWindowSettings = true
 internal actual val commandKeyShortcuts = DesktopSystem.current == DesktopSystem.MACOS
-internal actual val deviceAudioSettings = false
 
 /**
  * Hides the window only when a registered tray or media session can restore it, and the user enabled

@@ -165,21 +165,20 @@ internal fun PlaybackSettings(settings: MusicSettings, controller: MusicControll
         LyricsSettings(settings, controller)
     }
     PlaybackQueueSection(settings, controller)
-    if (deviceAudioSettings || desktopWindowSettings) SettingsSection(stringResource(Res.string.settings_section_devices)) {
-        if (deviceAudioSettings) {
-            SettingsToggle(SettingDefs.resumeOnHeadphones, stringResource(Res.string.settings_resume_on_headphones_description), settings.resumeOnHeadphones) { enabled ->
-                controller.updatePreferences { it.copy(resumeOnHeadphones = enabled) }
-            }
-            SettingsToggle(SettingDefs.pauseAtZeroVolume, stringResource(Res.string.settings_pause_at_zero_volume_description), settings.pauseAtZeroVolume) { enabled ->
-                controller.updatePreferences { it.copy(pauseAtZeroVolume = enabled) }
-            }
-        }
+    SettingsSection(stringResource(Res.string.settings_section_devices)) {
         if (desktopWindowSettings) {
             SettingsToggle(SettingDefs.keepPlaying, stringResource(Res.string.settings_keep_playing_description), settings.keepPlayingInBackground) { enabled ->
                 controller.updatePreferences { it.copy(keepPlayingInBackground = enabled) }
             }
             SettingsToggle(SettingDefs.trayIcon, stringResource(Res.string.settings_tray_icon_description), settings.trayIcon) { enabled ->
                 controller.updatePreferences { it.copy(trayIcon = enabled) }
+            }
+        } else {
+            SettingsToggle(SettingDefs.resumeOnHeadphones, stringResource(Res.string.settings_resume_on_headphones_description), settings.resumeOnHeadphones) { enabled ->
+                controller.updatePreferences { it.copy(resumeOnHeadphones = enabled) }
+            }
+            SettingsToggle(SettingDefs.pauseAtZeroVolume, stringResource(Res.string.settings_pause_at_zero_volume_description), settings.pauseAtZeroVolume) { enabled ->
+                controller.updatePreferences { it.copy(pauseAtZeroVolume = enabled) }
             }
         }
     }

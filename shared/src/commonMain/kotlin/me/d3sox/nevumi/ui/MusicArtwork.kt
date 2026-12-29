@@ -17,8 +17,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import me.d3sox.nevumi.app.AppState
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.artwork_loading
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 internal expect fun decodeArtwork(bytes: ByteArray, maxDimension: Int): ImageBitmap?
@@ -46,11 +45,11 @@ private fun rememberArtworkImage(path: String?, maxDimension: Int): ArtworkImage
 
 /** The cover of the song [trackId], which shows as loading while the app still downloads it. */
 @Composable
-internal fun MusicArtwork(state: AppState, trackId: String, title: String, description: String? = null, maxDimension: Int = 256) =
-    MusicArtwork(state.artwork[trackId], title, description, maxDimension, downloading = trackId in state.downloadingArtwork)
+internal fun MusicArtwork(state: AppState, trackId: String, description: String? = null, maxDimension: Int = 256) =
+    MusicArtwork(state.artwork[trackId], description, maxDimension, downloading = trackId in state.downloadingArtwork)
 
 @Composable
-internal fun MusicArtwork(path: String?, title: String, description: String? = null, maxDimension: Int = 256, downloading: Boolean = false) {
+internal fun MusicArtwork(path: String?, description: String? = null, maxDimension: Int = 256, downloading: Boolean = false) {
     Box(Modifier.fillMaxSize()) {
         val artwork = rememberArtworkImage(path, maxDimension)
         if (artwork.image != null) Image(artwork.image, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

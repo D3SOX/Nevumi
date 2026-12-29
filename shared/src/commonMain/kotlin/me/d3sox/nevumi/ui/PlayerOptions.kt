@@ -29,14 +29,12 @@ internal fun PlayerRepeatControl(queue: QueueSnapshot, controller: MusicControll
         }
         DropdownMenu(menu, { menu = false }) {
             modes.forEach { (mode, name) ->
-                AppMenuItem(text = { Text(name) }, leadingIcon = { Icon(when (mode) {
+                ChoiceMenuItem(name, mode == queue.repeatMode, when (mode) {
                     RepeatMode.OFF -> AppIcon.CLOSE; RepeatMode.ONE -> AppIcon.REPEAT_ONE; RepeatMode.ALL -> AppIcon.REPEAT
-                }.vector, null) }, trailingIcon = { if (mode == queue.repeatMode) Icon(AppIcon.CHECK.vector, null) },
-                    onClick = { controller.setQueueRepeat(mode); menu = false })
+                }) { controller.setQueueRepeat(mode); menu = false }
             }
             HorizontalDivider()
-            AppMenuItem(text = { Text(stringResource(Res.string.player_repeat_count)) }, leadingIcon = { Icon(AppIcon.REPEAT_COUNT.vector, null) },
-                onClick = { menu = false; onRepeatCount() })
+            AppMenuItem(stringResource(Res.string.player_repeat_count), AppIcon.REPEAT_COUNT) { menu = false; onRepeatCount() }
             queue.repeatPlays?.let { remaining ->
                 AppMenuItem(text = { Text(pluralStringResource(Res.plurals.player_plays_remaining, remaining, remaining)) }, enabled = false, onClick = {})
             }

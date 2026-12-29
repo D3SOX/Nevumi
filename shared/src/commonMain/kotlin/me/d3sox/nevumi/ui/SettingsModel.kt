@@ -101,9 +101,9 @@ internal object SettingDefs {
     val confirmUpNext = SettingDef(Res.string.settings_confirm_up_next_interruption, SettingsPage.PLAYBACK, AppIcon.CONFIRM,
         Res.string.settings_keywords_confirm_up_next_interruption)
     val resumeOnHeadphones = SettingDef(Res.string.settings_resume_on_headphones, SettingsPage.PLAYBACK, AppIcon.HEADPHONES,
-        Res.string.settings_keywords_resume_on_headphones, available = { deviceAudioSettings })
+        Res.string.settings_keywords_resume_on_headphones, available = { !desktopWindowSettings })
     val pauseAtZeroVolume = SettingDef(Res.string.settings_pause_at_zero_volume, SettingsPage.PLAYBACK, AppIcon.MUTE,
-        Res.string.settings_keywords_pause_at_zero_volume, available = { deviceAudioSettings })
+        Res.string.settings_keywords_pause_at_zero_volume, available = { !desktopWindowSettings })
     val keepPlaying = SettingDef(Res.string.settings_keep_playing, SettingsPage.PLAYBACK, AppIcon.HEADPHONES, Res.string.settings_keywords_keep_playing,
         available = { desktopWindowSettings })
     val trayIcon = SettingDef(Res.string.settings_tray_icon, SettingsPage.PLAYBACK, AppIcon.DESKTOP, Res.string.settings_keywords_tray_icon,

@@ -68,7 +68,7 @@ internal fun PlaylistHero(playlist: Playlist, state: AppState, controller: Music
     val shuffleDescription = stringResource(Res.string.library_shuffle_playlist)
     Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(color.copy(alpha = .4f), surface)))
         .padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HeroHeading({ CollectionArtwork(path, playlist.name, AppIcon.QUEUE, it.semantics { contentDescription = artworkDescription }) }) {
+        HeroHeading({ CollectionArtwork(path, AppIcon.QUEUE, it.semantics { contentDescription = artworkDescription }) }) {
             Text(playlist.title, style = MaterialTheme.typography.headlineMedium)
             val kind = if (playlist.youTube != null) stringResource(Res.string.library_youtube_playlist) else playlist.folder?.let { stringResource(if (playlist.rule == null) Res.string.library_playlist_in_folder else Res.string.library_smart_playlist_in_folder, it) }
                 ?: stringResource(if (playlist.rule == null) Res.string.library_playlist else Res.string.library_smart_playlist)
@@ -98,21 +98,12 @@ internal fun PlaylistHero(playlist: Playlist, state: AppState, controller: Music
                 Icon(AppIcon.DOWNLOAD.vector, null)
             }
             if (finishRearranging == null) Box {
-                BadgedBox(badge = {
-                    Surface(shape = androidx.compose.foundation.shape.CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                        Icon(playlist.sort.icon().vector, null, Modifier.size(14.dp).padding(1.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }) {
-                    AppIconButton(AppIcon.SORT, stringResource(Res.string.library_playlist_song_order), Modifier.semantics {
-                        stateDescription = sortState
-                    }) { sortMenu = true }
-                }
+                SortIconButton(playlist.sort.icon(), stringResource(Res.string.library_playlist_song_order), sortState) { sortMenu = true }
                 DropdownMenu(sortMenu, { sortMenu = false }) {
                     PlaylistSort.entries.forEach { sort ->
-                        AppMenuItem({ Text(sort.label()) }, {
+                        ChoiceMenuItem(sort.label(), playlist.sort == sort, sort.icon()) {
                             sortMenu = false; controller.setPlaylistSort(playlist.id, sort, sort == PlaylistSort.RECENT)
-                        }, leadingIcon = { Icon(sort.icon().vector, null) },
-                            trailingIcon = if (playlist.sort == sort) ({ Icon(AppIcon.CHECK.vector, null) }) else null)
+                        }
                     }
                     HorizontalDivider()
                     AppMenuItem({ Text(direction) }, {
@@ -160,9 +151,9 @@ internal fun EditPlaylistDialog(playlist: Playlist, state: AppState, controller:
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(Modifier.size(120.dp).align(Alignment.CenterHorizontally), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                 if (preview != null) Image(requireNotNull(preview), stringResource(Res.string.library_playlist_cover_preview), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else CollectionArtwork(if (removeCover && playlist.server != null) null else playlist.artworkPath(state, custom = !removeCover), playlist.name, AppIcon.QUEUE, Modifier.fillMaxSize())
+                else CollectionArtwork(if (removeCover && playlist.server != null) null else playlist.artworkPath(state, custom = !removeCover), AppIcon.QUEUE, Modifier.fillMaxSize())
             }
-            OutlinedButton(onClick = {
+            ActionButton(stringResource(Res.string.library_change_cover), AppIcon.ARTWORK_COLORS, Modifier.fillMaxWidth(), enabled = !picking, style = ActionStyle.OUTLINED) {
                 scope.launch {
                     picking = true
                     pickerError = null
@@ -171,12 +162,10 @@ internal fun EditPlaylistDialog(playlist: Playlist, state: AppState, controller:
                     catch (error: Exception) { pickerError = error.message ?: getString(Res.string.library_artwork_open_failed) }
                     finally { picking = false }
                 }
-            }, enabled = !picking, modifier = Modifier.fillMaxWidth()) { Icon(AppIcon.ARTWORK_COLORS.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.library_change_cover)) }
-            if (state.artwork["playlist:${playlist.id}"] != null || cover != null || (playlist.server != null && !removeCover))
-                OutlinedButton(onClick = { cover = null; removeCover = true }, modifier = Modifier.fillMaxWidth()) {
-                Icon(AppIcon.REMOVE.vector, null); Spacer(Modifier.width(8.dp))
-                Text(stringResource(if (playlist.server != null) Res.string.library_use_generated_cover else Res.string.library_use_song_artwork))
             }
+            if (state.artwork["playlist:${playlist.id}"] != null || cover != null || (playlist.server != null && !removeCover))
+                ActionButton(stringResource(if (playlist.server != null) Res.string.library_use_generated_cover else Res.string.library_use_song_artwork),
+                    AppIcon.REMOVE, Modifier.fillMaxWidth(), style = ActionStyle.OUTLINED) { cover = null; removeCover = true }
             pickerError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             OutlinedTextField(name, { name = it.filter { c -> c != PLAYLIST_FOLDER_SEPARATOR } }, label = { Text(stringResource(Res.string.title)) }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = titleDescription })
@@ -210,12 +199,10 @@ private fun PlaylistFolderPicker(state: AppState, folder: String?, choose: (Stri
         }
         DropdownMenu(menu, { menu = false }) {
             (listOf(null) + folders).forEach { option ->
-                AppMenuItem({ Text(option ?: noFolder) }, { choose(option); menu = false },
-                    leadingIcon = { Icon((if (option == null) AppIcon.CLOSE else AppIcon.FOLDER).vector, null) },
-                    trailingIcon = if (option == folder) ({ Icon(AppIcon.CHECK.vector, null) }) else null)
+                ChoiceMenuItem(option ?: noFolder, option == folder, if (option == null) AppIcon.CLOSE else AppIcon.FOLDER) { choose(option); menu = false }
             }
             HorizontalDivider()
-            AppMenuItem({ Text(stringResource(Res.string.library_new_folder)) }, { menu = false; creating = true }, leadingIcon = { Icon(AppIcon.PLUS.vector, null) })
+            AppMenuItem(stringResource(Res.string.library_new_folder), AppIcon.PLUS) { menu = false; creating = true }
         }
     }
     if (creating) {

@@ -478,16 +478,6 @@
     <string name="sources_no_results_for">No results for “%1$s”</string>
     <string name="sources_see_all">See all</string>
     <string name="sources_see_all_count">See all %1$s</string>
-    <string name="sources_open_album">Open album: %1$s</string>
-    <string name="sources_open_artist">Open artist: %1$s</string>
-    <string name="sources_open_playlist">Open playlist: %1$s</string>
-    <string name="sources_open_genre">Open genre: %1$s</string>
-    <string name="sources_open_folder">Open folder: %1$s</string>
-    <string name="sources_album_options">Album options: %1$s</string>
-    <string name="sources_artist_options">Artist options: %1$s</string>
-    <string name="sources_playlist_options">Playlist options: %1$s</string>
-    <string name="sources_genre_options">Genre options: %1$s</string>
-    <string name="sources_folder_options">Folder options: %1$s</string>
 
     <!-- LibraryTabs -->
     <string name="sources_library_tabs_help">Use + and − to choose bottom navigation tabs. Drag to reorder within each section. Uncheck a tab to hide it entirely.</string>

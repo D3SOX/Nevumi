@@ -24,7 +24,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,7 +118,7 @@ internal fun LibraryScreens(state: AppState, controller: MusicController, modifi
     val trackChoices = listOf(order, reversed, sources, filter, state.preferences.includeFolders, state.preferences.excludeFolders,
         state.preferences.minimumSongSeconds)
     // The unfiltered count is what the library shows without its source and filters, so the header can say "4 of 12 songs".
-    // Favorites, History and Statistics also list songs that only stream from YouTube, which the other library views leave out.
+    // Favorites, History and Statistics also list songs that only stream from YouTube or SoundCloud, which the other library views leave out.
     val (tracks, unfilteredTracks, favoriteTracks, listenedTracks) = rememberDerived(null, trackChoices,
         listOf(state.tracks, playlisted, rankedStatistics, filterTime)) {
         val folders = state.preferences.localFolderRules()
@@ -216,10 +215,7 @@ internal fun LibraryScreens(state: AppState, controller: MusicController, modifi
                     stringResource(Res.string.library_sort_state, order.label(), direction)) { sortMenu = true }
                 DropdownMenu(sortMenu, { sortMenu = false }) {
                     LibrarySort.entries.forEach { value ->
-                        AppMenuItem(modifier = Modifier.semantics { selected = value == order }, text = { Text(value.label()) },
-                            leadingIcon = { Icon(value.icon().vector, null) },
-                            trailingIcon = { if (value == order) Icon(AppIcon.CHECK.vector, null) },
-                            onClick = { controller.updatePreferences { it.copy(songSort = value) }; sortMenu = false })
+                        ChoiceMenuItem(value.label(), value == order, value.icon()) { controller.updatePreferences { it.copy(songSort = value) }; sortMenu = false }
                     }
                     HorizontalDivider()
                     AppMenuItem(modifier = Modifier.semantics { contentDescription = direction }, text = { Text(direction) }, leadingIcon = { Icon((if (descending) AppIcon.DESCENDING else AppIcon.ASCENDING).vector, null) },
@@ -235,12 +231,12 @@ internal fun LibraryScreens(state: AppState, controller: MusicController, modifi
                 AppIconButton(AppIcon.MENU, stringResource(Res.string.music_sources)) { sourceMenu = true }
                 DropdownMenu(sourceMenu, { sourceMenu = false }) {
                     listOf(null, SourceKind.LOCAL, SourceKind.SERVER, SourceKind.DOWNLOAD).forEach { value ->
-                        AppMenuItem(modifier = Modifier.semantics { selected = value == sources }, text = { Text(stringResource(value.sourceName())) },
-                            leadingIcon = { Icon(value.sourceIcon().vector, null) }, trailingIcon = { if (value == sources) Icon(AppIcon.CHECK.vector, null) }, onClick = { controller.updatePreferences { it.copy(sourceFilter = value) }; sourceMenu = false })
+                        ChoiceMenuItem(stringResource(value.sourceName()), value == sources, value.sourceIcon()) {
+                            controller.updatePreferences { it.copy(sourceFilter = value) }; sourceMenu = false
+                        }
                     }
                     HorizontalDivider()
-                    AppMenuItem(text = { Text(stringResource(Res.string.library_filters)) }, leadingIcon = { Icon(AppIcon.FILTER.vector, null) },
-                        onClick = { filters = true; sourceMenu = false })
+                    AppMenuItem(stringResource(Res.string.library_filters), AppIcon.FILTER) { filters = true; sourceMenu = false }
                 }
             }
         }
@@ -304,7 +300,7 @@ internal fun LibraryScreens(state: AppState, controller: MusicController, modifi
                 }, controller, scrollSort = LibrarySort.RECENT, contextName = "Recently added")
                 LibraryTab.PLAYLISTS -> PlaylistsScreen(state, controller, backEnabled = handleBack, destination = destination,
                     rearranging = rearrangingPlaylists, finishRearranging = { rearrangingPlaylists = false })
-                // Songs streamed from YouTube were played too, so History and Statistics count them.
+                // Songs streamed from YouTube or SoundCloud were played too, so History and Statistics count them.
                 LibraryTab.HISTORY -> ListeningHistoryScreen(state, controller, listenedTracks)
                 LibraryTab.STATISTICS -> ListeningStatisticsScreen(state, controller, listenedTracks, handleBack)
                 LibraryTab.RECOMMENDATIONS -> ListeningRecommendationsScreen(state, controller, tracks)

@@ -43,60 +43,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.toSize
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.all
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.clear
-import me.d3sox.nevumi.resources.export_queue
-import me.d3sox.nevumi.resources.move_down
-import me.d3sox.nevumi.resources.move_up
-import me.d3sox.nevumi.resources.next
-import me.d3sox.nevumi.resources.player_clear_all_text
-import me.d3sox.nevumi.resources.player_clear_all_title
-import me.d3sox.nevumi.resources.player_clear_duplicates_text
-import me.d3sox.nevumi.resources.player_clear_duplicates_title
-import me.d3sox.nevumi.resources.player_clear_next_text
-import me.d3sox.nevumi.resources.player_clear_next_title
-import me.d3sox.nevumi.resources.player_clear_previous_text
-import me.d3sox.nevumi.resources.player_clear_previous_title
-import me.d3sox.nevumi.resources.player_clear_queue
-import me.d3sox.nevumi.resources.player_clear_queue_text
-import me.d3sox.nevumi.resources.player_duplicated_tracks
-import me.d3sox.nevumi.resources.player_jump_to_song
-import me.d3sox.nevumi.resources.player_manage_saved_queues
-import me.d3sox.nevumi.resources.player_show_queue_details
-import me.d3sox.nevumi.resources.player_selected
-import me.d3sox.nevumi.resources.player_manual_queue_time_remaining
-import me.d3sox.nevumi.resources.player_new_empty_queue
-import me.d3sox.nevumi.resources.player_now_playing
-import me.d3sox.nevumi.resources.player_buffering
-import me.d3sox.nevumi.resources.player_paused
-import me.d3sox.nevumi.resources.player_play_now
-import me.d3sox.nevumi.resources.player_play_song_now_title
-import me.d3sox.nevumi.resources.player_playing
-import me.d3sox.nevumi.resources.player_playing_from_context
-import me.d3sox.nevumi.resources.player_previously_played
-import me.d3sox.nevumi.resources.player_queue_artwork
-import me.d3sox.nevumi.resources.player_queue_mini_player_artwork
-import me.d3sox.nevumi.resources.player_queue_play_pause
-import me.d3sox.nevumi.resources.player_reorder
-import me.d3sox.nevumi.resources.player_scroll_queue
-import me.d3sox.nevumi.resources.player_show_all
-import me.d3sox.nevumi.resources.player_show_less
-import me.d3sox.nevumi.resources.player_sort
-import me.d3sox.nevumi.resources.player_sort_for_mixing
-import me.d3sox.nevumi.resources.player_sort_up_next_text
-import me.d3sox.nevumi.resources.player_sort_up_next_title
-import me.d3sox.nevumi.resources.player_this_song
-import me.d3sox.nevumi.resources.player_time_remaining
-import me.d3sox.nevumi.resources.player_track_options
-import me.d3sox.nevumi.resources.player_unavailable_track
-import me.d3sox.nevumi.resources.queue_export_up_next
-import me.d3sox.nevumi.resources.player_use_temporary_queue
-import me.d3sox.nevumi.resources.previous
-import me.d3sox.nevumi.resources.queue
-import me.d3sox.nevumi.resources.saved_queues
-import me.d3sox.nevumi.resources.songs
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.lazy.LazyListState
 import me.d3sox.nevumi.settings.MusicSettings
@@ -251,7 +198,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                     Surface(Modifier.size(56.dp).then(motion.anchor(PlayerPanel.QUEUE, PlayerElement.ARTWORK, queueProgress >= .999f))
                         .then(if (queueProgress >= .999f) Modifier.testTag("player-artwork") else Modifier),
                         shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                        MusicArtwork(state, current.id, current.metadata.title, stringResource(Res.string.player_queue_mini_player_artwork, current.metadata.title))
+                        MusicArtwork(state, current.id, stringResource(Res.string.player_queue_mini_player_artwork, current.metadata.title))
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         PlayerMarquee(current.metadata.title, MaterialTheme.typography.titleSmall,
@@ -414,7 +361,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                                     Surface(Modifier.size(48.dp).onGloballyPositioned { artworkBounds = Rect(it.positionOnScreen(), it.size.toSize()) }
                                         .graphicsLayer { alpha = if (menuOpen) 0f else 1f },
                                         shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                                        MusicArtwork(state, entry.trackId, track?.metadata?.title.orEmpty(), stringResource(Res.string.player_queue_artwork, entry.id))
+                                        MusicArtwork(state, entry.trackId, stringResource(Res.string.player_queue_artwork, entry.id))
                                     }
                                 }
                             }, trailingContent = {
