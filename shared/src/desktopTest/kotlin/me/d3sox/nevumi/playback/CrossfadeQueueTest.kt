@@ -379,7 +379,8 @@ class CrossfadeQueueTest {
             if (current == "song-1") awaitTakeover()
             pause()
             withTimeout(3_000) { while (players.any { it.status.value.playing }) delay(25) }
-            delay(150)
+            // A paused player reports its last position within 250 ms.
+            delay(400)
             val paused = players.map { it.status.value.positionMs }
             delay(300)
             assertEquals(paused, players.map { it.status.value.positionMs })
