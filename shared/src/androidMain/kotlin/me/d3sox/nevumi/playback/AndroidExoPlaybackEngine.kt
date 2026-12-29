@@ -142,7 +142,8 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
             if (!closed) try {
                 player = createPlayer()
                 progress.run()
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                logPlaybackFailure(error)
                 mutableStatus.update { it.copy(error = "Could not start the audio decoder") }
             }
         }
@@ -183,7 +184,8 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
         previous.removeListener(listener)
         previous.release()
         player = null
-        val replacement = try { createPlayer() } catch (_: Exception) {
+        val replacement = try { createPlayer() } catch (error: Exception) {
+            logPlaybackFailure(error)
             mutableStatus.update { it.copy(error = "Could not start the audio decoder") }
             return
         }

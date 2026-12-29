@@ -81,7 +81,8 @@ class AndroidPlaybackEngine(context: Context, service: Class<out Service>) : Pla
                     pending.forEach { it(connected) }
                     pending.clear()
                     progress.run()
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    logPlaybackFailure(error)
                     mutableStatus.update { it.copy(error = "Could not connect to the audio service") }
                 }
             }, executor)
@@ -124,7 +125,8 @@ class AndroidPlaybackEngine(context: Context, service: Class<out Service>) : Pla
                         repeatPlays = if (repeat != null) repeat.plays else playback.repeatPlays,
                         fadingOut = playback.fadingOut?.let { if (intention == false) it.copy(playing = false, playWhenReady = false) else it })
                 }
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                logPlaybackFailure(error)
                 mutableStatus.update { it.copy(error = "Could not read audio playback state") }
             }
         }, executor)
@@ -228,12 +230,12 @@ class AndroidPlaybackEngine(context: Context, service: Class<out Service>) : Pla
                                 check(response.get().resultCode == SessionResult.RESULT_SUCCESS)
                                 mutableStatus.update { it.copy(audioEffects = effects) }
                                 continuation.resume(Unit)
-                            } catch (_: Exception) {
-                                continuation.resumeWithException(IllegalStateException("Could not apply audio effects"))
+                            } catch (error: Exception) {
+                                continuation.resumeWithException(IllegalStateException("Could not apply audio effects", error))
                             }
                         }, executor)
-                    } catch (_: Exception) {
-                        continuation.resumeWithException(IllegalStateException("Could not apply audio effects"))
+                    } catch (error: Exception) {
+                        continuation.resumeWithException(IllegalStateException("Could not apply audio effects", error))
                     }
                 }
             }
