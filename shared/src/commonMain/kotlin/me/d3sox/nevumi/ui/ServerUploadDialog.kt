@@ -51,8 +51,7 @@ internal fun ServerUploadDialog(track: Track, controller: MusicController, dismi
             uploading = true; error = null
             scope.launch {
                 try {
-                    controller.uploadTrack(track.id, path).join()
-                    if (controller.state.value.error == null) dismiss()
+                    if (controller.uploadTrack(track.id, path).await()) dismiss()
                 } finally { uploading = false }
             }
         }) { Text(stringResource(Res.string.sources_upload)) }

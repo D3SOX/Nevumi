@@ -81,11 +81,11 @@ internal fun TagEditor(track: Track, controller: MusicController, dismiss: () ->
         TextButton(enabled = valid && !saving, onClick = {
             saving = true
             scope.launch {
-                controller.editTags(track.id, requireNotNull(original).copy(title = title.trim(), artist = artist.trim(), album = album.trim(),
+                val saved = controller.editTags(track.id, requireNotNull(original).copy(title = title.trim(), artist = artist.trim(), album = album.trim(),
                     albumArtist = albumArtist.trim(), genres = genres.split(';').map { it.trim() }.filter { it.isNotEmpty() },
-                    trackNumber = number.toIntOrNull() ?: 0, discNumber = disc.toInt(), year = year.toIntOrNull() ?: 0)).join()
+                    trackNumber = number.toIntOrNull() ?: 0, discNumber = disc.toInt(), year = year.toIntOrNull() ?: 0)).await()
                 saving = false
-                if (controller.state.value.error == null) dismiss()
+                if (saved) dismiss()
             }
         }) { Text(stringResource(Res.string.library_save_changes)) }
     }, dismissButton = { TextButton(enabled = !saving, onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })

@@ -38,9 +38,9 @@ internal fun SongSources(track: Track, controller: MusicController, dismiss: () 
                 saving = true
                 scope.launch {
                     // A song that only streams, such as from YouTube, has sparse tags, so the library song is the one kept.
-                    if (track.inLibrary) controller.linkTracks(track.id, selected.id).join() else controller.linkTracks(selected.id, track.id).join()
+                    val linked = (if (track.inLibrary) controller.linkTracks(track.id, selected.id) else controller.linkTracks(selected.id, track.id)).await()
                     saving = false
-                    if (controller.state.value.error == null) dismiss()
+                    if (linked) dismiss()
                 }
             }) { Text(stringResource(Res.string.player_link_songs)) }
         }, dismissButton = { TextButton(enabled = !saving, onClick = { candidate = null }) { Text(stringResource(Res.string.cancel)) } })

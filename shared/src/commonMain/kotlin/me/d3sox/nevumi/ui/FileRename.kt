@@ -42,9 +42,9 @@ internal fun FileRename(track: Track, controller: MusicController, target: FileE
         TextButton(enabled = original.isNotEmpty() && valid && name != original && !saving, onClick = {
             saving = true
             scope.launch {
-                controller.renameFile(track.id, name, target).join()
+                val saved = controller.renameFile(track.id, name, target).await()
                 saving = false
-                if (controller.state.value.error == null) dismiss()
+                if (saved) dismiss()
             }
         }) { Text(stringResource(Res.string.rename)) }
     }, dismissButton = { TextButton(enabled = !saving, onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })

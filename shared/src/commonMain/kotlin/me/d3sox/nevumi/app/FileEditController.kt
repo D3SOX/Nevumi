@@ -73,7 +73,7 @@ class FileEditController internal constructor(private val context: ControllerCon
         }
     }
     /** Runs [change] on music files and trims the undo history; the library is read again even when the change failed halfway. */
-    private fun fileChange(change: suspend () -> Unit) = context.action(serialized = false) {
+    private fun fileChange(change: suspend () -> Unit) = context.checkedAction(serialized = false) {
         context.update { it.copy(error = null) }
         try { change(); trimFileHistory() } finally { context.operations.withLock { loader.refresh() } }
     }

@@ -115,7 +115,7 @@ class ServerController internal constructor(private val context: ControllerConte
         requireNotNull(serverFiles) { "Server file editing is unavailable" }.disconnect()
         context.operations.withLock { loader.refresh() }
     }
-    fun uploadTrack(trackId: String, relativePath: String) = context.action(serialized = false) {
+    fun uploadTrack(trackId: String, relativePath: String) = context.checkedAction(serialized = false) {
         context.update { it.copy(error = null) }
         uploading { requireNotNull(serverFiles) { "Server uploads are unavailable" }.upload(trackId, relativePath) }
     }

@@ -14,30 +14,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.TagChanges
 import me.d3sox.nevumi.library.Track
 import kotlinx.coroutines.launch
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.album
-import me.d3sox.nevumi.resources.album_artist
-import me.d3sox.nevumi.resources.artist
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.genres
-import me.d3sox.nevumi.resources.library_bulk_all_copies
-import me.d3sox.nevumi.resources.library_bulk_server_copies_unchanged
-import me.d3sox.nevumi.resources.library_bulk_tag_hint
-import me.d3sox.nevumi.resources.library_change_album
-import me.d3sox.nevumi.resources.library_change_album_artist
-import me.d3sox.nevumi.resources.library_change_artist
-import me.d3sox.nevumi.resources.library_change_disc_number
-import me.d3sox.nevumi.resources.library_change_genres
-import me.d3sox.nevumi.resources.library_change_title
-import me.d3sox.nevumi.resources.library_change_track_number
-import me.d3sox.nevumi.resources.library_change_year
-import me.d3sox.nevumi.resources.library_disc_number
-import me.d3sox.nevumi.resources.library_edit_count
-import me.d3sox.nevumi.resources.library_save_changes
-import me.d3sox.nevumi.resources.library_track_number
-import me.d3sox.nevumi.resources.songs
-import me.d3sox.nevumi.resources.title
-import me.d3sox.nevumi.resources.year
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.StringResource
@@ -87,13 +64,13 @@ internal fun BulkTagEditor(tracks: List<Track>, controller: MusicController, dis
         TextButton(enabled = valid && !saving, onClick = {
             saving = true
             scope.launch {
-                controller.editTags(tracks.map { it.id }, TagChanges(title = value(BulkTagField.TITLE), artist = value(BulkTagField.ARTIST),
+                val saved = controller.editTags(tracks.map { it.id }, TagChanges(title = value(BulkTagField.TITLE), artist = value(BulkTagField.ARTIST),
                     album = value(BulkTagField.ALBUM), albumArtist = value(BulkTagField.ALBUM_ARTIST),
                     genres = value(BulkTagField.GENRES)?.split(';')?.map { it.trim() }?.filter { it.isNotEmpty() },
                     trackNumber = value(BulkTagField.TRACK_NUMBER)?.let { it.toIntOrNull() ?: 0 }, discNumber = value(BulkTagField.DISC_NUMBER)?.toIntOrNull(),
-                    year = value(BulkTagField.YEAR)?.let { it.toIntOrNull() ?: 0 })).join()
+                    year = value(BulkTagField.YEAR)?.let { it.toIntOrNull() ?: 0 })).await()
                 saving = false
-                if (controller.state.value.error == null) dismiss()
+                if (saved) dismiss()
             }
         }) { Text(stringResource(Res.string.library_save_changes)) }
     }, dismissButton = { TextButton(enabled = !saving, onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })
