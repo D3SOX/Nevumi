@@ -132,7 +132,7 @@ class AndroidPlaybackEngine(context: Context, service: Class<out Service>) : Pla
     private fun mediaItem(track: PlayableTrack) = MediaItem.Builder().setMediaId(track.entryId).setUri(track.location)
         .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
             .setExtras(Bundle().apply { putString("trackId", track.id); putString("sourceId", track.sourceId)
-                putBoolean("continuesAlbum", track.continuesAlbum) }).build()).build()
+                putBoolean("continuesAlbum", track.continuesAlbum); putBoolean("live", track.live) }).build()).build()
     override fun load(track: PlayableTrack, positionMs: Long, play: Boolean) = loadQueue(listOf(track), 0, positionMs, play)
     override fun loadQueue(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long, play: Boolean) {
         require(startIndex in tracks.indices)
@@ -142,7 +142,7 @@ class AndroidPlaybackEngine(context: Context, service: Class<out Service>) : Pla
         pendingPlayback.set(PlaybackIntention(play))
         mutableStatus.update { it.copy(trackId = selected.id, entryId = selected.entryId, sourceId = selected.sourceId,
             positionMs = positionMs.coerceAtLeast(0), durationMs = 0, playing = false, playWhenReady = play,
-            playbackId = null, ended = false, error = null, fadingOut = null, audioInfo = null, bpm = null, key = null) }
+            playbackId = null, ended = false, error = null, fadingOut = null, audioInfo = null, bpm = null, key = null, streamTitle = null) }
         command {
             loadGate = LoadGate(selected.entryId, selected.sourceId, previous.playbackId, previous.sourceId)
             setMediaItems(tracks.map(::mediaItem), startIndex, positionMs.coerceAtLeast(0))
@@ -258,13 +258,11 @@ class AndroidPlaybackEngine(context: Context, service: Class<out Service>) : Pla
                 putString("mode", mode.name); playCount?.let { putInt("plays", it) }
             })
             response.addListener({
-                if (!closed && pendingRepeat.get() === request) try {
-                    if (response.get().resultCode == SessionResult.RESULT_SUCCESS && pendingRepeat.compareAndSet(request, null)) {
-                        repeatRevision.incrementAndGet()
-                        mutableStatus.update { it.copy(repeatMode = mode, repeatPlays = playCount) }
-                        requestStatus()
-                    }
-                } catch (_: Exception) { /* The next service response can recover the actual playback state. */ }
+                // Whether the service accepted or refused the change, its own state counts from now on.
+                if (!closed && pendingRepeat.compareAndSet(request, null)) {
+                    repeatRevision.incrementAndGet()
+                    requestStatus()
+                }
             }, executor)
         }
     }

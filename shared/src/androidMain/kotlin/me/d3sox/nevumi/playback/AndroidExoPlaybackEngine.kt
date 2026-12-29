@@ -9,12 +9,14 @@ import android.os.Handler
 import android.os.Looper
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Metadata
 import androidx.media3.extractor.metadata.icy.IcyInfo
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.audio.AudioProcessor
@@ -87,6 +89,8 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
     /** The ICY title an internet radio stream announced last; ExoPlayer requests these titles for every progressive stream. */
     private var streamTitle: String? = null
     private val listener = object : Player.Listener {
+        // The code only: the message can name the address of a stream.
+        override fun onPlayerError(error: PlaybackException) { Log.w("NevumiPlayback", error.errorCodeName) }
         override fun onMetadata(metadata: Metadata) {
             val title = (0 until metadata.length()).firstNotNullOfOrNull { (metadata[it] as? IcyInfo)?.title?.trim() } ?: return
             streamTitle = title.takeIf { it.isNotEmpty() }
@@ -234,7 +238,7 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
         mutableStatus.value = PlaybackStatus(trackId = item?.mediaMetadata?.extras?.getString("trackId"),
             playing = player.isPlaying, positionMs = player.currentPosition.coerceAtLeast(0),
             durationMs = player.duration.takeUnless { it == C.TIME_UNSET || item?.mediaMetadata?.extras?.getBoolean("live") == true } ?: 0,
-            ended = player.playbackState == Player.STATE_ENDED, error = player.playerError?.errorCodeName,
+            ended = player.playbackState == Player.STATE_ENDED, error = player.playerError?.let(::describe),
             entryId = item?.mediaId, sourceId = item?.mediaMetadata?.extras?.getString("sourceId"),
             volume = volume, speed = player.playbackParameters.speed.toDouble(),
             pitch = player.playbackParameters.pitch.toDouble(), playWhenReady = player.playWhenReady,
@@ -380,6 +384,15 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
             player = null
         }
     }
+}
+
+private fun describe(error: PlaybackException) = when (error.errorCode) {
+    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+    PlaybackException.ERROR_CODE_DECODING_FAILED, PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> "This file is damaged or not supported"
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Could not reach the server"
+    else -> "This song could not be played"
 }
 
 /**
