@@ -45,9 +45,9 @@ class QueueSnapshotBrowserUiTest {
             val fixed = controller.state.value.savedQueues.single()
             assertEquals(SavedQueueKind.SNAPSHOT, fixed.kind)
             assertNull(controller.state.value.queue.selectedSavedQueueId)
-            val notice = SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)
-            waitUntil(timeoutMillis = 5_000) { onAllNodes(notice).fetchSemanticsNodes().isNotEmpty() }
-            onAllNodes(notice)[0].performSemanticsAction(SemanticsActions.Dismiss) { it() }
+            // The notice about the added songs may still cover the list, or be gone already.
+            val notices = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
+            if (notices.fetchSemanticsNodes().isNotEmpty()) notices[0].performSemanticsAction(SemanticsActions.Dismiss) { it() }
             captureUiSnapshot("queue-snapshot-browser")
             onNode(hasText("Checkpoint") and hasClickAction()).performClick()
             onNodeWithText("Previously played").assertIsDisplayed()

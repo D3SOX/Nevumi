@@ -347,16 +347,17 @@ class ServerMediaController internal constructor(private val context: Controller
         }
     }
 
-    /** The server's cover of each podcast channel, so that a new one replaces the one shown; only used while [loads] is held. */
-    private val channelCovers = mutableMapOf<String, String>()
-
+    /** Also replaces a cover that changed on the server; the one shown before stays until the new one is stored. */
     private suspend fun saveChannelCovers(client: NavidromeClient, channels: List<PodcastChannel>) {
+        if (artwork == null) return
         for (channel in channels) {
             val cover = channel.coverArt ?: continue
             val key = channelArtworkKey(client.serverId, channel.id)
-            val previous = channelCovers.put(key, cover)
-            if (previous != null && previous != cover) context.update { it.copy(artwork = it.artwork - key) }
-            saveCovers(client, listOf(key), cover)
+            orNull {
+                artwork.fetchChanged(listOf(key), client, cover)
+                val path = artwork.path(key)
+                if (path != null && path != context.state.value.artwork[key]) context.update { it.copy(artwork = it.artwork + (key to path)) }
+            }
         }
     }
 }

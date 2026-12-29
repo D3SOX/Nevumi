@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -757,12 +759,13 @@ private fun pendingStatus(current: PlaybackStatus, pending: PendingLoad) = curre
  * What a caller asked for and the worker has not applied yet. The status reports it at once, as the old value would look like a
  * change by the player, which the queue and the settings would take over.
  */
+@OptIn(ExperimentalAtomicApi::class)
 private class Requested<T : Any> {
     private class Request<T>(val value: T)
-    @kotlin.concurrent.Volatile private var request: Request<T>? = null
-    val value: T? get() = request?.value
+    private val request = AtomicReference<Request<T>?>(null)
+    val value: T? get() = request.load()?.value
     /** Notes [value]; the worker calls the result when it applies it, which keeps a later request. */
-    fun ask(value: T): () -> Unit = Request(value).let { asked -> request = asked; { if (request === asked) request = null } }
+    fun ask(value: T): () -> Unit = Request(value).let { asked -> request.store(asked); { request.compareAndSet(asked, null) } }
 }
 
 /** Whether speed and pitch change together, as on a turntable. A pitch in semitones never matches a speed exactly. */

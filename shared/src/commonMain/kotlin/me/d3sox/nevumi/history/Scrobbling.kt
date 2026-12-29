@@ -222,18 +222,14 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
         }
     }
 
-    /** Sends the listens again that the music server rejected with its earlier login; an account that is turned off stays off. */
-    fun serverSignedIn(client: NavidromeClient) {
-        // Listens being sent to another service hold the lock, which can take minutes.
-        scope.launch { orNull {
-            sending.withLock {
-                store.transaction {
-                    profiles().filter { it.service == ScrobblingService.NAVIDROME && it.serverId == client.serverId && it.username == client.username }
-                        .forEach { requeueRejected(it.id) }
-                }
-            }
-            wake.trySend(Unit)
-        } }
+    /**
+     * Has the listens sent again that the music server rejected with its earlier login; an account that is turned off stays off.
+     * This is only noted here for [runPending], which may first be busy for minutes or run after a restart.
+     */
+    suspend fun serverSignedIn(client: NavidromeClient) {
+        profiles().filter { it.service == ScrobblingService.NAVIDROME && it.serverId == client.serverId && it.username == client.username }
+            .forEach { store.put("scrobbling-signed-in:${it.id}", "scrobbling-signed-in", it.id) }
+        wake.trySend(Unit)
     }
 
     private suspend fun requeueRejected(profileId: String) {
@@ -380,6 +376,13 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
     }
 
     suspend fun runPending() = sending.withLock {
+        val signedIn = store.list<String>("scrobbling-signed-in")
+        if (signedIn.isNotEmpty()) store.transaction {
+            for (id in signedIn) {
+                requeueRejected(id)
+                store.database.records().delete("scrobbling-signed-in:$id")
+            }
+        }
         val journal = submissions()
         for (entry in journal.filter { it.state == ScrobbleState.IN_FLIGHT })
             save(entry.copy(state = ScrobbleState.UNCERTAIN, error = "The previous submission was interrupted before confirmation"))

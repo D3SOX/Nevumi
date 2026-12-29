@@ -1,6 +1,7 @@
 package me.d3sox.nevumi.library
 
 import java.io.File
+import java.io.IOException
 import kotlin.math.roundToLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -167,12 +168,17 @@ class LocalFiles(private val library: MusicLibrary, private val artwork: Artwork
     }
 }
 
-/** Resolves where stored songs are now, as their folder may have moved behind a link since. Each folder is looked up once. */
+/**
+ * Resolves where stored songs are now, as their folder may have moved behind a link since. Each folder is looked up once, and one that
+ * cannot be resolved, such as a link to itself, keeps its stored path.
+ */
 private fun storedPaths(): (String) -> java.nio.file.Path {
     val folders = mutableMapOf<File, File>()
     return { location ->
         val file = File(location).absoluteFile
-        folders.getOrPut(file.parentFile) { file.parentFile.canonicalFile }.resolve(file.name).toPath()
+        folders.getOrPut(file.parentFile) {
+            try { file.parentFile.canonicalFile } catch (_: IOException) { file.parentFile }
+        }.resolve(file.name).toPath()
     }
 }
 
