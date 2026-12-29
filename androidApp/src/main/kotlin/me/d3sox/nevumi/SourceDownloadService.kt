@@ -35,6 +35,8 @@ abstract class SourceDownloadService : JobService() {
         val key = requestKey(params)
         val visible = Build.VERSION.SDK_INT >= 34 && params.isUserInitiatedJob
         if (visible) showProgress(params, currentProgress())
+        val jobs = (application as MusicApplication).downloadJobs
+        jobs.started(params.jobId)
         val task = scope.launch(start = CoroutineStart.LAZY) {
             var retry = false
             val progress = if (visible) launch {
@@ -49,6 +51,7 @@ abstract class SourceDownloadService : JobService() {
                     running.remove(key)
                     jobFinished(params, retry)
                 }
+                jobs.finished(params.jobId)
             }
         }
         running[key] = task
