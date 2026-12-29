@@ -55,7 +55,7 @@ internal class LinuxVisualizerAudio : DesktopVisualizerAudio {
                 events.set(process)
                 if (isActive) process.inputStream.bufferedReader().forEachLine { if (" on sink" in it) changes.trySend(Unit) }
             } catch (_: java.io.IOException) { /* The search below still looks now and then. */ }
-            finally { events.getAndSet(null)?.destroyForcibly() }
+            finally { events.getAndSet(null)?.destroyForcibly(); changes.trySend(Unit) }
         }
         scope.launch {
             var selected: OwnedAudioStream? = null
