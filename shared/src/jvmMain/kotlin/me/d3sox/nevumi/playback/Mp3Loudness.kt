@@ -131,11 +131,6 @@ internal class Mp3Input(private val file: InputStream, private val ensureActive:
     /** Reads the next frame, or returns null at the end. */
     fun nextFrame(rate: Int): Mp3Header? = (Mp3Header.of(peek())?.takeIf { it.rate == rate } ?: findFrame(rate))?.takeIf { read(it.length) }
 
-    /** How many bytes were read ahead. */
-    val ahead get() = end - next
-    /** Drops what was read ahead, for when the [file] was moved to another place. */
-    fun moved() { next = 0; end = 0 }
-
     /** Whether the next frame holds an encoder's notes on the song (Xing, Info or VBRI) instead of sound. */
     fun describesSong(header: Mp3Header): Boolean =
         peek(header.sideStart + header.sideSize).let { it == 0x58696E67 || it == 0x496E666F } || peek(36) == 0x56425249

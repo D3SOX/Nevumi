@@ -156,8 +156,9 @@ class AudioWaveformsTest {
     /** What a decoder hears at the low sample [rate] that the fast reader gets out of an MP3, since profiles vary a little with it. */
     private fun decodedSound(file: java.io.File, durationMs: Long, rate: Int): SoundProfile? {
         val start = ((durationMs - SOUND_EXCERPT_MS) / 2).coerceAtLeast(0)
-        val decoder = ProcessBuilder("ffmpeg", "-v", "error", "-ss", "${start}ms", "-t", "${SOUND_EXCERPT_MS}ms", "-i", file.path,
-            "-ac", "1", "-ar", rate.toString(), "-f", "f32le", "pipe:1").start()
+        // Decoding from the start and cutting afterwards, because FFmpeg starts with a moment of silence when it jumps into an MP3.
+        val decoder = ProcessBuilder("ffmpeg", "-v", "error", "-i", file.path,
+            "-af", "atrim=start=${start}ms:duration=${SOUND_EXCERPT_MS}ms", "-ac", "1", "-ar", rate.toString(), "-f", "f32le", "pipe:1").start()
         val pcm = java.nio.ByteBuffer.wrap(decoder.inputStream.readAllBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
         assertEquals(0, decoder.waitFor())
         return SoundListener(rate).apply { add(FloatArray(pcm.remaining()) { pcm.get() }) }.finish()

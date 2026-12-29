@@ -12,7 +12,7 @@ internal enum class SettingsPage(val title: StringResource, val parent: Settings
     CUSTOMIZE_HOME(Res.string.customize_home, LIBRARY),
     LIBRARY_TABS(Res.string.library_tabs, LIBRARY),
     PLAYBACK(Res.string.playback),
-    WAVEFORMS(Res.string.settings_waveforms, PLAYBACK),
+    SONG_ANALYSIS(Res.string.settings_song_analysis, PLAYBACK),
     AUDIO_EFFECTS(Res.string.audio_effects, PLAYBACK),
     DOWNLOADS(Res.string.settings_downloads_cache),
     MANAGE_DOWNLOADS(Res.string.settings_manage_downloads, DOWNLOADS),
@@ -86,8 +86,8 @@ internal object SettingDefs {
     val audioEffects = SettingDef(Res.string.audio_effects, SettingsPage.PLAYBACK, AppIcon.EQUALIZER, Res.string.settings_keywords_audio_effects,
         opens = SettingsPage.AUDIO_EFFECTS)
     val showAudioInfo = SettingDef(Res.string.settings_show_audio_info, SettingsPage.PLAYBACK, AppIcon.INFO, Res.string.settings_keywords_show_audio_info)
-    val waveforms = SettingDef(Res.string.settings_waveforms, SettingsPage.PLAYBACK, AppIcon.WAVEFORM, Res.string.settings_keywords_waveforms,
-        opens = SettingsPage.WAVEFORMS)
+    val songAnalysis = SettingDef(Res.string.settings_song_analysis, SettingsPage.PLAYBACK, AppIcon.WAVEFORM, Res.string.settings_keywords_song_analysis,
+        opens = SettingsPage.SONG_ANALYSIS)
     val lyricsOnline = SettingDef(Res.string.lyrics_setting_online, SettingsPage.PLAYBACK, AppIcon.NETWORK, Res.string.lyrics_keywords_online,
         available = { it.lyricsController.available })
     val lyricsNetEase = SettingDef(Res.string.lyrics_setting_netease, SettingsPage.PLAYBACK, AppIcon.NETWORK, Res.string.lyrics_keywords_netease,
@@ -111,10 +111,10 @@ internal object SettingDefs {
     val trayIcon = SettingDef(Res.string.settings_tray_icon, SettingsPage.PLAYBACK, AppIcon.DESKTOP, Res.string.settings_keywords_tray_icon,
         available = { desktopWindowSettings })
 
-    val prepareAutomatically = SettingDef(Res.string.settings_prepare_automatically, SettingsPage.WAVEFORMS, AppIcon.EQUALIZER,
+    val prepareAutomatically = SettingDef(Res.string.settings_prepare_automatically, SettingsPage.SONG_ANALYSIS, AppIcon.EQUALIZER,
         Res.string.settings_keywords_prepare_automatically)
-    val prepareAllWaveforms = SettingDef(Res.string.settings_prepare_all_waveforms, SettingsPage.WAVEFORMS, AppIcon.WAVEFORM,
-        Res.string.settings_keywords_prepare_all_waveforms)
+    val prepareAllSongs = SettingDef(Res.string.settings_prepare_all_songs, SettingsPage.SONG_ANALYSIS, AppIcon.PLAY,
+        Res.string.settings_keywords_prepare_all_songs)
 
     val streamQuality = SettingDef(Res.string.settings_stream_quality, SettingsPage.DOWNLOADS, AppIcon.WIFI, Res.string.settings_keywords_stream_quality)
     val meteredStreamQuality = SettingDef(Res.string.settings_stream_quality_metered, SettingsPage.DOWNLOADS, AppIcon.MOBILE_DATA,
@@ -198,9 +198,9 @@ internal object SettingDefs {
     val all = listOf(theme, amoledBlack, colors, titleScrollSpeed, scanMusic, minimumSongLength, includeFolders, excludeFolders,
         onLaunch, rememberScrollPositions, splitArtists, customizeHome, libraryTabs, swipeRight, swipeLeft, quickAction, showOptionsButtons,
         bitPerfect, speed, pitch, automix, crossfade, gapless, fadePlayPause, skipSilence, replayGain, replayGainPreamp, audioEffects,
-        showAudioInfo, waveforms, lyricsOnline, lyricsNetEase, smartShuffle, resumeLongSongs, showPreviousTracks, previousTrackLimit,
+        showAudioInfo, songAnalysis, lyricsOnline, lyricsNetEase, smartShuffle, resumeLongSongs, showPreviousTracks, previousTrackLimit,
         confirmQueueJumps, confirmUpNext, resumeOnHeadphones, pauseAtZeroVolume, keepPlaying, trayIcon,
-        prepareAutomatically, prepareAllWaveforms,
+        prepareAutomatically, prepareAllSongs,
         streamQuality, meteredStreamQuality, playbackCache, downloadOnMetered, manageDownloads, sourcePriority,
         musicServer, syncPlayQueue, tunnel, tunnelMusicServer, tunnelServerFiles, tunnelSoundCloud,
         soundCloud, soundCloudFormat, soundCloudDestination, soundCloudBrowser, soundCloudReviewTags, youTube, youTubeReviewTags,

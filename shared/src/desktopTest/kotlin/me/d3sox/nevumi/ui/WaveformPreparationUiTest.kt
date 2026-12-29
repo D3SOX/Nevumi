@@ -58,10 +58,10 @@ class WaveformPreparationUiTest {
                 setContent { MusicPlayerApp(controller) }
                 waitForLibrary(controller)
                 onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Waveforms").assertDoesNotExist()
+                onNodeWithText("Song analysis").assertDoesNotExist()
                 onNodeWithText("Playback").performScrollTo().performClick()
-                onNodeWithText("Waveforms").performScrollTo().performClick()
-                onNodeWithText("Prepare all waveforms").assertIsDisplayed()
+                onNodeWithText("Song analysis").performScrollTo().performClick()
+                onNodeWithText("Prepare all songs").assertIsDisplayed()
                 onNodeWithContentDescription("Back").performClick()
                 onNodeWithContentDescription("Playback speed").assertExists()
                 onNodeWithContentDescription("Back").performClick()
@@ -92,9 +92,9 @@ class WaveformPreparationUiTest {
                     waitForLibrary(controller)
                     onNodeWithContentDescription("Settings").performClick()
                     onNodeWithText("Playback").performScrollTo().performClick()
-                    onNodeWithText("Waveforms").performScrollTo().performClick()
-                    onNodeWithText("Prepare all waveforms").assertIsDisplayed().performClick()
-                    waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("3 of 3 waveforms prepared").fetchSemanticsNodes().isNotEmpty() }
+                    onNodeWithText("Song analysis").performScrollTo().performClick()
+                    onNodeWithText("Prepare all songs").assertIsDisplayed().performClick()
+                    waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("3 of 3 prepared").fetchSemanticsNodes().isNotEmpty() }
                     assertEquals(3, decodes.get(), "Restart $restart must reuse cached waveforms")
                     onNodeWithContentDescription("Back").performClick()
                     onNodeWithContentDescription("Back").performClick()

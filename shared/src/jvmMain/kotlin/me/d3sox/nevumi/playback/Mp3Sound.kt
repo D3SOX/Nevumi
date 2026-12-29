@@ -2,7 +2,7 @@ package me.d3sox.nevumi.playback
 
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import java.io.FileInputStream
+import java.io.InputStream
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -15,18 +15,13 @@ import kotlin.math.sqrt
  *
  * Returns null for files that need a real decoder, which are the same as for [mp3Loudness].
  */
-internal suspend fun mp3Sound(file: FileInputStream, durationMs: Long): SoundListener? {
+internal suspend fun mp3Sound(file: InputStream, durationMs: Long): SoundListener? {
     if (durationMs <= 0) return null
     val input = Mp3Input(file, currentCoroutineContext()::ensureActive)
     val first = input.firstFrame() ?: return null
     val rate = first.rate
-    if (durationMs > SOUND_EXCERPT_MS) {
-        // The tag in front of the sound can hold a large cover.
-        val start = file.channel.position() - input.ahead
-        val part = (durationMs - SOUND_EXCERPT_MS) / 2.0 / durationMs
-        file.channel.position(start + ((file.channel.size() - start) * part).toLong())
-        input.moved()
-    }
+    // Frames differ in size when the bitrate varies, so only counting them leads to the middle of the song.
+    repeat(((durationMs - SOUND_EXCERPT_MS).coerceAtLeast(0) / 2 * rate / 1_000 / FRAME_SAMPLES).toInt()) { input.nextFrame(rate) ?: return null }
     val bands = (32 * 8_000.0 / rate).roundToInt()
     val granules = Mp3Granules(first, bands * 18)
     val synthesis = LowSynthesis(bands)
@@ -38,9 +33,13 @@ internal suspend fun mp3Sound(file: FileInputStream, durationMs: Long): SoundLis
         val header = input.nextFrame(rate) ?: break
         if (header.intensityStereo) return null
         val scale = if (header.sumStereo) SUM_SCALE else 1f / header.channels
-        // The first frames may lack the data that earlier ones hold for them.
-        if (granules.spectra(input.bytes, input.start, header) { half, block, lines -> synthesis.add(half, block, lines, scale) }) read++
-        else if (read > 0) { unreadable++; read++ }
+        if (!granules.spectra(input.bytes, input.start, header) { half, block, lines -> synthesis.add(half, block, lines, scale) }) {
+            synthesis.silence()
+            // The first frames may lack the data that earlier ones hold for them.
+            if (read == 0) continue
+            unreadable++
+        }
+        read++
         synthesis.finish(listener)
     }
     return listener.takeIf { read >= wanted * 9 / 10 && unreadable * 10 < read }
@@ -89,6 +88,12 @@ private class LowSynthesis(private val bands: Int) {
         if (pending && !same) transform()
         if (!pending) { lines.fill(0f); pending = true; this.half = half; type = block.type; mixedBlock = block.mixed }
         for (index in lines.indices) lines[index] += values[index] * scale
+    }
+
+    /** Drops the sound of a frame that turned out to be damaged after parts of it were added. */
+    fun silence() {
+        pending = false
+        for (part in sound) part.fill(0f)
     }
 
     private fun transform() {

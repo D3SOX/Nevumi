@@ -134,7 +134,7 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
         }
 
         private suspend fun prepare(source: TrackSource, durationMs: Long): List<Float> {
-            val points = try { decode(source, durationMs, pending.rhythms) }
+            val points = try { reader.load(source, durationMs) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { emptyList() }
             if (points.isNotEmpty()) { if (completed.add(source)) preparedCount++ }
@@ -152,14 +152,9 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
             if (analyzed.add(source)) analyzedCount++
         }
     }
-    /** Prepares [sources] in their order, with their [rhythms] when Automix needs them. */
+    /** Prepares [sources] in their order, and finds their [rhythms] afterwards when Automix needs them. */
     fun prepare(sources: List<Pair<TrackSource, Long>>, allowed: Boolean, rhythms: Boolean = false) {
         work.value = Work(sources.distinctBy { it.first }, allowed, rhythms)
-    }
-    private suspend fun decode(source: TrackSource, durationMs: Long, rhythm: Boolean): List<Float> {
-        // Finding the rhythm saves the waveform with it, so only without one does the song have to be read again.
-        if (rhythm) reader.rhythm(source, durationMs)
-        return reader.load(source, durationMs)
     }
     fun prepareAll() { paused.value = false; requested.value = ManualRequest() }
     fun pause() { paused.value = true; requested.value = null }
@@ -179,8 +174,8 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
                 // Let collectLatest cancel every native decoder before giving playback priority.
                 decoding.first { it.isEmpty() }
             }
-            decode(source, durationMs, work.value.rhythms).also { points ->
-                if (points.isNotEmpty()) withContext(coordinator) { completed += source }
+            reader.load(source, durationMs).also { points ->
+                if (points.isNotEmpty()) withContext(coordinator) { completed += source; failed -= source }
             }
         } finally {
             if (registered) withContext(NonCancellable + coordinator) { foreground.update { it - 1 } }
