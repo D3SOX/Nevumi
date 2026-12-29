@@ -22,9 +22,9 @@ python scripts/test-sftp.py > .test-environment/sftp.log 2>&1 &
 sftp="$!"
 services+=("$sftp")
 # The server opens its port only after it has written the keys that the devices need.
-for _attempt in {1..60}; do
+for attempt in {1..60}; do
     if (exec 3<>/dev/tcp/127.0.0.1/14534) 2>/dev/null; then break; fi
-    kill -0 "$sftp" || { cat .test-environment/sftp.log; exit 1; }
+    if ((attempt == 60)) || ! kill -0 "$sftp"; then cat .test-environment/sftp.log; exit 1; fi
     sleep 1
 done
 if [[ "$mode" == desktop ]]; then
