@@ -767,7 +767,7 @@ private fun pendingStatus(current: PlaybackStatus, pending: PendingLoad) = curre
 
 /** Removes [value], but leaves a newer one that another thread set meanwhile. */
 @OptIn(ExperimentalAtomicApi::class)
-private fun <T : Any> AtomicReference<T?>.clear(value: T) { val _ = compareAndSet(value, null) }
+private fun <T : Any> AtomicReference<T?>.clear(value: T): Boolean = compareAndSet(value, null)
 
 /**
  * What a caller asked for and the worker has not applied yet. The status reports it at once, as the old value would look like a
