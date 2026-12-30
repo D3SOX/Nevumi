@@ -30,33 +30,7 @@ import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.queue.QueueOrigin
 import me.d3sox.nevumi.settings.LibraryPosition
 import org.jetbrains.compose.resources.stringResource
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.settings
-import me.d3sox.nevumi.resources.songs
-import me.d3sox.nevumi.resources.sources_album_options
-import me.d3sox.nevumi.resources.sources_artist_options
-import me.d3sox.nevumi.resources.sources_clear_search
-import me.d3sox.nevumi.resources.sources_close_search
-import me.d3sox.nevumi.resources.sources_enter_search_term
-import me.d3sox.nevumi.resources.sources_folder_options
-import me.d3sox.nevumi.resources.sources_genre_options
-import me.d3sox.nevumi.resources.sources_no_results_for
-import me.d3sox.nevumi.resources.sources_open_album
-import me.d3sox.nevumi.resources.sources_open_artist
-import me.d3sox.nevumi.resources.sources_open_folder
-import me.d3sox.nevumi.resources.sources_open_genre
-import me.d3sox.nevumi.resources.sources_open_playlist
-import me.d3sox.nevumi.resources.sources_playlist_options
-import me.d3sox.nevumi.resources.sources_search_soundcloud_prompt
-import me.d3sox.nevumi.resources.sources_search_youtube_prompt
-import me.d3sox.nevumi.resources.sources_search_your_library
-import me.d3sox.nevumi.resources.sources_see_all
-import me.d3sox.nevumi.resources.sources_see_all_count
-import me.d3sox.nevumi.resources.albums
-import me.d3sox.nevumi.resources.artists
-import me.d3sox.nevumi.resources.folders
-import me.d3sox.nevumi.resources.genres
-import me.d3sox.nevumi.resources.playlists
+import me.d3sox.nevumi.resources.*
 
 /** Accessibility text of a search result collection and of its options button, by [SearchType]. */
 private fun SearchType.collectionDescriptions() = when (this) {
@@ -97,6 +71,7 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
     val seeAllPosition = remember { mutableStateOf<LibraryPosition?>(null) }
     val selection = remember { SongSelection() }
     val focus = remember { FocusRequester() }
+    var focusedRequest by remember { mutableStateOf<Int?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val sources = SearchSource.entries.filter {
@@ -127,8 +102,7 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
     val folders = state.preferences.localFolderRules()
     val splitting = rememberArtistSplitting(state.preferences)
     val index = rememberDerived("search-index", emptyList(), listOf(state.tracks, state.playlists, folders, splitting), initial = { null }) {
-        val visible = state.tracks.filter { track -> track.inLibrary && track.sources.any { it.available } &&
-            (track.sources.any { it.kind != SourceKind.LOCAL && !it.kind.external } || folders.allows(track)) }
+        val visible = state.tracks.filter { track -> track.inLibrary && track.sources.any { it.available } && folders.lists(track) }
         LibrarySearchIndex(visible, state.playlists, splitting)
     }
     val results = remember(index, query) { index?.search(query) ?: LibrarySearchResults(emptyList(), emptyMap()) }
@@ -155,18 +129,19 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
                     trailingIcon = { if (query.isNotEmpty()) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.sources_clear_search)) { edit(TextFieldValue()) } },
                     modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = searchLabel })
                 if (onSettings != null) AppIconButton(AppIcon.SETTINGS, stringResource(Res.string.settings)) { stopTyping(); onSettings() }
-                // Each new request, such as Ctrl+F while search is open, puts the cursor back in the field.
-                LaunchedEffect(focusRequest) { focus.requestFocus() }
+                // Each new request, such as Ctrl+F while search is open, puts the cursor back in the field; the end of a selection does not.
+                LaunchedEffect(focusRequest) { if (focusRequest != focusedRequest) { focusedRequest = focusRequest; focus.requestFocus() } }
             }
             // An opened collection slides over the results like a library page, so Back previews the way back to them.
             AnimatedNavigation(openedPage, null, canGoBack = active && openedPage != null && !selection.active, onBack = { openedId = null },
                 Modifier.weight(1f).fillMaxWidth(), depth = { if (it == null) 0 else 1 }) { page ->
             val shown = page?.let { (pageType, id) -> results.collections[pageType].orEmpty().firstOrNull { it.id == id } }
             if (page != null) {
+                val shuffle = page.first == SearchType.PLAYLISTS && state.playlists.firstOrNull { it.id == page.second }?.shuffle == true
                 if (shown != null) CompositionLocalProvider(LocalLibraryOrigin provides QueueOrigin(requireNotNull(page.first.tab), shown.id),
                     LocalLibraryScrollKey provides "search-detail:${page.first.name}:${shown.id}") {
                     SongList(shown.tracks, controller, playlistId = shown.id.takeIf { page.first == SearchType.PLAYLISTS }, contextName = shown.title,
-                        header = { CollectionHero(shown, requireNotNull(page.first.tab), state, controller) })
+                        shuffleContext = shuffle, header = { CollectionHero(shown, requireNotNull(page.first.tab), state, controller, startShuffled = shuffle) })
                 }
             } else Column(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -227,8 +202,7 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
                                     trackIds = collection.tracks.map { it.id })
                                 val open = { openedType = category; openedId = collection.id; stopTyping() }
                                 CollectionActionHost(entry, tab, state, controller, open) { menu ->
-                                ListItem(modifier = Modifier.combinedClickable(onClick = open, onLongClick = menu)
-                                    .semantics { contentDescription = openDescription },
+                                ListItem(modifier = Modifier.combinedClickable(onClick = open, onLongClick = menu, onClickLabel = openDescription),
                                     headlineContent = { Text(collection.title) },
                                     supportingContent = { Text(listOf(collection.subtitle, countLabel(collection.tracks.size, Res.plurals.songs)).filter { it.isNotBlank() }.joinToString(" · ")) },
                                     leadingContent = { CollectionArtwork(entry.artwork, collection.title, tab.icon(), Modifier.size(48.dp)) },

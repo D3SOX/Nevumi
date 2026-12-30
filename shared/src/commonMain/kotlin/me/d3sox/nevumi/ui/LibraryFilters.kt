@@ -1,5 +1,7 @@
 package me.d3sox.nevumi.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -18,68 +20,17 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.history.listeningStatistics
 import me.d3sox.nevumi.playlists.playlistedTrackIds
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.album
-import me.d3sox.nevumi.resources.podcasts_title
-import me.d3sox.nevumi.resources.radio_title
-import me.d3sox.nevumi.resources.album_artist
-import me.d3sox.nevumi.resources.artist
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.downloads
-import me.d3sox.nevumi.resources.settings_soundcloud
-import me.d3sox.nevumi.resources.youtube
-import me.d3sox.nevumi.resources.library_all_sources
-import me.d3sox.nevumi.resources.library_clear_all_filters
-import me.d3sox.nevumi.resources.library_device
-import me.d3sox.nevumi.resources.library_filter_plays
-import me.d3sox.nevumi.resources.library_filter_range
-import me.d3sox.nevumi.resources.library_filter_seconds
-import me.d3sox.nevumi.resources.library_filter_year
-import me.d3sox.nevumi.resources.library_filter_value
-import me.d3sox.nevumi.resources.library_remove_filter
-import me.d3sox.nevumi.resources.matching_songs
-import me.d3sox.nevumi.resources.most_played
-import me.d3sox.nevumi.resources.music_sources
-import me.d3sox.nevumi.resources.recently_added
-import me.d3sox.nevumi.resources.server
-import me.d3sox.nevumi.resources.sources_all_sources
-import me.d3sox.nevumi.resources.sources_apply_filters
-import me.d3sox.nevumi.resources.sources_available_sources_only
-import me.d3sox.nevumi.resources.sources_clear_filters
-import me.d3sox.nevumi.resources.sources_device
-import me.d3sox.nevumi.resources.sources_enter_valid_duration
-import me.d3sox.nevumi.resources.sources_enter_whole_number
-import me.d3sox.nevumi.resources.sources_enter_whole_seconds
-import me.d3sox.nevumi.resources.sources_favorites_only
-import me.d3sox.nevumi.resources.sources_filter_library
-import me.d3sox.nevumi.resources.sources_folder
-import me.d3sox.nevumi.resources.sources_genre
-import me.d3sox.nevumi.resources.sources_last_played
-import me.d3sox.nevumi.resources.sources_maximum_plays
-import me.d3sox.nevumi.resources.sources_maximum_rating
-import me.d3sox.nevumi.resources.sources_maximum_seconds
-import me.d3sox.nevumi.resources.sources_minimum_plays
-import me.d3sox.nevumi.resources.sources_minimum_rating
-import me.d3sox.nevumi.resources.sources_minimum_seconds
-import me.d3sox.nevumi.resources.sources_not_in_any_playlist
-import me.d3sox.nevumi.resources.sources_not_on_server
-import me.d3sox.nevumi.resources.sources_not_played_within_days
-import me.d3sox.nevumi.resources.sources_played_within_days
-import me.d3sox.nevumi.resources.sources_rating
-import me.d3sox.nevumi.resources.sources_rating_range_hint
-import me.d3sox.nevumi.resources.sources_reverse
-import me.d3sox.nevumi.resources.sources_search_text
-import me.d3sox.nevumi.resources.sources_song_limit
-import me.d3sox.nevumi.resources.sources_song_order
-import me.d3sox.nevumi.resources.sources_year_from
-import me.d3sox.nevumi.resources.sources_year_to
-import me.d3sox.nevumi.resources.title
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun LibraryFiltersDialog(state: AppState, controller: MusicController, dismiss: () -> Unit) {
     var query by remember { mutableStateOf<LibraryQuery?>(state.preferences.libraryFilter) }
+    val source = state.preferences.sourceFilter
+    val rules = state.preferences.localFolderRules()
+    val tracks = remember(state.tracks, source, rules) { state.tracks.filter { it.inLibrary && rules.lists(it, source) } }
+    val statistics = remember(state.listens) { listeningStatistics(state.listens) }
     val windowSize = LocalWindowInfo.current.containerSize
     val compactLandscape = windowSize.width > windowSize.height && with(LocalDensity.current) { windowSize.height.toDp() } < 480.dp
     KeyboardAlertDialog(onDismissRequest = dismiss,
@@ -88,7 +39,7 @@ internal fun LibraryFiltersDialog(state: AppState, controller: MusicController, 
         title = { Text(stringResource(Res.string.sources_filter_library)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             LibraryQueryFields(state.preferences.libraryFilter, includeSearchAndOrder = false) { query = it }
-            query?.let { Text(countLabel(filterTracks(state.tracks.filter { track -> track.inLibrary }, it, listeningStatistics(state.listens),
+            query?.let { Text(countLabel(filterTracks(tracks, it.copy(sourceKind = source), statistics,
                 playlisted = playlistedTrackIds(state.playlists)).size, Res.plurals.matching_songs)) }
         }
     }, confirmButton = {
@@ -154,6 +105,17 @@ internal fun ActiveLibraryFilters(filter: LibraryQuery, source: SourceKind?, edi
 
 internal fun LibraryQuery.hasActiveFilters() = activeFilters(this).isNotEmpty()
 
+@Composable
+internal fun LibrarySort.label() = stringResource(when (this) {
+    LibrarySort.TITLE -> Res.string.title
+    LibrarySort.ARTIST -> Res.string.artist
+    LibrarySort.ALBUM -> Res.string.album
+    LibrarySort.RECENT -> Res.string.recently_added
+    LibrarySort.RATING -> Res.string.library_rating
+    LibrarySort.PLAY_COUNT -> Res.string.most_played
+    LibrarySort.LAST_PLAYED -> Res.string.library_last_played
+})
+
 internal fun SourceKind?.sourceName(): StringResource = when (this) {
     SourceKind.LOCAL -> Res.string.library_device
     SourceKind.SERVER -> Res.string.server
@@ -197,7 +159,7 @@ private fun activeFilters(filter: LibraryQuery): List<ActiveFilter> = buildList 
         { it.copy(yearFrom = null) }) { it.copy(yearTo = null) }
     range(Res.string.library_filter_seconds, Res.string.sources_minimum_seconds to filter.durationFromMs?.div(1000),
         Res.string.sources_maximum_seconds to filter.durationToMs?.div(1000), { it.copy(durationFromMs = null) }) { it.copy(durationToMs = null) }
-    range(Res.string.sources_rating, Res.string.sources_minimum_rating to filter.ratingFrom, Res.string.sources_maximum_rating to filter.ratingTo,
+    range(Res.string.library_rating, Res.string.sources_minimum_rating to filter.ratingFrom, Res.string.sources_maximum_rating to filter.ratingTo,
         { it.copy(ratingFrom = null) }) { it.copy(ratingTo = null) }
     range(Res.string.library_filter_plays, Res.string.sources_minimum_plays to filter.playCountFrom, Res.string.sources_maximum_plays to filter.playCountTo,
         { it.copy(playCountFrom = null) }) { it.copy(playCountTo = null) }
@@ -248,16 +210,14 @@ internal fun LibraryQueryFields(initial: LibraryQuery, includeSearchAndOrder: Bo
     if (includeSearchAndOrder) {
         QueryToggle(stringResource(Res.string.sources_favorites_only), base.favoritesOnly) { base = base.copy(favoritesOnly = it) }
         Box {
-            SettingChoice(stringResource(Res.string.music_sources), base.sourceKind, listOf<Pair<SourceKind?, String>>(
-                null to stringResource(Res.string.sources_all_sources), SourceKind.LOCAL to stringResource(Res.string.sources_device), SourceKind.SERVER to stringResource(Res.string.server), SourceKind.DOWNLOAD to stringResource(Res.string.downloads)),
+            SettingChoice(stringResource(Res.string.music_sources), base.sourceKind,
+                listOf(null, SourceKind.LOCAL, SourceKind.SERVER, SourceKind.DOWNLOAD).map { it to stringResource(it.sourceName()) },
                 icon = AppIcon.LIBRARY, choiceIcon = { if (it == null) AppIcon.LIBRARY else null }) {
                 base = base.copy(sourceKind = it)
             }
         }
         Box {
-            SettingChoice(stringResource(Res.string.sources_song_order), base.sort, listOf(LibrarySort.TITLE to stringResource(Res.string.title), LibrarySort.ARTIST to stringResource(Res.string.artist),
-                LibrarySort.ALBUM to stringResource(Res.string.album), LibrarySort.RECENT to stringResource(Res.string.recently_added), LibrarySort.RATING to stringResource(Res.string.sources_rating),
-                LibrarySort.PLAY_COUNT to stringResource(Res.string.most_played), LibrarySort.LAST_PLAYED to stringResource(Res.string.sources_last_played))) { base = base.copy(sort = it) }
+            SettingChoice(stringResource(Res.string.library_song_order), base.sort, LibrarySort.entries.map { it to it.label() }) { base = base.copy(sort = it) }
         }
         FilterChip(base.descending, { base = base.copy(descending = !base.descending) }, label = { Text(stringResource(Res.string.sources_reverse)) })
     }
@@ -285,7 +245,7 @@ internal fun LibraryQueryFields(initial: LibraryQuery, includeSearchAndOrder: Bo
 
 @Composable
 private fun QueryToggle(label: String, checked: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { change(!checked) }, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = change), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         Checkbox(checked, null)
     }

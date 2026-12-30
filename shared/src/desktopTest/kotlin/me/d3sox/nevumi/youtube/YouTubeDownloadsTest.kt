@@ -59,7 +59,7 @@ class YouTubeDownloadsTest {
             gate?.await()
             lookups += fresh
             failure?.let { throw it }
-            return YouTubeAudio("https://media.test/${lookups.size}", mimeType, audio.size.toLong(), 48, YouTubeDetails("Discovery", 2001))
+            return YouTubeAudio("https://media.test/${lookups.size}", mimeType, audio.size.toLong(), YouTubeDetails("Discovery", 2001))
         }
         override fun playbackLocation(videoId: String) = "http://127.0.0.1/$videoId"
         override suspend fun artwork(url: String) = ByteArray(0)

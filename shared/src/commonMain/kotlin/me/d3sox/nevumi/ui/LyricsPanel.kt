@@ -37,25 +37,7 @@ import me.d3sox.nevumi.lyrics.LyricLine
 import me.d3sox.nevumi.lyrics.Lyrics
 import me.d3sox.nevumi.lyrics.LyricsQuery
 import me.d3sox.nevumi.lyrics.LyricsSource
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.album
-import me.d3sox.nevumi.resources.artist
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.lyrics_edit_search
-import me.d3sox.nevumi.resources.lyrics_edit_search_description
-import me.d3sox.nevumi.resources.lyrics_loading
-import me.d3sox.nevumi.resources.lyrics_none
-import me.d3sox.nevumi.resources.lyrics_none_online_hint
-import me.d3sox.nevumi.resources.lyrics_seek_line
-import me.d3sox.nevumi.resources.lyrics_source_embedded
-import me.d3sox.nevumi.resources.lyrics_source_lrclib
-import me.d3sox.nevumi.resources.lyrics_source_netease
-import me.d3sox.nevumi.resources.lyrics_source_server
-import me.d3sox.nevumi.resources.lyrics_source_sidecar
-import me.d3sox.nevumi.resources.lyrics_title
-import me.d3sox.nevumi.resources.retry
-import me.d3sox.nevumi.resources.search
-import me.d3sox.nevumi.resources.title
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** Whether Now Playing shows lyrics in place of the artwork, kept while the app runs. */

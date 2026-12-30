@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -32,42 +31,7 @@ import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.releases.ArtistRelease
 import me.d3sox.nevumi.releases.FollowedArtist
 import me.d3sox.nevumi.releases.ReleaseType
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.back
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.releases_choose_artist
-import me.d3sox.nevumi.resources.releases_close_options
-import me.d3sox.nevumi.resources.releases_cover
-import me.d3sox.nevumi.resources.releases_follow
-import me.d3sox.nevumi.resources.releases_follow_artist
-import me.d3sox.nevumi.resources.releases_follow_hint
-import me.d3sox.nevumi.resources.releases_followed_artists
-import me.d3sox.nevumi.resources.releases_following
-import me.d3sox.nevumi.resources.releases_import
-import me.d3sox.nevumi.resources.releases_in_library
-import me.d3sox.nevumi.resources.releases_no_artist
-import me.d3sox.nevumi.resources.releases_none
-import me.d3sox.nevumi.resources.releases_notify
-import me.d3sox.nevumi.resources.releases_notify_description
-import me.d3sox.nevumi.resources.releases_open_album
-import me.d3sox.nevumi.resources.releases_open_musicbrainz
-import me.d3sox.nevumi.resources.releases_recent
-import me.d3sox.nevumi.resources.releases_refresh
-import me.d3sox.nevumi.resources.releases_refresh_failed
-import me.d3sox.nevumi.resources.releases_release_options
-import me.d3sox.nevumi.resources.releases_search_soundcloud
-import me.d3sox.nevumi.resources.releases_search_youtube
-import me.d3sox.nevumi.resources.releases_searching
-import me.d3sox.nevumi.resources.releases_source
-import me.d3sox.nevumi.resources.releases_title
-import me.d3sox.nevumi.resources.releases_type_album
-import me.d3sox.nevumi.resources.releases_type_ep
-import me.d3sox.nevumi.resources.releases_type_other
-import me.d3sox.nevumi.resources.releases_type_single
-import me.d3sox.nevumi.resources.releases_unfollow_artist
-import me.d3sox.nevumi.resources.releases_upcoming
-import me.d3sox.nevumi.resources.releases_updated
-import me.d3sox.nevumi.resources.retry
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** Formats a MusicBrainz date, which may be only a year or a month. */
@@ -328,10 +292,10 @@ private fun FeedHeading(text: String) {
 /** What can be done with a release: open it in the library, look for it on SoundCloud, or read about it on MusicBrainz. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReleaseOptions(release: ArtistRelease, album: String?, state: AppState, dismiss: () -> Unit, searchSoundCloud: () -> Unit,
+internal fun ReleaseOptions(release: ArtistRelease, album: String?, state: AppState, controller: MusicController, dismiss: () -> Unit, searchSoundCloud: () -> Unit,
     searchYouTube: (() -> Unit)? = null) {
     val navigate = LocalLibraryNavigate.current
-    val browser = LocalUriHandler.current
+    val openLink = rememberLinkOpener(controller)
     AppBottomSheet(onDismissRequest = dismiss) {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(top = 12.dp)) {
@@ -347,7 +311,7 @@ internal fun ReleaseOptions(release: ArtistRelease, album: String?, state: AppSt
         if (searchYouTube != null) ListItem(headlineContent = { Text(stringResource(Res.string.releases_search_youtube)) },
             leadingContent = { Icon(AppIcon.YOUTUBE.vector, null) }, modifier = Modifier.clickable { dismiss(); searchYouTube() })
         ListItem(headlineContent = { Text(stringResource(Res.string.releases_open_musicbrainz)) }, leadingContent = { Icon(AppIcon.OPEN_EXTERNAL.vector, null) },
-            modifier = Modifier.clickable { dismiss(); runCatching { browser.openUri(release.musicBrainzUrl) } })
+            modifier = Modifier.clickable { dismiss(); openLink(release.musicBrainzUrl) })
         Spacer(Modifier.height(16.dp))
     }
 }

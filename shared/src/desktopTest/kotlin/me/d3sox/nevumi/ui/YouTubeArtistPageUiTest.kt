@@ -73,7 +73,7 @@ class YouTubeArtistPageUiTest {
         val audioLookups = Collections.synchronizedList(mutableListOf<String>())
         override suspend fun audio(videoId: String, fresh: Boolean): YouTubeAudio {
             audioLookups += videoId
-            return YouTubeAudio("https://media.test/$videoId", "audio/mp4", 1, 128)
+            return YouTubeAudio("https://media.test/$videoId", "audio/mp4", 1)
         }
         override fun playbackLocation(videoId: String) = "http://127.0.0.1:9/$videoId"
         override suspend fun artwork(url: String) = ByteArray(0)
@@ -96,8 +96,8 @@ class YouTubeArtistPageUiTest {
                 onNodeWithContentDescription("Search your library").performTextInput("Taylor")
                 onNodeWithTag("search-youtube").performScrollTo().performClick()
                 pickFilter("youtube-kind:ARTISTS")
-                waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("Open artist: Taylor Swift").fetchSemanticsNodes().isNotEmpty() }
-                onNodeWithContentDescription("Open artist: Taylor Swift").performClick()
+                waitUntil(timeoutMillis = 5_000) { onAllNodes(hasClickLabel("Open artist: Taylor Swift")).fetchSemanticsNodes().isNotEmpty() }
+                onNode(hasClickLabel("Open artist: Taylor Swift")).performClick()
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Top songs").fetchSemanticsNodes().isNotEmpty() }
                 // An artist is no playlist, so it has nothing to save.
                 onAllNodesWithTag("youtube-follow").assertCountEquals(0)
@@ -150,10 +150,10 @@ class YouTubeArtistPageUiTest {
                 onNodeWithContentDescription("Search your library").performTextInput("Taylor")
                 onNodeWithTag("search-youtube").performScrollTo().performClick()
                 pickFilter("youtube-kind:ARTISTS")
-                waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("Open artist: Taylor Swift").fetchSemanticsNodes().isNotEmpty() }
+                waitUntil(timeoutMillis = 5_000) { onAllNodes(hasClickLabel("Open artist: Taylor Swift")).fetchSemanticsNodes().isNotEmpty() }
                 // The All tab may have searched artists too before Artists was picked, so only searches after this one count.
                 val artistSearches = youTube.searches.count { it == YouTubeSearchKind.ARTISTS }
-                onNodeWithContentDescription("Open artist: Taylor Swift").performClick()
+                onNode(hasClickLabel("Open artist: Taylor Swift")).performClick()
 
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Top songs").fetchSemanticsNodes().isNotEmpty() }
                 onNode(hasText("408m monthly audience") and hasAnyAncestor(hasTestTag("youtube-page-shelves"))).assertExists()
@@ -165,9 +165,9 @@ class YouTubeArtistPageUiTest {
                     shelves.performScrollToNode(hasText(title))
                     onNodeWithText(title).assertIsDisplayed()
                 }
-                shelves.performScrollToNode(hasContentDescription("Open artist: Shawn Mendes"))
-                shelves.performScrollToNode(hasContentDescription("Open album: The Life of a Showgirl: The Encore"))
-                onNodeWithContentDescription("Open album: The Life of a Showgirl: The Encore").performClick()
+                shelves.performScrollToNode(hasClickLabel("Open artist: Shawn Mendes"))
+                shelves.performScrollToNode(hasClickLabel("Open album: The Life of a Showgirl: The Encore"))
+                onNode(hasClickLabel("Open album: The Life of a Showgirl: The Encore")).performClick()
 
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("12 songs", substring = true).fetchSemanticsNodes().isNotEmpty() }
                 snapshot("youtube-album")
@@ -214,7 +214,7 @@ class YouTubeArtistPageUiTest {
                 // An album card's menu, which a right click or long press opens, queues its songs without opening the album.
                 // Past the albums, so the card is clear of the mini player.
                 shelves.performScrollToNode(hasText("Videos"))
-                onNodeWithContentDescription("Open album: The Life of a Showgirl: The Encore").performTouchInput { longClick() }
+                onNode(hasClickLabel("Open album: The Life of a Showgirl: The Encore")).performTouchInput { longClick() }
                 onNodeWithText("Play").assertIsDisplayed()
                 snapshot("youtube-card-options")
                 onNodeWithText("Add to queue").performClick()
@@ -233,16 +233,16 @@ class YouTubeArtistPageUiTest {
                 onAllNodesWithText("See all").fetchSemanticsNodes().single { kotlin.math.abs(it.boundsInRoot.center.y - albumsTop) < 40 }
                     .let { see -> onNode(hasText("See all") and SemanticsMatcher("at the Albums heading") { it.id == see.id }).performClick() }
                 waitUntil(timeoutMillis = 5_000) { youTube.browsed.last() == "MPADUCPC0L1d253x-KuMNwa05TpA" &&
-                    onAllNodesWithContentDescription("Open album: The Life of a Showgirl + Acoustic Collection").fetchSemanticsNodes().isNotEmpty() }
+                    onAllNodes(hasClickLabel("Open album: The Life of a Showgirl + Acoustic Collection")).fetchSemanticsNodes().isNotEmpty() }
                 snapshot("youtube-albums-grid")
                 val widths = listOf("The Life of a Showgirl: The Encore", "The Life of a Showgirl + Acoustic Collection").map {
-                    onNodeWithContentDescription("Open album: $it").fetchSemanticsNode().boundsInRoot.width
+                    onNode(hasClickLabel("Open album: $it")).fetchSemanticsNode().boundsInRoot.width
                 }
                 assertEquals(widths[0], widths[1])
                 assertTrue(widths[0] > 150f, "Grid cards are ${widths[0]}px wide")
                 onNodeWithContentDescription("Back").performClick()
                 // Only the grid lists the album itself.
-                waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("Open album: The Life of a Showgirl").fetchSemanticsNodes().isEmpty() }
+                waitUntil(timeoutMillis = 5_000) { onAllNodes(hasClickLabel("Open album: The Life of a Showgirl")).fetchSemanticsNodes().isEmpty() }
 
                 // Playing a long playlist loads its remaining pages first, so the queue holds more than the songs shown.
                 shelves.performScrollToNode(hasText("Top songs"))
@@ -274,22 +274,22 @@ class YouTubeArtistPageUiTest {
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("150 songs", substring = true).fetchSemanticsNodes().isEmpty() }
                 onNodeWithContentDescription("Back").performClick()
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("youtube-page").fetchSemanticsNodes().isEmpty() }
-                onNodeWithContentDescription("Open artist: Taylor Swift").assertIsDisplayed()
+                onNode(hasClickLabel("Open artist: Taylor Swift")).assertIsDisplayed()
                 assertEquals(listOf("UCPC0L1d253x-KuMNwa05TpA", "MPREb_L64BnYDQpHZ", "MPREb_L64BnYDQpHZ", "MPADUCPC0L1d253x-KuMNwa05TpA", "VLOLAK5uy_kRl6HdICkQpZF7zuHu_Yx-RDVHw-hboxo",
                     "VLOLAK5uy_kRl6HdICkQpZF7zuHu_Yx-RDVHw-hboxo"), youTube.browsed.toList())
                 assertEquals(artistSearches, youTube.searches.count { it == YouTubeSearchKind.ARTISTS })
 
                 // An album found by a search opens its page too.
                 pickFilter("youtube-kind:ALBUMS")
-                waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("Open album: The Life of a Showgirl").fetchSemanticsNodes().isNotEmpty() }
+                waitUntil(timeoutMillis = 5_000) { onAllNodes(hasClickLabel("Open album: The Life of a Showgirl")).fetchSemanticsNodes().isNotEmpty() }
                 snapshot("youtube-album-search")
-                onNodeWithContentDescription("Open album: The Life of a Showgirl").performClick()
+                onNode(hasClickLabel("Open album: The Life of a Showgirl")).performClick()
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("12 songs", substring = true).fetchSemanticsNodes().isNotEmpty() }
                 assertEquals("MPREb_p6BGcsuOpGt", youTube.browsed.last())
                 // The open page takes the keyboard, so Escape closes it and leaves the search open.
                 onNodeWithTag("youtube-page").assertIsFocused().performKeyInput { pressKey(Key.Escape) }
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("youtube-page").fetchSemanticsNodes().isEmpty() }
-                onNodeWithContentDescription("Open album: The Life of a Showgirl").assertIsDisplayed()
+                onNode(hasClickLabel("Open album: The Life of a Showgirl")).assertIsDisplayed()
             }
         } finally { runBlocking { controller.closeAndJoin() }; http.close(); store.close(); directory.toFile().deleteRecursively() }
     }

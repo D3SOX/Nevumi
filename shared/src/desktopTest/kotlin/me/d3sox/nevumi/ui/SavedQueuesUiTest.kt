@@ -156,7 +156,7 @@ class SavedQueuesUiTest {
                 fun SemanticsNodeInteraction.isRed() = captureToImage().toPixelMap().let { it[it.width / 2, it.height / 2] }.let { it.red > .8f && it.blue < .2f }
                 // The home card's cover is the square at its top.
                 openLibraryPage("Home")
-                waitUntil(timeoutMillis = 5_000) { onNodeWithContentDescription("Select saved queue: Evening").captureToImage().toPixelMap()
+                waitUntil(timeoutMillis = 5_000) { onNode(hasClickLabel("Select saved queue: Evening")).captureToImage().toPixelMap()
                     .let { it[it.width / 2, it.width / 2] }.let { it.red > .8f && it.blue < .2f } }
                 onNodeWithTag("mini-player").performClick()
                 onNodeWithContentDescription("Queue").performClick()

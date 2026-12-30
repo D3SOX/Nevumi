@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.soundcloud
 
+import me.d3sox.nevumi.app.orNull
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.HttpTimeoutConfig
@@ -88,7 +89,7 @@ data class ScGateTags(val title: String = "", val artist: String = "", val album
 }
 
 @Serializable
-data class SoundCloudTrack(val id: Long, val url: String, val title: String, val artist: String, val uploader: String = "",
+data class SoundCloudTrack(val id: Long, val url: String, val title: String, val artist: String,
     val artworkUrl: String? = null, val durationMs: Long = 0, val genre: String? = null, val source: SoundCloudSource = SoundCloudSource.NONE,
     val playback: SoundCloudPlayback = SoundCloudPlayback.NONE)
 
@@ -99,15 +100,15 @@ data class SoundCloudFeedItem(val track: SoundCloudTrack, val postedAt: Long? = 
 
 data class SoundCloudFeedPage(val items: List<SoundCloudFeedItem>, val nextCursor: String?)
 
-data class ScGateJobStart(val jobId: String, val started: Boolean, val needsGateLink: Boolean, val warning: String?)
+data class ScGateJobStart(val jobId: String, val needsGateLink: Boolean, val warning: String?)
 
 @Serializable
 data class BandcampChoice(val title: String, val url: String)
 
 /** [tags] are SoundCloud's, [fileTags] the ones a downloaded MP3 already has. */
-data class ScGateJobStatus(val stage: String, val message: String, val percent: Int, val downloadedBytes: Long? = null,
-    val totalBytes: Long? = null, val requiresAttention: Boolean = false, val bandcampTracks: List<BandcampChoice> = emptyList(),
-    val queuePosition: Int? = null, val libraryFilename: String? = null, val outputFilename: String? = null,
+data class ScGateJobStatus(val stage: String, val message: String, val percent: Int,
+    val requiresAttention: Boolean = false, val bandcampTracks: List<BandcampChoice> = emptyList(),
+    val libraryFilename: String? = null, val outputFilename: String? = null,
     val error: String? = null, val tags: ScGateTags? = null, val browserActive: Boolean = false, val fileTags: ScGateTags? = null,
     val hasCover: Boolean = false, val hasFileCover: Boolean = false, val losslessSource: Boolean? = null, val downloadFilename: String? = null,
     val browserMode: ScGateBrowser? = null, val fileSize: Long? = null)
@@ -196,8 +197,7 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
             browser?.let { put("browserMode", it.apiName) }
             if (reviewTags) put("reviewTags", true)
         })
-        return ScGateJobStart(requireNotNull(body.text("jobId")) { "sc-gate-dl did not return a job" }, body.boolean("started"),
-            body.boolean("needsGateUrl"), body.text("soundcloudDownloadWarning"))
+        return ScGateJobStart(requireNotNull(body.text("jobId")) { "sc-gate-dl did not return a job" }, body.boolean("needsGateUrl"), body.text("soundcloudDownloadWarning"))
     }
 
     suspend fun job(id: String): ScGateJobStatus = scGateRequest {
@@ -206,10 +206,10 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
         ScGateJobStatus(progress.text("stage").orEmpty(), progress.text("message").orEmpty(),
             // Download progress arrives as a fraction of a percent, such as 42.7.
             (progress["percent"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }?.roundToInt() ?: 0,
-            progress.long("downloadBytes"), progress.long("totalBytes"), progress.boolean("requiresAttention"),
+            progress.boolean("requiresAttention"),
             (progress["bandcampAlbumTracks"] as? JsonArray).orEmpty().map {
                 BandcampChoice(it.jsonObject.text("title").orEmpty(), it.jsonObject.text("url").orEmpty())
-            }, progress["queuePosition"]?.jsonPrimitive?.intOrNull, body.text("libraryFilename"), body.text("outputFilename"),
+            }, body.text("libraryFilename"), body.text("outputFilename"),
             body.text("error"), tags(body["defaultMetadata"]), progress.boolean("browserActive"), tags(body["existingMetadata"]),
             body.boolean("hasArtwork"), body.boolean("hasExistingArtwork"), (body["sourceIsLossless"] as? JsonPrimitive)?.booleanOrNull,
             body.text("downloadFilename"), ScGateBrowser.entries.firstOrNull { it.apiName == body.text("browserMode") }, body.long("fileSize"))
@@ -300,9 +300,7 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
             configure()
         }.execute { response ->
             if (response.status.value !in 200..299) {
-                val message = try { Json.parseToJsonElement(response.bodyAsText()).jsonObject.text("error") }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { null }
+                val message = orNull { Json.parseToJsonElement(response.bodyAsText()).jsonObject.text("error") }
                 throw ScGateException(message ?: "sc-gate-dl request failed: HTTP ${response.status.value}", response.status.value)
             }
             read(response)
@@ -313,7 +311,7 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
 private const val FEED_LOGIN = "feed"
 
 private fun track(result: JsonObject) = SoundCloudTrack(requireNotNull(result.long("id")), result.text("url").orEmpty(), result.text("title").orEmpty(),
-    result.text("artist").orEmpty(), result.text("uploader").orEmpty(), result.text("artworkUrl"),
+    result.text("artist").orEmpty(), result.text("artworkUrl"),
     result.long("durationMs") ?: 0, result.text("genre")?.takeIf { it.isNotBlank() },
     when (result.text("source")) { "download" -> SoundCloudSource.DOWNLOAD; "gate" -> SoundCloudSource.GATE; else -> SoundCloudSource.NONE },
     when (result.text("playback")) { "full" -> SoundCloudPlayback.FULL; "preview" -> SoundCloudPlayback.PREVIEW; else -> SoundCloudPlayback.NONE })

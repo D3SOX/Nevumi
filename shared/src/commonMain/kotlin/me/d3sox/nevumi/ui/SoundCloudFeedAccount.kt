@@ -10,16 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.soundcloud.ScGateFeedLogin
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_account
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_own_account
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_sign_in
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_sign_in_again
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_sign_in_failed
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_signed_in
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_signed_out
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_signing_in
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_signing_in_viewer
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** The sign-in of the listener's own account, which runs in a browser on sc-gate-dl's machine. */

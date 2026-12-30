@@ -114,7 +114,7 @@
     <string name="sources_remove_device_named">Remove %1$s</string>
     <string name="sources_songs_to_match">Songs to match</string>
     <string name="sources_all_shared_songs_matched">All shared songs matched</string>
-    <string name="sources_songs_need_your_copy">%1$s need your copy</string>
+    <string name="sources_songs_need_your_copy">Songs that need your copy: %1$d</string>
     <string name="sources_choose_folder_for_playlist">Choose folder: %1$s</string>
     <string name="sources_choose_folder_for_playlist_description">Choose folder for %1$s</string>
     <string name="sources_pair_another_device">Pair another device</string>
@@ -453,11 +453,6 @@
     <string name="sources_enter_valid_duration">Enter a valid duration</string>
     <string name="sources_search_text">Search text</string>
     <string name="sources_favorites_only">Favorites only</string>
-    <string name="sources_all_sources">All sources</string>
-    <string name="sources_device">Device</string>
-    <string name="sources_song_order">Song order</string>
-    <string name="sources_rating">Rating</string>
-    <string name="sources_last_played">Last played</string>
     <string name="sources_reverse">Reverse</string>
     <string name="sources_folder">Folder</string>
     <string name="sources_year_from">Year from</string>
@@ -497,7 +492,7 @@
     <!-- LibraryTabs -->
     <string name="sources_library_tabs_help">Use + and − to choose bottom navigation tabs. Drag to reorder within each section. Uncheck a tab to hide it entirely.</string>
     <string name="sources_bottom_navigation">Bottom navigation</string>
-    <string name="sources_tabs_shown">%1$d tabs shown. Available space depends on screen width and text size.</string>
+    <string name="sources_tabs_shown">Tabs shown: %1$d. Available space depends on screen width and text size.</string>
     <string name="sources_more_tabs_hint">Open these tabs from More in the bottom navigation.</string>
     <string name="sources_disabled_tabs_hint">Hidden from navigation. Check a tab to enable it.</string>
     <string name="sources_show_tab">Show %1$s</string>

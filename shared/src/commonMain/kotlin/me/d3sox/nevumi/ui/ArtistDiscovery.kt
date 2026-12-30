@@ -6,7 +6,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -15,15 +14,7 @@ import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.LibraryTab
 import me.d3sox.nevumi.library.artistSplitting
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.discovery_about
-import me.d3sox.nevumi.resources.discovery_not_in_library
-import me.d3sox.nevumi.resources.discovery_open_last_fm
-import me.d3sox.nevumi.resources.discovery_play_similar
-import me.d3sox.nevumi.resources.discovery_show_less
-import me.d3sox.nevumi.resources.discovery_show_more
-import me.d3sox.nevumi.resources.discovery_similar_artists
-import me.d3sox.nevumi.resources.discovery_top_songs
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** The artist splitting [settings] choose, kept while they stay the same. */
@@ -42,7 +33,7 @@ internal fun ArtistDiscovery(artist: String, tab: LibraryTab, state: AppState, c
         value = controller.discoveryController.artistInfo(artist)
     }
     val navigate = LocalLibraryNavigate.current
-    val browser = LocalUriHandler.current
+    val openLink = rememberLinkOpener(controller)
     var expanded by rememberSaveable(artist) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -63,7 +54,7 @@ internal fun ArtistDiscovery(artist: String, tab: LibraryTab, state: AppState, c
                         Text(stringResource(if (expanded) Res.string.discovery_show_less else Res.string.discovery_show_more))
                     }
                     info.lastFmUrl?.let { url ->
-                        TextButton({ runCatching { browser.openUri(url) } }) {
+                        TextButton({ openLink(url) }) {
                             Icon(AppIcon.OPEN_EXTERNAL.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.discovery_open_last_fm))
                         }
                     }

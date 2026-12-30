@@ -1,5 +1,7 @@
 package me.d3sox.nevumi.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,37 +34,7 @@ import me.d3sox.nevumi.downloads.DownloadProblem
 import me.d3sox.nevumi.soundcloud.ScGateBrowser
 import me.d3sox.nevumi.soundcloud.SoundCloudJobState
 import me.d3sox.nevumi.youtube.YouTubeJobState
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.downloads
-import me.d3sox.nevumi.resources.library_tab_playlists
-import me.d3sox.nevumi.resources.library_tab_songs
-import me.d3sox.nevumi.resources.library_track_options
-import me.d3sox.nevumi.resources.player_search_songs
-import me.d3sox.nevumi.resources.settings_soundcloud
-import me.d3sox.nevumi.resources.songs
-import me.d3sox.nevumi.resources.youtube
-import me.d3sox.nevumi.resources.sources_action_for_item
-import me.d3sox.nevumi.resources.sources_cancel_download
-import me.d3sox.nevumi.resources.sources_count_downloaded
-import me.d3sox.nevumi.resources.sources_download_progress
-import me.d3sox.nevumi.resources.sources_download_status_complete
-import me.d3sox.nevumi.resources.sources_download_status_downloading
-import me.d3sox.nevumi.resources.sources_download_status_failed
-import me.d3sox.nevumi.resources.sources_download_status_insufficient_space
-import me.d3sox.nevumi.resources.sources_download_status_paused
-import me.d3sox.nevumi.resources.sources_download_status_pending
-import me.d3sox.nevumi.resources.sources_downloads_empty
-import me.d3sox.nevumi.resources.sources_downloads_paused
-import me.d3sox.nevumi.resources.sources_pause_downloads
-import me.d3sox.nevumi.resources.sources_playlist_download_progress
-import me.d3sox.nevumi.resources.sources_progress_downloaded
-import me.d3sox.nevumi.resources.sources_remove_download
-import me.d3sox.nevumi.resources.sources_resume_downloads
-import me.d3sox.nevumi.resources.sources_retry_failed_downloads
-import me.d3sox.nevumi.resources.sources_show_in_songs
-import me.d3sox.nevumi.resources.sources_unavailable_song
-import me.d3sox.nevumi.resources.sources_waiting_for_network
-import me.d3sox.nevumi.resources.sources_waiting_for_unmetered_network
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -104,7 +76,7 @@ internal fun DownloadsScreen(state: AppState, controller: MusicController, focus
     val libraryIds = remember(state.tracks) { state.tracks.filter { it.inLibrary }.mapTo(HashSet()) { it.id } }
     // Unfinished songs come first so failures and progress are not buried under thousands of finished ones.
     val downloads = remember(state.downloads, metadata) {
-        state.downloads.values.sortedWith(compareBy({ it.status == DownloadStatus.COMPLETE }, { metadata[it.trackId]?.title }))
+        state.downloads.values.sortedWith(compareBy({ it.status == DownloadStatus.COMPLETE }, { metadata[it.trackId]?.title?.lowercase() }))
     }
     var query by rememberSaveable { mutableStateOf("") }
     val shownSongs = remember(downloads, metadata, query) {
@@ -154,7 +126,7 @@ internal fun DownloadsScreen(state: AppState, controller: MusicController, focus
             if (group == DownloadGroup.SONGS && (downloads.size > SONG_SEARCH_THRESHOLD || query.isNotEmpty()))
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.player_search_songs)) },
                     leadingIcon = { Icon(AppIcon.SEARCH.vector, null) }, singleLine = true)
-            LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = key(group) { rememberLazyListState() }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 when (group) {
                     DownloadGroup.PLAYLISTS -> items(playlists, key = { "playlist:${it.playlist.id}" }) { PlaylistDownloadItem(it) }
                     DownloadGroup.SOUNDCLOUD -> items(state.soundCloudJobs, key = { "soundcloud:${it.id}" }) { job ->

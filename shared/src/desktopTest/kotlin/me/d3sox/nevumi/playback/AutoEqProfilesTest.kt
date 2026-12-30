@@ -58,10 +58,10 @@ class AutoEqProfilesTest {
         })
         try {
             var profiles = AutoEqProfiles(store, http)
-            assertEquals(emptyList(), profiles.search("Fixture"))
+            assertEquals(emptyList(), profiles.catalog().matching("Fixture"))
             assertEquals(0, requests, "Opening the local catalog contacted a server")
             profiles.refreshCatalog()
-            val result = profiles.search("fixture anc").single()
+            val result = profiles.catalog().matching("fixture anc").single()
             val downloaded = profiles.download(result)
             assertEquals(3, downloaded.effects.bands.size)
             assertEquals(listOf(EqualizerKind.LOW_SHELF, EqualizerKind.PEAK, EqualizerKind.HIGH_SHELF), downloaded.effects.bands.map { it.kind })
@@ -73,7 +73,7 @@ class AutoEqProfilesTest {
             store.close()
             store = openMusicStore(database)
             profiles = AutoEqProfiles(store, http)
-            assertEquals(result, profiles.search("fixture anc").single())
+            assertEquals(result, profiles.catalog().matching("fixture anc").single())
             assertEquals(downloaded, profiles.saved().single())
             assertEquals(downloaded, profiles.download(result))
             assertEquals(2, requests, "Saved profile was fetched again")
@@ -94,7 +94,7 @@ class AutoEqProfilesTest {
             }
             assertEquals(emptyList(), profiles.saved())
             assertFailsWith<IllegalArgumentException> { profiles.refreshCatalog() }
-            assertEquals(emptyList(), profiles.search(""))
+            assertEquals(emptyList(), profiles.catalog().matching(""))
             Unit
         } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
     }

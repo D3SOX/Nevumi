@@ -220,7 +220,6 @@ private fun withQueueServer(block: suspend QueueServer.() -> Unit) = runBlocking
 private class SilentEngine : PlaybackEngine {
     private val mutableStatus = MutableStateFlow(PlaybackStatus())
     override val status = mutableStatus.asStateFlow()
-    override fun load(track: PlayableTrack, positionMs: Long, play: Boolean) = loadQueue(listOf(track), 0, positionMs, play)
     override fun loadQueue(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long, play: Boolean) {
         val track = tracks[startIndex]
         mutableStatus.value = PlaybackStatus(track.id, play, positionMs, 180_000, entryId = track.entryId, sourceId = track.sourceId,

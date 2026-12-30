@@ -257,7 +257,6 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
         .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
             .setExtras(Bundle().apply { putString("trackId", track.id); putString("sourceId", track.sourceId); putBoolean("live", track.live) }).build()).build()
 
-    override fun load(track: PlayableTrack, positionMs: Long, play: Boolean) = loadQueue(listOf(track), 0, positionMs, play)
     override fun loadQueue(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long, play: Boolean) {
         require(startIndex in tracks.indices)
         command {

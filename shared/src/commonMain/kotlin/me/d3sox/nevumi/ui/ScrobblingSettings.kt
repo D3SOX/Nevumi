@@ -21,58 +21,7 @@ import me.d3sox.nevumi.history.ScrobblingProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.settings_section_accounts
-import me.d3sox.nevumi.resources.settings_section_scrobbling
-import me.d3sox.nevumi.resources.sources_not_connected
-import me.d3sox.nevumi.resources.sources_connect_another_account
-import me.d3sox.nevumi.resources.sources_scrobble_after_description
-import me.d3sox.nevumi.resources.sources_scrobble_or_after_description
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.connect_last_fm
-import me.d3sox.nevumi.resources.connect_listenbrainz
-import me.d3sox.nevumi.resources.music_server
-import me.d3sox.nevumi.resources.off
-import me.d3sox.nevumi.resources.retry
-import me.d3sox.nevumi.resources.sources_application_api_key
-import me.d3sox.nevumi.resources.sources_application_shared_secret
-import me.d3sox.nevumi.resources.sources_cancel_sign_in
-import me.d3sox.nevumi.resources.sources_complete_lastfm_sign_in_failed
-import me.d3sox.nevumi.resources.sources_complete_sign_in
-import me.d3sox.nevumi.resources.sources_connect
-import me.d3sox.nevumi.resources.sources_connect_listenbrainz_failed
-import me.d3sox.nevumi.resources.sources_connected_as
-import me.d3sox.nevumi.resources.sources_discard_listen
-import me.d3sox.nevumi.resources.sources_disconnect
-import me.d3sox.nevumi.resources.sources_disconnect_history
-import me.d3sox.nevumi.resources.sources_disconnect_scrobbling_description
-import me.d3sox.nevumi.resources.sources_disconnect_service
-import me.d3sox.nevumi.resources.sources_disconnect_service_question
-import me.d3sox.nevumi.resources.sources_get_api_credentials
-import me.d3sox.nevumi.resources.sources_lastfm_authorize_hint
-import me.d3sox.nevumi.resources.sources_lastfm_callback_hint
-import me.d3sox.nevumi.resources.sources_lastfm_credentials_intro
-import me.d3sox.nevumi.resources.sources_lastfm_pro_hint
-import me.d3sox.nevumi.resources.sources_listenbrainz_token_intro
-import me.d3sox.nevumi.resources.sources_open_authorization_failed
-import me.d3sox.nevumi.resources.sources_open_lastfm_authorization
-import me.d3sox.nevumi.resources.sources_pending_listens
-import me.d3sox.nevumi.resources.sources_retry_listen
-import me.d3sox.nevumi.resources.sources_retry_unconfirmed_listen_description
-import me.d3sox.nevumi.resources.sources_retry_unconfirmed_listen_question
-import me.d3sox.nevumi.resources.sources_scrobble_server_forward_hint
-import me.d3sox.nevumi.resources.sources_scrobble_state_authorization
-import me.d3sox.nevumi.resources.sources_scrobble_state_in_flight
-import me.d3sox.nevumi.resources.sources_scrobble_state_rejected
-import me.d3sox.nevumi.resources.sources_scrobble_state_uncertain
-import me.d3sox.nevumi.resources.sources_scrobble_state_waiting
-import me.d3sox.nevumi.resources.sources_scrobble_threshold_hint
-import me.d3sox.nevumi.resources.sources_scrobbling_intro
-import me.d3sox.nevumi.resources.sources_send_listens_to
-import me.d3sox.nevumi.resources.sources_service_address
-import me.d3sox.nevumi.resources.sources_start_lastfm_sign_in_failed
-import me.d3sox.nevumi.resources.sources_start_sign_in
-import me.d3sox.nevumi.resources.sources_user_token
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 internal fun ScrobblingService.label() = when (this) {
@@ -237,13 +186,14 @@ internal fun ConnectLastFm(controller: MusicController, dismiss: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val browser = LocalUriHandler.current
+    val openLink = rememberLinkOpener(controller)
     val startSignInFailed = stringResource(Res.string.sources_start_lastfm_sign_in_failed)
     SettingsScreen(onDismissRequest = { if (!connecting) dismiss() }, title = { Text(stringResource(Res.string.connect_last_fm)) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(Res.string.sources_lastfm_credentials_intro))
             SettingsNote(stringResource(Res.string.sources_lastfm_callback_hint))
             SettingsNote(stringResource(Res.string.sources_lastfm_pro_hint))
-            ActionButton(stringResource(Res.string.sources_get_api_credentials), AppIcon.OPEN_EXTERNAL, style = ActionStyle.OUTLINED) { browser.openUri("https://www.last.fm/api/account/create") }
+            ActionButton(stringResource(Res.string.sources_get_api_credentials), AppIcon.OPEN_EXTERNAL, style = ActionStyle.OUTLINED) { openLink("https://www.last.fm/api/account/create") }
             OutlinedTextField(apiKey, { apiKey = it }, modifier = Modifier.fillMaxWidth(), enabled = !connecting, label = { Text(stringResource(Res.string.sources_application_api_key)) }, leadingIcon = { Icon(AppIcon.KEY.vector, null) }, singleLine = true)
             OutlinedTextField(sharedSecret, { sharedSecret = it }, modifier = Modifier.fillMaxWidth(), enabled = !connecting, label = { Text(stringResource(Res.string.sources_application_shared_secret)) }, leadingIcon = { Icon(AppIcon.LOCK.vector, null) },
                 visualTransformation = PasswordVisualTransformation(), singleLine = true)

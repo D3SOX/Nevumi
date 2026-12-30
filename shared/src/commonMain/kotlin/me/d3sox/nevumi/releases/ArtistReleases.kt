@@ -62,8 +62,7 @@ internal fun releaseDate(epochMillis: Long): String = Instant.fromEpochMilliseco
  * Looks up artists and their release groups on MusicBrainz and their covers on the Cover Art Archive. Requests are spaced
  * by [spacingMs], as MusicBrainz asks clients to send at most one per second.
  */
-class MusicBrainzClient(private val http: HttpClient, version: String, private val baseUrl: String = "https://musicbrainz.org/ws/2",
-    private val coverArtUrl: String = "https://coverartarchive.org", private val spacingMs: Long = 1_100) {
+class MusicBrainzClient(private val http: HttpClient, version: String, private val spacingMs: Long = 1_100) {
     private val userAgent = "Nevumi/$version (https://github.com/D3SOX/Nevumi)"
     private val pacing = Mutex()
     private var lastRequest: TimeMark? = null
@@ -138,7 +137,7 @@ class MusicBrainzClient(private val http: HttpClient, version: String, private v
 
     /** The release group's front cover, or null when it has none. */
     suspend fun artwork(releaseGroupId: String): ByteArray? {
-        return http.prepareGet("${coverArtUrl.trimEnd('/')}/release-group/$releaseGroupId/front-250") { header(HttpHeaders.UserAgent, userAgent) }
+        return http.prepareGet("https://coverartarchive.org/release-group/$releaseGroupId/front-250") { header(HttpHeaders.UserAgent, userAgent) }
             .execute { response ->
                 if (response.status == HttpStatusCode.NotFound) return@execute null
                 check(response.status.isSuccess()) { "Cover Art Archive request failed: HTTP ${response.status.value}" }
@@ -153,7 +152,7 @@ class MusicBrainzClient(private val http: HttpClient, version: String, private v
     private suspend fun requestOrNull(entity: String, parameters: Map<String, String>): JsonObject? = pacing.withLock {
         lastRequest?.let { delay(spacingMs - it.elapsedNow().inWholeMilliseconds) }
         try {
-            val response = http.get("${baseUrl.trimEnd('/')}/$entity") {
+            val response = http.get("https://musicbrainz.org/ws/2/$entity") {
                 header(HttpHeaders.UserAgent, userAgent)
                 parameters.forEach { (key, value) -> parameter(key, value) }
                 parameter("fmt", "json")

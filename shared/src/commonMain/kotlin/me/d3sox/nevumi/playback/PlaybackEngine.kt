@@ -59,7 +59,7 @@ interface PlaybackEngine : AutoCloseable {
     /** How hard the beat of the song hits right now, from 0 to 1, separate from library and transport updates. */
     val audioLevel: StateFlow<Float> get() = silentAudioLevel
     fun setAudioLevelEnabled(enabled: Boolean) {}
-    fun load(track: PlayableTrack, positionMs: Long = 0, play: Boolean = true)
+    fun load(track: PlayableTrack, positionMs: Long = 0, play: Boolean = true) = loadQueue(listOf(track), 0, positionMs, play)
     fun loadQueue(tracks: List<PlayableTrack>, startIndex: Int = 0, positionMs: Long = 0, play: Boolean = true)
     fun updateQueue(tracks: List<PlayableTrack>)
     fun play()

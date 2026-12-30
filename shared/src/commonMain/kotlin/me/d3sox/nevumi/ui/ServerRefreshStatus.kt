@@ -12,35 +12,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import me.d3sox.nevumi.navidrome.ServerRefreshProgress
 import me.d3sox.nevumi.navidrome.ServerRefreshStage
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.playlists
-import me.d3sox.nevumi.resources.songs
-import me.d3sox.nevumi.resources.sources_cancel_refresh
-import me.d3sox.nevumi.resources.sources_covers
-import me.d3sox.nevumi.resources.sources_dismiss
-import me.d3sox.nevumi.resources.sources_files
-import me.d3sox.nevumi.resources.sources_library_refresh_progress
-import me.d3sox.nevumi.resources.sources_refresh_cancelled_description
-import me.d3sox.nevumi.resources.sources_refresh_checked
-import me.d3sox.nevumi.resources.sources_refresh_checked_downloaded
-import me.d3sox.nevumi.resources.sources_refresh_received
-import me.d3sox.nevumi.resources.sources_refresh_saved
-import me.d3sox.nevumi.resources.sources_refresh_skipped
-import me.d3sox.nevumi.resources.sources_refresh_skipped_both
-import me.d3sox.nevumi.resources.sources_refresh_slow
-import me.d3sox.nevumi.resources.sources_refresh_stage_artwork
-import me.d3sox.nevumi.resources.sources_refresh_stage_cancelled
-import me.d3sox.nevumi.resources.sources_refresh_stage_complete
-import me.d3sox.nevumi.resources.sources_refresh_stage_connecting
-import me.d3sox.nevumi.resources.sources_refresh_stage_failed
-import me.d3sox.nevumi.resources.sources_refresh_stage_files
-import me.d3sox.nevumi.resources.sources_refresh_stage_importing
-import me.d3sox.nevumi.resources.sources_refresh_stage_matching
-import me.d3sox.nevumi.resources.sources_refresh_stage_playlists
-import me.d3sox.nevumi.resources.sources_refresh_stage_scanning
-import me.d3sox.nevumi.resources.sources_refresh_stage_songs
-import me.d3sox.nevumi.resources.sources_refresh_stage_waiting
-import me.d3sox.nevumi.resources.sources_refresh_updated
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable

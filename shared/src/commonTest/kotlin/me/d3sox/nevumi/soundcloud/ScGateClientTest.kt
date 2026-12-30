@@ -43,7 +43,7 @@ class ScGateClientTest {
             val page = ScGateClient(http, "http://homelan:3000/", "http://relay.test/prefix").search(" night drive ", offset = 20)
             assertEquals(40, page.nextOffset)
             assertEquals(listOf(SoundCloudSource.GATE, SoundCloudSource.DOWNLOAD, SoundCloudSource.NONE), page.results.map { it.source })
-            assertEquals(SoundCloudTrack(7, "https://soundcloud.com/a/night", "Night Drive", "Artist A", "a", null, 201_000, "House", SoundCloudSource.GATE),
+            assertEquals(SoundCloudTrack(7, "https://soundcloud.com/a/night", "Night Drive", "Artist A", null, 201_000, "House", SoundCloudSource.GATE),
                 page.results.first())
             assertEquals(null, page.results[1].genre)
         } finally { http.close() }
@@ -97,7 +97,7 @@ class ScGateClientTest {
         })
         try {
             val created = ScGateClient(http, "http://homelan:3000").createJob("https://soundcloud.com/a/night", ScGateFormat.FLAC, ScGateDestination.LIBRARY)
-            assertEquals(ScGateJobStart("job-1", started = false, needsGateLink = true, warning = null), created)
+            assertEquals(ScGateJobStart("job-1", needsGateLink = true, warning = null), created)
         } finally { http.close() }
     }
 
@@ -164,7 +164,7 @@ class ScGateClientTest {
         try {
             val created = ScGateClient(http, "http://homelan:3000").createJob("https://soundcloud.com/a/night", ScGateFormat.MP3_320,
                 ScGateDestination.LIBRARY, ScGateBrowser.HEADED, reviewTags = true)
-            assertTrue(created.started)
+            assertEquals("job-1", created.jobId)
         } finally { http.close() }
     }
 

@@ -1,5 +1,7 @@
 package me.d3sox.nevumi.ui
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import me.d3sox.nevumi.app.MusicController
 import kotlin.test.assertTrue
@@ -53,3 +55,6 @@ internal fun ComposeUiTest.pickFilter(tag: String) {
     if (onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) onNodeWithTag("search-filters-more").performClick()
     onNodeWithTag(tag).performClick()
 }
+
+/** Finds a row by what it says a tap does, such as "Open album: Name". */
+internal fun hasClickLabel(label: String) = SemanticsMatcher("Click label = '$label'") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }

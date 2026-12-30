@@ -11,7 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -129,7 +128,7 @@ internal fun RadioPage(state: AppState, media: ServerMedia, controller: MusicCon
     var adding by remember(media.serverId) { mutableStateOf(false) }
     var deleting by remember(media.serverId) { mutableStateOf<RadioStation?>(null) }
     val playing = playingSource(controller, SourceKind.RADIO)
-    val browser = LocalUriHandler.current
+    val openLink = rememberLinkOpener(controller)
     SettingsScreen(back, title = { Text(stringResource(Res.string.radio_title)) }, actions = {
         if (media.roles.admin) AppIconButton(AppIcon.PLUS, stringResource(Res.string.radio_add_station)) { adding = true }
         AppIconButton(AppIcon.REFRESH, stringResource(Res.string.radio_refresh), enabled = !media.loading) { radio.refresh() }
@@ -156,7 +155,7 @@ internal fun RadioPage(state: AppState, media: ServerMedia, controller: MusicCon
                             DropdownMenu(menu, { menu = false }) {
                                 if (station.homepageUrl.isNotBlank()) AppMenuItem(text = { Text(stringResource(Res.string.radio_open_homepage)) },
                                     leadingIcon = { Icon(AppIcon.OPEN_EXTERNAL.vector, null) },
-                                    onClick = { menu = false; runCatching { browser.openUri(station.homepageUrl) } })
+                                    onClick = { menu = false; openLink(station.homepageUrl) })
                                 if (media.roles.admin) {
                                     AppMenuItem(text = { Text(stringResource(Res.string.radio_edit_station)) }, leadingIcon = { Icon(AppIcon.EDIT.vector, null) },
                                         onClick = { menu = false; editing = station })

@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import org.jetbrains.compose.resources.pluralStringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,75 +25,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.queue.*
 import me.d3sox.nevumi.settings.QueueRecoveryMode
 import org.jetbrains.compose.resources.stringResource
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.export_queue
-import me.d3sox.nevumi.resources.name
-import me.d3sox.nevumi.resources.player_capture
-import me.d3sox.nevumi.resources.player_capture_automatically
-import me.d3sox.nevumi.resources.player_capture_automatically_text
-import me.d3sox.nevumi.resources.player_convert_to_live_queue
-import me.d3sox.nevumi.resources.player_convert_to_snapshot
-import me.d3sox.nevumi.resources.player_duplicate
-import me.d3sox.nevumi.resources.player_duplicate_queue
-import me.d3sox.nevumi.resources.player_every
-import me.d3sox.nevumi.resources.player_export
-import me.d3sox.nevumi.resources.player_fixed_snapshot
-import me.d3sox.nevumi.resources.player_keep_as_snapshot
-import me.d3sox.nevumi.resources.player_live_queue
-import me.d3sox.nevumi.resources.player_live_queue_detail
-import me.d3sox.nevumi.resources.player_live_queues
-import me.d3sox.nevumi.resources.player_live_queues_description
-import me.d3sox.nevumi.resources.player_live_queues_empty
-import me.d3sox.nevumi.resources.player_load_queue
-import me.d3sox.nevumi.resources.player_minutes
-import me.d3sox.nevumi.resources.player_no_current_song
-import me.d3sox.nevumi.resources.player_now_playing
-import me.d3sox.nevumi.resources.player_overwrite
-import me.d3sox.nevumi.resources.player_overwrite_live_text
-import me.d3sox.nevumi.resources.player_overwrite_saved_queue
-import me.d3sox.nevumi.resources.player_overwrite_snapshot_text
-import me.d3sox.nevumi.resources.player_overwrite_title
-import me.d3sox.nevumi.resources.player_overwrite_with_current_queue
-import me.d3sox.nevumi.resources.player_playing_from_context
-import me.d3sox.nevumi.resources.player_previously_played
-import me.d3sox.nevumi.resources.player_queue_copy_name
-import me.d3sox.nevumi.resources.player_queue_name
-import me.d3sox.nevumi.resources.player_recovery
-import me.d3sox.nevumi.resources.player_recovery_capture_text
-import me.d3sox.nevumi.resources.player_recovery_description
-import me.d3sox.nevumi.resources.player_recovery_empty
-import me.d3sox.nevumi.resources.player_recovery_off_summary
-import me.d3sox.nevumi.resources.player_recovery_on_summary
-import me.d3sox.nevumi.resources.player_recovery_privacy_text
-import me.d3sox.nevumi.resources.player_recovery_settings
-import me.d3sox.nevumi.resources.player_recovery_snapshots
-import me.d3sox.nevumi.resources.player_remove_saved_queue
-import me.d3sox.nevumi.resources.player_rename_queue
-import me.d3sox.nevumi.resources.player_restore_snapshot
-import me.d3sox.nevumi.resources.player_save_as
-import me.d3sox.nevumi.resources.player_save_current_queue
-import me.d3sox.nevumi.resources.player_save_live_queue_description
-import me.d3sox.nevumi.resources.player_save_queue
-import me.d3sox.nevumi.resources.player_save_snapshot_description
-import me.d3sox.nevumi.resources.player_saved_queue_options
-import me.d3sox.nevumi.resources.player_select_queue
-import me.d3sox.nevumi.resources.player_selected
-import me.d3sox.nevumi.resources.player_snapshot_detail
-import me.d3sox.nevumi.resources.player_snapshot_song
-import me.d3sox.nevumi.resources.player_snapshots
-import me.d3sox.nevumi.resources.player_snapshots_description
-import me.d3sox.nevumi.resources.player_snapshots_empty
-import me.d3sox.nevumi.resources.player_song_not_in_library
-import me.d3sox.nevumi.resources.player_unavailable_on_device
-import me.d3sox.nevumi.resources.queue_export_up_next
-import me.d3sox.nevumi.resources.player_use_temporary_queue
-import me.d3sox.nevumi.resources.remove
-import me.d3sox.nevumi.resources.rename
-import me.d3sox.nevumi.resources.save
-import me.d3sox.nevumi.resources.saved_queues
-import me.d3sox.nevumi.resources.songs
-import me.d3sox.nevumi.resources.unknown_artist
+import me.d3sox.nevumi.resources.*
 
 @Composable
 internal fun SavedQueueKind.label() = stringResource(when (this) {
@@ -299,15 +232,16 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
             edit = null
         }) { Text(stringResource(if (request.duplicate) Res.string.player_duplicate else Res.string.save)) } }, dismissButton = { TextButton(onClick = { edit = null }) { Text(stringResource(Res.string.cancel)) } })
     }
-    overwrite?.let { saved ->
-        AlertDialog(onDismissRequest = { overwrite = null }, title = { Text(stringResource(Res.string.player_overwrite_title, saved.name)) },
-            text = { Text(stringResource(if (saved.kind == SavedQueueKind.LIVE) Res.string.player_overwrite_live_text
-                else Res.string.player_overwrite_snapshot_text)) },
-            confirmButton = { TextButton(onClick = { controller.overwriteSavedQueue(saved.id); overwrite = null }) { Text(stringResource(Res.string.player_overwrite)) } },
-            dismissButton = { TextButton(onClick = { overwrite = null }) { Text(stringResource(Res.string.cancel)) } })
-    }
+    overwrite?.let { OverwriteQueueDialog(it, controller) { overwrite = null } }
     exporting?.let { QueueExportDialog(it.snapshot, it.name, controller) { exporting = null } }
 }
+
+@Composable
+internal fun OverwriteQueueDialog(saved: SavedQueue, controller: MusicController, dismiss: () -> Unit) =
+    AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.player_overwrite_title, saved.name)) },
+        text = { Text(stringResource(if (saved.kind == SavedQueueKind.LIVE) Res.string.player_overwrite_live_text else Res.string.player_overwrite_snapshot_text)) },
+        confirmButton = { TextButton(onClick = { controller.overwriteSavedQueue(saved.id); dismiss() }) { Text(stringResource(Res.string.player_overwrite)) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })
 
 @Composable
 private fun QueueRecoverySettings(state: AppState, controller: MusicController, dismiss: () -> Unit) {
@@ -322,7 +256,7 @@ private fun QueueRecoverySettings(state: AppState, controller: MusicController, 
                 enabled = settings.queueRecoveryEnabled) { mode -> controller.updatePreferences { it.copy(queueRecoveryMode = mode) } }
             SettingChoice(stringResource(Res.string.player_every), settings.queueRecoveryIntervalMinutes,
                 // A restored backup can hold any interval from 1 to 60 minutes, not only these presets.
-                (listOf(1, 5, 10, 15, 30, 60) + settings.queueRecoveryIntervalMinutes).distinct().sorted().map { it to stringResource(Res.string.player_minutes, it) },
+                (listOf(1, 5, 10, 15, 30, 60) + settings.queueRecoveryIntervalMinutes).distinct().sorted().map { it to pluralStringResource(Res.plurals.recap_minutes, it, it) },
                 enabled = settings.queueRecoveryEnabled && settings.queueRecoveryMode == QueueRecoveryMode.TIMER) { minutes ->
                 controller.updatePreferences { it.copy(queueRecoveryIntervalMinutes = minutes) }
             }

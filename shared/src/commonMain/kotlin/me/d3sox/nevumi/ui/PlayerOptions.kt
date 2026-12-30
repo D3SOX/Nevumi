@@ -8,30 +8,27 @@ import androidx.compose.ui.semantics.*
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.playback.RepeatMode
 import me.d3sox.nevumi.queue.QueueSnapshot
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.off
-import me.d3sox.nevumi.resources.player_plays_remaining
-import me.d3sox.nevumi.resources.player_repeat
-import me.d3sox.nevumi.resources.player_repeat_count
-import me.d3sox.nevumi.resources.player_repeat_song
-import me.d3sox.nevumi.resources.queue
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.pluralStringResource
 
 @Composable
 internal fun PlayerRepeatControl(queue: QueueSnapshot, controller: MusicController, onRepeatCount: () -> Unit, modifier: Modifier = Modifier) {
+    val modes = listOf(RepeatMode.OFF to stringResource(Res.string.off), RepeatMode.ONE to stringResource(Res.string.player_repeat_song),
+        RepeatMode.ALL to stringResource(Res.string.queue))
+    val current = modes.first { it.first == queue.repeatMode }.second
     var menu by remember { mutableStateOf(false) }
     androidx.compose.foundation.layout.Box {
         val active = queue.repeatMode != RepeatMode.OFF
         FilledIconButton(onClick = { menu = true }, modifier = modifier.semantics {
-            selected = active; stateDescription = queue.repeatMode.name
+            selected = active; stateDescription = current
         }, colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
             contentColor = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)) {
             Icon((if (queue.repeatMode == RepeatMode.ONE) AppIcon.REPEAT_ONE else AppIcon.REPEAT).vector, stringResource(Res.string.player_repeat))
         }
         DropdownMenu(menu, { menu = false }) {
-            listOf(RepeatMode.OFF to stringResource(Res.string.off), RepeatMode.ONE to stringResource(Res.string.player_repeat_song), RepeatMode.ALL to stringResource(Res.string.queue)).forEach { (mode, name) ->
+            modes.forEach { (mode, name) ->
                 AppMenuItem(text = { Text(name) }, leadingIcon = { Icon(when (mode) {
                     RepeatMode.OFF -> AppIcon.CLOSE; RepeatMode.ONE -> AppIcon.REPEAT_ONE; RepeatMode.ALL -> AppIcon.REPEAT
                 }.vector, null) }, trailingIcon = { if (mode == queue.repeatMode) Icon(AppIcon.CHECK.vector, null) },

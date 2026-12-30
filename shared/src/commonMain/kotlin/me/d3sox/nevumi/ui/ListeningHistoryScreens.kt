@@ -16,33 +16,7 @@ import me.d3sox.nevumi.history.*
 import me.d3sox.nevumi.library.Track
 import kotlin.time.Clock
 import kotlinx.coroutines.delay
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.albums
-import me.d3sox.nevumi.resources.artists
-import me.d3sox.nevumi.resources.genres
-import me.d3sox.nevumi.resources.most_played
-import me.d3sox.nevumi.resources.plays
-import me.d3sox.nevumi.resources.songs
-import me.d3sox.nevumi.resources.library_unknown_album
-import me.d3sox.nevumi.resources.library_unknown_genre
-import me.d3sox.nevumi.resources.sources_recommendation_artist
-import me.d3sox.nevumi.resources.sources_recommendation_genre
-import me.d3sox.nevumi.resources.unknown_artist
-import me.d3sox.nevumi.resources.sources_history_empty
-import me.d3sox.nevumi.resources.sources_history_entry_partial
-import me.d3sox.nevumi.resources.sources_history_entry_played
-import me.d3sox.nevumi.resources.sources_listening_statistics
-import me.d3sox.nevumi.resources.sources_listening_time
-import me.d3sox.nevumi.resources.sources_period_all_time
-import me.d3sox.nevumi.resources.sources_period_last_30_days
-import me.d3sox.nevumi.resources.sources_period_last_365_days
-import me.d3sox.nevumi.resources.sources_period_last_7_days
-import me.d3sox.nevumi.resources.sources_recommendations_empty
-import me.d3sox.nevumi.resources.sources_recommendations_intro
-import me.d3sox.nevumi.resources.sources_statistics_empty
-import me.d3sox.nevumi.resources.sources_statistics_genres_hint
-import me.d3sox.nevumi.resources.sources_statistics_period
-import me.d3sox.nevumi.resources.statistics_grouping
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -63,8 +37,8 @@ internal fun ListeningHistoryScreen(state: AppState, controller: MusicController
 
 @Composable
 internal fun ListeningStatisticsScreen(state: AppState, controller: MusicController, tracks: List<Track>, backEnabled: Boolean = true) {
-    var period by remember { mutableStateOf(ListeningPeriod.ALL_TIME) }
-    var grouping by remember { mutableStateOf("Songs") }
+    var period by rememberSaveable { mutableStateOf(ListeningPeriod.ALL_TIME) }
+    var grouping by rememberSaveable { mutableStateOf("Songs") }
     var selected by rememberSaveable(period, grouping) { mutableStateOf<String?>(null) }
     OnLibraryTabReselected { selected = null }
     val now = rememberLibraryTime()

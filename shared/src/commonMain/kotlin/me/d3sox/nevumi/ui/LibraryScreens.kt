@@ -46,36 +46,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import me.d3sox.nevumi.history.listeningStatistics
 import me.d3sox.nevumi.history.ListeningStatistics
-import me.d3sox.nevumi.resources.nevumi_logo
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.album
-import me.d3sox.nevumi.resources.artist
-import me.d3sox.nevumi.resources.ascending
-import me.d3sox.nevumi.resources.back
-import me.d3sox.nevumi.resources.descending
-import me.d3sox.nevumi.resources.library_filters
-import me.d3sox.nevumi.resources.library_last_played
-import me.d3sox.nevumi.resources.library_nevumi_logo
-import me.d3sox.nevumi.resources.library_no_songs_yet
-import me.d3sox.nevumi.resources.library_rating
-import me.d3sox.nevumi.resources.library_scroll_library
-import me.d3sox.nevumi.resources.library_song_order
-import me.d3sox.nevumi.resources.library_sort_state
-import me.d3sox.nevumi.resources.library_unknown_album
-import me.d3sox.nevumi.resources.library_unknown_album_artist
-import me.d3sox.nevumi.resources.library_unknown_folder
-import me.d3sox.nevumi.resources.library_unknown_genre
-import me.d3sox.nevumi.resources.most_played
-import me.d3sox.nevumi.resources.music_sources
-import me.d3sox.nevumi.resources.recently_added
-import me.d3sox.nevumi.resources.search
-import me.d3sox.nevumi.resources.settings
-import me.d3sox.nevumi.resources.songs
-import me.d3sox.nevumi.resources.songs_of_total
 import org.jetbrains.compose.resources.pluralStringResource
-import me.d3sox.nevumi.resources.title
-import me.d3sox.nevumi.resources.unknown_artist
 
 @Composable
 internal fun LibraryScreens(state: AppState, controller: MusicController, modifier: Modifier = Modifier,
@@ -150,9 +123,8 @@ internal fun LibraryScreens(state: AppState, controller: MusicController, modifi
     val (tracks, unfilteredTracks, favoriteTracks, listenedTracks) = rememberDerived(null, trackChoices,
         listOf(state.tracks, playlisted, rankedStatistics, filterTime)) {
         val folders = state.preferences.localFolderRules()
-        fun localAllowed(track: Track) = folders.allows(track)
-        val unfiltered = state.tracks.filter { track -> track.inLibrary && (localAllowed(track) || track.sources.any { it.kind != SourceKind.LOCAL && !it.kind.external }) }
-        val visible = if (sources == SourceKind.LOCAL) unfiltered.filter(::localAllowed) else unfiltered
+        val unfiltered = state.tracks.filter { it.inLibrary && folders.lists(it) }
+        val visible = unfiltered.filter { folders.lists(it, sources) }
         val streamed = state.tracks.filterNot { it.inLibrary }
         val query = state.preferences.libraryFilter.copy(sort = order, descending = reversed, sourceKind = sources)
         val shown = filterTracks(visible, query, statistics, now, playlisted)
@@ -241,12 +213,10 @@ internal fun LibraryScreens(state: AppState, controller: MusicController, modifi
             val direction = stringResource(if (descending) Res.string.descending else Res.string.ascending)
             if (sortable) Box {
                 SortIconButton(order.icon(), stringResource(Res.string.library_song_order),
-                    stringResource(Res.string.library_sort_state, order.name, direction)) { sortMenu = true }
+                    stringResource(Res.string.library_sort_state, order.label(), direction)) { sortMenu = true }
                 DropdownMenu(sortMenu, { sortMenu = false }) {
-                    listOf(LibrarySort.TITLE to Res.string.title, LibrarySort.ARTIST to Res.string.artist, LibrarySort.ALBUM to Res.string.album,
-                        LibrarySort.RECENT to Res.string.recently_added, LibrarySort.RATING to Res.string.library_rating,
-                        LibrarySort.PLAY_COUNT to Res.string.most_played, LibrarySort.LAST_PLAYED to Res.string.library_last_played).forEach { (value, name) ->
-                        AppMenuItem(modifier = Modifier.semantics { selected = value == order }, text = { Text(stringResource(name)) },
+                    LibrarySort.entries.forEach { value ->
+                        AppMenuItem(modifier = Modifier.semantics { selected = value == order }, text = { Text(value.label()) },
                             leadingIcon = { Icon(value.icon().vector, null) },
                             trailingIcon = { if (value == order) Icon(AppIcon.CHECK.vector, null) },
                             onClick = { controller.updatePreferences { it.copy(songSort = value) }; sortMenu = false })

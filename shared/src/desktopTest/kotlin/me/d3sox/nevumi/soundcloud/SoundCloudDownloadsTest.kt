@@ -43,7 +43,7 @@ import kotlin.test.assertTrue
 
 class SoundCloudDownloadsTest {
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
-    private val track = SoundCloudTrack(7, "https://soundcloud.com/artist/night-drive", "Night Drive", "Artist", "artist",
+    private val track = SoundCloudTrack(7, "https://soundcloud.com/artist/night-drive", "Night Drive", "Artist",
         durationMs = 201_000, source = SoundCloudSource.GATE)
     private val audio = Files.readAllBytes(Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.mp3"))
 

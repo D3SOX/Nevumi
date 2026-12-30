@@ -13,6 +13,10 @@ data class LocalFolderRules(val included: List<String> = emptyList(), val exclud
         track.sources.firstOrNull { it.kind == SourceKind.LOCAL }?.filePath?.substringBeforeLast('/')) &&
         (track.sources.none { it.kind == SourceKind.LOCAL } || track.metadata.durationMs <= 0 || track.metadata.durationMs >= minimumDurationMs)
 
+    /** Whether the library lists [track] while it shows [source]: these rules allow its file, or it has a copy elsewhere, such as on the server. */
+    fun lists(track: Track, source: SourceKind? = null): Boolean = allows(track) ||
+        source != SourceKind.LOCAL && track.sources.any { it.kind != SourceKind.LOCAL && !it.kind.external }
+
     fun allows(folder: String, alternative: String? = null): Boolean {
         val folders = listOfNotNull(folder, alternative)
         fun contains(rule: String): Boolean = folders.any { covers(rule, it) }

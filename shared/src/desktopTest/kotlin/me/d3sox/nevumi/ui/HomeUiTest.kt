@@ -147,7 +147,7 @@ class HomeUiTest {
                     val target = Path.of(directory).also(Files::createDirectories).resolve("home-desktop.png")
                     javax.imageio.ImageIO.write(image, "png", target.toFile())
                 }
-                onNodeWithContentDescription("Open mix: Favorites mix").performClick()
+                onNode(hasClickLabel("Open mix: Favorites mix")).performClick()
                 onNodeWithText("Play mix").performClick()
                 waitUntil(timeoutMillis = 5_000) { initial.state.value.playback.trackId == tracks[0].id }
                 assertEquals(listOf(tracks[0].id), initial.state.value.queue.entries.map { it.trackId })
@@ -155,7 +155,7 @@ class HomeUiTest {
                 runBlocking { initial.pause().join() }
                 onNodeWithContentDescription("Back").performClick()
                 onNodeWithTag("home-page").performScrollToNode(hasTestTag("home-section:Recent albums"))
-                onNode(hasContentDescription("Open album: Album") and hasAnyAncestor(hasTestTag("home-section:Recent albums"))).performClick()
+                onNode(hasClickLabel("Open album: Album") and hasAnyAncestor(hasTestTag("home-section:Recent albums"))).performClick()
                 onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("track-row:${tracks[3].id}"))
                 onNodeWithText("Song 4").assertExists()
                 onNodeWithTag("track-row:${tracks[3].id}").performClick()

@@ -1,8 +1,8 @@
 package me.d3sox.nevumi.ui
 
+import kotlin.concurrent.Volatile
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okio.FileSystem
@@ -13,7 +13,8 @@ internal object ArtworkMemoryCache {
     private data class Key(val path: String, val size: Int)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(2))
     private val lock = Mutex()
-    private val images = MutableStateFlow<Map<Key, ImageBitmap>>(emptyMap())
+    /** The least recently used cover comes first. */
+    @Volatile private var images = emptyMap<Key, ImageBitmap>()
     private val pending = mutableMapOf<Key, Deferred<ImageBitmap?>>()
     private const val MAX_BYTES = 32L * 1024 * 1024
 
@@ -26,13 +27,13 @@ internal object ArtworkMemoryCache {
         else -> 1024
     })
 
-    fun peek(path: String?, size: Int): ImageBitmap? = path?.let { images.value[key(it, size)] }
+    fun peek(path: String?, size: Int): ImageBitmap? = path?.let { images[key(it, size)] }
 
     suspend fun load(path: String, size: Int): ImageBitmap? {
         val key = key(path, size)
         val request = lock.withLock {
-            images.value[key]?.let { image ->
-                images.value = images.value.toMutableMap().apply { remove(key); put(key, image) }
+            images[key]?.let { image ->
+                images = images.toMutableMap().apply { remove(key); put(key, image) }
                 return image
             }
             pending.getOrPut(key) {
@@ -47,7 +48,7 @@ internal object ArtworkMemoryCache {
                     lock.withLock {
                         pending.remove(key)
                         if (image != null) {
-                            val cached = images.value.toMutableMap().apply { put(key, image) }
+                            val cached = images.toMutableMap().apply { put(key, image) }
                             var bytes = cached.values.sumOf { it.width.toLong() * it.height * 4 }
                             val oldest = cached.entries.iterator()
                             while (bytes > MAX_BYTES && oldest.hasNext()) {
@@ -55,7 +56,7 @@ internal object ArtworkMemoryCache {
                                 bytes -= entry.value.width.toLong() * entry.value.height * 4
                                 oldest.remove()
                             }
-                            images.value = cached
+                            images = cached
                         }
                     }
                     image

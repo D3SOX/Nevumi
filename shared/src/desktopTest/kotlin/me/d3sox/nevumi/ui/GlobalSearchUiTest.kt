@@ -190,11 +190,11 @@ class GlobalSearchUiTest {
                 onNodeWithTag("library-search-page").assertIsDisplayed()
                 onNodeWithContentDescription("Search your library").performTextInput("Arc")
                 onNodeWithTag("search-type:ALBUMS").performClick()
-                onNodeWithContentDescription("Open album: Arc album").performTouchInput { longClick() }
+                onNode(hasClickLabel("Open album: Arc album")).performTouchInput { longClick() }
                 onNodeWithText("Add to queue").assertIsDisplayed().performClick()
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.queue.entries.size == 3 }
                 assertEquals(songs.map { it.id }, runBlocking { queue.snapshot().entries.map { it.trackId } })
-                onNodeWithContentDescription("Open album: Arc album").performClick()
+                onNode(hasClickLabel("Open album: Arc album")).performClick()
                 onNodeWithContentDescription("Track options: Arc song 3").assertIsDisplayed()
                 onNodeWithContentDescription("Back").assertDoesNotExist()
                 onAllNodesWithContentDescription("Close search").assertCountEquals(1)
@@ -259,7 +259,7 @@ class GlobalSearchUiTest {
                 onNodeWithTag("search-type:ALBUMS").assertIsSelected()
                 assertEquals(albumTop, onNodeWithText("Wave album 08").fetchSemanticsNode().boundsInRoot.top, 1f)
                 onNodeWithTag("search-results").performScrollToIndex(0)
-                onNodeWithContentDescription("Open album: Wave album 01").assertIsDisplayed()
+                onNode(hasClickLabel("Open album: Wave album 01")).assertIsDisplayed()
             }
         } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }

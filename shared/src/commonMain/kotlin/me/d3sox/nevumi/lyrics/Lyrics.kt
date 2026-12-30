@@ -1,7 +1,5 @@
 package me.d3sox.nevumi.lyrics
 
-import kotlinx.serialization.EncodeDefault
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 /** Where a song's lyrics were found. */
@@ -16,11 +14,8 @@ data class LyricWord(val startMs: Long, val text: String)
  * One synced line that starts at [startMs]; an empty [text] marks an instrumental break. Lyrics timed word by word also have
  * the [words] that make up the [text].
  */
-@OptIn(ExperimentalSerializationApi::class)
 @Serializable
-data class LyricLine(val startMs: Long, val text: String,
-    // Omitted when absent, so lyrics timed by line are kept in the same form as before.
-    @EncodeDefault(EncodeDefault.Mode.NEVER) val words: List<LyricWord> = emptyList()) {
+data class LyricLine(val startMs: Long, val text: String, val words: List<LyricWord> = emptyList()) {
     internal fun shifted(byMs: Long) = LyricLine((startMs + byMs).coerceAtLeast(0), text,
         words.map { it.copy(startMs = (it.startMs + byMs).coerceAtLeast(0)) })
 }

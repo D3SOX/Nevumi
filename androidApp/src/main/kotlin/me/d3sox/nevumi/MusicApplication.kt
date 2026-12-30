@@ -100,7 +100,7 @@ class MusicApplication : Application() {
             sourceAccessible = AndroidAudioAccess(this)::available, scheduleWork = downloadJobs::schedule)
         val localSources = AndroidLocalSources(this, library, artwork)
         soundCloud = SoundCloudDownloads(store, http, tunnel::scGateUrl, MediaStoreMusicFiles(this), localSources,
-            connection::client, serverChanges, artwork, offline, scheduleWork = downloadJobs::scheduleSoundCloud)
+            connection::client, library, serverChanges, artwork, offline, scheduleWork = downloadJobs::scheduleSoundCloud)
         val youTube = me.d3sox.nevumi.youtube.NewPipeYouTube()
         youTubeDownloads = me.d3sox.nevumi.youtube.YouTubeDownloads(store, http, youTube, File(noBackupFilesDir, "youtube-downloads").path,
             MediaStoreMusicFiles(this, "Music/Nevumi/YouTube"), localSources, upload = { trackId, path -> serverFiles.upload(trackId, path) },

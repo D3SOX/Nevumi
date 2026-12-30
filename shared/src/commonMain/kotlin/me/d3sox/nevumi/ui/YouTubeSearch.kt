@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -43,29 +42,7 @@ import me.d3sox.nevumi.library.inLibrary
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.settings.TrackAction
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.player_song_menu_artwork
-import me.d3sox.nevumi.resources.retry
-import me.d3sox.nevumi.resources.search_type_all
-import me.d3sox.nevumi.resources.search_type_albums
-import me.d3sox.nevumi.resources.search_type_artists
-import me.d3sox.nevumi.resources.search_type_playlists
-import me.d3sox.nevumi.resources.search_type_songs
-import me.d3sox.nevumi.resources.sources_in_library
-import me.d3sox.nevumi.resources.sources_go_to_youtube_music_album
-import me.d3sox.nevumi.resources.sources_go_to_youtube_music_artist
-import me.d3sox.nevumi.resources.sources_no_youtube_results
-import me.d3sox.nevumi.resources.sources_open_on_youtube
-import me.d3sox.nevumi.resources.sources_save_to_this_device
-import me.d3sox.nevumi.resources.sources_search_youtube_description
-import me.d3sox.nevumi.resources.sources_search_youtube_for
-import me.d3sox.nevumi.resources.sources_show_more
-import me.d3sox.nevumi.resources.sources_youtube_options_for
-import me.d3sox.nevumi.resources.sources_youtube_save_to_server
-import me.d3sox.nevumi.resources.sources_youtube_search_failed
-import me.d3sox.nevumi.resources.sources_youtube_song_description
-import me.d3sox.nevumi.resources.sources_youtube_video
-import me.d3sox.nevumi.resources.sources_youtube_videos
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.youtube.YouTubeCollection
 import me.d3sox.nevumi.youtube.YouTubeCollectionKind
 import me.d3sox.nevumi.youtube.YouTubeContinuation
@@ -357,7 +334,7 @@ internal fun hasLibraryArtist(name: String, tracks: List<Track>, splitting: me.d
 @Composable
 internal fun YouTubeSongMenu(track: YouTubeTrack, state: AppState, controller: MusicController, artworkOrigin: Rect? = null,
     onArtworkPlaced: () -> Unit = {}, select: (() -> Unit)? = null, dismiss: () -> Unit) {
-    val browser = LocalUriHandler.current
+    val openLink = rememberLinkOpener(controller)
     val navigate = LocalLibraryNavigate.current
     val openPage = LocalOpenYouTubeLinkedPage.current
     val reviewTags = state.preferences.youTubeReviewTags
@@ -382,7 +359,7 @@ internal fun YouTubeSongMenu(track: YouTubeTrack, state: AppState, controller: M
             option(stringResource(Res.string.sources_youtube_save_to_server), AppIcon.SERVER, sftp.libraryName) {
                 controller.downloadFromYouTube(track, YouTubeDestination.SERVER, reviewTags)
             }
-        option(stringResource(Res.string.sources_open_on_youtube), AppIcon.OPEN_EXTERNAL) { runCatching { browser.openUri(track.url) } }
+        option(stringResource(Res.string.sources_open_on_youtube), AppIcon.OPEN_EXTERNAL) { openLink(track.url) }
     }
     val artworkDescription = stringResource(Res.string.player_song_menu_artwork, track.title)
     TrackActionDialog(track.title, track.artist, { _ ->

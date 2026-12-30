@@ -228,7 +228,7 @@ class AndroidBackNavigationTest {
             compose.onNodeWithContentDescription("Search").performClick()
             compose.onNodeWithContentDescription("Search your library").performTextInput("Search back")
             compose.onNodeWithTag("search-type:ALBUMS").performClick()
-            compose.onNodeWithContentDescription("Open album: Search back album").performClick()
+            compose.onNode(hasText("Search back album") and hasClickAction()).performClick()
             val row = compose.onNodeWithTag("track-row:${track.id}")
             val original = row.fetchSemanticsNode().boundsInRoot
             scenario.startBack(.4f)
@@ -238,7 +238,7 @@ class AndroidBackNavigationTest {
             assertTrue(row.fetchSemanticsNode().boundsInRoot.matches(original))
             scenario.commitBack()
             compose.onNodeWithTag("track-row:${track.id}").assertDoesNotExist()
-            compose.onNodeWithContentDescription("Open album: Search back album").assertIsDisplayed()
+            compose.onNode(hasText("Search back album") and hasClickAction()).assertIsDisplayed()
         }
     }
 
@@ -303,7 +303,7 @@ class AndroidBackNavigationTest {
                 compose.onNodeWithContentDescription("Search your library").performTextInput("Overlay")
                 compose.onNodeWithTag("search-type:ALBUMS").performClick()
                 // The opened album registers its back handler after the player panel did.
-                compose.onNodeWithContentDescription("Open album: Overlay album").performClick()
+                compose.onNode(hasText("Overlay album") and hasClickAction()).performClick()
                 compose.onNodeWithTag("track-row:${track.id}").assertIsDisplayed()
                 compose.onNodeWithTag("mini-player").performClick()
                 compose.onNodeWithTag("now-playing").assertIsDisplayed()

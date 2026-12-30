@@ -173,7 +173,6 @@ class ArtworkLibrary(private val directory: String) {
         // Named by content alone, so every song of an album points at one file and the memory cache decodes it once.
         val destination = root / "$hash.image"
         val index = root / "$key.current"
-        val previous = storedPath(trackId)
         val temporary = root / "${Uuid.random()}.part"
         try {
             if (fs.metadataOrNull(destination)?.isRegularFile != true) {
@@ -182,8 +181,7 @@ class ArtworkLibrary(private val directory: String) {
             }
             fs.write(temporary) { writeUtf8(hash) }
             fs.atomicMove(temporary, index)
-            // Another song may still use a shared image, so only a per-song copy goes now; the next index load sweeps the rest.
-            if (previous != null && previous != destination && previous.isLegacy()) fs.delete(previous, mustExist = false)
+            // Another song may still use the previous image; the next index load deletes images no song uses.
             indexed(key, destination.toString())
             mutableChanges.tryEmit(trackId to destination.toString())
         } finally { fs.delete(temporary, mustExist = false) }
@@ -206,18 +204,14 @@ class ArtworkLibrary(private val directory: String) {
         return listOf(root / "$hash.image", root / "$key-$hash.image").firstOrNull { fs.metadataOrNull(it)?.isRegularFile == true }
     }
 
-    private fun Path.isLegacy() = name.removeSuffix(".image").contains('-')
-
     suspend fun read(trackId: String): ByteArray? = withContext(Dispatchers.IO) {
         path(trackId)?.let { file -> FileSystem.SYSTEM.read(file.toPath()) { readByteArray() } }
     }
 
     suspend fun remove(trackId: String) = storedPaths().writes.withLock { withContext(Dispatchers.IO) {
-        val previous = storedPath(trackId)
         FileSystem.SYSTEM.delete(coverIdFile(trackId), mustExist = false)
         coverIdsStored(key(trackId), null)
         FileSystem.SYSTEM.delete(directory.toPath() / "${key(trackId)}.current", mustExist = false)
-        if (previous != null && previous.isLegacy()) FileSystem.SYSTEM.delete(previous, mustExist = false)
         indexed(key(trackId), null)
         mutableChanges.tryEmit(trackId to null)
     } }

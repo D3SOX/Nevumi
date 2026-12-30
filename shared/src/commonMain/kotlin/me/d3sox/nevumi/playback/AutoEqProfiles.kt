@@ -1,15 +1,13 @@
 package me.d3sox.nevumi.playback
 
+import me.d3sox.nevumi.artwork.readBuffer
 import me.d3sox.nevumi.storage.MusicStore
 import io.ktor.client.HttpClient
 import io.ktor.client.request.prepareGet
-import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.decodeURLPart
 import io.ktor.http.encodeURLPathPart
-import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
-import okio.Buffer
 import okio.ByteString.Companion.encodeUtf8
 
 @Serializable
@@ -20,6 +18,15 @@ data class AutoEqCatalogEntry(val name: String, val path: String, val attributio
 @Serializable
 data class EqualizerProfile(val id: String, val name: String, val effects: AudioEffects, val attribution: String,
     val source: String? = null)
+
+/** The first headphones that contain every word of [query]. */
+fun List<AutoEqCatalogEntry>.matching(query: String, limit: Int = 200): List<AutoEqCatalogEntry> {
+    val terms = query.lowercase().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return asSequence().filter { entry ->
+        val text = "${entry.name} ${entry.attribution}".lowercase()
+        terms.all { it in text }
+    }.take(limit).toList()
+}
 
 class AutoEqProfiles(private val store: MusicStore, private val http: HttpClient) {
     private val root = "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/"
@@ -36,14 +43,7 @@ class AutoEqProfiles(private val store: MusicStore, private val http: HttpClient
         store.put("autoeq:catalog", "autoeq-catalog", entries)
     }
 
-    suspend fun search(query: String, limit: Int = 200): List<AutoEqCatalogEntry> {
-        require(limit in 1..1_000)
-        val terms = query.lowercase().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        return (store.read<List<AutoEqCatalogEntry>>("autoeq:catalog") ?: emptyList()).asSequence().filter { entry ->
-            val text = "${entry.name} ${entry.attribution}".lowercase()
-            terms.all { it in text }
-        }.take(limit).toList()
-    }
+    suspend fun catalog(): List<AutoEqCatalogEntry> = store.read<List<AutoEqCatalogEntry>>("autoeq:catalog") ?: emptyList()
 
     suspend fun saved(): List<EqualizerProfile> = store.list<EqualizerProfile>("equalizer-profile").sortedBy { it.name.lowercase() }
 
@@ -86,16 +86,7 @@ class AutoEqProfiles(private val store: MusicStore, private val http: HttpClient
     private suspend fun fetch(address: String, limit: Int): String = try {
         http.prepareGet(address).execute { response ->
             check(response.status.value in 200..299)
-            val bytes = Buffer()
-            val chunk = ByteArray(16 * 1024)
-            val channel = response.bodyAsChannel()
-            while (true) {
-                val count = channel.readAvailable(chunk)
-                if (count < 0) break
-                check(bytes.size + count <= limit)
-                if (count > 0) bytes.write(chunk, 0, count)
-            }
-            bytes.readUtf8()
+            response.readBuffer(limit).readUtf8()
         }
     } catch (cancelled: CancellationException) { throw cancelled }
     catch (_: Exception) { throw IllegalStateException("Could not download AutoEQ data. Check your connection and try again.") }

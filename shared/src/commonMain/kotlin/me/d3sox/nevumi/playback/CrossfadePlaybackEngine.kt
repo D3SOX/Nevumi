@@ -184,13 +184,7 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
             gapless = enabled
             if (activeCrossfadeMs > 0) return@command
             cancelFade()
-            chained = null
-            val index = currentIndex()
-            if (index >= 0) {
-                selectedEntry = tracks[index].entryId
-                active.updateQueue(decoderQueue(index))
-            }
-            applyRepeat()
+            applyCrossfade()
         }
     }
 
@@ -231,8 +225,6 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
         skipSilence = enabled
         engines().filter { it !== active }.forEach { it.setSkipSilence(enabled) }
     }
-
-    override fun load(track: PlayableTrack, positionMs: Long, play: Boolean) = loadQueue(listOf(track), 0, positionMs, play)
 
     override fun loadQueue(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long, play: Boolean) {
         require(startIndex in tracks.indices)

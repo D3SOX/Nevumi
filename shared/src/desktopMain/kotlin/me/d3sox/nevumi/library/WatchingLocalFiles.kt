@@ -46,8 +46,12 @@ class WatchingLocalFiles(private val library: MusicLibrary, artwork: ArtworkLibr
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { emptyList() }
             if (changed.isNotEmpty()) emit(changed)
+            failed = true
             true
         }.flowOn(Dispatchers.IO)
+
+    /** Whether watching failed before, so that new watches have to look for what changed without them. */
+    @Volatile private var failed = false
 
     private val folderWatches: Flow<List<String>> get() = flow {
         FileSystems.getDefault().newWatchService().use { watcher ->
@@ -86,7 +90,7 @@ class WatchingLocalFiles(private val library: MusicLibrary, artwork: ArtworkLibr
                 return added
             }
             var watched = emptyList<Path>()
-            var started = false
+            var started = failed
             val pending = LinkedHashSet<Path>()
             var pendingSince = 0L
             suspend fun flush() {
@@ -103,8 +107,8 @@ class WatchingLocalFiles(private val library: MusicLibrary, artwork: ArtworkLibr
                     watched = roots
                 }
                 val added = roots.filter { it !in directories && it !in unwatchable && registerTree(it) }
-                // At startup the controller scans what changed while the app was closed; a folder added later may have changed
-                // before its watch existed.
+                // At startup the controller scans what changed while the app was closed; a folder added later, or watched again after
+                // a failure, may have changed before its watch existed.
                 if (started && added.isNotEmpty()) {
                     val changed = scanner.pendingRefreshLocations().toSet()
                     pending.addAll(added.filter { it.toString() in changed })
@@ -149,7 +153,7 @@ class WatchingLocalFiles(private val library: MusicLibrary, artwork: ArtworkLibr
     private val treeWatches: Flow<List<String>> get() = flow {
         var watched = emptyList<Path>()
         var watcher: FolderTreeWatcher? = null
-        var started = false
+        var started = failed
         val pending = LinkedHashSet<Path>()
         var pendingSince = 0L
         try {

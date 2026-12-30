@@ -19,27 +19,7 @@ import me.d3sox.nevumi.playback.EqualizerProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.audio_effects
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.settings_could_not_save_profile
-import me.d3sox.nevumi.resources.settings_custom_settings
-import me.d3sox.nevumi.resources.settings_effective_preamp
-import me.d3sox.nevumi.resources.settings_bit_perfect_effects_off
-import me.d3sox.nevumi.resources.settings_enable_equalizer
-import me.d3sox.nevumi.resources.settings_equalizer_gain_at
-import me.d3sox.nevumi.resources.settings_equalizer_profile
-import me.d3sox.nevumi.resources.settings_headphone_profiles
-import me.d3sox.nevumi.resources.settings_headphone_profiles_description
-import me.d3sox.nevumi.resources.settings_mono_audio
-import me.d3sox.nevumi.resources.settings_preamp
-import me.d3sox.nevumi.resources.settings_profile_name
-import me.d3sox.nevumi.resources.settings_profile_replaces_saved
-import me.d3sox.nevumi.resources.settings_reduce_gain_for_boosts
-import me.d3sox.nevumi.resources.settings_reset_equalizer
-import me.d3sox.nevumi.resources.settings_save_as_profile
-import me.d3sox.nevumi.resources.settings_save_equalizer_profile
-import me.d3sox.nevumi.resources.settings_save_profile
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -73,7 +53,7 @@ internal fun AudioEffectsScreen(state: AppState, controller: MusicController, di
             EffectSwitch(stringResource(Res.string.settings_enable_equalizer), effects.enabled) { enabled -> update { it.copy(enabled = enabled) } }
             EffectSwitch(stringResource(Res.string.settings_mono_audio), effects.mono) { mono -> update { it.copy(mono = mono) } }
             if (catalog != null) {
-                val selected = saved.firstOrNull { it.effects.copy(mono = effects.mono) == effects }?.id
+                val selected = saved.firstOrNull { it.effects.copy(enabled = effects.enabled, mono = effects.mono) == effects }?.id
                 SettingChoice(Res.string.settings_equalizer_profile, selected,
                     listOf(null to stringResource(Res.string.settings_custom_settings)) + saved.map { it.id as String? to it.name }, icon = AppIcon.HEADPHONES) { id ->
                     if (id == null) update { it.copy(profileName = null) }

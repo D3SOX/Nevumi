@@ -6,7 +6,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.MusicController
@@ -15,33 +14,7 @@ import me.d3sox.nevumi.tunnel.TunnelRoutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.app_name
-import me.d3sox.nevumi.resources.sources_auth_key_hint
-import me.d3sox.nevumi.resources.sources_auth_key_optional
-import me.d3sox.nevumi.resources.sources_cancel_sign_in
-import me.d3sox.nevumi.resources.sources_connect_through_tailscale
-import me.d3sox.nevumi.resources.sources_control_server_hint
-import me.d3sox.nevumi.resources.sources_control_server_optional
-import me.d3sox.nevumi.resources.sources_open_sign_in_page
-import me.d3sox.nevumi.resources.sources_reset_tailscale
-import me.d3sox.nevumi.resources.sources_sign_in_to_tailscale
-import me.d3sox.nevumi.resources.sources_sign_out_of_tailscale
-import me.d3sox.nevumi.resources.sources_tailscale_reset_failed
-import me.d3sox.nevumi.resources.sources_tailscale_sign_out_failed
-import me.d3sox.nevumi.resources.sources_tailscale_start_failed
-import me.d3sox.nevumi.resources.sources_tailscale_unavailable
-import me.d3sox.nevumi.resources.sources_tunnel_connected_as
-import me.d3sox.nevumi.resources.sources_tunnel_connecting
-import me.d3sox.nevumi.resources.sources_tunnel_intro
-import me.d3sox.nevumi.resources.sources_tunnel_music_server_description
-import me.d3sox.nevumi.resources.sources_tunnel_server_files_description
-import me.d3sox.nevumi.resources.sources_tunnel_settings_save_failed
-import me.d3sox.nevumi.resources.sources_tunnel_sign_in_hint
-import me.d3sox.nevumi.resources.sources_tunnel_sign_in_required
-import me.d3sox.nevumi.resources.sources_tunnel_soundcloud_description
-import me.d3sox.nevumi.resources.sources_tunnel_waiting_for_approval
-import me.d3sox.nevumi.resources.tunnel
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -53,7 +26,7 @@ internal fun TunnelSettings(controller: MusicController, dismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var pollError by remember { mutableStateOf<String?>(null) }
-    val browser = LocalUriHandler.current
+    val openLink = rememberLinkOpener(controller)
     val scope = rememberCoroutineScope()
     val unavailable = stringResource(Res.string.sources_tailscale_unavailable)
     val resetFailed = stringResource(Res.string.sources_tailscale_reset_failed)
@@ -109,7 +82,7 @@ internal fun TunnelSettings(controller: MusicController, dismiss: () -> Unit) {
                         else -> stringResource(Res.string.sources_tunnel_connecting)
                     })
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        current.authUrl?.let { url -> ActionButton(stringResource(Res.string.sources_open_sign_in_page), AppIcon.OPEN_EXTERNAL) { browser.openUri(url) } }
+                        current.authUrl?.let { url -> ActionButton(stringResource(Res.string.sources_open_sign_in_page), AppIcon.OPEN_EXTERNAL) { openLink(url) } }
                         ActionButton(if (current.connected) stringResource(Res.string.sources_sign_out_of_tailscale) else stringResource(Res.string.sources_cancel_sign_in),
                             if (current.connected) AppIcon.SIGN_OUT else AppIcon.CLOSE, enabled = !busy, style = ActionStyle.OUTLINED) {
                             run(signOutFailed) { controller.signOutOfTailscale(); status = controller.tailscaleStatus() }

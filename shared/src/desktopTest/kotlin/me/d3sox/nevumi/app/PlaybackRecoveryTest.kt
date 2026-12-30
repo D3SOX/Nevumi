@@ -172,7 +172,6 @@ private fun withServer(block: suspend (ServerFixture) -> Unit) = runBlocking {
 private class StagedEngine : PlaybackEngine {
     override val status = MutableStateFlow(PlaybackStatus())
     val queue = MutableStateFlow<List<PlayableTrack>>(emptyList())
-    override fun load(track: PlayableTrack, positionMs: Long, play: Boolean) = loadQueue(listOf(track), 0, positionMs, play)
     override fun loadQueue(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long, play: Boolean) {
         val track = tracks[startIndex]
         queue.value = tracks
@@ -183,21 +182,21 @@ private class StagedEngine : PlaybackEngine {
     override fun play() = status.update { it.copy(playing = true, playWhenReady = true) }
     override fun pause() = status.update { it.copy(playing = false, playWhenReady = false) }
     override fun seek(positionMs: Long) = status.update { it.copy(positionMs = positionMs) }
-    override fun setVolume(volume: Double) {}
-    override fun setSpeed(speed: Double) {}
-    override fun setPitch(pitch: Double) {}
-    override suspend fun setAudioEffects(effects: AudioEffects) {}
+    override fun setVolume(volume: Double) = Unit
+    override fun setSpeed(speed: Double) = Unit
+    override fun setPitch(pitch: Double) = Unit
+    override suspend fun setAudioEffects(effects: AudioEffects) = Unit
     override fun setRepeat(mode: RepeatMode, playCount: Int?) = status.update { it.copy(repeatMode = mode, repeatPlays = playCount) }
-    override fun close() {}
+    override fun close() = Unit
 }
 
 private class FakePairedDevices(override val library: LibrarySync) : PairedDevices {
     override val state = MutableStateFlow(PairedDevicesState())
     override val localAddresses = emptyList<String>()
-    override suspend fun start() {}
-    override fun setPlaybackReceiver(receiver: PlaybackReceiver) {}
-    override fun close() {}
-    override suspend fun closeAndJoin() {}
+    override suspend fun start() = Unit
+    override fun setPlaybackReceiver(receiver: PlaybackReceiver) = Unit
+    override fun close() = Unit
+    override suspend fun closeAndJoin() = Unit
     override suspend fun createInvitation(host: String) = error("Unused")
     override suspend fun cancelInvitation() = error("Unused")
     override suspend fun pair(invitation: String) = error("Unused")

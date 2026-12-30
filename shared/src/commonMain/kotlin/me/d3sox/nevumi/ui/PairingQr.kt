@@ -13,11 +13,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.floor
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_pairing_qr_code
-import me.d3sox.nevumi.resources.sources_scan_pairing_hint
-import me.d3sox.nevumi.resources.sources_scan_pairing_qr_code
-import me.d3sox.nevumi.resources.sources_use_manual_code
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 internal data class QrMatrix(val size: Int, val modules: BooleanArray)
