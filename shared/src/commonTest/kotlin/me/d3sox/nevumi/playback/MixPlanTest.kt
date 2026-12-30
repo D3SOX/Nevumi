@@ -112,7 +112,12 @@ class MixPlanTest {
                     assertTrue(level.outgoing + level.incoming <= 1.3, "Both songs together overload the output: $level")
                     assertTrue(level.outgoingBass <= 1.25 * level.outgoing + 1e-6, "The kick drum turns dull: $level")
                 }
-                if (plan != drop && plan != within) assertTrue(levels.all { it.outgoingBass + it.incomingBass <= 1 + 1e-6 }, "Two basses at once in $plan")
+                if (plan != drop && plan != within) {
+                    assertTrue(levels.all { it.outgoingBass + it.incomingBass <= 1 + 1e-6 }, "Two basses at once in $plan")
+                    // The change takes two beats.
+                    val change = maxOf(plan.bassSwapMs - 2 * 60_000 / 128.0, openedAt)
+                    assertEquals(0.0, plan.levels(change, openedAt).incomingBass, 1e-6, "The incoming bass is heard before its turn in $plan")
+                }
                 assertEquals(plan.levels(openedAt, openedAtMs = null), plan.levels(openedAt, openedAt), "The outgoing song jumps when the other one opens")
                 for (part in listOf(MixLevels::outgoing, MixLevels::incoming, MixLevels::outgoingBass, MixLevels::incomingBass))
                     assertTrue(levels.map(part).zipWithNext().all { (a, b) -> abs(b - a) < 0.05 }, "${part.name} jumps in $plan")

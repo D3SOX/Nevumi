@@ -143,7 +143,7 @@ private const val SHORT_MIX = 16
 private const val MEDIUM_MIX = 32
 private const val LONG_MIX = 64
 private const val MAX_MIX_MS = 32_000.0
-/** How many beats of an outro and of an empty opening a mix leaves out at most. */
+/** How many beats of an outro and of an empty opening a mix leaves out at most, counted at the tempo of the outgoing song. */
 private const val MAX_SKIPPED = 64.0
 private const val MAX_SKIPPED_SHARE = 0.08
 private const val MAX_CUE = 32.0
