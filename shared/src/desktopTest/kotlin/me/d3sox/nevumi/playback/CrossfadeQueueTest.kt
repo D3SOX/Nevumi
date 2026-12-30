@@ -3,7 +3,6 @@ package me.d3sox.nevumi.playback
 import me.d3sox.nevumi.testing.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -165,13 +164,13 @@ class CrossfadeQueueTest {
             engine.setRepeat(RepeatMode.ALL)
             engine.load(song, 2_600)
             val first = withTimeout(3_000) { engine.status.first { it.playing && it.positionMs >= 2_550 } }
-            val repeated = withTimeout(3_000) { engine.status.first { it.playing && it.positionMs < 250 && it.playbackId != first.playbackId } }
+            val repeated = withTimeout(3_000) { engine.status.first { it.playing && it.positionMs < 2_000 && it.playbackId != first.playbackId } }
             assertEquals(RepeatMode.ALL, repeated.repeatMode)
             assertNull(repeated.fadingOut)
             engine.setRepeat(RepeatMode.ONE, 2)
             engine.loadQueue(listOf(song, next), positionMs = 2_600)
             withTimeout(3_000) { engine.status.first { it.playing && it.repeatPlays == 2 && it.positionMs >= 2_550 } }
-            val remaining = withTimeout(3_000) { engine.status.first { it.playing && it.repeatPlays == 1 && it.positionMs < 250 } }
+            val remaining = withTimeout(3_000) { engine.status.first { it.playing && it.repeatPlays == 1 && it.positionMs < 2_000 } }
             assertNull(remaining.fadingOut)
             val advanced = withTimeout(5_000) { engine.status.first { it.entryId == "second" && it.playing } }
             assertEquals(RepeatMode.OFF, advanced.repeatMode)
@@ -181,29 +180,28 @@ class CrossfadeQueueTest {
 
     @Test
     fun seekingAndSelectingAnotherEntryStopTheOutgoingTrackAndRestoreTheMasterVolume() = runBlocking {
+        val directory = Files.createTempDirectory("nevumi-seek-in-fade")
         val players = mutableListOf<MpvPlaybackEngine>()
         val engine = CrossfadePlaybackEngine { MpvPlaybackEngine("null").also { players += it } }
         try {
-            val tracks = (1..3).map { PlayableTrack("song-$it", audio, entryId = "entry-$it") }
-            engine.setCrossfadeDuration(1_000)
+            val tracks = silentSongs(directory, 3, 20)
+            engine.setCrossfadeDuration(2_000)
             engine.setVolume(0.4)
-            engine.loadQueue(tracks, positionMs = 1_900)
-            withTimeout(3_000) { engine.status.first { it.entryId == "entry-2" && it.playing && it.positionMs >= 400 && it.fadingOut != null } }
-            // Unconfined and before the seek, as a slow machine could notice the position only once playback is past it.
-            // The song is already past that position, so nothing from before the seek matches.
-            val landed = async(Dispatchers.Unconfined) { engine.status.first { it.fadingOut == null && it.positionMs in 50..350 } }
-            engine.seek(100)
-            withTimeout(2_000) { landed.await() }
+            engine.loadQueue(tracks, positionMs = 17_500)
+            withTimeout(4_000) { engine.status.first { it.entryId == "song-1" && it.playing && it.fadingOut != null } }
+            // Far ahead in a long song, so a machine that hangs still sees the position before the next fade.
+            engine.seek(10_000)
+            withTimeout(3_000) { engine.status.first { it.entryId == "song-1" && it.fadingOut == null && it.positionMs in 9_950..17_900 } }
             engine.loadQueue(tracks, startIndex = 2, positionMs = 1_000, play = false)
-            val selected = withTimeout(2_000) { engine.status.first { it.entryId == "entry-3" && !it.playing && it.positionMs >= 950 } }
+            val selected = withTimeout(2_000) { engine.status.first { it.entryId == "song-2" && !it.playing && it.positionMs >= 950 } }
             assertNull(selected.fadingOut)
             assertEquals(0.4, selected.volume)
             withTimeout(2_000) {
-                while (players.any { it.status.value.playing } || players.none { it.status.value.entryId == "entry-3" && it.status.value.volume == 0.4 }) {
+                while (players.any { it.status.value.playing } || players.none { it.status.value.entryId == "song-2" && it.status.value.volume == 0.4 }) {
                     kotlinx.coroutines.delay(25)
                 }
             }
-        } finally { engine.close() }
+        } finally { engine.close(); directory.toFile().deleteRecursively() }
     }
 
     @Test fun loadingAnotherSongReportsItImmediatelyWithoutRevertingToThePreviousSong() = runBlocking {

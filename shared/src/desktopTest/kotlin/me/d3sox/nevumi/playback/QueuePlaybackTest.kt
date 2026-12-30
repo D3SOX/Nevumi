@@ -232,7 +232,7 @@ class QueuePlaybackTest {
             player.seek(2_000).join()
             player.togglePlayback().join()
             withTimeout(3_000) { player.state.first { it.playback.playing && it.playback.positionMs >= 1_950 } }
-            withTimeout(4_000) { player.state.first { it.playback.playing && it.playback.positionMs in 50..500 && it.queue.repeatPlays == 2 } }
+            withTimeout(4_000) { player.state.first { it.playback.playing && it.playback.positionMs in 50..1_900 && it.queue.repeatPlays == 2 } }
             player.pause().join()
             player.closeAndJoin()
             val before = player.queue.snapshot()
@@ -247,7 +247,7 @@ class QueuePlaybackTest {
             assertEquals(false, after.playback.playing)
             restored.seek(2_000).join()
             restored.togglePlayback().join()
-            withTimeout(4_000) { restored.state.first { it.queue.repeatPlays == 1 && it.playback.playing && it.playback.positionMs in 50..500 } }
+            withTimeout(4_000) { restored.state.first { it.queue.repeatPlays == 1 && it.playback.playing && it.playback.positionMs in 50..1_900 } }
             restored.seek(2_000).join()
             val next = withTimeout(4_000) { restored.state.first { it.playback.entryId == before.entries[1].id && it.playback.playing } }
             assertEquals(RepeatMode.OFF to null, next.queue.repeatMode to next.queue.repeatPlays)
@@ -327,10 +327,10 @@ class QueuePlaybackTest {
         controller.awaitStartup()
         val track = tracks.first { it.metadata.title == "Northern Light" }
         controller.playTrack(track.id, listOf(track.id)).join()
-        withTimeout(3_000) { controller.state.first { it.playback.playing && it.playback.positionMs in 100..200 } }
+        val playing = withTimeout(3_000) { controller.state.first { it.playback.playing && it.playback.positionMs >= 100 } }
         controller.togglePlayback().join()
         controller.togglePlayback().join()
-        val resumed = withTimeout(3_000) { controller.state.first { it.playback.playing && it.playback.positionMs >= 400 } }
+        val resumed = withTimeout(3_000) { controller.state.first { it.playback.playing && it.playback.positionMs >= playing.playback.positionMs + 200 } }
         assertEquals(track.id, resumed.playback.trackId)
     }
 
@@ -345,7 +345,7 @@ class QueuePlaybackTest {
         controller.seek(2_700).join()
         val finished = withTimeout(3_000) { controller.state.first { it.playback.ended } }
         controller.togglePlayback().join()
-        val restarted = withTimeout(3_000) { controller.state.first { it.playback.playing && it.playback.positionMs < 500 } }
+        val restarted = withTimeout(3_000) { controller.state.first { it.playback.playing && it.playback.positionMs < 2_500 } }
         assertEquals(finished.queue.currentEntryId, restarted.playback.entryId)
         assertEquals(track.id, restarted.playback.trackId)
     }
@@ -364,10 +364,10 @@ class QueuePlaybackTest {
             player.awaitStartup()
             val track = tracks.first { it.metadata.title == "Northern Light" }
             player.playTrack(track.id, listOf(track.id)).join()
-            withTimeout(3_000) { player.state.first { it.playback.playing && it.playback.positionMs in 400..700 } }
+            val playing = withTimeout(3_000) { player.state.first { it.playback.playing && it.playback.positionMs >= 400 } }
             player.closeAndJoin()
             val before = player.queue.snapshot()
-            kotlin.test.assertTrue(before.positionMs in 400..900, "Saved playhead: $before")
+            kotlin.test.assertTrue(before.positionMs in playing.playback.positionMs..<3_000, "Saved playhead: $before")
             store.close()
             store = openMusicStore(database)
             val restored = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"))

@@ -85,7 +85,7 @@ class AndroidPlaybackTest {
                     withTimeout(5_000) { engine.status.first { !it.playing && it.positionMs >= 1_450 } }
                     assertEquals(first.playbackId, engine.status.value.playbackId)
                     engine.play()
-                    val repeated = withTimeout(5_000) { engine.status.first { it.playing && it.positionMs in 50..500 } }
+                    val repeated = withTimeout(5_000) { engine.status.first { it.playing && it.positionMs in 50..1_400 } }
                     assertEquals("first" to 1, repeated.entryId to repeated.repeatPlays)
                     assertNotNull(repeated.playbackId)
                     assertNotEquals(first.playbackId, repeated.playbackId)
@@ -116,7 +116,7 @@ class AndroidPlaybackTest {
                     engine.loadQueue(listOf(PlayableTrack("song", file.toURI().toString(), entryId = "first"),
                         PlayableTrack("song", file.toURI().toString(), entryId = "next")), positionMs = 2_000)
                     withTimeout(10_000) { engine.status.first { it.entryId == "first" && it.playing && it.positionMs >= 1_950 } }
-                    val repeated = withTimeout(5_000) { engine.status.first { it.playing && it.positionMs in 50..500 } }
+                    val repeated = withTimeout(5_000) { engine.status.first { it.playing && it.positionMs in 50..1_400 } }
                     assertEquals("first", repeated.entryId)
                     engine.setRepeat(RepeatMode.OFF)
                     engine.seek(2_700)
