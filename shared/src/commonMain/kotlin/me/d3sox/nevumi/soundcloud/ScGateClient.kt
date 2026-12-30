@@ -18,6 +18,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.TextContent
 import io.ktor.http.encodeURLParameter
@@ -79,8 +80,8 @@ data class ScGateCapabilities(val search: Boolean, val libraryDestination: Boole
 /** The listener's own SoundCloud account on sc-gate-dl; [account] is its name, and [error] says why its last sign-in failed. */
 data class ScGateFeedLogin(val signedIn: Boolean, val account: String? = null, val signingIn: Boolean = false, val error: String? = null)
 
-/** sc-gate-dl runs [commit], which is behind the [latestCommit] of its repository. */
-data class ScGateUpdate(val commit: String, val latestCommit: String)
+/** sc-gate-dl runs [version], which is older than its [latest] one. */
+data class ScGateUpdate(val version: String, val latest: String)
 
 /** Tags sc-gate-dl writes into a downloaded file. */
 @Serializable
@@ -110,15 +111,35 @@ data class ScGateJobStatus(val stage: String, val message: String, val percent: 
     val requiresAttention: Boolean = false, val bandcampTracks: List<BandcampChoice> = emptyList(),
     val libraryFilename: String? = null, val outputFilename: String? = null,
     val error: String? = null, val tags: ScGateTags? = null, val browserActive: Boolean = false, val fileTags: ScGateTags? = null,
-    val hasCover: Boolean = false, val hasFileCover: Boolean = false, val losslessSource: Boolean? = null, val downloadFilename: String? = null,
+    val hasCover: Boolean = false, val hasFileCover: Boolean = false, val losslessSource: Boolean? = null,
     val browserMode: ScGateBrowser? = null, val fileSize: Long? = null)
 
-/** The tags to finish a job with; [keepFileTags] keeps a downloaded MP3's own tags instead. */
+/**
+ * The tags to finish a job with; [keepFileTags] keeps a downloaded MP3's own tags instead. The file also keeps its own
+ * for an empty tag, unless [emptied] names it, such as "album".
+ */
 class ScGateTagChoice(val tags: ScGateTags, val keepFileTags: Boolean = false, val artistTitleName: Boolean = true,
-    val cover: ByteArray? = null)
+    val cover: ByteArray? = null, val emptied: Set<String> = emptySet()) {
+    /** What to send: sc-gate-dl removes an empty tag from the file, and leaves the file's own when it is missing. */
+    internal val sent: Map<String, String> = mapOf("title" to tags.title, "artist" to tags.artist, "album" to tags.album, "genre" to tags.genre)
+        .filter { (name, value) -> value.isNotBlank() || name in emptied }
 
-/** [status] is the HTTP status; 404 for a job means sc-gate-dl restarted and forgot it. */
-class ScGateException(message: String, val status: Int? = null) : Exception(message)
+    /** The tags the file ends up with when its own are [file], or null when those are unknown. */
+    internal fun written(file: ScGateTags?): ScGateTags = when {
+        file == null -> tags
+        keepFileTags -> file
+        else -> ScGateTags(sent["title"] ?: file.title, sent["artist"] ?: file.artist, sent["album"] ?: file.album, sent["genre"] ?: file.genre)
+    }
+}
+
+/** sc-gate-dl's answer for some tags: the same ones without promo text, and the [fileName] they give as they are. */
+data class ScGateTagPreview(val cleaned: ScGateTags, val fileName: String)
+
+/**
+ * [status] is the HTTP status; 404 for a job means sc-gate-dl restarted and forgot it. With [unknownRequest], sc-gate-dl is too old
+ * for the request, which it answers with 404 without saying what it did not find.
+ */
+class ScGateException(message: String, val status: Int? = null, val unknownRequest: Boolean = false) : Exception(message)
 
 private suspend fun <T> scGateRequest(block: suspend () -> T): T = try { block() }
     catch (cancelled: CancellationException) { throw cancelled }
@@ -141,11 +162,13 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
             body.text("signInWarning")?.takeIf { it.isNotBlank() }, body.boolean("stream"), (body["feed"] as? JsonPrimitive)?.booleanOrNull)
     }
 
-    /** The update sc-gate-dl is missing, or null when it runs the latest commit or cannot tell, like servers without this check. */
+    /** The update sc-gate-dl is missing, or null when it runs the latest version or cannot tell, like servers without this check. */
     suspend fun update(): ScGateUpdate? {
         val body = try { json(HttpMethod.Get, "/api/version") } catch (_: ScGateException) { return null }
         if (!body.boolean("outdated")) return null
-        return ScGateUpdate(body.text("commit") ?: return null, body.text("latestCommit") ?: return null)
+        // Servers before version 1.0.0 only know their commits.
+        return ScGateUpdate(body.text("version") ?: body.text("commit")?.take(7) ?: return null,
+            body.text("latestVersion") ?: body.text("latestCommit")?.take(7) ?: return null)
     }
 
     suspend fun search(query: String, offset: Int = 0, limit: Int = 20): SoundCloudPage {
@@ -212,7 +235,7 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
             }, body.text("libraryFilename"), body.text("outputFilename"),
             body.text("error"), tags(body["defaultMetadata"]), progress.boolean("browserActive"), tags(body["existingMetadata"]),
             body.boolean("hasArtwork"), body.boolean("hasExistingArtwork"), (body["sourceIsLossless"] as? JsonPrimitive)?.booleanOrNull,
-            body.text("downloadFilename"), ScGateBrowser.entries.firstOrNull { it.apiName == body.text("browserMode") }, body.long("fileSize"))
+            ScGateBrowser.entries.firstOrNull { it.apiName == body.text("browserMode") }, body.long("fileSize"))
     }
 
     /** The cover sc-gate-dl found for the job, or with [fromFile] the one the downloaded MP3 already has. */
@@ -220,16 +243,24 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
         request(HttpMethod.Get, "/api/job/$id/${if (fromFile) "existing-artwork" else "artwork"}", timeoutMillis = 30_000) { it.artwork() }
     }
 
+    /** What sc-gate-dl would make of the tags, without changing the job, or null when it is older than version 2.1.0. */
+    suspend fun previewTags(id: String, choice: ScGateTagChoice): ScGateTagPreview? = scGateRequest {
+        val body = try { json(HttpMethod.Post, "/api/job/$id/metadata/preview", body = buildJsonObject {
+            choice.sent.forEach { (name, value) -> put(name, value) }
+            put("nameAsArtistTitle", choice.artistTitleName)
+        }) } catch (failure: ScGateException) { if (failure.unknownRequest) return@scGateRequest null else throw failure }
+        ScGateTagPreview(requireNotNull(tags(body["cleanedMetadata"])), requireNotNull(body.text("filename")))
+    }
+
     /** Tags the file of a job waiting at `waiting_metadata`; sc-gate-dl then saves it where the job's destination says. */
     suspend fun finishTags(id: String, choice: ScGateTagChoice) {
-        val tags = choice.tags
         val cover = choice.cover
         val body = if (cover == null || choice.keepFileTags) TextContent(buildJsonObject {
-            put("title", tags.title); put("artist", tags.artist); put("album", tags.album); put("genre", tags.genre)
+            choice.sent.forEach { (name, value) -> put(name, value) }
             put("preserveMetadata", choice.keepFileTags); put("nameAsArtistTitle", choice.artistTitleName)
         }.toString(), ContentType.Application.Json)
         else MultiPartFormDataContent(formData {
-            append("title", tags.title); append("artist", tags.artist); append("album", tags.album); append("genre", tags.genre)
+            choice.sent.forEach { (name, value) -> append(name, value) }
             append("nameAsArtistTitle", choice.artistTitleName.toString())
             val png = cover.size > 8 && cover[0] == 0x89.toByte() && cover[1] == 'P'.code.toByte()
             append("artwork", cover, Headers.build {
@@ -301,7 +332,8 @@ class ScGateClient(private val http: HttpClient, baseUrl: String, requestUrl: St
         }.execute { response ->
             if (response.status.value !in 200..299) {
                 val message = orNull { Json.parseToJsonElement(response.bodyAsText()).jsonObject.text("error") }
-                throw ScGateException(message ?: "sc-gate-dl request failed: HTTP ${response.status.value}", response.status.value)
+                throw ScGateException(message ?: "sc-gate-dl request failed: HTTP ${response.status.value}", response.status.value,
+                    unknownRequest = message == null && response.status == HttpStatusCode.NotFound)
             }
             read(response)
         }

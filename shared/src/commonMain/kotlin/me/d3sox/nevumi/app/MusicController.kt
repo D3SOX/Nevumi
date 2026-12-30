@@ -322,6 +322,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     fun useSoundCloudStream(id: String) = soundCloudController.useSoundCloudStream(id)
     fun chooseSoundCloudTrack(id: String, url: String) = soundCloudController.chooseSoundCloudTrack(id, url)
     suspend fun soundCloudCover(id: String, fromFile: Boolean): ByteArray = soundCloudController.soundCloudCover(id, fromFile)
+    suspend fun previewSoundCloudTags(id: String, choice: ScGateTagChoice) = soundCloudController.previewSoundCloudTags(id, choice)
     suspend fun finishSoundCloudTags(id: String, choice: ScGateTagChoice) = soundCloudController.finishSoundCloudTags(id, choice)
     suspend fun soundCloudBrowserView(id: String): String = soundCloudController.soundCloudBrowserView(id)
     fun cancelSoundCloudDownload(id: String) = soundCloudController.cancelSoundCloudDownload(id)

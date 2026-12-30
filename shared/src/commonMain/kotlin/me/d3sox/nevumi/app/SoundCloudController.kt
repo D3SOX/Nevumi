@@ -228,6 +228,10 @@ class SoundCloudController internal constructor(private val context: ControllerC
     }
     fun chooseSoundCloudTrack(id: String, url: String) = context.action(serialized = false) { service().chooseBandcampTrack(id, url) }
     suspend fun soundCloudCover(id: String, fromFile: Boolean): ByteArray = service().cover(id, fromFile)
+    suspend fun previewSoundCloudTags(id: String, choice: ScGateTagChoice): ScGateTagPreview? {
+        reachProfile()
+        return service().previewTags(id, choice)
+    }
     suspend fun finishSoundCloudTags(id: String, choice: ScGateTagChoice) {
         reachProfile()
         service().finishTags(id, choice)
