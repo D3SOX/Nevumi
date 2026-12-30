@@ -265,6 +265,8 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
                 // The decoder never adopts the entry, so stop reporting it as loading and let the failure surface.
                 pendingLoad.clear(pending)
                 loadingEntry = null
+                // The song that was to fade out plays on as before.
+                if (fades) { cancelFade(); applyRepeat() }
                 throw failure
             }
         }
@@ -565,15 +567,12 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
             nextTrack()?.let(::loadNext)
         }
         pendingLoad.load()?.takeIf { it.track.entryId == active.status.value.entryId }?.let(pendingLoad::clear)
-        val playback = reported(active.status.value)
         // A song that fades out here played to its end, for the listening history and for songs that resume; a skipped one did not.
         val tail = outgoing?.status?.value?.takeIf { !it.ended && skip == null }
         val rhythm = if (mixes && pendingLoad.load() == null) tracks.getOrNull(currentIndex())?.let(rhythms::known) else null
-        mutableAudioLevel.value = if (audioLevelEnabled && requestedPlaying.value && playback.playing) {
-            val beat = active.audioLevel.value * activeFade
-            val tailBeat = if (tail == null) 0.0 else (outgoing?.audioLevel?.value ?: 0f) * outgoingFade
-            maxOf(beat, tailBeat).toFloat()
-        } else 0f
+        fun PlaybackEngine.beat(fade: Double) = if (status.value.playing) audioLevel.value * fade else 0.0
+        mutableAudioLevel.value = if (audioLevelEnabled && requestedPlaying.value)
+            maxOf(active.beat(activeFade), outgoing?.beat(outgoingFade) ?: 0.0).toFloat() else 0f
         // Runs again when a request changed the status meanwhile.
         mutableStatus.update {
             val playback = reported(active.status.value)
