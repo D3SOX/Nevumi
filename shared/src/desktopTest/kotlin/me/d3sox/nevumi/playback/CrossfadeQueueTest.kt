@@ -3,6 +3,7 @@ package me.d3sox.nevumi.playback
 import me.d3sox.nevumi.testing.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -187,9 +188,12 @@ class CrossfadeQueueTest {
             engine.setCrossfadeDuration(1_000)
             engine.setVolume(0.4)
             engine.loadQueue(tracks, positionMs = 1_900)
-            withTimeout(3_000) { engine.status.first { it.entryId == "entry-2" && it.playing && it.positionMs >= 100 && it.fadingOut != null } }
-            engine.seek(500)
-            withTimeout(2_000) { engine.status.first { it.fadingOut == null && it.positionMs in 450..700 } }
+            withTimeout(3_000) { engine.status.first { it.entryId == "entry-2" && it.playing && it.positionMs >= 400 && it.fadingOut != null } }
+            // Unconfined and before the seek, as a slow machine could notice the position only once playback is past it.
+            // The song is already past that position, so nothing from before the seek matches.
+            val landed = async(Dispatchers.Unconfined) { engine.status.first { it.fadingOut == null && it.positionMs in 50..350 } }
+            engine.seek(100)
+            withTimeout(2_000) { landed.await() }
             engine.loadQueue(tracks, startIndex = 2, positionMs = 1_000, play = false)
             val selected = withTimeout(2_000) { engine.status.first { it.entryId == "entry-3" && !it.playing && it.positionMs >= 950 } }
             assertNull(selected.fadingOut)
