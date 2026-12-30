@@ -62,9 +62,10 @@ def package(image, output, version, mpv):
         licenses = app / "usr/share/licenses/nevumi"
         licenses.mkdir(parents=True)
         shutil.copyfile(ROOT / "LICENSE", licenses / "LICENSE")
-        mpv_licenses = mpv.parent.parent / "share/licenses/mpv"
-        if mpv_licenses.is_dir():
-            shutil.copytree(mpv_licenses, licenses / "mpv")
+        # The pinned libmpv contains libplacebo, which is built with the other two.
+        for name in ["mpv", "libplacebo", "fast_float", "Vulkan-Headers"]:
+            source = mpv.parent.parent / "share/licenses" / name
+            if source.is_dir(): shutil.copytree(source, licenses / name)
         for source in origins:
             result = subprocess.run(["dpkg-query", "-S", str(source)], capture_output=True, text=True)
             name = result.stdout.split(": ", 1)[0].split(":", 1)[0]

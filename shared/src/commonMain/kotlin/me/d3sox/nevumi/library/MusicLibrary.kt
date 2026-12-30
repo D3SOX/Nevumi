@@ -8,7 +8,9 @@ import kotlin.time.measureTimedValue
 import okio.ByteString.Companion.encodeUtf8
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
@@ -391,7 +393,12 @@ class MusicLibrary(internal val store: MusicStore) {
         return linked
     }
 
+    private val mutableLinkedTracks = MutableSharedFlow<Map<String, String>>(extraBufferCapacity = Int.MAX_VALUE)
+    /** Songs that were linked into another one, by the ID they had until then. */
+    val linkedTracks = mutableLinkedTracks.asSharedFlow()
+
     private suspend fun remapReferences(mapping: Map<String, String>) {
+        store.afterCommit { mutableLinkedTracks.tryEmit(mapping) }
         remapQueueTracks(store, mapping)
         remapPlaylistTracks(store, mapping)
         remapListeningHistory(store, mapping)

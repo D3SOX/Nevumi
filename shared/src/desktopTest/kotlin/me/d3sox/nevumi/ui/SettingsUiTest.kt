@@ -83,10 +83,8 @@ class SettingsUiTest {
             waitUntil(timeoutMillis = 3_000) { controller.state.value.downloads.containsKey(track.id) }
             assertEquals(DownloadStatus.PENDING, controller.state.value.downloads[track.id]?.status)
             onNodeWithContentDescription("Settings").performClick()
-            onNodeWithText("Downloads & cache").performScrollTo().performClick()
-            onNodeWithText("Manage downloads").performScrollTo().performClick()
+            onNodeWithText("Transfers").performScrollTo().performClick()
             onNodeWithText("Waiting for an unmetered network").assertIsDisplayed()
-            onNodeWithContentDescription("Back").performClick()
             onNodeWithContentDescription("Back").performClick()
             onNodeWithContentDescription("Back").performClick()
             onNodeWithContentDescription("Settings").performClick()

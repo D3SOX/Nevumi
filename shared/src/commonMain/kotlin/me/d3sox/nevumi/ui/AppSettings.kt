@@ -31,16 +31,18 @@ private val SettingsTwoPaneWidth = 1080.dp
 
 /**
  * Settings: an overview of categories and every page reachable from it. [pageState] is the open page, or null for the
- * overview. Wide windows show the overview beside the open page.
+ * overview. Wide windows show the overview beside the open page. [onPageShown] gets the page in view, which is none while
+ * the settings search covers it.
  */
 @Composable
 internal fun AppSettings(state: AppState, controller: MusicController, pageState: MutableState<SettingsPage?>, onAddMusic: (() -> Unit)? = null,
     folderPicker: FolderPicker, showInSongs: (String) -> Unit = {}, lock: SettingsNavigationLock = remember { SettingsNavigationLock() },
-    dismiss: () -> Unit) {
+    onPageShown: (SettingsPage?) -> Unit = {}, dismiss: () -> Unit) {
     var page by pageState
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var highlight by remember { mutableStateOf<SettingDef?>(null) }
+    SideEffect { onPageShown(page.takeUnless { searching }) }
     // A page closes itself through pageBack, such as after connecting, and guards its own Back button while busy.
     val pageBack: () -> Unit = { when { searching -> searching = false; page != null -> page = page?.parent; else -> dismiss() } }
     // Back gestures, Escape and the overview's Back button come from outside the page, so they wait while it is busy.
@@ -108,8 +110,8 @@ private fun SettingsPageContent(page: SettingsPage, state: AppState, controller:
         SettingsPage.PLAYBACK -> PlaybackSettings(settings, controller, open, back)
         SettingsPage.SONG_ANALYSIS -> SettingsCategory(page, back) { SongAnalysisSettings(state, controller) }
         SettingsPage.AUDIO_EFFECTS -> AudioEffectsScreen(state, controller, back)
-        SettingsPage.DOWNLOADS -> DownloadSettings(settings, controller, open, back)
-        SettingsPage.MANAGE_DOWNLOADS -> DownloadsScreen(state, controller, showInSongs = showInSongs, dismiss = back)
+        SettingsPage.DOWNLOADS -> DownloadSettings(settings, controller, back)
+        SettingsPage.TRANSFERS -> TransfersScreen(state, controller, showInSongs = showInSongs, dismiss = back)
         SettingsPage.MUSIC_SERVER -> ServerSettings(state, controller, back)
         SettingsPage.TUNNEL -> TunnelSettings(controller, back)
         SettingsPage.SOUNDCLOUD -> SoundCloudSettings(state, controller, back)
@@ -154,6 +156,7 @@ private fun SettingsOverview(state: AppState, controller: MusicController, selec
             }
             SettingsSection(stringResource(Res.string.settings_section_sources), SettingsTint.BLUE) {
                 entry(SettingsPage.DOWNLOADS, AppIcon.DOWNLOAD, stringResource(Res.string.settings_downloads_cache_description))
+                entry(SettingsPage.TRANSFERS, AppIcon.TRANSFERS, stringResource(Res.string.settings_transfers_description))
                 entry(SettingsPage.MUSIC_SERVER, AppIcon.SERVER, stringResource(Res.string.settings_music_server_description),
                     state.server?.let { stringResource(Res.string.sources_user_on_server, it.username, it.baseUrl.substringAfter("://")) })
                 if (controller.tunnel != null) entry(SettingsPage.TUNNEL, AppIcon.TAILSCALE, stringResource(Res.string.settings_tunnel_description))

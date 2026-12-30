@@ -50,7 +50,7 @@ class SftpConnectionTest {
             Files.setPosixFilePermissions(album, permissions)
             val pending = connection.pendingUploads().single()
             Files.write(Path.of(pending.stagedPath), byteArrayOf(1, 2, 3, 4))
-            val failure = assertFailsWith<IllegalStateException> { connection.retryUpload(pending.id) }
+            val failure = assertFailsWith<IllegalStateException> { connection.upload(track.id, relative) }
             assertEquals("The staged upload is unavailable or damaged. Discard it and upload the song again.", failure.message)
             assertFalse(Files.exists(destination))
             assertEquals(listOf(pending), connection.pendingUploads())
@@ -85,7 +85,7 @@ class SftpConnectionTest {
             partial = album.resolve(".nevumi-${pending.id}.part")
             Files.write(partial, byteArrayOf(1, 2, 3, 4))
             Files.write(unrelated, byteArrayOf(9, 8, 7))
-            val result = connection.retryUpload(pending.id)
+            val result = connection.upload(track.id, relative)
             assertEquals(track.id, result.id)
             assertEquals(-1L, Files.mismatch(local, destination))
             assertFalse(Files.exists(partial))
@@ -127,6 +127,17 @@ class SftpConnectionTest {
             Files.deleteIfExists(destination)
             client.rescan()
         }
+    }
+
+    @Test
+    fun anUploadStaysOutOfAnSftpDirectoryConnectedAfterItWasStarted() = withLibrary {
+        val first = SftpConfiguration("server", 1, "Music", SftpProfile("first.example.test", 22, "listener", "/music", "SHA256:first"))
+        val second = first.copy(connection = first.connection.copy(host = "second.example.test"))
+        store.put("sftp:profile:${second.id}", "sftp-profiles", second)
+        store.put("sftp:current", "sftp-settings", second.id)
+        val connection = SftpConnection(store, library, { null }, MemoryVault(), directory.resolve("backups").toString())
+        val failure = assertFailsWith<IllegalStateException> { connection.upload("song", "song.mp3", first.id) }
+        assertEquals("Reconnect to the original SFTP directory before retrying this upload", failure.message)
     }
 
     @Test
@@ -185,7 +196,7 @@ class SftpConnectionTest {
             failScan = false
             val recovered = SftpConnection(store, library, { client }, vault, directory.resolve("backups").toString())
             assertEquals(listOf(remapped), recovered.pendingUploads())
-            val result = recovered.retryUpload(remapped.id)
+            val result = recovered.upload(remapped.trackId, remapped.relativePath)
             assertEquals(survivor.id, result.id)
             assertEquals(relative, result.sources.single { it.kind == SourceKind.SERVER }.filePath)
             assertEquals(4, library.tracks().size)

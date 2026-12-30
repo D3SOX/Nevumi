@@ -15,7 +15,7 @@ internal enum class SettingsPage(val title: StringResource, val parent: Settings
     SONG_ANALYSIS(Res.string.settings_song_analysis, PLAYBACK),
     AUDIO_EFFECTS(Res.string.audio_effects, PLAYBACK),
     DOWNLOADS(Res.string.settings_downloads_cache),
-    MANAGE_DOWNLOADS(Res.string.settings_manage_downloads, DOWNLOADS),
+    TRANSFERS(Res.string.settings_transfers),
     MUSIC_SERVER(Res.string.music_server),
     TUNNEL(Res.string.tunnel),
     SOUNDCLOUD(Res.string.soundcloud),
@@ -121,9 +121,8 @@ internal object SettingDefs {
     val playbackCache = SettingDef(Res.string.playback_cache, SettingsPage.DOWNLOADS, AppIcon.CACHE, Res.string.settings_keywords_playback_cache)
     val downloadOnMetered = SettingDef(Res.string.settings_download_on_metered, SettingsPage.DOWNLOADS, AppIcon.MOBILE_DATA,
         Res.string.settings_keywords_download_network)
-    val manageDownloads = SettingDef(Res.string.settings_manage_downloads, SettingsPage.DOWNLOADS, AppIcon.DOWNLOAD, Res.string.settings_keywords_manage_downloads,
-        opens = SettingsPage.MANAGE_DOWNLOADS)
     val sourcePriority = SettingDef(Res.string.source_priority, SettingsPage.DOWNLOADS, AppIcon.SOURCE_PRIORITY, Res.string.settings_keywords_source_priority)
+    val transfers = SettingDef(Res.string.settings_transfers, SettingsPage.TRANSFERS, AppIcon.TRANSFERS, Res.string.settings_keywords_transfers)
 
     val musicServer = SettingDef(Res.string.music_server, SettingsPage.MUSIC_SERVER, AppIcon.SERVER, Res.string.settings_keywords_music_server)
     val syncPlayQueue = SettingDef(Res.string.sources_sync_play_queue, SettingsPage.MUSIC_SERVER, AppIcon.QUEUE, Res.string.settings_keywords_sync_play_queue)
@@ -189,7 +188,7 @@ internal object SettingDefs {
         showAudioInfo, songAnalysis, lyricsOnline, lyricsNetEase, smartShuffle, resumeLongSongs, showPreviousTracks, previousTrackLimit,
         confirmQueueJumps, confirmUpNext, resumeOnHeadphones, pauseAtZeroVolume, keepPlaying, trayIcon,
         prepareAutomatically, prepareAllSongs,
-        streamQuality, meteredStreamQuality, playbackCache, downloadOnMetered, manageDownloads, sourcePriority,
+        streamQuality, meteredStreamQuality, playbackCache, downloadOnMetered, sourcePriority, transfers,
         musicServer, syncPlayQueue, tunnel, tunnelMusicServer, tunnelServerFiles, tunnelSoundCloud,
         soundCloud, soundCloudFormat, soundCloudDestination, soundCloudBrowser, soundCloudReviewTags, youTube, youTubeReviewTags,
         recordListeningHistory, spotifyHistory, scrobbleAfter, scrobbleOrAfter, listenBrainz, lastFm, listenBrainzHistory, lastFmHistory,

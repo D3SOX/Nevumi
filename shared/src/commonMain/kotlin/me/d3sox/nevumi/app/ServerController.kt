@@ -46,7 +46,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
-/** Connects the music server and its files: imports, uploads, the Tailscale tunnel and new stream URLs when the routes change. */
+/** Connects the music server and its files: imports, the Tailscale tunnel and new stream URLs when the routes change. */
 class ServerController internal constructor(private val context: ControllerContext, private val loader: AppStateLoader,
     private val playback: PlaybackController, private val libraryController: LibraryController, private val library: MusicLibrary,
     private val navidrome: NavidromeConnection?,
@@ -114,27 +114,6 @@ class ServerController internal constructor(private val context: ControllerConte
     suspend fun disconnectServerFiles() {
         requireNotNull(serverFiles) { "Server file editing is unavailable" }.disconnect()
         context.operations.withLock { loader.refresh() }
-    }
-    fun uploadTrack(trackId: String, relativePath: String) = context.checkedAction(serialized = false) {
-        context.update { it.copy(error = null) }
-        uploading { requireNotNull(serverFiles) { "Server uploads are unavailable" }.upload(trackId, relativePath) }
-    }
-    fun retryServerUpload(id: String) = context.action(serialized = false) {
-        context.update { it.copy(error = null) }
-        uploading { requireNotNull(serverFiles) { "Server uploads are unavailable" }.retryUpload(id) }
-    }
-    private suspend fun uploading(block: suspend () -> Unit) {
-        context.update { it.copy(activeUploads = it.activeUploads + 1) }
-        try { block() }
-        finally {
-            context.update { it.copy(activeUploads = it.activeUploads - 1) }
-            context.operations.withLock { loader.refresh() }
-        }
-    }
-    fun discardServerUpload(id: String) = context.action(serialized = false) {
-        context.update { it.copy(error = null) }
-        try { requireNotNull(serverFiles) { "Server uploads are unavailable" }.discardUpload(id) }
-        finally { context.operations.withLock { loader.refresh() } }
     }
 
     fun connectServer(address: String, username: String, password: String) = serverRefreshAction {

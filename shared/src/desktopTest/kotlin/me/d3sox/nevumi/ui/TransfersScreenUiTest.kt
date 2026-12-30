@@ -29,7 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
-class DownloadsScreenUiTest {
+class TransfersScreenUiTest {
     @Test fun theChosenGroupStaysPutAndSearchStaysWhileItFilters() {
         val directory = Files.createTempDirectory("tabs")
         val store = openMusicStore(directory.resolve("library.db").toString())
@@ -43,7 +43,7 @@ class DownloadsScreenUiTest {
         try {
             var arriving by mutableStateOf(state.copy(downloads = emptyMap(), playlistDownloads = emptyList(), soundCloudJobs = emptyList()))
             runComposeUiTest {
-                setContent { MaterialTheme { DownloadsScreen(arriving, controller) {} } }
+                setContent { MaterialTheme { TransfersScreen(arriving, controller) {} } }
                 waitForIdle()
                 arriving = arriving.copy(downloads = downloads)
                 waitForIdle()
@@ -54,7 +54,7 @@ class DownloadsScreenUiTest {
                 onNodeWithText("Song 0").assertExists()
             }
             runComposeUiTest {
-                setContent { MaterialTheme { CompositionLocalProvider(LocalArtworkPicker provides ArtworkPicker { null }) { DownloadsScreen(state, controller) {} } } }
+                setContent { MaterialTheme { CompositionLocalProvider(LocalArtworkPicker provides ArtworkPicker { null }) { TransfersScreen(state, controller) {} } } }
                 onNodeWithText("Gate Song").assertExists()
                 onNodeWithContentDescription("Check tags: Gate Song", substring = true).performClick()
                 waitForIdle()
@@ -92,24 +92,24 @@ class DownloadsScreenUiTest {
             state = SoundCloudJobState.WORKING)
         val state = controller.state.value.copy(playlistDownloads = listOf(playlist), youTubeJobs = listOf(video), soundCloudJobs = listOf(job))
         try {
-            var focus by mutableStateOf(DownloadsFocus(DownloadGroup.YOUTUBE, 1))
+            var focus by mutableStateOf(TransfersFocus(TransferGroup.YOUTUBE, 1))
             var open by mutableStateOf(true)
             runComposeUiTest {
                 // Navigation keeps the page's saved state while another page of the same depth is shown.
                 setContent { MaterialTheme { val pages = rememberSaveableStateHolder()
-                    if (open) pages.SaveableStateProvider("downloads") { DownloadsScreen(state, controller, focus) {} } } }
+                    if (open) pages.SaveableStateProvider("downloads") { TransfersScreen(state, controller, focus) {} } } }
                 // Nothing needs the user, so without the notice's group the page would open on playlists.
                 onNodeWithText("Tube Song").assertExists()
                 onNodeWithText("Mix").assertDoesNotExist()
                 onNodeWithText("Playlists · 1").performClick()
                 open = false
                 waitForIdle()
-                focus = DownloadsFocus(DownloadGroup.YOUTUBE, 2)
+                focus = TransfersFocus(TransferGroup.YOUTUBE, 2)
                 open = true
                 waitForIdle()
                 onNodeWithText("Tube Song").assertExists()
                 // Another notice switches the open page to its group.
-                focus = DownloadsFocus(DownloadGroup.SOUNDCLOUD, 3)
+                focus = TransfersFocus(TransferGroup.SOUNDCLOUD, 3)
                 waitForIdle()
                 onNodeWithText("Gate Song").assertExists()
                 onNodeWithText("Tube Song").assertDoesNotExist()
@@ -140,8 +140,8 @@ class DownloadsScreenUiTest {
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.size == 2 && controller.state.value.playlists.size == 1 }
                 val state = controller.state.value.copy(soundCloudJobs = listOf(job, deleted), youTubeJobs = listOf(video))
                 var shown: String? = null
-                var focus by mutableStateOf(DownloadsFocus(DownloadGroup.SOUNDCLOUD, 1))
-                setContent { MaterialTheme { DownloadsScreen(state, controller, focus, showInSongs = { shown = it }) {} } }
+                var focus by mutableStateOf(TransfersFocus(TransferGroup.SOUNDCLOUD, 1))
+                setContent { MaterialTheme { TransfersScreen(state, controller, focus, showInSongs = { shown = it }) {} } }
                 onAllNodesWithContentDescription("Track options: Gone Song").assertCountEquals(0)
                 onAllNodesWithContentDescription("Play: Gone Song").assertCountEquals(0)
                 captureUiSnapshot("downloads-soundcloud")
@@ -155,7 +155,7 @@ class DownloadsScreenUiTest {
                 onNodeWithContentDescription("Playlist membership: Evening").performClick()
                 onNodeWithText("Apply").performClick()
                 waitUntil(timeoutMillis = 3_000) { controller.state.value.playlists.single().trackIds == listOf(gate.id) }
-                focus = DownloadsFocus(DownloadGroup.YOUTUBE, 2)
+                focus = TransfersFocus(TransferGroup.YOUTUBE, 2)
                 waitForIdle()
                 captureUiSnapshot("downloads-youtube")
                 onNodeWithContentDescription("Track options: Tube Song").performClick()

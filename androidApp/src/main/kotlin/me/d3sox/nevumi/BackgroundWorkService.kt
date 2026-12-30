@@ -26,10 +26,12 @@ private fun currentWork(state: AppState, waveforms: WaveformPreparation, syncing
     val refresh = state.serverRefresh?.takeIf { it.running }
     val history = state.scrobbling.serviceHistory.firstOrNull { it.importing && it.reading }
     val scan = state.localScan
+    val uploads = state.uploads.filter { it.failure == null }
     return when {
         refresh != null -> BackgroundWork(if (refresh.stage == ServerRefreshStage.ARTWORK) "Updating artwork" else "Refreshing library",
             refresh.processed, refresh.total ?: 0, stoppable = true)
-        state.activeUploads > 0 -> BackgroundWork("Uploading to your server")
+        uploads.isNotEmpty() -> BackgroundWork("Uploading to your server", state.finishedUploads,
+            (state.finishedUploads + uploads.size).takeIf { it > 1 } ?: 0, stoppable = uploads.any { it.waiting })
         syncing -> BackgroundWork("Syncing with a paired device")
         history != null -> BackgroundWork("Importing listening history", history.plays, history.expected)
         state.readingSpotify -> BackgroundWork("Importing listening history")
@@ -44,7 +46,7 @@ private fun currentWork(state: AppState, waveforms: WaveformPreparation, syncing
 @OptIn(ExperimentalCoroutinesApi::class)
 fun MusicController.backgroundWork(): Flow<BackgroundWork?> = combine(
     state.distinctUntilChanged { a, b -> a.serverRefresh == b.serverRefresh && a.localScan == b.localScan &&
-        a.activeUploads == b.activeUploads && a.scrobbling === b.scrobbling && a.readingSpotify == b.readingSpotify },
+        a.uploads == b.uploads && a.finishedUploads == b.finishedUploads && a.scrobbling === b.scrobbling && a.readingSpotify == b.readingSpotify },
     waveformPreparation.flatMapLatest { it?.preparation ?: flowOf(WaveformPreparation()) },
     pairedDevices?.state?.map { it.busy || it.answering > 0 }?.distinctUntilChanged() ?: flowOf(false), ::currentWork).distinctUntilChanged()
 
@@ -68,7 +70,8 @@ class BackgroundWorkService : Service() {
         if (intent?.action == STOP) {
             app.controller.cancelServerRefresh()
             app.controller.waveformPreparation.value?.pause()
-            // Other work, such as an upload, goes on, so a running service ends by itself once nothing is left.
+            app.controller.uploadController.cancel(app.controller.state.value.uploads)
+            // Other work, such as the song being uploaded, goes on, so a running service ends by itself once nothing is left.
             if (follower == null) stopSelf()
             return START_NOT_STICKY
         }

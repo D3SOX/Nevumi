@@ -81,10 +81,6 @@
     <string name="sources_sftp_connected">SFTP connected</string>
     <string name="sources_disconnect_sftp">Disconnect SFTP</string>
     <string name="sources_sftp_disconnect_failed">SFTP could not be disconnected</string>
-    <string name="sources_unfinished_uploads">Unfinished uploads</string>
-    <string name="sources_upload_reconnect_hint">Reconnect to this upload’s original SFTP directory to retry it.</string>
-    <string name="sources_retry_upload">Retry upload</string>
-    <string name="sources_discard_upload">Discard upload</string>
     <string name="sources_sftp_intro">Edit and upload the actual music files. Use the SSH account’s absolute path to your Navidrome music directory.</string>
     <string name="sources_sftp_tunnel_hint">To reach a server on your tailnet, turn on Server files in Tunnel settings.</string>
     <string name="sources_sftp_host">SFTP host</string>
@@ -99,8 +95,6 @@
     <string name="sources_ssh_password">SSH password</string>
     <string name="sources_connect_sftp">Connect SFTP</string>
     <string name="sources_sftp_connect_failed">SFTP could not be connected</string>
-    <string name="sources_discard_unfinished_upload_question">Discard unfinished upload?</string>
-    <string name="sources_discard_unfinished_upload_description">Nevumi will remove its staged copy and stop retrying. Any file already uploaded to the server is kept.</string>
 
     <!-- PairingSettings -->
     <string name="sources_device_sync_failed">Device sync failed</string>
@@ -362,7 +356,7 @@
     <string name="sources_recommendations_empty">Play some music to discover more from your library.</string>
     <string name="sources_listening_statistics">%1$s · %2$s listened</string>
 
-    <!-- DownloadsScreen -->
+    <!-- TransfersScreen -->
     <string name="sources_downloads_paused">Downloads paused</string>
     <string name="sources_waiting_for_network">Waiting for a network</string>
     <string name="sources_waiting_for_unmetered_network">Waiting for an unmetered network</string>
@@ -381,7 +375,7 @@
     <string name="sources_download_status_failed">Failed — retry to continue</string>
     <string name="sources_download_status_not_on_server">No longer on the music server</string>
     <string name="sources_remove_download">Remove download</string>
-    <string name="sources_downloads_empty">Download songs or enable automatic downloads on a playlist.</string>
+    <string name="sources_downloads_empty">Nothing here yet. Download songs, upload them to your server or enable automatic downloads on a playlist.</string>
 
     <!-- ServerUploadDialog -->
     <string name="sources_local_file_read_failed">The local music file could not be read</string>
@@ -389,6 +383,27 @@
     <string name="sources_server_filename">Server filename</string>
     <string name="sources_server_filename_hint">Relative to your server music directory; keep the file extension.</string>
     <string name="sources_upload">Upload</string>
+    <string name="sources_uploads_intro">The original local files go to “%1$s” on the server, sorted by artist and album. Existing files are kept.</string>
+    <string name="sources_uploads_intro_no_folder">The original local files go to your server music directory, sorted by artist and album. Existing files are kept.</string>
+    <plurals name="sources_uploads_skipped">
+        <item quantity="one">%1$d selected song is left out because it is already on the server, being uploaded or not on this device.</item>
+        <item quantity="other">%1$d selected songs are left out because they are already on the server, being uploaded or not on this device.</item>
+    </plurals>
+
+    <!-- ServerUploadItem -->
+    <string name="sources_uploads">Uploads</string>
+    <string name="sources_upload_description">Upload of %1$s</string>
+    <string name="sources_upload_running">Uploading</string>
+    <string name="sources_upload_waiting">Waiting</string>
+    <string name="sources_upload_unfinished">This upload did not finish.</string>
+    <string name="sources_upload_reconnect_hint">Reconnect to this upload’s original SFTP directory to retry it.</string>
+    <string name="sources_cancel_upload">Cancel upload</string>
+    <string name="sources_retry_upload">Retry upload</string>
+    <string name="sources_discard_upload">Discard upload</string>
+    <string name="sources_retry_failed_uploads">Retry failed uploads</string>
+    <string name="sources_cancel_waiting_uploads">Cancel waiting uploads</string>
+    <string name="sources_discard_unfinished_upload_question">Discard unfinished upload?</string>
+    <string name="sources_discard_unfinished_upload_description">Nevumi will remove its staged copy and stop retrying. Any file already uploaded to the server is kept.</string>
 
     <!-- FileRecovery -->
     <string name="sources_file_recovery">File recovery</string>

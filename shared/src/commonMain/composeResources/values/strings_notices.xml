@@ -42,4 +42,10 @@
     <string name="notice_soundcloud_saved_outside">Saved “%1$s” outside your library folders</string>
     <string name="notice_soundcloud_downloading">Downloading “%1$s”</string>
     <string name="notice_youtube_downloading_songs">Downloading %1$d songs</string>
+    <string name="notice_uploading">Uploading “%1$s”</string>
+    <string name="notice_uploading_songs">Uploading %1$d songs</string>
+    <string name="notice_uploaded">Uploaded “%1$s”</string>
+    <string name="notice_uploaded_songs">Uploaded %1$d songs</string>
+    <string name="notice_upload_failed">“%1$s” could not be uploaded</string>
+    <string name="notice_uploads_failed">%1$d of %2$d songs could not be uploaded</string>
 </resources>

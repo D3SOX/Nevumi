@@ -32,6 +32,7 @@ import me.d3sox.nevumi.settings.ColorMode
 import me.d3sox.nevumi.playback.PlaybackStatus
 import me.d3sox.nevumi.queue.QueueSnapshot
 import me.d3sox.nevumi.app.AppState
+import me.d3sox.nevumi.app.NoticeDuration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +45,7 @@ internal val LocalSteadyState = staticCompositionLocalOf<StateFlow<AppState>?> {
 private fun AppState.withoutProgress() = copy(queue = queue.copy(positionMs = 0), playback = playback.copy(positionMs = 0))
 
 /** Pages above the library. Settings shows its own pages; the others here also open from outside Settings, such as from the player. */
-private enum class AppPage { LIBRARY, SETTINGS, DOWNLOADS, SAVED_QUEUES, AUDIO_EFFECTS, PAIRED_DEVICES, SEARCH }
+private enum class AppPage { LIBRARY, SETTINGS, TRANSFERS, SAVED_QUEUES, AUDIO_EFFECTS, PAIRED_DEVICES, SEARCH }
 
 @Composable
 fun MusicPlayerApp(controller: MusicController, onAddMusic: (() -> Unit)? = null, artworkPicker: ArtworkPicker? = null,
@@ -128,13 +129,14 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
     val density = LocalDensity.current
     var navigationHeight by remember { mutableStateOf(80.dp) }
     val settingsPage = rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var shownSettingsPage by remember { mutableStateOf<SettingsPage?>(null) }
     var sessionLibraryTab by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var libraryDestination by remember { mutableStateOf<LibraryDestination?>(null) }
     // Navigation that leaves Settings, such as the search shortcut or a notice, waits while a Settings page is busy.
     val settingsLock = remember { SettingsNavigationLock() }
     var page by guardedPage(rememberSaveable { mutableStateOf(AppPage.LIBRARY) }, settingsLock)
-    var downloadsFocus by remember { mutableStateOf<DownloadsFocus?>(null) }
+    var transfersFocus by remember { mutableStateOf<TransfersFocus?>(null) }
     // Saved so a request after the activity is recreated does not reuse a revision the restored page already applied.
     var requestRevision by rememberSaveable { mutableIntStateOf(0) }
     fun openLibrary(tab: me.d3sox.nevumi.library.LibraryTab, collectionId: String?, trackId: String? = null) {
@@ -188,15 +190,16 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                 ActionDestination.FAVORITES -> openLibrary(me.d3sox.nevumi.library.LibraryTab.FAVORITES, null)
                 ActionDestination.PLAYLISTS -> openLibrary(me.d3sox.nevumi.library.LibraryTab.PLAYLISTS, null)
                 ActionDestination.DOWNLOADS, ActionDestination.PLAYLIST_DOWNLOADS, ActionDestination.SOUNDCLOUD_DOWNLOADS,
-                ActionDestination.YOUTUBE_DOWNLOADS -> {
+                ActionDestination.YOUTUBE_DOWNLOADS, ActionDestination.UPLOADS -> {
                     val group = when (destination) {
-                        ActionDestination.PLAYLIST_DOWNLOADS -> DownloadGroup.PLAYLISTS
-                        ActionDestination.SOUNDCLOUD_DOWNLOADS -> DownloadGroup.SOUNDCLOUD
-                        ActionDestination.YOUTUBE_DOWNLOADS -> DownloadGroup.YOUTUBE
-                        else -> DownloadGroup.SONGS
+                        ActionDestination.PLAYLIST_DOWNLOADS -> TransferGroup.PLAYLISTS
+                        ActionDestination.SOUNDCLOUD_DOWNLOADS -> TransferGroup.SOUNDCLOUD
+                        ActionDestination.YOUTUBE_DOWNLOADS -> TransferGroup.YOUTUBE
+                        ActionDestination.UPLOADS -> TransferGroup.UPLOADS
+                        else -> TransferGroup.SONGS
                     }
-                    downloadsFocus = DownloadsFocus(group, ++requestRevision)
-                    page = AppPage.DOWNLOADS
+                    transfersFocus = TransfersFocus(group, ++requestRevision)
+                    page = AppPage.TRANSFERS
                 }
             }
         }
@@ -210,10 +213,18 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         }
         // The collector outlives layout changes, so it reads the latest callback, which knows whether the player is docked.
         val currentOpenNotice by rememberUpdatedState<(ActionDestination) -> Unit> { openNotice(it) }
+        // The transfers page lists what a lasting notice is about, so there it only passes by instead of covering the list.
+        val transfersOpen by remember { derivedStateOf {
+            page == AppPage.TRANSFERS || page == AppPage.SETTINGS && shownSettingsPage == SettingsPage.TRANSFERS
+        } }
+        LaunchedEffect(transfersOpen) {
+            if (transfersOpen) messages.currentSnackbarData?.takeIf { it.visuals.duration == SnackbarDuration.Indefinite }?.dismiss()
+        }
         LaunchedEffect(controller) {
             controller.notices.collectLatest { notice ->
                 messages.currentSnackbarData?.dismiss()
-                if (messages.showSnackbar(ActionSnackbarVisuals(notice)) == SnackbarResult.ActionPerformed) {
+                val shown = if (transfersOpen && notice.duration == NoticeDuration.UNTIL_DISMISSED) notice.copy(duration = NoticeDuration.SHORT) else notice
+                if (messages.showSnackbar(ActionSnackbarVisuals(shown)) == SnackbarResult.ActionPerformed) {
                     if (notice.undo != null) notice.undo.invoke()
                     else if (notice.play != null) notice.play.invoke()
                     else notice.destination?.let(currentOpenNotice)
@@ -243,14 +254,15 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                                 youTubePage = youTubePage, onYouTubePageShown = { youTubePage = null })
                         }
                     }
-                    AppPage.DOWNLOADS -> DownloadsScreen(state, controller, downloadsFocus,
+                    AppPage.TRANSFERS -> TransfersScreen(state, controller, transfersFocus,
                         showInSongs = { openLibrary(me.d3sox.nevumi.library.LibraryTab.SONGS, null, it) }, dismiss = ::closePage)
                     AppPage.SAVED_QUEUES -> SavedQueuesScreen(state, controller, ::closePage, savedQueue, savedQueueRequest)
                     AppPage.AUDIO_EFFECTS -> AudioEffectsScreen(state, controller, ::closePage)
                     AppPage.PAIRED_DEVICES -> controller.pairedDevices?.let { PairingSettings(it, state.tracks, ::closePage, state.artwork) }
                     AppPage.SETTINGS -> AppSettings(state, controller,
                         pageState = settingsPage, onAddMusic = onAddMusic, folderPicker = folders,
-                        showInSongs = { openLibrary(me.d3sox.nevumi.library.LibraryTab.SONGS, null, it) }, lock = settingsLock) { page = AppPage.LIBRARY }
+                        showInSongs = { openLibrary(me.d3sox.nevumi.library.LibraryTab.SONGS, null, it) }, lock = settingsLock,
+                        onPageShown = { shownSettingsPage = it }) { page = AppPage.LIBRARY }
                     AppPage.LIBRARY -> {
                         Column(Modifier.fillMaxSize().then(if (miniPlayer && playerSheet.targetValue != PlayerPanel.MINI) Modifier.clearAndSetSemantics {} else Modifier)) {
                             val refresh = state.serverRefresh

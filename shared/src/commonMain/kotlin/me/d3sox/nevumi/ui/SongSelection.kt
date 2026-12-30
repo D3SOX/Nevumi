@@ -7,8 +7,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.SourceKind
+import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -61,6 +63,16 @@ internal fun SelectionHeader(count: Int, allSelected: Boolean, clear: () -> Unit
     }
 }
 
+/** Those of [tracks] with a file on this device that the music server neither has nor is getting. */
+private fun AppState.uploadable(tracks: List<Track>) = tracks.filter { track ->
+    canUpload(track) && track.sources.none { it.isOnServer(server?.serverId) && it.available }
+}
+
+@Composable
+private fun UploadMenuItem(uploadable: List<Track>, click: () -> Unit) {
+    if (uploadable.isNotEmpty()) AppMenuItem(stringResource(Res.string.upload_to_server), AppIcon.CLOUD, onClick = click)
+}
+
 @Composable
 internal fun SongSelectionHeader(selection: SongSelection, controller: MusicController) {
     val state by (LocalSteadyState.current ?: controller.state).collectAsState()
@@ -68,6 +80,8 @@ internal fun SongSelectionHeader(selection: SongSelection, controller: MusicCont
     val tracks = selection.selectedIds.mapNotNull(catalog::get)
     var editing by remember { mutableStateOf(false) }
     var playlistPicker by remember { mutableStateOf(false) }
+    var uploading by remember { mutableStateOf(false) }
+    val uploadable = state.uploadable(tracks)
     fun enqueue(operation: QueueAction) { controller.enqueue(tracks.map { it.id }, operation, selection.origin); selection.clear() }
     SelectionHeader(tracks.size, selection.allSelected, selection::clear, selection::selectAll, ::enqueue) { close ->
         AppMenuItem(stringResource(Res.string.player_add_to_playlist),
@@ -83,7 +97,13 @@ internal fun SongSelectionHeader(selection: SongSelection, controller: MusicCont
                 controller.downloadTracks(tracks.filter { track -> track.sources.any { it.kind == SourceKind.SERVER } }.map { it.id })
                 close(); selection.clear()
             }
+        UploadMenuItem(uploadable) { uploading = true; close() }
     }
     if (editing) BulkTagEditor(tracks, controller) { editing = false }
     if (playlistPicker) PlaylistPicker(controller, tracks.map { it.id }) { playlistPicker = false }
+    // The songs can turn up on the server while the dialog is open, which then stays closed.
+    LaunchedEffect(uploadable.isEmpty()) { if (uploadable.isEmpty()) uploading = false }
+    if (uploading && uploadable.isNotEmpty()) ServerUploadsDialog(uploadable, tracks.size - uploadable.size, controller, upload = {
+        controller.uploadController.upload(uploadable); uploading = false; selection.clear()
+    }) { uploading = false }
 }
