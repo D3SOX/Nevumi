@@ -6,6 +6,7 @@
     <string name="player_open_favorites">Open favorites</string>
     <string name="player_open_playlists">Open playlists</string>
     <string name="player_open_downloads">Open downloads</string>
+    <string name="player_open_uploads">Open uploads</string>
     <string name="player_dismiss_message">Dismiss message</string>
     <string name="player_interrupt_up_next_title">Interrupt Up next?</string>
     <string name="player_interrupt_up_next_text">Play %1$s instead of continuing your Up next queue?</string>

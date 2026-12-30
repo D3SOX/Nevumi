@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.app
 
+import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.inLibrary
 import me.d3sox.nevumi.history.Listen
@@ -61,9 +62,12 @@ data class AppState(
     val playbackConfirmation: PlaybackConfirmation? = null,
     val server: ServerProfile? = null,
     val sftp: SftpConfiguration? = null,
+    /** Uploads that started and have not finished, from this run of the app or an earlier one. */
     val serverUploads: List<PendingServerUpload> = emptyList(),
-    /** Uploads to the server's files that are running now. */
-    val activeUploads: Int = 0,
+    /** The upload queue since the app started, with those that failed. */
+    val uploads: List<ServerUpload> = emptyList(),
+    /** Songs the running upload queue has uploaded; failed ones stay out, since a retry queues them again. */
+    val finishedUploads: Int = 0,
     val downloads: Map<String, DownloadRecord> = emptyMap(),
     val excludedDownloads: Set<String> = emptySet(),
     val playlistDownloads: List<PlaylistDownloadProgress> = emptyList(),
@@ -100,12 +104,26 @@ data class AppState(
 ) {
     /** Every song in any playlist; rows ask for membership, and scanning each playlist per row does not scale. */
     val playlistTrackIds: Set<String> by lazy { playlists.flatMapTo(HashSet()) { it.trackIds } }
+    /** The [uploads] and those an earlier run of the app left unfinished, except for songs from YouTube, whose own downloads retry them. */
+    val allUploads: List<ServerUpload> by lazy {
+        uploads + serverUploads.filter { pending ->
+            uploads.none { it.trackId == pending.trackId && (it.path == null || it.path == pending.relativePath) &&
+                it.configurationId == pending.configurationId } &&
+                youTubeJobs.none { it.trackId == pending.trackId && it.serverPath == pending.relativePath }
+        }.map { pending ->
+            ServerUpload(pending.id, pending.trackId, tracks.firstOrNull { it.id == pending.trackId }?.metadata?.title ?: pending.relativePath.substringAfterLast('/'),
+                pending.configurationId, pending.relativePath, failure = "")
+        }
+    }
+    /** Whether [track] has a file on this device that can go to the files of the connected music server and is not on its way there. */
+    fun canUpload(track: Track): Boolean = sftp != null && sftp.serverId == server?.serverId &&
+        uploads.none { it.trackId == track.id && it.failure == null } && track.sources.any { it.kind == SourceKind.LOCAL && it.available }
 }
 
 data class PlaybackSeek(val entryId: String, val positionMs: Long)
 data class PlaybackConfirmation(val title: String, val play: () -> kotlinx.coroutines.Job)
-/** Where a notice's action leads; the download destinations open the matching group of the downloads page. */
-enum class ActionDestination { QUEUE, FAVORITES, PLAYLISTS, DOWNLOADS, SOUNDCLOUD_DOWNLOADS, YOUTUBE_DOWNLOADS }
+/** Where a notice's action leads; the download and upload destinations open the matching group of the transfers page. */
+enum class ActionDestination { QUEUE, FAVORITES, PLAYLISTS, DOWNLOADS, SOUNDCLOUD_DOWNLOADS, YOUTUBE_DOWNLOADS, UPLOADS }
 /** A short confirmation of an action; [message] is formatted with [arguments] where it is shown. */
 data class ActionNotice(val message: StringResource, val destination: ActionDestination? = null, val undo: (() -> kotlinx.coroutines.Job)? = null,
     val isRedo: Boolean = false, val arguments: List<Any> = emptyList(), val play: (() -> kotlinx.coroutines.Job)? = null,
@@ -158,6 +176,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     }
     val serverController = ServerController(context, loader, playbackController, libraryController, library, navidrome,
         serverFiles, serverChanges, artwork, offline, tunnel, scrobbling, networkAccess)
+    val uploadController = UploadController(context, loader, library, fileEditController, serverFiles)
     val historyController = HistoryController(context, listeningHistory, scrobbling)
     val spotifyController = SpotifyController(context, listeningHistory?.spotify)
     val playlistController = PlaylistController(context, serverController, library, playlists, artwork, navidrome, serverChanges, offline)
@@ -295,9 +314,6 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     suspend fun signOutOfTailscale() = serverController.signOutOfTailscale()
     suspend fun tunnelRoutes() = serverController.tunnelRoutes()
     suspend fun updateTunnelRoutes(routes: me.d3sox.nevumi.tunnel.TunnelRoutes) = serverController.updateTunnelRoutes(routes)
-    fun uploadTrack(trackId: String, relativePath: String) = serverController.uploadTrack(trackId, relativePath)
-    fun retryServerUpload(id: String) = serverController.retryServerUpload(id)
-    fun discardServerUpload(id: String) = serverController.discardServerUpload(id)
     fun connectServer(address: String, username: String, password: String) = serverController.connectServer(address, username, password)
     fun refreshServer() = serverController.refreshServer()
     fun checkServerLibrary() = serverController.checkServerLibrary()

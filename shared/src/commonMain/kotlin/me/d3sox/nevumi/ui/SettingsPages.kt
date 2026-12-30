@@ -263,7 +263,7 @@ private fun PlaybackQueueSection(settings: MusicSettings, controller: MusicContr
 }
 
 @Composable
-internal fun DownloadSettings(settings: MusicSettings, controller: MusicController, open: (SettingsPage) -> Unit, back: () -> Unit) =
+internal fun DownloadSettings(settings: MusicSettings, controller: MusicController, back: () -> Unit) =
     SettingsCategory(SettingsPage.DOWNLOADS, back) {
     val streamQualities = STREAM_BIT_RATES.map { rate ->
         rate to if (rate == 0) stringResource(Res.string.settings_stream_quality_original) else stringResource(Res.string.settings_stream_quality_bit_rate, rate)
@@ -282,7 +282,6 @@ internal fun DownloadSettings(settings: MusicSettings, controller: MusicControll
         SettingsToggle(SettingDefs.downloadOnMetered, stringResource(Res.string.settings_download_on_metered_description), settings.downloadOnMetered) { allowed ->
             controller.updatePreferences { it.copy(downloadOnMetered = allowed) }
         }
-        SettingsLink(SettingDefs.manageDownloads, stringResource(Res.string.settings_manage_downloads_description)) { open(SettingsPage.MANAGE_DOWNLOADS) }
     }
     SourcePriority(settings.sourcePriority) { order -> controller.updatePreferences { it.copy(sourcePriority = order) } }
 }

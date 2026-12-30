@@ -33,7 +33,6 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
     val action = rememberBusyAction()
     val busy by action::busy
     var error by action::error
-    var discard by remember { mutableStateOf<PendingServerUpload?>(null) }
     val scroll = rememberScrollState()
     val librariesReadFailed = stringResource(Res.string.sources_server_libraries_read_failed)
     val disconnectFailed = stringResource(Res.string.sources_sftp_disconnect_failed)
@@ -60,20 +59,6 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
                 ActionButton(stringResource(Res.string.sources_disconnect_sftp), AppIcon.UNLINK, enabled = !busy, style = ActionStyle.DESTRUCTIVE) {
                     action.run(disconnectFailed) { controller.disconnectServerFiles() }
                 }
-            }
-            if (state.serverUploads.isNotEmpty()) {
-                Text(stringResource(Res.string.sources_unfinished_uploads), style = MaterialTheme.typography.titleMedium)
-                state.serverUploads.forEach { upload ->
-                    Text(upload.relativePath)
-                    if (state.sftp?.id != upload.configurationId) Text(stringResource(Res.string.sources_upload_reconnect_hint))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ActionButton(stringResource(Res.string.sources_retry_upload), AppIcon.REFRESH, enabled = !busy && state.sftp?.id == upload.configurationId) {
-                            action.run { controller.retryServerUpload(upload.id).join() }
-                        }
-                        ActionButton(stringResource(Res.string.sources_discard_upload), AppIcon.REMOVE, enabled = !busy, style = ActionStyle.DESTRUCTIVE) { discard = upload }
-                    }
-                }
-                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
             Text(stringResource(Res.string.sources_sftp_intro))
             if (controller.tunnel != null) SettingsNote(stringResource(Res.string.sources_sftp_tunnel_hint))
@@ -108,12 +93,4 @@ internal fun SftpSettings(state: AppState, controller: MusicController, dismiss:
             })
         }
     }, busy = busy)
-    discard?.let { upload ->
-        AlertDialog(onDismissRequest = { if (!busy) discard = null }, title = { Text(stringResource(Res.string.sources_discard_unfinished_upload_question)) },
-            text = { Text(stringResource(Res.string.sources_discard_unfinished_upload_description)) },
-            confirmButton = { TextButton(enabled = !busy, onClick = {
-                action.run { controller.discardServerUpload(upload.id).join(); discard = null }
-            }) { Text(stringResource(Res.string.sources_discard_upload)) } },
-            dismissButton = { TextButton(enabled = !busy, onClick = { discard = null }) { Text(stringResource(Res.string.cancel)) } })
-    }
 }

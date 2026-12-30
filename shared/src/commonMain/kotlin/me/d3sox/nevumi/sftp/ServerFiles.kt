@@ -28,6 +28,16 @@ data class ServerMusicDirectory(val id: Long, val name: String)
 data class PendingServerUpload(val id: String, val configurationId: String, val trackId: String,
     val relativePath: String, val stagedPath: String, val sha256: String)
 
+/**
+ * A song that is being uploaded to the server's files, waits for that, or failed with [failure], which is blank for one that an
+ * earlier run left unfinished. One without a [path] yet gets the default one. [configurationId] is the SFTP directory it was
+ * started for, the only one it may go to.
+ */
+data class ServerUpload(val id: String, val trackId: String, val title: String, val configurationId: String, val path: String? = null,
+    val running: Boolean = false, val failure: String? = null) {
+    val waiting: Boolean get() = !running && failure == null
+}
+
 /** Where an upload goes in the server's music directory: into [folder], the listener's [me.d3sox.nevumi.settings.MusicSettings.uploadFolder]. */
 internal fun serverUploadPath(folder: String, artist: String, album: String, fileName: String) =
     (listOf(folder, fileNamePart(artist), fileNamePart(album)).filter { it.isNotEmpty() } + fileName).joinToString("/")
@@ -50,9 +60,9 @@ interface ServerFiles : MusicFileEdits {
     suspend fun libraries(): List<ServerMusicDirectory>
     suspend fun connect(profile: SftpProfile, libraryId: Long, authentication: SftpAuthentication)
     suspend fun disconnect()
-    suspend fun upload(trackId: String, relativePath: String): Track
+    /** Uploads a local song, or continues its unfinished upload to the same path. Fails when [configurationId] is no longer the connected directory. */
+    suspend fun upload(trackId: String, relativePath: String, configurationId: String? = null): Track
     suspend fun pendingUploads(): List<PendingServerUpload>
-    suspend fun retryUpload(id: String): Track
     suspend fun discardUpload(id: String)
     /** Prepares the network path to the server ahead of the first file operation, where that takes long. */
     suspend fun warmUp() {}

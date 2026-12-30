@@ -74,8 +74,7 @@ class DownloadUiTest {
             onNodeWithText("Download").performClick()
             waitUntil(timeoutMillis = 3_000) { controller.state.value.downloads[track.id]?.status == DownloadStatus.FAILED }
             onNodeWithContentDescription("Settings").performClick()
-            onNodeWithText("Downloads & cache").performScrollTo().performClick()
-            onNodeWithText("Manage downloads").performScrollTo().performClick()
+            onNodeWithText("Transfers").performScrollTo().performClick()
             onNodeWithText("Not enough storage — free space and retry").assertIsDisplayed()
             available.set(1_073_741_824L)
             onNodeWithText("Retry failed downloads").performClick()
@@ -104,8 +103,7 @@ class DownloadUiTest {
                 setContent { MusicPlayerApp(controller) }
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.downloads[track.id]?.status == DownloadStatus.COMPLETE }
                 onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Downloads & cache").performScrollTo().performClick()
-                onNodeWithText("Manage downloads").performScrollTo().performClick()
+                onNodeWithText("Transfers").performScrollTo().performClick()
                 // The page opens on the playlist, so the song is one chip away.
                 onNodeWithText("Automatic").assertIsDisplayed()
                 onNodeWithText("Songs · 1").performClick()
@@ -154,8 +152,7 @@ class DownloadUiTest {
                 setContent { MusicPlayerApp(first) }
                 waitForStartup(first)
                 onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Downloads & cache").performScrollTo().performClick()
-                onNodeWithText("Manage downloads").performScrollTo().performClick()
+                onNodeWithText("Transfers").performScrollTo().performClick()
                 onNodeWithText("Pause downloads").performClick()
                 waitUntil(timeoutMillis = 3_000) { first.state.value.preferences.downloadsPaused }
             }
@@ -172,8 +169,7 @@ class DownloadUiTest {
                 setContent { MusicPlayerApp(reopened) }
                 waitForStartup(reopened)
                 onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Downloads & cache").performScrollTo().performClick()
-                onNodeWithText("Manage downloads").performScrollTo().performClick()
+                onNodeWithText("Transfers").performScrollTo().performClick()
                 onNodeWithText("Downloads paused").assertIsDisplayed()
                 onNodeWithText("Resume downloads").performClick()
                 waitUntil(timeoutMillis = 5_000) { reopened.state.value.downloads[track.id]?.status == DownloadStatus.COMPLETE }

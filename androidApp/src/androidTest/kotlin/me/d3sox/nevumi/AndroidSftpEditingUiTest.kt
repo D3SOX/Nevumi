@@ -44,8 +44,8 @@ class AndroidSftpEditingUiTest {
             assertNull(app.controller.state.value.error)
             val track = app.controller.state.value.tracks.single { it.sources.any { source -> source.location == uri.toString() } }
             app.controller.setFavorite(track.id, true).join()
-            app.controller.uploadTrack(track.id, relative).join()
-            assertNull(app.controller.state.value.error)
+            app.controller.uploadController.upload(listOf(track), relative).join()
+            assertEquals(emptyList<ServerUpload>(), app.controller.state.value.uploads)
             val uploaded = app.controller.state.value.tracks.single { it.id == track.id }
             assertTrue(uploaded.favorite)
             // The fixture file is already on the server, so the song can also link that identical server copy.
