@@ -217,6 +217,33 @@ class PreparedAudioWaveformsTest {
         } finally { prepared.close(); store.close(); directory.toFile().deleteRecursively() }
     }
 
+    @Test fun songsAddedByDownloadsArePreparedWithoutRestartingALongSong() = runBlocking {
+        val long = TrackSource("long", SourceKind.LOCAL, "/two-hour-mix.m4a")
+        val finish = CompletableDeferred<Unit>()
+        var longDecodes = 0
+        val prepared = PreparedAudioWaveforms(object : AudioWaveforms {
+            override suspend fun load(source: TrackSource, durationMs: Long): List<Float> {
+                if (source == long) { longDecodes++; finish.await() }
+                return List(128) { .5f }
+            }
+        }, idleDelayMs = 0, parallelism = 2)
+        try {
+            var songs = listOf(long to 7_200_000L)
+            prepared.prepare(songs, allowed = false)
+            prepared.prepareAll()
+            withTimeout(5_000) { while (longDecodes == 0) delay(5) }
+            for (index in 1..5) {
+                songs = songs + (TrackSource("download$index", SourceKind.DOWNLOAD, "/download$index.mp3") to 1_000L)
+                // Automatic preparation is only allowed in the moments between two downloads.
+                prepared.prepare(songs, allowed = index % 2 == 0)
+                withTimeout(5_000) { prepared.preparation.first { it.total == index + 1 && it.prepared == index } }
+            }
+            finish.complete(Unit)
+            withTimeout(5_000) { prepared.preparation.first { it.prepared == 6 && it.analyzed == 6 && !it.running } }
+            assertEquals(1, longDecodes, "Each finished download started the long song over")
+        } finally { prepared.close() }
+    }
+
     @Test fun aSongThatFailedOnceIsTriedAgain() = runBlocking {
         val source = TrackSource("song", SourceKind.LOCAL, "/song.flac")
         var waveforms = 0
