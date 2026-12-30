@@ -763,6 +763,29 @@ class OfflineMusicTest {
     }
 
     @Test
+    fun resumingOrReconnectingRetriesSoonAlthoughEarlierPassesCouldNotDownload() = runBlocking {
+        val directory = Files.createTempDirectory("resumed-downloads")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        val network = MutableStateFlow(DownloadNetwork())
+        val worker = OfflineMusic(store, MusicLibrary(store), { null }, directory.resolve("audio").toString(), Playlists(store), network,
+            scheduleWork = { _, _ -> })
+        suspend fun fruitless() {
+            // The worker can see the change only during a pass and then cancels it.
+            while (worker.nextPassDelay < 240.seconds) try { worker.runPending() } catch (_: CancellationException) { }
+        }
+        try {
+            worker.pause()
+            fruitless()
+            worker.resume()
+            withTimeout(3_000) { while (worker.nextPassDelay != 30.seconds) delay(10) }
+            network.value = DownloadNetwork(connected = false)
+            fruitless()
+            network.value = DownloadNetwork()
+            withTimeout(3_000) { while (worker.nextPassDelay != 30.seconds) delay(10) }
+        } finally { worker.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
     fun aDownloadOfAServerFileThatWasReplacedIsDownloadedAgain() = runBlocking {
         val directory = Files.createTempDirectory("replaced-server-file")
         val store = openMusicStore(directory.resolve("library.db").toString())

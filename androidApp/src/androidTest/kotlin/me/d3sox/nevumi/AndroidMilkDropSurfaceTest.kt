@@ -33,7 +33,7 @@ class AndroidMilkDropSurfaceTest {
                     parent.addView(surface, FrameLayout.LayoutParams(100, 100))
                     assertFalse("A paused surface must stay paused after reattachment", VisualizerPcm.enabled)
                 } finally {
-                    surface.release()
+                    surface.pauseRendering()
                     parent.removeView(surface)
                     assertFalse(VisualizerPcm.enabled)
                 }

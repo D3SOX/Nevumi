@@ -189,7 +189,8 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
         return lastFmClient(profile).topArtists(profile.username, period, limit)
     }
     private suspend fun lastFmClient(profile: ScrobblingProfile): LastFmClient {
-        val credentials = vault.read("scrobbling:${profile.id}")?.let { store.json.decodeFromString<LastFmCredentials>(it) }
+        val credentials = try { vault.read("scrobbling:${profile.id}")?.let { store.json.decodeFromString<LastFmCredentials>(it) } }
+            catch (_: SerializationException) { null }
             ?: throw ScrobbleException(ScrobbleFailure.AUTHORIZATION, "Reconnect your Last.fm account.")
         return LastFmClient(http, credentials.apiKey, credentials.sharedSecret, credentials.sessionKey, profile.baseUrl)
     }
@@ -214,14 +215,27 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
                 for (other in profiles().filter { it.id != id && it.service == profile.service && it.enabled })
                     store.put("scrobbling-profile:${other.id}", "scrobbling-profiles", other.copy(enabled = false))
                 store.put("scrobbling-profile:$id", "scrobbling-profiles", profile)
-                for (entry in submissions().filter { it.profileId == id && it.state == ScrobbleState.AUTHORIZATION })
-                    save(entry.copy(state = ScrobbleState.PENDING, retryAt = 0, error = null))
+                requeueRejected(id)
             }
             wake.trySend(Unit)
             nowPlayingRetryAt.remove(id)
             nowPlayingSent.remove(id)
             profile
         }
+    }
+
+    /** Sends the listens again that the music server rejected with its earlier login; an account that is turned off stays off. */
+    suspend fun serverSignedIn(client: NavidromeClient) = sending.withLock {
+        store.transaction {
+            profiles().filter { it.service == ScrobblingService.NAVIDROME && it.serverId == client.serverId && it.username == client.username }
+                .forEach { requeueRejected(it.id) }
+        }
+        wake.trySend(Unit)
+    }
+
+    private suspend fun requeueRejected(profileId: String) {
+        for (entry in submissions().filter { it.profileId == profileId && it.state == ScrobbleState.AUTHORIZATION })
+            save(entry.copy(state = ScrobbleState.PENDING, retryAt = 0, error = null))
     }
 
     suspend fun profiles(): List<ScrobblingProfile> = store.list("scrobbling-profiles")
@@ -359,16 +373,10 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
             }?.location ?: continue else null
             if (profile.service == ScrobblingService.NAVIDROME && connected?.serverId != profile.serverId) continue
             if (profile.service != ScrobblingService.NAVIDROME && (listen.metadata.artist.isBlank() || listen.metadata.title.isBlank())) continue
-            val token = if (profile.service == ScrobblingService.NAVIDROME) "" else vault.read("scrobbling:${profile.id}") ?: continue
             try {
                 when (profile.service) {
-                    ScrobblingService.LISTENBRAINZ -> ListenBrainzClient(http, token, profile.baseUrl).nowPlaying(listen)
-                    ScrobblingService.LASTFM -> {
-                        // Unreadable credentials are left to the submission pass, which asks for a new sign-in.
-                        val credentials = try { store.json.decodeFromString<LastFmCredentials>(token) }
-                            catch (_: SerializationException) { nowPlayingRetryAt[profile.id] = now() + 30_000; continue }
-                        LastFmClient(http, credentials.apiKey, credentials.sharedSecret, credentials.sessionKey, profile.baseUrl).nowPlaying(listen)
-                    }
+                    ScrobblingService.LISTENBRAINZ -> listenBrainzClient(profile).nowPlaying(listen)
+                    ScrobblingService.LASTFM -> lastFmClient(profile).nowPlaying(listen)
                     ScrobblingService.NAVIDROME -> sendNavidrome(requireNotNull(connected), requireNotNull(songId), listen.startedAt, submission = false)
                 }
                 nowPlayingSent[profile.id] = playbackId
@@ -395,23 +403,15 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
             val listen = entry.listen ?: continue
             val connected = if (profile.service == ScrobblingService.NAVIDROME) reachableNavidrome() else null
             if (profile.service == ScrobblingService.NAVIDROME && connected?.serverId != profile.serverId) continue
-            val token = if (profile.service == ScrobblingService.NAVIDROME) "" else vault.read("scrobbling:${profile.id}") ?: continue
-            // Decoded before the entry is marked in flight: unreadable credentials need a new sign-in and must not stop the pass.
-            val credentials = if (profile.service != ScrobblingService.LASTFM) null
-                else try { store.json.decodeFromString<LastFmCredentials>(token) } catch (_: SerializationException) {
-                    unauthorized += profile.id
-                    save(entry.copy(state = ScrobbleState.AUTHORIZATION, error = "Reconnect your Last.fm account."))
-                    continue
-                }
-            save(entry.copy(state = ScrobbleState.IN_FLIGHT, attempts = entry.attempts + 1))
             try {
-                when (profile.service) {
-                    ScrobblingService.LISTENBRAINZ -> ListenBrainzClient(http, token, profile.baseUrl).submit(listen)
-                    ScrobblingService.LASTFM -> requireNotNull(credentials).let {
-                        LastFmClient(http, it.apiKey, it.sharedSecret, it.sessionKey, profile.baseUrl).submit(listen)
-                    }
-                    ScrobblingService.NAVIDROME -> sendNavidrome(requireNotNull(connected), requireNotNull(entry.songId), listen.startedAt)
+                // Read before the entry is marked in flight, so a locked credential store leaves it waiting.
+                val send: suspend () -> Unit = when (profile.service) {
+                    ScrobblingService.LISTENBRAINZ -> listenBrainzClient(profile).let { { it.submit(listen) } }
+                    ScrobblingService.LASTFM -> lastFmClient(profile).let { { it.submit(listen) } }
+                    ScrobblingService.NAVIDROME -> { { sendNavidrome(requireNotNull(connected), requireNotNull(entry.songId), listen.startedAt) } }
                 }
+                save(entry.copy(state = ScrobbleState.IN_FLIGHT, attempts = entry.attempts + 1))
+                send()
                 save(entry.copy(state = ScrobbleState.CONFIRMED, listen = null, songId = null, attempts = entry.attempts + 1))
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: ScrobbleException) {

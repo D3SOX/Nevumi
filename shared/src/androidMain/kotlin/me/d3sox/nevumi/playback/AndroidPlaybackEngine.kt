@@ -81,7 +81,8 @@ class AndroidPlaybackEngine(context: Context, service: Class<out Service>) : Pla
                     pending.forEach { it(connected) }
                     pending.clear()
                     progress.run()
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    logPlaybackFailure(error)
                     mutableStatus.update { it.copy(error = "Could not connect to the audio service") }
                 }
             }, executor)
@@ -124,7 +125,8 @@ class AndroidPlaybackEngine(context: Context, service: Class<out Service>) : Pla
                         repeatPlays = if (repeat != null) repeat.plays else playback.repeatPlays,
                         fadingOut = playback.fadingOut?.let { if (intention == false) it.copy(playing = false, playWhenReady = false) else it })
                 }
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                logPlaybackFailure(error)
                 mutableStatus.update { it.copy(error = "Could not read audio playback state") }
             }
         }, executor)
@@ -195,25 +197,16 @@ class AndroidPlaybackEngine(context: Context, service: Class<out Service>) : Pla
         require(milliseconds in 0..12_000)
         command { sendCustomCommand(SessionPlaybackCommands.command(SessionPlaybackCommands.CROSSFADE), Bundle().apply { putLong("durationMs", milliseconds) }) }
     }
-    override fun setGaplessPlayback(enabled: Boolean) = command {
-        sendCustomCommand(SessionPlaybackCommands.command(SessionPlaybackCommands.GAPLESS), Bundle().apply { putBoolean("enabled", enabled) })
+    private fun toggle(action: String, enabled: Boolean) = command {
+        sendCustomCommand(SessionPlaybackCommands.command(action), Bundle().apply { putBoolean("enabled", enabled) })
     }
-    override fun setAutomix(enabled: Boolean) = command {
-        sendCustomCommand(SessionPlaybackCommands.command(SessionPlaybackCommands.AUTOMIX), Bundle().apply { putBoolean("enabled", enabled) })
-    }
+    override fun setGaplessPlayback(enabled: Boolean) = toggle(SessionPlaybackCommands.GAPLESS, enabled)
+    override fun setAutomix(enabled: Boolean) = toggle(SessionPlaybackCommands.AUTOMIX, enabled)
     override val supportsBitPerfectOutput = android.os.Build.VERSION.SDK_INT >= 34
-    override fun setBitPerfectOutput(enabled: Boolean) = command {
-        sendCustomCommand(SessionPlaybackCommands.command(SessionPlaybackCommands.BIT_PERFECT), Bundle().apply { putBoolean("enabled", enabled) })
-    }
-    override fun setPlayPauseFade(enabled: Boolean) = command {
-        sendCustomCommand(SessionPlaybackCommands.command(SessionPlaybackCommands.PLAY_PAUSE_FADE), Bundle().apply { putBoolean("enabled", enabled) })
-    }
-    override fun setSkipSilence(enabled: Boolean) = command {
-        sendCustomCommand(SessionPlaybackCommands.command(SessionPlaybackCommands.SKIP_SILENCE), Bundle().apply { putBoolean("enabled", enabled) })
-    }
-    override fun setEndAfterCurrent(enabled: Boolean) = command {
-        sendCustomCommand(SessionPlaybackCommands.command(SessionPlaybackCommands.END_AFTER_CURRENT), Bundle().apply { putBoolean("enabled", enabled) })
-    }
+    override fun setBitPerfectOutput(enabled: Boolean) = toggle(SessionPlaybackCommands.BIT_PERFECT, enabled)
+    override fun setPlayPauseFade(enabled: Boolean) = toggle(SessionPlaybackCommands.PLAY_PAUSE_FADE, enabled)
+    override fun setSkipSilence(enabled: Boolean) = toggle(SessionPlaybackCommands.SKIP_SILENCE, enabled)
+    override fun setEndAfterCurrent(enabled: Boolean) = toggle(SessionPlaybackCommands.END_AFTER_CURRENT, enabled)
     override fun resume(entryId: String, positionMs: Long) = command {
         sendCustomCommand(SessionPlaybackCommands.command(SessionPlaybackCommands.RESUME),
             Bundle().apply { putString("entryId", entryId); putLong("positionMs", positionMs.coerceAtLeast(0)) })
@@ -229,19 +222,20 @@ class AndroidPlaybackEngine(context: Context, service: Class<out Service>) : Pla
                 command {
                     if (!continuation.isActive) return@command
                     try {
-                        val response = sendCustomCommand(AudioEffectsCommand.command, AudioEffectsCommand.encode(effects))
+                        val response = sendCustomCommand(SessionPlaybackCommands.command(SessionPlaybackCommands.AUDIO_EFFECTS),
+                            SessionPlaybackCommands.encodeAudioEffects(effects))
                         continuation.invokeOnCancellation { response.cancel(false) }
                         response.addListener({
                             if (continuation.isActive) try {
                                 check(response.get().resultCode == SessionResult.RESULT_SUCCESS)
                                 mutableStatus.update { it.copy(audioEffects = effects) }
                                 continuation.resume(Unit)
-                            } catch (_: Exception) {
-                                continuation.resumeWithException(IllegalStateException("Could not apply audio effects"))
+                            } catch (error: Exception) {
+                                continuation.resumeWithException(IllegalStateException("Could not apply audio effects", error))
                             }
                         }, executor)
-                    } catch (_: Exception) {
-                        continuation.resumeWithException(IllegalStateException("Could not apply audio effects"))
+                    } catch (error: Exception) {
+                        continuation.resumeWithException(IllegalStateException("Could not apply audio effects", error))
                     }
                 }
             }

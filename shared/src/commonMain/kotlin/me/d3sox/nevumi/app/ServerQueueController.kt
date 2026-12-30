@@ -97,7 +97,7 @@ class ServerQueueController internal constructor(private val context: Controller
         }
     }
 
-    private fun resume(remote: ServerPlayQueue, serverId: String): Job = context.action {
+    private fun resume(remote: ServerPlayQueue, serverId: String): Job = context.also { it.playRequests++ }.action {
         if (context.state.value.server?.serverId != serverId || navidrome?.profile()?.serverId != serverId) return@action
         val songs = serverSongs(context.state.value.tracks, serverId)
         val available = remote.songIds.filter { it in songs }

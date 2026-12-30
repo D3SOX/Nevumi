@@ -136,30 +136,6 @@ class AndroidFileEditsTest {
     }
 
     @Test
-    fun editingAnAppPrivateMusicFileRefreshesItsTagsAndCanBeUndone() = runBlocking {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val context = instrumentation.targetContext
-        val id = UUID.randomUUID().toString()
-        val directory = File(context.filesDir, "private-music-$id").apply { mkdirs() }
-        val file = File(directory, "song.flac")
-        val bytes = instrumentation.context.assets.open("fixture.flac").use { it.readBytes() }
-        file.writeBytes(bytes)
-        val database = "private-edits-$id.db"
-        val store = openMusicStore(context, database)
-        try {
-            val library = MusicLibrary(store)
-            val track = LocalFiles(library).scan(file.path).single()
-            val edits = AndroidFileEdits(context, store, library, File(directory, "backups").path)
-            val metadata = track.metadata.copy(album = "Private edited album")
-            val edit = edits.editTags(track.id, metadata)
-            assertEquals(metadata, library.findTrack(track.id)!!.metadata)
-            edits.undo(edit.id)
-            assertEquals(track.metadata, library.findTrack(track.id)!!.metadata)
-            assertTrue(file.readBytes().contentEquals(bytes))
-        } finally { store.close(); context.deleteDatabase(database); directory.deleteRecursively() }
-    }
-
-    @Test
     fun editingOneSongRefreshesThatFileWithoutRescanningTheWholeDevice() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext

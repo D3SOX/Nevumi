@@ -7,14 +7,23 @@ import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 import com.materialkolor.dynamiccolor.ColorSpec
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.system.DesktopSystem
 import me.d3sox.nevumi.system.SystemNative
 import me.d3sox.nevumi.system.systemValue
-import java.util.concurrent.TimeUnit
+import org.freedesktop.dbus.annotations.DBusInterfaceName
+import org.freedesktop.dbus.connections.impl.DBusConnectionBuilder
+import org.freedesktop.dbus.interfaces.DBusInterface
+import org.freedesktop.dbus.messages.DBusSignal
+import org.freedesktop.dbus.types.Variant
 
 @Composable
 internal actual fun platformSystemBars(dark: Boolean) = Unit
@@ -22,8 +31,9 @@ internal actual fun platformSystemBars(dark: Boolean) = Unit
 @Composable
 internal actual fun platformColorScheme(dark: Boolean): ColorScheme? {
     val accent by produceState<Color?>(null) {
-        while (currentCoroutineContext().isActive) {
-            value = withContext(Dispatchers.IO) { if (DesktopSystem.current == DesktopSystem.LINUX) portalAccent() else nativeAccent() }
+        if (DesktopSystem.current == DesktopSystem.LINUX) portalAccents().collect { value = it }
+        else while (currentCoroutineContext().isActive) {
+            value = withContext(Dispatchers.IO) { nativeAccent() }
             delay(5_000)
         }
     }
@@ -35,18 +45,30 @@ internal actual fun platformColorScheme(dark: Boolean): ColorScheme? {
 
 private fun nativeAccent(): Color? = systemValue { SystemNative.accentColor() }?.takeIf { it >= 0 }?.let { Color(0xFF000000 or it.toLong()) }
 
-private fun portalAccent(): Color? {
-    return try {
-        val process = ProcessBuilder("gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Desktop",
-            "--object-path", "/org/freedesktop/portal/desktop", "--method", "org.freedesktop.portal.Settings.ReadOne",
-            "org.freedesktop.appearance", "accent-color").redirectErrorStream(true).start()
-        try {
-            if (!process.waitFor(2, TimeUnit.SECONDS) || process.exitValue() != 0) return null
-            val response = process.inputStream.use { it.readNBytes(4_096).decodeToString() }.trim()
-            val tuple = Regex("\\(<\\(([^)]+)\\)>,\\)").matchEntire(response)?.groupValues?.get(1) ?: return null
-            val rgb = tuple.split(',').map { it.trim().toDoubleOrNull() ?: return null }
-            if (rgb.size != 3 || rgb.any { !it.isFinite() || it !in 0.0..1.0 }) return null
-            Color(rgb[0].toFloat(), rgb[1].toFloat(), rgb[2].toFloat())
-        } finally { process.destroyForcibly(); process.waitFor(1, TimeUnit.SECONDS) }
-    } catch (_: Exception) { null }
+@DBusInterfaceName("org.freedesktop.portal.Settings")
+interface PortalSettings : DBusInterface {
+    @Suppress("FunctionName")
+    fun ReadOne(namespace: String, key: String): Variant<*>
+    class SettingChanged(path: String, val namespace: String, val key: String, val value: Variant<*>) : DBusSignal(path, namespace, key, value)
 }
+
+/** The desktop's accent colour and each change of it, or null without one; [address] overrides the session bus in tests. */
+internal fun portalAccents(address: String? = null): Flow<Color?> = callbackFlow {
+    (address?.let(DBusConnectionBuilder::forAddress) ?: DBusConnectionBuilder.forSessionBus()).withShared(false).build().use { connection ->
+        connection.addSigHandler(PortalSettings.SettingChanged::class.java) { signal ->
+            if (signal.namespace == APPEARANCE && signal.key == ACCENT) trySend(accentColor(signal.value))
+        }
+        send(accentColor(connection.getRemoteObject("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", PortalSettings::class.java)
+            .ReadOne(APPEARANCE, ACCENT)))
+        awaitClose()
+    }
+}.catch { emit(null) }.flowOn(Dispatchers.IO)
+
+/** Red, green and blue from 0 to 1; values outside that range mean that no accent is set. */
+private fun accentColor(value: Variant<*>): Color? {
+    val rgb = (value.value as? Array<*>)?.map { (it as? Double)?.takeIf { part -> part in 0.0..1.0 } ?: return null }
+    return if (rgb?.size == 3) Color(rgb[0].toFloat(), rgb[1].toFloat(), rgb[2].toFloat()) else null
+}
+
+private const val APPEARANCE = "org.freedesktop.appearance"
+private const val ACCENT = "accent-color"

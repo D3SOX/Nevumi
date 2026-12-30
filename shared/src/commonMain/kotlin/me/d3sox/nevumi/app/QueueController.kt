@@ -62,21 +62,32 @@ class QueueController internal constructor(private val context: ControllerContex
         }
         pairedDevices?.let { devices -> context.scope.launch {
             devices.state.map { it.receivedLibraries }.distinctUntilChanged().drop(1).collect {
-                context.operations.withLock {
+                // One failed update must not stop the collector, or later syncs would not reach the queue.
+                try { context.operations.withLock {
                     val saved = queue.saved()
                     val snapshot = queue.snapshot()
-                    if (playback.queueLoaded) {
-                        if (snapshot.currentIndex >= 0 && snapshot.currentEntryId != engine.status.value.entryId)
-                            playback.loadSnapshot(snapshot, engine.status.value.playWhenReady)
-                        else {
-                            engine.updateQueue(playback.playableQueue(snapshot))
-                            // Another device may have changed repeat for this queue without changing the song.
-                            val status = engine.status.value
-                            if (status.repeatMode != snapshot.repeatMode || status.repeatPlays != snapshot.repeatPlays)
-                                engine.setRepeat(snapshot.repeatMode, snapshot.repeatPlays)
+                    try {
+                        if (playback.queueLoaded) {
+                            if (snapshot.currentIndex >= 0 && snapshot.currentEntryId != engine.status.value.entryId)
+                                playback.loadSnapshot(snapshot, engine.status.value.playWhenReady)
+                            else {
+                                engine.updateQueue(playback.playableQueue(snapshot))
+                                // Another device may have changed repeat for this queue without changing the song.
+                                val status = engine.status.value
+                                if (status.repeatMode != snapshot.repeatMode || status.repeatPlays != snapshot.repeatPlays)
+                                    engine.setRepeat(snapshot.repeatMode, snapshot.repeatPlays)
+                            }
                         }
+                    } catch (error: Exception) {
+                        // The synced queue still shows, but the player must not go on with a song it may no longer hold.
+                        rethrowCancellation(error)
+                        context.update { it.copy(error = error.message ?: "Operation failed") }
+                        playback.unloadQueue()
                     }
                     context.update { it.copy(savedQueues = saved, queue = snapshot) }
+                } } catch (error: Exception) {
+                    rethrowCancellation(error)
+                    context.update { it.copy(error = error.message ?: "Operation failed") }
                 }
             }
         } }
@@ -130,6 +141,7 @@ class QueueController internal constructor(private val context: ControllerContex
     fun endInterlude(): Job = context.action { playback.restoreAfterInterlude() }
 
     fun selectQueueEntry(entryId: String) = context.also { it.playRequests++ }.action {
+        playback.failedSources.remove(entryId)
         queue.snapshot().entries.firstOrNull { it.id == entryId }?.let { playback.requirePlayable(it.trackId) }
         queue.select(entryId)
         val snapshot = queue.snapshot()

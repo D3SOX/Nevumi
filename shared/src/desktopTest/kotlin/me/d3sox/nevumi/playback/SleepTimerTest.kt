@@ -20,7 +20,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class SleepTimerTest {
-    /** Plays through the crossfade engine around mpv, as the Linux app does; [decoder] wraps each mpv decoder it creates. */
+    /** Plays through the crossfade engine around mpv, as the desktop app does; [decoder] wraps each mpv decoder it creates. */
     private fun withPlayer(decoder: (PlaybackEngine) -> PlaybackEngine = { it },
         test: suspend (MusicController, Map<String, Track>) -> Unit) = runBlocking {
         val directory = Files.createTempDirectory("sleep-timer")

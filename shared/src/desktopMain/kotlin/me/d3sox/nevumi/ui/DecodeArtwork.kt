@@ -13,9 +13,7 @@ internal actual fun decodeArtwork(bytes: ByteArray, maxDimension: Int): ImageBit
     val image = try { Image.makeFromEncoded(bytes) } catch (_: Exception) { return null }
     if (image.width <= 0 || image.height <= 0) return null
     // Skia decodes the whole image to scale it, so a huge cover is subsampled while it is read and then scaled exactly.
-    if (image.width.toLong() * image.height > MAX_DECODED_PIXELS) return subsampled(bytes, maxDimension)?.let { smaller ->
-        Image.makeFromEncoded(smaller).takeIf { it.width.toLong() * it.height <= MAX_DECODED_PIXELS }?.let { decodeArtwork(smaller, maxDimension) }
-    }
+    if (image.width.toLong() * image.height > MAX_DECODED_PIXELS) return subsampled(bytes, maxDimension)?.let { decodeArtwork(it, maxDimension) }
     val largest = maxOf(image.width, image.height)
     if (largest <= maxDimension) return image.toComposeImageBitmap()
     val scale = maxDimension.toFloat() / largest

@@ -15,7 +15,6 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import me.d3sox.nevumi.playback.AndroidSessionPlayer
-import me.d3sox.nevumi.playback.AudioEffectsCommand
 import me.d3sox.nevumi.playback.RepeatMode
 import me.d3sox.nevumi.playback.SessionPlaybackCommands
 import kotlinx.coroutines.*
@@ -49,10 +48,7 @@ class PlaybackService : MediaSessionService() {
                 val connection = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller).build()
                 val ownApp = controller.packageName == packageName && controller.uid == applicationInfo.uid
                 val commands = connection.availableSessionCommands.buildUpon()
-                if (ownApp) {
-                    commands.add(AudioEffectsCommand.command)
-                    SessionPlaybackCommands.actions.forEach { commands.add(SessionPlaybackCommands.command(it)) }
-                }
+                if (ownApp) SessionPlaybackCommands.actions.forEach { commands.add(SessionPlaybackCommands.command(it)) }
                 val playerCommands = (if (ownApp) player.availableCommands else connection.availablePlayerCommands).buildUpon()
                 if (!ownApp) playerCommands.remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
@@ -60,7 +56,7 @@ class PlaybackService : MediaSessionService() {
             }
             override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo,
                 command: SessionCommand, arguments: Bundle): ListenableFuture<SessionResult> {
-                if (command.customAction !in SessionPlaybackCommands.actions && command.customAction != AudioEffectsCommand.ACTION)
+                if (command.customAction !in SessionPlaybackCommands.actions)
                     return super.onCustomCommand(session, controller, command, arguments)
                 if (controller.packageName != packageName || controller.uid != applicationInfo.uid)
                     return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
@@ -69,15 +65,16 @@ class PlaybackService : MediaSessionService() {
                 val result = SettableFuture.create<SessionResult>()
                 scope.launch {
                     try {
+                        val enabled = arguments.getBoolean("enabled")
                         when (command.customAction) {
-                            AudioEffectsCommand.ACTION -> player.engine.setAudioEffects(AudioEffectsCommand.decode(arguments))
-                            SessionPlaybackCommands.GAPLESS -> player.engine.setGaplessPlayback(arguments.getBoolean("enabled", true))
-                            SessionPlaybackCommands.AUTOMIX -> player.engine.setAutomix(arguments.getBoolean("enabled", false))
-                            SessionPlaybackCommands.BIT_PERFECT -> player.engine.setBitPerfectOutput(arguments.getBoolean("enabled", false))
+                            SessionPlaybackCommands.AUDIO_EFFECTS -> player.engine.setAudioEffects(SessionPlaybackCommands.decodeAudioEffects(arguments))
+                            SessionPlaybackCommands.GAPLESS -> player.engine.setGaplessPlayback(enabled)
+                            SessionPlaybackCommands.AUTOMIX -> player.engine.setAutomix(enabled)
+                            SessionPlaybackCommands.BIT_PERFECT -> player.engine.setBitPerfectOutput(enabled)
                             SessionPlaybackCommands.REPLAY_GAIN -> player.engine.setReplayGain(SessionPlaybackCommands.decodeReplayGain(arguments))
-                            SessionPlaybackCommands.PLAY_PAUSE_FADE -> player.engine.setPlayPauseFade(arguments.getBoolean("enabled"))
-                            SessionPlaybackCommands.SKIP_SILENCE -> player.engine.setSkipSilence(arguments.getBoolean("enabled"))
-                            SessionPlaybackCommands.END_AFTER_CURRENT -> player.engine.setEndAfterCurrent(arguments.getBoolean("enabled"))
+                            SessionPlaybackCommands.PLAY_PAUSE_FADE -> player.engine.setPlayPauseFade(enabled)
+                            SessionPlaybackCommands.SKIP_SILENCE -> player.engine.setSkipSilence(enabled)
+                            SessionPlaybackCommands.END_AFTER_CURRENT -> player.engine.setEndAfterCurrent(enabled)
                             SessionPlaybackCommands.RESUME -> player.engine.resume(requireNotNull(arguments.getString("entryId")),
                                 arguments.getLong("positionMs", -1).also { require(it >= 0) })
                             SessionPlaybackCommands.CROSSFADE -> {

@@ -109,12 +109,18 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
                     commandedAtMs = clock.elapsedNow().inWholeMilliseconds
                     try { operation() }
                     catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { mutableStatus.update { it.copy(error = "Could not complete this playback operation") } }
+                    catch (error: Exception) {
+                        logPlaybackFailure(error)
+                        mutableStatus.update { it.copy(error = "Could not complete this playback operation") }
+                    }
                     operation = commands.tryReceive().getOrNull()
                 }
                 try { tick() }
                 catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { mutableStatus.update { it.copy(error = "Could not continue playback") } }
+                catch (error: Exception) {
+                    logPlaybackFailure(error)
+                    mutableStatus.update { it.copy(error = "Could not continue playback") }
+                }
             }
         } finally {
             active.close()

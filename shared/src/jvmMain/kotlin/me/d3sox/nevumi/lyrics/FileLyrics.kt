@@ -4,10 +4,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.TrackSource
+import me.d3sox.nevumi.library.fieldTag
 import org.jaudiotagger.audio.AudioFileIO
-import org.jaudiotagger.tag.wav.WavTag
 import org.jaudiotagger.tag.FieldKey
-import org.jaudiotagger.tag.Tag
 import org.jaudiotagger.tag.flac.FlacTag
 import org.jaudiotagger.tag.vorbiscomment.VorbisCommentTag
 import java.io.File
@@ -62,8 +61,7 @@ class FileLyrics(private val openContent: ((String) -> InputStream?)? = null) : 
     }
 
     private fun embedded(file: File): Lyrics? {
-        val container = try { AudioFileIO.read(file).tag } catch (_: Exception) { return null } ?: return null
-        val tag: Tag = if (container is WavTag && container.isExistingId3Tag) container.getID3Tag() else container
+        val tag = try { AudioFileIO.read(file).fieldTag } catch (_: Exception) { return null } ?: return null
         fun read(value: () -> String?): String = try { value().orEmpty().trimEnd('\u0000') } catch (_: Exception) { "" }
         val vorbis = (tag as? FlacTag)?.vorbisCommentTag ?: tag as? VorbisCommentTag
         val text = read { tag.getFirst(FieldKey.LYRICS) }.ifBlank { read { vorbis?.getFirst("UNSYNCEDLYRICS") } }

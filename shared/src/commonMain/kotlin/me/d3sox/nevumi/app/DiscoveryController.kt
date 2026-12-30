@@ -8,7 +8,6 @@ import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.TrackSource
 import me.d3sox.nevumi.library.artistSplitting
 import me.d3sox.nevumi.navidrome.ServerDiscovery
-import me.d3sox.nevumi.navidrome.ServerSong
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 
@@ -50,22 +49,22 @@ class DiscoveryController internal constructor(private val context: ControllerCo
             .takeUnless { it.biography.isBlank() && it.similarInLibrary.isEmpty() && it.similarElsewhere.isEmpty() && it.topSongs.isEmpty() }
     }
 
-    fun playSimilarToArtist(artistName: String): Job = context.action(serialized = false) {
-        val serverId = discovery?.serverId()
-        val similar = serverId?.let { discovery.similarToArtist(artistName, serverSongIds(context.state.value.tracks, it, artistName)) }
-        play(similar, serverId, getString(Res.string.discovery_similar_to, artistName))
-    }
-
-    private suspend fun play(similar: List<ServerSong>?, serverId: String?, contextName: String) {
-        val songs = serverId?.let { librarySongs(context.state.value.tracks, it) }.orEmpty()
-        val ids = similar.orEmpty().mapNotNull { songs[it.id]?.id }.distinct()
-        if (ids.isEmpty()) return context.confirm(Res.string.discovery_nothing_similar)
-        queueController.playTrack(ids.first(), ids, 0, contextName).join()
-        // playTrack may only ask for confirmation or report a failure in the app state; only a started queue gets a notice.
-        val started = context.state.value
-        if (started.playbackConfirmation != null || started.queue.currentTrackId != ids.first()) return
-        context.confirm(if (ids.size == 1) Res.string.discovery_playing_similar_song else Res.string.discovery_playing_similar_songs,
-            ActionDestination.QUEUE, arguments = listOf(ids.size))
+    fun playSimilarToArtist(artistName: String): Job {
+        val request = context.reservePlayRequest()
+        return context.action(serialized = false) {
+            val serverId = discovery?.serverId()
+            val tracks = context.state.value.tracks
+            val similar = serverId?.let { discovery.similarToArtist(artistName, serverSongIds(tracks, it, artistName)) }.orEmpty()
+            val songs = serverId?.let { librarySongs(context.state.value.tracks, it) }.orEmpty()
+            val ids = similar.mapNotNull { songs[it.id]?.id }.distinct()
+            if (ids.isEmpty()) return@action context.confirm(Res.string.discovery_nothing_similar)
+            queueController.playTrack(ids.first(), ids, 0, getString(Res.string.discovery_similar_to, artistName), request = request).join()
+            // playTrack may only ask for confirmation or report a failure in the app state; only a started queue gets a notice.
+            val started = context.state.value
+            if (request != context.playRequests || started.playbackConfirmation != null || started.queue.currentTrackId != ids.first()) return@action
+            context.confirm(if (ids.size == 1) Res.string.discovery_playing_similar_song else Res.string.discovery_playing_similar_songs,
+                ActionDestination.QUEUE, arguments = listOf(ids.size))
+        }
     }
 
     private fun serverSongIds(tracks: List<Track>, serverId: String, artistName: String) =

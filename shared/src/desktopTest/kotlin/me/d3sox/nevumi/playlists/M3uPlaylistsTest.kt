@@ -29,6 +29,21 @@ class M3uPlaylistsTest {
     }
 
     @Test
+    fun aFileAddressWithABarePercentSignDoesNotStopTheImport() = runBlocking {
+        val directory = Files.createTempDirectory("percent-m3u")
+        val store = openMusicStore(directory.resolve("library.db").toString())
+        try {
+            val library = MusicLibrary(store)
+            val night = library.importTrack(TrackMetadata("Night Walk"), TrackSource("local:1", SourceKind.LOCAL, "/music/Night Walk.mp3"))
+            val pure = library.importTrack(TrackMetadata("100% Pure Love"), TrackSource("local:2", SourceKind.LOCAL, "/music/100% Pure Love.mp3"))
+            val result = M3uPlaylists(library, Playlists(store)).import("Percent",
+                "file:///music/100% Pure Love.mp3\nfile:///music/Night%20Walk.mp3\nfile:///music/50% Gone.mp3\n")
+            assertEquals(listOf(pure.id, night.id), result.playlist.trackIds)
+            assertEquals(listOf("file:///music/50% Gone.mp3"), result.unresolved)
+        } finally { store.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test
     fun windowsPathsMatchWithEitherSlashAsUrisAndRelativeToThePlaylist() = runBlocking {
         val directory = Files.createTempDirectory("windows-m3u")
         val store = openMusicStore(directory.resolve("library.db").toString())

@@ -1,8 +1,10 @@
 package me.d3sox.nevumi.visualizer
 
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.selects.select
 import kotlinx.serialization.json.*
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -39,15 +41,28 @@ internal class LinuxVisualizerAudio : DesktopVisualizerAudio {
     private val supervisor = SupervisorJob()
     private val scope = CoroutineScope(supervisor + Dispatchers.IO)
     private val capture = AtomicReference<Process?>()
+    private val events = AtomicReference<Process?>()
+    /** Signals that a playing stream or an output changed. */
+    private val changes = Channel<Unit>(Channel.CONFLATED)
     private val mutableNotice = MutableStateFlow<StringResource?>(null)
     override val notice = mutableNotice.asStateFlow()
     private var reader: Job? = null
     init {
         scope.launch {
+            try {
+                val process = ProcessBuilder("pactl", "subscribe").apply { environment()["LC_ALL"] = "C" }
+                    .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+                events.set(process)
+                if (isActive) process.inputStream.bufferedReader().forEachLine { if (" on sink" in it) changes.trySend(Unit) }
+            } catch (_: java.io.IOException) { /* The search below still looks now and then. */ }
+            finally { events.getAndSet(null)?.destroyForcibly() }
+        }
+        scope.launch {
             var selected: OwnedAudioStream? = null
             while (isActive) {
+                var stream: OwnedAudioStream? = null
                 try {
-                    val stream = ownedAudioStream(command("sink-inputs"), command("sinks"), command("clients"), ProcessHandle.current().pid())
+                    stream = ownedAudioStream(command("sink-inputs"), command("sinks"), command("clients"), ProcessHandle.current().pid())
                     mutableNotice.value = if (stream == null) Res.string.sources_visualizer_start_playback else null
                     if (stream != selected || reader?.isActive == false) {
                         capture.getAndSet(null)?.destroyForcibly()
@@ -81,6 +96,8 @@ internal class LinuxVisualizerAudio : DesktopVisualizerAudio {
                 catch (_: Exception) {
                     mutableNotice.value = Res.string.sources_visualizer_needs_pulseaudio
                 }
+                // Each search starts three processes, so once the stream is found it waits for a change.
+                if (stream != null) withTimeoutOrNull(30_000) { select { changes.onReceive {}; reader?.onJoin {} } }
                 delay(1_000)
             }
         }
@@ -93,6 +110,6 @@ internal class LinuxVisualizerAudio : DesktopVisualizerAudio {
             Json.parseToJsonElement(text).jsonArray
         } finally { process.destroyForcibly() }
     }
-    override fun close() { scope.cancel(); capture.getAndSet(null)?.destroyForcibly() }
+    override fun close() { scope.cancel(); events.getAndSet(null)?.destroyForcibly(); capture.getAndSet(null)?.destroyForcibly() }
     suspend fun closeAndJoin() { close(); supervisor.join() }
 }

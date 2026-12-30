@@ -79,9 +79,8 @@ class LocalFiles(private val library: MusicLibrary, private val artwork: Artwork
         val indexed = library.tracks().flatMap { it.sources }.filter { it.kind == SourceKind.LOCAL }.associateBy { it.id }
         val folders = library.localFolderRules()
         val chosen = library.chosenSongs()
-        // Resolving a path reads every folder in it, so each file and indexed song is resolved once.
         val indexedPaths by lazy {
-            indexed.values.filter { it.available && !it.location.startsWith("content:") }.associateWith { File(it.location).canonicalFile.toPath() }
+            indexed.values.filter { it.available && !it.location.startsWith("content:") }.associateWith { File(it.location).toPath() }
         }
         roots().filter { location ->
             if (location.startsWith("content:") || location == "device") return@filter false
@@ -154,21 +153,25 @@ class LocalFiles(private val library: MusicLibrary, private val artwork: Artwork
                 SourceKind.LOCAL, canonical.path, modifiedAt = file.lastModified(), indexedSize = file.length(),
                 hasArtwork = cover != null, indexFormat = LOCAL_INDEX_FORMAT, folderCoverModifiedAt = folderCover?.lastModified() ?: 0))
             seen += sourceId
-            if (cover != null) {
-                try { artwork?.save(track.id, cover) }
-                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                catch (_: Exception) { /* A bad cover cannot make its audio unplayable. */ }
-            }
-            else if (track.sources.all { it.kind == SourceKind.LOCAL }) artwork?.remove(track.id)
+            artwork?.saveScanned(track, cover)
             track
             } finally { onProgress(LocalScanProgress(index + 1, files.size)) }
         }
         val missing = library.tracks().flatMap { it.sources }.filter {
-            it.kind == SourceKind.LOCAL && it.id !in seen && File(it.location).canonicalFile.toPath().startsWith(root.toPath())
+            it.kind == SourceKind.LOCAL && it.id !in seen && File(it.location).toPath().startsWith(root.toPath())
         }.map { it.id }.toSet()
         library.setSourceAvailability(missing, false)
         imported
     }
+}
+
+/** Saves the [cover] a scan found for [track]. Without one, only a song without other sources loses its cover. */
+internal suspend fun ArtworkLibrary.saveScanned(track: Track, cover: ByteArray?) {
+    if (cover != null) {
+        try { save(track.id, cover) }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { /* A bad cover cannot make its audio unplayable. */ }
+    } else if (track.sources.all { it.kind == SourceKind.LOCAL }) remove(track.id)
 }
 
 private val folderCoverNames = listOf("cover", "folder", "front", "albumart", "album")

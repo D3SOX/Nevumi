@@ -69,11 +69,11 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
     /** Open connections with the certificate of the other device, which is blank until it identified itself. */
     private val sockets = ConcurrentHashMap<SSLSocket, String>()
     private val wire = Json { encodeDefaults = true; ignoreUnknownKeys = true }
-    private var server: SSLServerSocket? = null
+    @Volatile private var server: SSLServerSocket? = null
     private var acceptor: Job? = null
     private var tls: SyncTls? = null
     private var ownId: String? = null
-    private var closed = false
+    @Volatile private var closed = false
     @Volatile private var playbackReceiver: PlaybackReceiver? = null
     override fun setPlaybackReceiver(receiver: PlaybackReceiver) { playbackReceiver = receiver }
 
@@ -146,7 +146,9 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         try {
             store.put("sync:listening-port", "sync-settings", listener.localPort)
             server = listener
-        } finally { if (server == null) listener.close() }
+            // [close] does not wait for this, so it may have missed the new listener.
+            check(!closed) { "Device sync is closed" }
+        } finally { if (server == null || closed) listener.close() }
         mutableState.update { it.copy(listeningPort = listener.localPort) }
         acceptor = scope.launch {
             while (isActive && !listener.isClosed) {
@@ -181,7 +183,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
             secret = secret, expiresAt = clock() + 300_000)
         offer.set(invitation)
         val link = "nevumi://pair/" + Base64.getUrlEncoder().withoutPadding().encodeToString(wire.encodeToString(invitation).toByteArray(Charsets.UTF_8))
-        mutableState.update { it.copy(invitation = link, invitationExpiresAt = invitation.expiresAt) }
+        mutableState.update { it.copy(invitation = link) }
         scope.launch {
             delay(300_000)
             endInvitation(invitation)
@@ -195,7 +197,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
         lifecycle.withLock {
             if (expected != null && !offer.compareAndSet(expected, null)) return@withLock
             offer.set(null)
-            mutableState.update { it.copy(invitation = null, invitationExpiresAt = null) }
+            mutableState.update { it.copy(invitation = null) }
             if (state.value.peers.isEmpty()) stopListening()
         }
     }
@@ -396,7 +398,7 @@ class JvmPairedDevices(private val store: MusicStore, override val library: Libr
                     require(state.value.peers.none { it.deviceId == request.deviceId && it.certificateSha256 != pin }) { "Remove the previous pairing first" }
                     require(offer.compareAndSet(invitation, null)) { "Pairing was not authorized" }
                     savePeer(SyncPeer(request.deviceId, request.name, socket.inetAddress.hostAddress, request.listeningPort, pin, pairedAt = clock()))
-                    mutableState.update { it.copy(invitation = null, invitationExpiresAt = null) }
+                    mutableState.update { it.copy(invitation = null) }
                     write(socket, SyncResponse(deviceId = requireNotNull(ownId), name = name, listeningPort = requireNotNull(server).localPort))
                 }
                 "prepare-playback", "activate-playback", "return-playback", "cancel-playback" -> answerPlayback(socket, pin, request)

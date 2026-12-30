@@ -1,6 +1,7 @@
 package me.d3sox.nevumi.playlists
 
 import me.d3sox.nevumi.library.*
+import io.ktor.http.URLDecodeException
 import io.ktor.http.decodeURLPart
 import io.ktor.http.encodeURLParameter
 import okio.Path
@@ -26,8 +27,7 @@ class M3uPlaylists(private val library: MusicLibrary, private val playlists: Pla
         val unresolved = mutableListOf<String>()
         fun find(entry: String): String? {
             val target = when {
-                entry.startsWith("file://") -> entry.removePrefix("file://").decodeURLPart().asFilePath().toString()
-                entry.contains("://") -> entry
+                entry.contains("://") -> normalize(entry)
                 else -> entry.asFilePath().let { if (it.isAbsolute || baseLocation.isBlank()) it else baseLocation.toPath() / it }.normalized().toString()
             }
             locations[target]?.let { return it }
@@ -44,7 +44,9 @@ class M3uPlaylists(private val library: MusicLibrary, private val playlists: Pla
     }
 
     private fun normalize(location: String): String = when {
-        location.startsWith("file://") -> location.removePrefix("file://").decodeURLPart().asFilePath().toString()
+        // An address with a bare percent sign was never encoded, so its path is meant as written.
+        location.startsWith("file://") -> location.removePrefix("file://").let { try { it.decodeURLPart() } catch (_: URLDecodeException) { it } }
+            .asFilePath().toString()
         location.contains("://") -> location
         else -> location.asFilePath().toString()
     }

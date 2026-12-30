@@ -61,9 +61,10 @@ internal class AppStateLoader(private val context: ControllerContext, private va
         val uploads = serverFiles?.pendingUploads().orEmpty()
         artworkUpdates.withLock {
             val covers = artwork?.paths(tracks.map { it.id } + collections.flatMap { listOf("playlist:${it.id}", "server-playlist-cover:${it.id}") }).orEmpty()
-            context.update { it.copy(savedQueues = savedQueues, loading = loading || it.serverRefresh?.running == true, server = profile,
-                playlists = collections, artwork = covers, fileEdits = editHistory, listens = listens,
-                sftp = sftp, serverUploads = uploads) }
+            context.update { state -> state.copy(savedQueues = savedQueues, loading = loading || state.serverRefresh?.running == true, server = profile,
+                // Podcast channels are neither songs nor playlists, so the covers loaded with the podcasts stay.
+                playlists = collections, artwork = state.artwork.filterKeys { it.startsWith(CHANNEL_ARTWORK_PREFIX) } + covers,
+                fileEdits = editHistory, listens = listens, sftp = sftp, serverUploads = uploads) }
         }
     }
 }

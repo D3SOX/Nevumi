@@ -10,7 +10,6 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFileAttributeView
 import java.nio.file.attribute.PosixFileAttributes
-import java.security.MessageDigest
 
 interface FileEditAccess {
     val providerId: String get() = "local"
@@ -60,16 +59,7 @@ interface FileEditAccess {
     suspend fun purge(trash: String) { throw UnsupportedOperationException("This location has no trash") }
 }
 
-fun contentHash(input: InputStream): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    val buffer = ByteArray(64 * 1024)
-    while (true) {
-        val size = input.read(buffer)
-        if (size < 0) break
-        digest.update(buffer, 0, size)
-    }
-    return digest.digest().joinToString("") { "%02x".format(it) }
-}
+fun contentHash(input: InputStream): String = input.audioContentId().sha256
 
 object FileSystemEditAccess : FileEditAccess {
     private fun file(location: String) = (if (location.startsWith("file:")) File(URI(location)) else File(location)).canonicalFile

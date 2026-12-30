@@ -225,8 +225,9 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
     private val mutableJobs = MutableStateFlow<List<SoundCloudJob>?>(null)
     /** Newest first, or null until the stored jobs are loaded. */
     val jobs = mutableJobs.asStateFlow()
-    private val mutableCompleted = MutableSharedFlow<SoundCloudJob>(extraBufferCapacity = 16)
-    /** Jobs that just finished adding their song. */
+    // Jobs resumed at launch can finish before the app subscribes, which still has to link their streamed songs.
+    private val mutableCompleted = MutableSharedFlow<SoundCloudJob>(replay = 16)
+    /** Jobs that just finished adding their song, including the last few that finished before collection started. */
     val completed = mutableCompleted.asSharedFlow()
     val deviceDownloads: Boolean get() = files != null && localSources != null
 
@@ -578,7 +579,7 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
             failures.update { it - job.id }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: ScGateException) {
-            val current = store.read<SoundCloudJob>("soundcloud-job:${job.id}") ?: return
+            val current = store.read<SoundCloudJob>("soundcloud-job:${job.id}")?.takeIf { it.active } ?: return
             when {
                 error.status == 404 && current.state != SoundCloudJobState.IMPORTING -> replace(current, current.copy(state = SoundCloudJobState.LOST,
                     message = "sc-gate-dl no longer has this download. Retry to start it again.", attention = false))
@@ -590,7 +591,7 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
                 else -> replace(current, current.copy(state = SoundCloudJobState.FAILED, message = error.message ?: "sc-gate-dl request failed"))
             }
         } catch (error: Exception) {
-            val current = store.read<SoundCloudJob>("soundcloud-job:${job.id}") ?: return
+            val current = store.read<SoundCloudJob>("soundcloud-job:${job.id}")?.takeIf { it.active } ?: return
             replace(current, current.copy(state = SoundCloudJobState.FAILED, message = error.message ?: "The download could not finish"))
         }
     }

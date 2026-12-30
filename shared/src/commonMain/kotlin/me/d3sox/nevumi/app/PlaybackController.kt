@@ -126,6 +126,9 @@ class PlaybackController internal constructor(private val context: ControllerCon
                         val incoming = incomingPlayback
                         if (incoming != null && incoming.peerId == peerId && incoming.id == playback.id && !incoming.activated) try {
                             if (incoming.untouched()) restoreTransferredPlayback(incoming.previous)
+                        } catch (error: Exception) {
+                            rethrowCancellation(error)
+                            context.update { it.copy(error = error.message ?: "Operation failed") }
                         } finally { incomingPlayback = null }
                     }
                 }
@@ -469,9 +472,13 @@ class PlaybackController internal constructor(private val context: ControllerCon
             else -> Res.string.notice_playback_moved_skipped_songs to listOf(name, skippedSongs)
         }
         context.confirm(message, serializedUndo = false, redoCreatesNotice = true, arguments = arguments, redo = { transferPlayback(deviceId).join() }, undo = {
-            require(!engine.status.value.playWhenReady && queue.snapshot().currentEntryId == transfer.queue.currentEntryId) { "Playback has changed on this device" }
+            suspend fun requireUnchanged() = require(!engine.status.value.playWhenReady && queue.snapshot().currentEntryId == transfer.queue.currentEntryId) {
+                "Playback has changed on this device"
+            }
+            requireUnchanged()
             val returned = devices.returnPlayback(deviceId, transfer.id)
-            context.operations.withLock { applyTransferredPlayback(returned) }
+            // The other device can take minutes to answer, in which another song may have been chosen here.
+            context.operations.withLock { requireUnchanged(); applyTransferredPlayback(returned) }
         })
     }
 
@@ -522,7 +529,7 @@ class PlaybackController internal constructor(private val context: ControllerCon
     }
 
     /** Empties the player, so it does not go on with a song the queue no longer holds; the next play loads the queue again. */
-    private suspend fun unloadQueue() {
+    internal suspend fun unloadQueue() {
         pause().join()
         engine.updateQueue(emptyList())
         queueLoaded = false

@@ -18,8 +18,6 @@ import kotlinx.coroutines.launch
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
-import me.d3sox.nevumi.app.libraryShuffle
-import me.d3sox.nevumi.app.queueResume
 import me.d3sox.nevumi.ui.AppShortcuts
 import me.d3sox.nevumi.ui.MusicPlayerApp
 
@@ -32,8 +30,6 @@ class MainActivity : ComponentActivity() {
     private var songAwaitingPermission: String? = null
     private lateinit var openSongPermission: ActivityResultLauncher<String>
     private lateinit var shortcuts: AppShortcuts
-    /** A launcher shortcut still waiting for startup. */
-    private var pendingShortcut: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,7 +104,6 @@ class MainActivity : ComponentActivity() {
         publishLauncherShortcuts()
         // A recreated activity, or one reopened from recents, already handled its song or shortcut.
         if (savedInstanceState == null) { openSong(intent); openShortcut(intent) }
-        else savedInstanceState.getString("pending-shortcut")?.let(::runShortcut)
         setContent {
             MusicPlayerApp(controller, shortcuts = shortcuts, crashReports = app.crashLog, onAddMusic = {
                 if (checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED) controller.importSource("device")
@@ -136,31 +131,14 @@ class MainActivity : ComponentActivity() {
 
     private fun openShortcut(intent: Intent) {
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        val action = intent.action?.takeIf { it in setOf(SHUFFLE_SHORTCUT, SEARCH_SHORTCUT, RESUME_SHORTCUT) } ?: return
-        getSystemService(ShortcutManager::class.java)?.reportShortcutUsed(action)
-        runShortcut("$action#${java.util.UUID.randomUUID()}")
-    }
-
-    /**
-     * Runs [request], a shortcut action with an ID for this launch, once startup allows it. Until then it is kept, so a recreated
-     * activity, such as after rotating, still runs it. Once the controller has it, the controller finishes it, and the application
-     * remembers it: the state a recreated activity restores may have been saved before that.
-     */
-    private fun runShortcut(request: String) {
-        pendingShortcut = request
-        val app = application as MusicApplication
-        val controller = app.controller
-        val action = request.substringBefore('#')
-        lifecycleScope.launch {
-            val dispatch = when (action) {
-                SHUFFLE_SHORTCUT -> controller.libraryShuffle()
-                RESUME_SHORTCUT -> controller.queueResume()
-                // Search belongs to this activity, and opening it twice does no harm.
-                else -> { shortcuts.openSearch(); null }
-            }
-            pendingShortcut = null
-            if (app.dispatchedShortcuts.add(request)) dispatch?.invoke()
+        val controller = (application as MusicApplication).controller
+        when (intent.action) {
+            SHUFFLE_SHORTCUT -> controller.shuffleLibrary()
+            RESUME_SHORTCUT -> controller.resumeQueue()
+            SEARCH_SHORTCUT -> lifecycleScope.launch { shortcuts.openSearch() }
+            else -> return
         }
+        getSystemService(ShortcutManager::class.java)?.reportShortcutUsed(intent.action)
     }
 
     /** Plays a song another app opened in Nevumi. */
@@ -178,7 +156,6 @@ class MainActivity : ComponentActivity() {
         outState.putString("launched-write-request", launchedWriteRequest)
         outState.putString("launched-network-request", launchedNetworkRequest)
         outState.putString("song-awaiting-permission", songAwaitingPermission)
-        outState.putString("pending-shortcut", pendingShortcut)
         super.onSaveInstanceState(outState)
     }
 

@@ -52,8 +52,6 @@ class MusicApplication : Application() {
         private set
     lateinit var youTubeDownloads: me.d3sox.nevumi.youtube.YouTubeDownloads
         private set
-    private lateinit var http: HttpClient
-    private lateinit var downloadNetwork: AndroidDownloadNetwork
     private lateinit var connection: NavidromeConnection
     private lateinit var serverChanges: NavidromeChanges
     lateinit var downloadJobs: AndroidDownloadJobs
@@ -65,8 +63,6 @@ class MusicApplication : Application() {
         private set
     lateinit var crashLog: me.d3sox.nevumi.diagnostics.CrashLog
         private set
-    /** Launcher shortcut requests already handed to the controller; it outlives activities, so a restored request runs once. */
-    val dispatchedShortcuts = mutableSetOf<String>()
     private val visible = MutableStateFlow(false)
     val windowVisible = visible.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -84,7 +80,7 @@ class MusicApplication : Application() {
         mediaWriteRequests = MediaWriteRequests(this)
         localNetworkRequests = LocalNetworkRequests(this)
         store = openMusicStore(this)
-        http = HttpClient(OkHttp)
+        val http = HttpClient(OkHttp)
         val library = MusicLibrary(store)
         val credentials = AndroidCredentialVault(this)
         val artwork = ArtworkLibrary(File(filesDir, "artwork").path)
@@ -98,7 +94,7 @@ class MusicApplication : Application() {
             }, changes = serverChanges, artwork = artwork, tailscale = tunnel::serverFiles)
         val history = ListeningHistory(store, library)
         val playlists = Playlists(store, library = library, history = history)
-        downloadNetwork = AndroidDownloadNetwork(this)
+        val downloadNetwork = AndroidDownloadNetwork(this)
         downloadJobs = AndroidDownloadJobs(this, MusicPreferences(store), playlists) { mutableDownloadNotifications.tryEmit(Unit) }
         offline = OfflineMusic(store, library, connection::client, File(filesDir, "audio").path, playlists, downloadNetwork.state,
             sourceAccessible = AndroidAudioAccess(this)::available, scheduleWork = downloadJobs::schedule)

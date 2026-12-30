@@ -31,7 +31,7 @@ internal object TailscaleNative {
 class TailscaleSignInRequired : IOException("Sign in to Tailscale in Tunnel settings")
 
 /** Joins the tailnet inside Nevumi, so its connections work without the Tailscale app or a system VPN. */
-class Tailscale(private val directory: File, private val hostname: String = "nevumi") {
+class Tailscale(private val directory: File, private val hostname: String) {
     private val controlUrlFile get() = File(directory, "nevumi-control-url")
 
     @Synchronized fun status(): TailscaleStatus {

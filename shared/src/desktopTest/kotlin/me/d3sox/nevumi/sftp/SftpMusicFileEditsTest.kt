@@ -2,6 +2,7 @@ package me.d3sox.nevumi.sftp
 
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.navidrome.*
+import me.d3sox.nevumi.storage.MusicStore
 import me.d3sox.nevumi.storage.openMusicStore
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -18,6 +19,11 @@ import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.playlists.Playlists
 
 class SftpMusicFileEditsTest {
+    private fun edits(store: MusicStore, library: MusicLibrary, client: NavidromeClient, profile: SftpProfile,
+        authentication: SftpAuthentication, directory: Path) = SftpMusicFileEdits(store, library, client, SftpFiles(profile, authentication),
+        SftpConfiguration(client.serverId, 1, "Music", profile), directory.resolve("backups").toString(),
+        NavidromeChanges(store, library) { client }, artwork = null)
+
     @Test
     fun deletingAServerFileMakesItsSourceUnavailableAndUndoRestoresItsBytesAndIdentity() = runBlocking {
         val root = Path.of(System.getProperty("nevumi.testRoot"))
@@ -38,7 +44,7 @@ class SftpMusicFileEditsTest {
             val songId = track.sources.single().location
             val profile = SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), music.toString(), Files.readString(fixture.resolve("fingerprint")))
             val authentication = SftpAuthentication(privateKey = Files.readString(fixture.resolve("client")))
-            val edits = SftpMusicFileEdits(store, library, client, profile, authentication, directory.resolve("backups").toString())
+            val edits = edits(store, library, client, profile, authentication, directory)
             val edit = edits.delete(track.id)
             // The file moves into the server's trash whole, so the edit keeps only its tags to tell that it is unchanged.
             val trashed = music.resolve(".nevumi-trash/${edit.id}/01 Northern Light.flac")
@@ -51,7 +57,7 @@ class SftpMusicFileEditsTest {
             assertEquals(false, client.songs(includeFilePaths = true).any { ".nevumi-trash" in it.filePath.orEmpty() })
             store.close(); store = openMusicStore(database)
             val reopened = MusicLibrary(store)
-            val recovered = SftpMusicFileEdits(store, reopened, client, profile, authentication, directory.resolve("backups").toString())
+            val recovered = edits(store, reopened, client, profile, authentication, directory)
             recovered.undo(edit.id)
             assertEquals(-1L, Files.mismatch(original, file))
             assertEquals(false, Files.exists(trashed.parent))
@@ -121,7 +127,7 @@ class SftpMusicFileEditsTest {
             val playlist = playlists.create("Keep this song", listOf(track.id))
             val profile = SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), music.toString(), Files.readString(fixture.resolve("fingerprint")))
             val authentication = SftpAuthentication(privateKey = Files.readString(fixture.resolve("client")))
-            val edits = SftpMusicFileEdits(store, library, client, profile, authentication, directory.resolve("backups").toString())
+            val edits = edits(store, library, client, profile, authentication, directory)
             val edit = edits.rename(track.id, "renamed.flac")
             assertEquals(false, Files.exists(file))
             assertEquals(-1L, Files.mismatch(original, renamed))
@@ -132,7 +138,7 @@ class SftpMusicFileEditsTest {
             assertEquals(listOf(track.id), playlists.get(playlist.id)!!.trackIds)
             store.close(); store = openMusicStore(database)
             val reopened = MusicLibrary(store)
-            val recovered = SftpMusicFileEdits(store, reopened, client, profile, authentication, directory.resolve("backups").toString())
+            val recovered = edits(store, reopened, client, profile, authentication, directory)
             recovered.undo(edit.id)
             assertEquals(false, Files.exists(renamed))
             assertEquals(-1L, Files.mismatch(original, file))
@@ -175,7 +181,7 @@ class SftpMusicFileEditsTest {
             val profile = SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), music.toString(),
                 Files.readString(fixture.resolve("fingerprint")))
             val authentication = SftpAuthentication(privateKey = Files.readString(fixture.resolve("client")))
-            val edits = SftpMusicFileEdits(store, library, client, profile, authentication, directory.resolve("backups").toString())
+            val edits = edits(store, library, client, profile, authentication, directory)
             val edit = edits.editTags(track.id, track.metadata.copy(title = "Edited on the server", year = 2026))
             assertEquals("Edited on the server", AudioFileIO.read(file.toFile()).tag.getFirst(FieldKey.TITLE))
             assertEquals("Edited on the server", client.songs().first { it.id == serverSong.id }.metadata.title)
@@ -183,7 +189,7 @@ class SftpMusicFileEditsTest {
             assertEquals(true, library.findTrack(track.id)!!.favorite)
             store.close(); store = openMusicStore(database)
             val reopened = MusicLibrary(store)
-            val recovered = SftpMusicFileEdits(store, reopened, client, profile, authentication, directory.resolve("backups").toString())
+            val recovered = edits(store, reopened, client, profile, authentication, directory)
             recovered.undo(edit.id)
             assertEquals(-1L, Files.mismatch(original, file))
             assertEquals("Northern Light", client.songs().first { it.id == serverSong.id }.metadata.title)

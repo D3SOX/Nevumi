@@ -22,9 +22,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import me.d3sox.nevumi.visualizer.*
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
@@ -42,7 +40,6 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal actual fun MilkDropVisualizer(state: AppState, controller: MusicController, close: () -> Unit) {
     val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current
     var library by remember { mutableStateOf<MilkDropLibrary?>(null) }
     val presets = library?.presets.orEmpty()
     val choices = remember(library) { presets.map { it.info } }
@@ -75,23 +72,9 @@ internal actual fun MilkDropVisualizer(state: AppState, controller: MusicControl
     LaunchedEffect(surface, state.playback.playing, eligible.isNotEmpty()) {
         surface?.setPlaying(state.playback.playing && eligible.isNotEmpty())
     }
-    DisposableEffect(surface, lifecycle) {
-        var disposed = false
-        fun resume() {
-            if (!disposed) surface?.resumeRendering()
-        }
-        fun pause() { surface?.pauseRendering() }
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) { Lifecycle.Event.ON_RESUME -> resume(); Lifecycle.Event.ON_PAUSE -> pause(); else -> Unit }
-        }
-        lifecycle.lifecycle.addObserver(observer)
-        if (lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) resume()
-        else surface?.pauseRendering()
-        onDispose {
-            disposed = true
-            lifecycle.lifecycle.removeObserver(observer)
-            surface?.release()
-        }
+    LifecycleResumeEffect(surface) {
+        surface?.resumeRendering()
+        onPauseOrDispose { surface?.pauseRendering() }
     }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
@@ -139,7 +122,6 @@ class MilkDropSurface(context: Context, library: MilkDropLibrary, initialSelecte
         preserveEGLContextOnPause = false
         setRenderer(renderer)
     }
-    fun release() { renderer.stopRendering(); pauseRendering() }
     fun resumeRendering() {
         resumed = true
         if (!attached) return
@@ -187,20 +169,18 @@ class MilkDropRenderer(private val library: MilkDropLibrary, initialSelected: In
     private var loaded = -1
     var failed = false
         private set
-    private val closed = AtomicBoolean(false)
     private val active = AtomicBoolean(false)
     private var changedAt = 0L
     private var drawnAt = 0L
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         release()
         failed = false
-        if (closed.get()) return
         try { ProjectMNative.initialize() }
         catch (_: LinkageError) { failed = true; error("Could not load MilkDrop's visualizer library") }
     }
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) { this.width = width; this.height = height }
     override fun onDrawFrame(gl: GL10?) {
-        if (failed || closed.get() || !active.get()) return
+        if (failed || !active.get()) return
         if (selected.get() !in eligible.get()) return
         try {
             val wait = 33_333_333L - (System.nanoTime() - drawnAt)
@@ -226,7 +206,6 @@ class MilkDropRenderer(private val library: MilkDropLibrary, initialSelected: In
         } catch (failure: Exception) { failed = true; error(failure.message ?: "Could not render MilkDrop") }
     }
     fun release() { if (handle != 0L) ProjectMNative.destroy(handle); handle = 0L; loaded = -1 }
-    fun stopRendering() { closed.set(true) }
     fun resumeRendering() { active.set(true) }
     fun pauseRendering() { active.set(false) }
 }
@@ -236,7 +215,6 @@ internal actual val milkDropBackgroundSupported = true
 @Composable
 internal actual fun MilkDropBackground(state: AppState, controller: MusicController, modifier: Modifier) {
     val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current
     var library by remember { mutableStateOf<MilkDropLibrary?>(null) }
     LaunchedEffect(Unit) {
         library = runCatching { withContext(Dispatchers.IO) { milkDropLibrary(File(context.filesDir, "milkdrop")) } }.getOrNull()
@@ -261,13 +239,9 @@ internal actual fun MilkDropBackground(state: AppState, controller: MusicControl
         view?.redraw()
     }
     LaunchedEffect(view, state.playback.playing) { view?.setPlaying(state.playback.playing) }
-    DisposableEffect(view, lifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) { Lifecycle.Event.ON_RESUME -> view?.setResumed(true); Lifecycle.Event.ON_PAUSE -> view?.setResumed(false); else -> Unit }
-        }
-        lifecycle.lifecycle.addObserver(observer)
-        view?.setResumed(lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-        onDispose { lifecycle.lifecycle.removeObserver(observer); view?.setResumed(false) }
+    LifecycleResumeEffect(view) {
+        view?.setResumed(true)
+        onPauseOrDispose { view?.setResumed(false) }
     }
     if (view == null || eligible.isEmpty()) return
     Box(modifier.clearAndSetSemantics {}) {

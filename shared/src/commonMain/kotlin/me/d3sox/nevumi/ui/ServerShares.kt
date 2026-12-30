@@ -20,7 +20,7 @@ import org.jetbrains.compose.resources.stringResource
 internal data class ShareTarget(val serverId: String, val ids: List<String>)
 
 /**
- * Shares server music by link: Android offers the share sheet and Linux copies the link. Null while the server cannot share, or
+ * Shares server music by link: Android offers the share sheet and desktop copies the link. Null while the server cannot share, or
  * when [target] holds nothing from the connected server.
  */
 @Composable

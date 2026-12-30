@@ -13,7 +13,6 @@ import java.time.Instant
 class CrashLog(private val directory: File, private val describe: () -> String, private val limit: Int = 10,
     private val clock: () -> Long = System::currentTimeMillis) : CrashReports {
     private val seenFile = File(directory, "seen")
-    private val sequenceFile = File(directory, "sequence")
     /** Reports already offered; kept in memory too, so an unwritable marker still holds for this run. */
     private var seen: Set<String> = runCatching { seenFile.readLines().toSet() }.getOrDefault(emptySet())
     private val mutableReports = MutableStateFlow(read())
@@ -34,10 +33,8 @@ class CrashLog(private val directory: File, private val describe: () -> String, 
         directory.mkdirs()
         val time = clock()
         val header = listOf("Nevumi crash report", describe(), "Time: ${Instant.ofEpochMilli(time)}", "Thread: $threadName")
-        // A sequence number, not the clock, names and orders reports, so a clock change neither reuses a name nor sorts a new crash
-        // behind old ones; the counter outlives deleted reports, so a new crash never takes a name that was already offered.
-        val sequence = maxOf(runCatching { sequenceFile.readText().trim().toLong() }.getOrDefault(0), files().maxOfOrNull(::sequenceOf) ?: 0) + 1
-        try { sequenceFile.writeText(sequence.toString()) } catch (_: java.io.IOException) { }
+        // A number, not the clock, orders the reports, so a clock change does not sort a new crash behind old ones.
+        val sequence = (files().maxOfOrNull(::sequenceOf) ?: 0) + 1
         File(directory, "crash-$sequence-$time.txt").writeText(header.joinToString("") { "${CrashReport.HEADER_PREFIX}$it\n" } + "\n" + error.stackTraceToString())
         files().drop(limit).forEach { it.delete() }
         refresh()

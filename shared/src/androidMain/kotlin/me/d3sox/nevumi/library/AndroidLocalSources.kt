@@ -14,7 +14,6 @@ import kotlinx.coroutines.withContext
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.TagOptionSingleton
 import java.io.File
-import java.security.MessageDigest
 import me.d3sox.nevumi.artwork.ArtworkLibrary
 import android.database.ContentObserver
 import android.os.Handler
@@ -74,20 +73,10 @@ class AndroidLocalSources(private val context: Context, private val library: Mus
             buildList { while (cursor.moveToNext()) add(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cursor.getLong(0))) }
         }.orEmpty()
         if (candidates.isEmpty()) return null
-        val opened = digest(uri) ?: return null
-        candidates.firstOrNull { digest(it)?.contentEquals(opened) == true }
+        fun hash(uri: Uri) = resolver.openInputStream(uri)?.use(::contentHash)
+        val opened = hash(uri) ?: return null
+        candidates.firstOrNull { hash(it) == opened }
     }.getOrNull()
-
-    private fun digest(uri: Uri): ByteArray? = context.contentResolver.openInputStream(uri)?.use { input ->
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            val read = input.read(buffer)
-            if (read < 0) break
-            digest.update(buffer, 0, read)
-        }
-        digest.digest()
-    }
 
     /**
      * The media store's thumbnail of a song without embedded artwork, which it takes from an image such as cover.jpg in the
@@ -122,9 +111,7 @@ class AndroidLocalSources(private val context: Context, private val library: Mus
     }
 
     override suspend fun pendingRefreshLocations(): List<String> = withContext(Dispatchers.IO) {
-        val changedFiles = LocalFiles(library, artwork).pendingRefreshLocations()
-        if ("device" in roots() && library.localIndexStamp("device") != deviceStamp()) changedFiles + "device"
-        else changedFiles
+        if ("device" in roots() && library.localIndexStamp("device") != deviceStamp()) listOf("device") else emptyList()
     }
 
     // The media store reports a burst of changes for one edit, and names no folder, so a pause leads to one scan of every root.
@@ -205,12 +192,7 @@ class AndroidLocalSources(private val context: Context, private val library: Mus
                         filePath = cursor.getString(3), modifiedAt = modifiedAt, indexedSize = size, hasArtwork = cover != null,
                         indexFormat = LOCAL_INDEX_FORMAT))
                     seen += sourceId
-                    if (cover != null) {
-                try { artwork?.save(track.id, cover) }
-                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                catch (_: Exception) { /* A bad cover cannot make its audio unplayable. */ }
-            }
-                    else if (track.sources.all { it.kind == SourceKind.LOCAL }) artwork?.remove(track.id)
+                    artwork?.saveScanned(track, cover)
                     result += track
                 } finally { temporary?.delete() }
                 } finally { onProgress(LocalScanProgress(cursor.position + 1, cursor.count)) }

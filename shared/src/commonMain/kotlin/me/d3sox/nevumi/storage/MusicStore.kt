@@ -15,7 +15,9 @@ import androidx.room.useWriterConnection
 import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -70,14 +72,14 @@ abstract class MusicDatabase : RoomDatabase() {
     abstract fun records(): RecordDao
 }
 
-internal object RecordRevisionMigration : Migration(1, 2) {
+private object RecordRevisionMigration : Migration(1, 2) {
     // The triggers need the column version 3 adds, so the next migration installs them.
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("CREATE TABLE IF NOT EXISTS record_revisions (kind TEXT NOT NULL PRIMARY KEY, revision INTEGER NOT NULL)")
     }
 }
 
-internal object RecordChangeMigration : Migration(2, 3) {
+private object RecordChangeMigration : Migration(2, 3) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE records ADD COLUMN changed INTEGER NOT NULL DEFAULT 0")
         connection.execSQL("DROP INDEX IF EXISTS index_records_kind")
@@ -87,7 +89,7 @@ internal object RecordChangeMigration : Migration(2, 3) {
     }
 }
 
-internal object RecordRevisionCallback : RoomDatabase.Callback() {
+private object RecordRevisionCallback : RoomDatabase.Callback() {
     override fun onCreate(connection: SQLiteConnection) = installRecordRevisionTriggers(connection)
 }
 
@@ -115,11 +117,21 @@ expect object MusicDatabaseConstructor : RoomDatabaseConstructor<MusicDatabase> 
     override fun initialize(): MusicDatabase
 }
 
+/** Opens the database with the settings and migrations of every platform, which only choose where it is. */
+internal fun RoomDatabase.Builder<MusicDatabase>.openStore() = MusicStore(
+    setDriver(BundledSQLiteDriver().withRelaxedDurability())
+        // Relaxed durability is only crash-safe with write-ahead logging, so it is never left to Room's automatic choice.
+        .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+        .addMigrations(RecordRevisionMigration, RecordChangeMigration)
+        .addCallback(RecordRevisionCallback)
+        .setQueryCoroutineContext(Dispatchers.IO)
+        .build())
+
 /**
- * Write-ahead logging, which both stores set explicitly, keeps the database consistent after a crash without a disk flush per commit, so the many small
+ * Write-ahead logging, which [openStore] sets explicitly, keeps the database consistent after a crash without a disk flush per commit, so the many small
  * writes of a scan or of playback checkpoints stop waiting for storage. A power loss can only drop the last moments.
  */
-internal fun SQLiteDriver.withRelaxedDurability(): SQLiteDriver = object : SQLiteDriver {
+private fun SQLiteDriver.withRelaxedDurability(): SQLiteDriver = object : SQLiteDriver {
     override fun open(fileName: String): SQLiteConnection = this@withRelaxedDurability.open(fileName).also {
         it.execSQL("PRAGMA synchronous = NORMAL")
     }

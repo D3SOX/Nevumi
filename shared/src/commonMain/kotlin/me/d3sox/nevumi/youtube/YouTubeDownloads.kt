@@ -357,7 +357,7 @@ class YouTubeDownloads(private val store: MusicStore, private val http: HttpClie
             when {
                 status == 206 -> refreshed = false
                 // The stream's address expired, such as during a long pause; the next one continues from the same byte.
-                (status == 403 || status == 410) && !refreshed -> {
+                (status == 403 || status == 404 || status == 410) && !refreshed -> {
                     refreshed = true
                     audio = source.audio(job.track.videoId, fresh = true)
                     // The rest of the file must come from the same stream.

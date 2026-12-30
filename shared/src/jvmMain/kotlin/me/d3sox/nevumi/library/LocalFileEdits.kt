@@ -452,7 +452,7 @@ class LocalFileEdits(private val store: MusicStore, private val library: MusicLi
         val mime = ImageFormats.getMimeTypeForBinarySignature(bytes)
         require(mime in setOf("image/png", "image/jpeg")) { "Choose a PNG or JPEG image" }
         val (width, height) = artworkSize(bytes)
-        require(width > 0 && height > 0 && width.toLong() * height <= 16_000_000) { "Choose a valid image of at most 16 megapixels" }
+        require(width > 0 && height > 0) { "Choose a valid artwork image" }
         val artwork = object : AndroidArtwork() {
             // FLAC calls this even after dimensions have been read by the platform decoder.
             override fun setImageFromData() = true

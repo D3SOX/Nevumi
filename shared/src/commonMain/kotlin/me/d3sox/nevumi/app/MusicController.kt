@@ -1,6 +1,7 @@
 package me.d3sox.nevumi.app
 
 import me.d3sox.nevumi.library.MusicLibrary
+import me.d3sox.nevumi.library.inLibrary
 import me.d3sox.nevumi.history.Listen
 import me.d3sox.nevumi.history.ListeningHistory
 import me.d3sox.nevumi.history.Scrobbling
@@ -25,6 +26,7 @@ import me.d3sox.nevumi.navidrome.ServerProfile
 import me.d3sox.nevumi.library.LocalSources
 import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.queue.QueueSection
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.d3sox.nevumi.downloads.OfflineMusic
@@ -155,7 +157,7 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
             .firstNotNullOfOrNull { waveforms?.rhythm(it) }
     }
     val serverController = ServerController(context, loader, playbackController, libraryController, library, queue, engine, navidrome,
-        serverFiles, serverChanges, artwork, offline, tunnel, networkAccess)
+        serverFiles, serverChanges, artwork, offline, tunnel, scrobbling, networkAccess)
     val historyController = HistoryController(context, listeningHistory, scrobbling)
     val spotifyController = SpotifyController(context, listeningHistory?.spotify)
     val playlistController = PlaylistController(context, serverController, library, playlists, artwork, navidrome, serverChanges, offline)
@@ -242,15 +244,32 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     fun updateLocalFolders(included: List<String>, excluded: List<String>) = libraryController.updateLocalFolders(included, excluded)
     fun importSource(location: String) = libraryController.importSource(location)
     /** Adds [folders] to the library, then plays [songs], which may live outside it. */
-    fun addMusic(folders: List<String>, songs: List<String>) = context.action(serialized = false) {
-        val ids = libraryController.addMusic(folders, songs)
-        if (ids.isNotEmpty()) playTrack(ids.first(), ids, 0, contextName = getString(Res.string.drop_queue_name)).join()
+    fun addMusic(folders: List<String>, songs: List<String>): kotlinx.coroutines.Job {
+        val request = context.reservePlayRequest()
+        return context.action(serialized = false) {
+            val ids = libraryController.addMusic(folders, songs)
+            if (ids.isNotEmpty()) queueController.playTrack(ids.first(), ids, 0, getString(Res.string.drop_queue_name), request = request).join()
+        }
     }
     /** Adds a song another app opened in Nevumi to the library, like a dropped song, and plays it. */
-    fun openSong(uri: String) = context.action(serialized = false) {
-        val ids = libraryController.addMusic(emptyList(), listOf(libraryController.openedSong(uri)))
-        if (ids.isEmpty()) error(getString(Res.string.open_unsupported))
-        playTrack(ids.first(), ids, 0, contextName = getString(Res.string.open_queue_name)).join()
+    fun openSong(uri: String): kotlinx.coroutines.Job {
+        val request = context.reservePlayRequest()
+        return context.action(serialized = false) {
+            val ids = libraryController.addMusic(emptyList(), listOf(libraryController.openedSong(uri)))
+            if (ids.isEmpty()) error(getString(Res.string.open_unsupported))
+            queueController.playTrack(ids.first(), ids, 0, getString(Res.string.open_queue_name), request = request).join()
+        }
+    }
+    /** Shuffles every song in the library, once startup has loaded it. */
+    fun shuffleLibrary() = context.action(serialized = false) {
+        val ids = state.first { it.started && it.libraryReady }.tracks.filter { it.inLibrary }.map { it.id }
+        if (ids.isEmpty()) return@action
+        val index = shuffleStart(ids)
+        playTrack(ids[index], ids, index, getString(Res.string.songs), shuffleContext = true)
+    }
+    /** Continues the queue, once startup has restored it. */
+    fun resumeQueue() = context.action(serialized = false) {
+        if (state.first { it.started }.queue.currentEntryId != null) play()
     }
     fun dismissError(error: String) = context.dismissError(error)
     /** Tells the user that the library filters hide a song they asked to see. */
@@ -324,11 +343,11 @@ class MusicController(val library: MusicLibrary, val queue: PlaybackQueue, val e
     fun playYouTube(track: me.d3sox.nevumi.youtube.YouTubeTrack, action: QueueAction? = null, page: me.d3sox.nevumi.youtube.YouTubeCollection? = null) =
         youTubeController.playYouTube(track, action, page)
     fun playYouTube(tracks: List<me.d3sox.nevumi.youtube.YouTubeTrack>, index: Int, name: String, shuffle: Boolean = false,
-        request: Long = youTubeController.reservePlayRequest(), page: me.d3sox.nevumi.youtube.YouTubeCollection? = null) =
+        request: Long = context.reservePlayRequest(), page: me.d3sox.nevumi.youtube.YouTubeCollection? = null) =
         youTubeController.playYouTube(tracks, index, name, shuffle, request, page)
     fun enqueueYouTube(tracks: List<me.d3sox.nevumi.youtube.YouTubeTrack>, action: QueueAction, page: me.d3sox.nevumi.youtube.YouTubeCollection? = null) =
         youTubeController.enqueueYouTube(tracks, action, page)
-    fun reservePlayRequest() = youTubeController.reservePlayRequest()
+    fun reservePlayRequest() = context.reservePlayRequest()
     fun playYouTube(collection: me.d3sox.nevumi.youtube.YouTubeCollection, shuffle: Boolean = false) = youTubeController.playYouTube(collection, shuffle)
     fun enqueueYouTube(collection: me.d3sox.nevumi.youtube.YouTubeCollection, action: QueueAction) = youTubeController.enqueueYouTube(collection, action)
     fun downloadFromYouTube(collection: me.d3sox.nevumi.youtube.YouTubeCollection, destination: me.d3sox.nevumi.youtube.YouTubeDestination,
