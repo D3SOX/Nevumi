@@ -69,6 +69,7 @@ class MixPlanTest {
         val slow = song(90.0, beats = 320, outroBeats = 128)
         assertEquals(48.0, 320 - assertNotNull(planMix(slow, song(90.0))).joinMs / slow.beats!!.beatMs, 1e-6, "A short song loses less")
         assertEquals(32.0, join(song(128.0, outroBeats = 64, bassOut = 64)), 1e-6, "A quiet ending is no part for DJs and plays to its end")
+        assertEquals(64.0, join(song(128.0, outroBeats = 64, bassOut = 32)), 1e-6, "The mix takes the part that still has a bass")
     }
 
     @Test fun skipsAnEmptyOpeningOnlyWhenTheBassWouldComeLongAfterTheMix() {
@@ -76,6 +77,8 @@ class MixPlanTest {
         fun opening(next: SongRhythm) = assertNotNull(planMix(out, next)).let { it.incomingAt(it.joinMs) / next.beats!!.beatMs }
         assertEquals(16.0, opening(song(128.0, introBeats = 96, bassIn = 96, bare = 16)), 1e-6)
         assertEquals(0.0, opening(song(128.0, introBeats = 96, bassIn = 96)), 1e-6)
+        assertEquals(0.0, opening(song(64.0, introBeats = 40, bassIn = 40, bare = 16)), 1e-6, "Half a phrase would be left over")
+        assertEquals(16.0, opening(song(64.0, introBeats = 48, bassIn = 48, bare = 16)), 1e-6)
         assertEquals(0.0, opening(song(128.0, introBeats = 64, bassIn = 64, bare = 16)), 1e-6)
     }
 
@@ -109,6 +112,8 @@ class MixPlanTest {
                     assertTrue(level.outgoing + level.incoming <= 1.3, "Both songs together overload the output: $level")
                     assertTrue(level.outgoingBass <= 1.25 * level.outgoing + 1e-6, "The kick drum turns dull: $level")
                 }
+                if (plan != drop && plan != within) assertTrue(levels.all { it.outgoingBass + it.incomingBass <= 1 + 1e-6 }, "Two basses at once in $plan")
+                assertEquals(plan.levels(openedAt, openedAtMs = null), plan.levels(openedAt, openedAt), "The outgoing song jumps when the other one opens")
                 for (part in listOf(MixLevels::outgoing, MixLevels::incoming, MixLevels::outgoingBass, MixLevels::incomingBass))
                     assertTrue(levels.map(part).zipWithNext().all { (a, b) -> abs(b - a) < 0.05 }, "${part.name} jumps in $plan")
             }

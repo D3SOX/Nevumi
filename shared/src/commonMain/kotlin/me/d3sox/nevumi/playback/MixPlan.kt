@@ -41,14 +41,15 @@ internal data class MixPlan(val joinMs: Double, val bassSwapMs: Double, val endM
      * two never add up to much more than one song, as nothing keeps the output from overloading.
      */
     fun levels(positionMs: Double, openedAtMs: Double? = joinMs): MixLevels {
+        // Until the incoming song is heard, the other one plays on as before.
+        if (openedAtMs == null) return MixLevels(1.0, 0.0, 1.0, 0.0)
         val riseMs = min(16 * beatMs, (endMs - joinMs) / 4)
         val changeMs = 2 * beatMs
         // Two basses at once sound muddy and overload the output, so one song has it at a time.
-        val swapMs = max(bassSwapMs, (openedAtMs ?: joinMs) + changeMs).coerceAtMost(endMs)
+        val swapMs = max(bassSwapMs, openedAtMs + changeMs).coerceAtMost(endMs)
         val swapped = smooth((positionMs - swapMs + changeMs) / changeMs)
         val leaveMs = min(swapMs - changeMs, endMs - 2 * changeMs)
         val left = smooth((positionMs - leaveMs) / (endMs - leaveMs))
-        if (openedAtMs == null) return MixLevels(1 - left, 0.0, 1 - left, 0.0)
         val risen = smooth((positionMs - openedAtMs) / riseMs)
         // The songs approach each other before the swap, or the incoming one would suddenly be much louder.
         val halfwayMs = (joinMs + swapMs - changeMs) / 2
@@ -109,14 +110,16 @@ private fun wantedBeats(calmIntro: Double, calmOutro: Double, fits: Boolean, cla
 private fun plans(out: BeatGrid, next: BeatGrid, stretch: Double, length: Double, nextBeats: Double): Sequence<MixPlan> {
     val beat = out.beatMs
     // An opening with next to nothing in it is left out as far as the bass would come long after the mix.
-    val cue = min(next.bareBeats * nextBeats, next.bassInBeats * nextBeats - length).coerceIn(0.0, MAX_CUE.toDouble()).let { floor(it / PHRASE) * PHRASE }
-    val cueMs = next.introMs + cue * beat * stretch
+    val cuePhrases = floor(min(next.bareBeats.toDouble(), min(next.bassInBeats - length / nextBeats, MAX_CUE / nextBeats)).coerceAtLeast(0.0) / PHRASE)
+    val cue = cuePhrases * PHRASE * nextBeats
+    val cueMs = next.introMs + cuePhrases * PHRASE * next.beatMs
     // A song that starts in the middle of a phrase joins that much later, so the phrases still line up.
     val late = max(0.0, -cueMs / stretch) / beat
     // From here on, places are beats before the end of the outgoing song. At its end, a mix may be a bar shorter or some longer.
     var last = out.outroPhraseBeats
     while (last - late < length - 4) last += PHRASE
-    // No more is left out than the outro has beats with a bass, so a quiet ending plays to its end.
+    // No more is left out than the outro has beats with a bass. An outro without any is a quiet ending and plays to its end, while
+    // one that loses its bass on the way is mixed where it still has it.
     val spare = (out.outroBeats - max(length, out.bassOutBeats.toDouble())).coerceAtMost(min(MAX_SKIPPED, MAX_SKIPPED_SHARE * (out.outroMs - out.introMs) / beat))
     val first = last + PHRASE * floor((spare + length - last).coerceAtLeast(0.0) / PHRASE).toInt()
     return (first downTo last step PHRASE).asSequence().map { anchor ->
@@ -143,7 +146,7 @@ private const val MAX_MIX_MS = 32_000.0
 /** How many beats of an outro and of an empty opening a mix leaves out at most. */
 private const val MAX_SKIPPED = 64.0
 private const val MAX_SKIPPED_SHARE = 0.08
-private const val MAX_CUE = 32
+private const val MAX_CUE = 32.0
 
 /** The largest difference in tempo that is matched; each song then plays 4 % faster or slower, two thirds of a semitone. */
 internal const val MAX_STRETCH = 1.08
