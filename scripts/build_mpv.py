@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent
 VERSION = "0.42.0"
 SOURCE_URL = "https://codeload.github.com/mpv-player/mpv/tar.gz/b0841e8c4d156b8403dc1876c4cbd9011eb583f3"
 SOURCE_SHA256 = "a4a79fa6ca728762ac407734b0f93dbcbba250c3bb3bf97b77a342042be802e4"
-# Windows and macOS have no system packages to rely on, so these are linked into libmpv and the ffmpeg tool, in this order:
+# Windows and macOS have no system packages to rely on, so these are linked into libmpv and the ffmpeg tool, in this order.
+# Linux only links libplacebo, because Ubuntu's is older than mpv requires:
 # name, repository, release tag, its commit and the archive's checksum.
 LIBRARIES = [
     ("freetype", "freetype/freetype", "VER-2-15-0", "37515cf56ba3349656049edbed89ffc6f6466f2d", "9efee8b0508e142f38d1c7e2e192d3e5041aa4bbf6c2ab1a901518211f76a914"),
@@ -66,8 +67,8 @@ def source_archive():
     return download(f"mpv-{VERSION}-source.tar.gz", SOURCE_URL, SOURCE_SHA256)
 
 
-def library_archives():
-    sources = LIBRARIES + [(name, repository, commit[:12], commit, checksum) for name, repository, commit, checksum in SUBMODULES]
+def library_archives(libraries=LIBRARIES):
+    sources = libraries + [(name, repository, commit[:12], commit, checksum) for name, repository, commit, checksum in SUBMODULES]
     return {name: download(f"{name}-{label}-source.tar.gz", f"https://codeload.github.com/{repository}/tar.gz/{commit}", checksum)
             for name, repository, label, commit, checksum in sources}
 
@@ -118,12 +119,12 @@ def build_ffmpeg(source, output, prefix, environment):
     subprocess.run(["make", f"-j{JOBS}", "install"], cwd=output, env=environment, check=True)
 
 
-def build_libraries(prefix):
-    """Builds static libraries and the ffmpeg tool into [prefix], and returns the environment that finds them."""
+def build_libraries(prefix, libraries):
+    """Builds static [libraries], and the ffmpeg tool with FFmpeg, into [prefix], and returns the environment that finds them."""
     environment = dict(os.environ, PKG_CONFIG_PATH=str(prefix / "lib/pkgconfig"))
     directory = ROOT / "shared/build/native/mpv/libraries"
-    archives = library_archives()
-    for name, _, tag, *_ in LIBRARIES:
+    archives = library_archives(libraries)
+    for name, _, tag, *_ in libraries:
         work = directory / f"{name}-{tag}"
         done = prefix / "installed" / name
         if done.is_file() and done.read_text() == REVISION:
@@ -143,7 +144,7 @@ def build_libraries(prefix):
                 copy_licenses(target, prefix / "share/licenses" / submodule)
         if name in MESON_OPTIONS:
             meson(source, work / "build", prefix, ["--default-library=static", *MESON_OPTIONS[name]], environment)
-        if name == "libplacebo" and WINDOWS:
+        if name == "libplacebo" and not MACOS:
             # mpv links with the C compiler, so libplacebo has to name the C++ runtime it uses.
             package = prefix / "lib/pkgconfig/libplacebo.pc"
             package.write_text(package.read_text().replace("-lplacebo", "-lplacebo -lstdc++"))
@@ -167,7 +168,8 @@ def build(prefix):
     directory.mkdir(parents=True, exist_ok=True)
     source = directory / "source"
     unpack(source_archive(), source)
-    environment, options = None, ["-Dpulse=enabled", "-Dalsa=enabled"]
+    # Ubuntu's FFmpeg loads its own libplacebo, so the one in libmpv must not export its functions.
+    libraries, options = [library for library in LIBRARIES if library[0] == "libplacebo"], ["-Dpulse=enabled", "-Dalsa=enabled", "-Dc_link_args=-Wl,--exclude-libs,ALL"]
     if MACOS:
         # mpv only compiles this file for its Cocoa interface, although its Core Audio output uses it as well.
         recipe, coreaudio = source / "meson.build", "sources += files('audio/out/ao_coreaudio.c',"
@@ -177,9 +179,10 @@ def build(prefix):
                 raise RuntimeError("mpv's Core Audio sources changed; update scripts/build_mpv.py")
             recipe.write_text(text.replace(coreaudio, "sources += files('osdep/utils-mac.c', 'audio/out/ao_coreaudio.c',"))
     if WINDOWS or MACOS:
-        environment = build_libraries(prefix)
+        libraries = LIBRARIES
         options = ["-Dprefer_static=true", "-Dwasapi=enabled", "-Dwin32-threads=enabled", "-Dc_link_args=-static", "-Dcpp_link_args=-static"] if WINDOWS \
             else ["-Dprefer_static=true", "-Dcoreaudio=enabled"]
+    environment = build_libraries(prefix, libraries)
     meson(source, directory / "build", prefix, ["-Dauto_features=disabled", "-Dcplayer=false", "-Dlibmpv=true", "-Dgl=disabled", "-Dbuild-date=false",
                                                *options], environment)
     if MACOS:
