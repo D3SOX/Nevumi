@@ -64,10 +64,8 @@ internal fun SelectionHeader(count: Int, allSelected: Boolean, clear: () -> Unit
 }
 
 /** Those of [tracks] with a file on this device that the music server neither has nor is getting. */
-private fun AppState.uploadable(tracks: List<Track>) = if (!canUpload) emptyList() else tracks.filter { track ->
-    track.sources.any { it.kind == SourceKind.LOCAL && it.available } &&
-        track.sources.none { it.isOnServer(server?.serverId) && it.available } &&
-        uploads.none { it.trackId == track.id && it.failure == null }
+private fun AppState.uploadable(tracks: List<Track>) = tracks.filter { track ->
+    canUpload(track) && track.sources.none { it.isOnServer(server?.serverId) && it.available }
 }
 
 @Composable
@@ -103,7 +101,8 @@ internal fun SongSelectionHeader(selection: SongSelection, controller: MusicCont
     }
     if (editing) BulkTagEditor(tracks, controller) { editing = false }
     if (playlistPicker) PlaylistPicker(controller, tracks.map { it.id }) { playlistPicker = false }
-    // The songs can turn up on the server while the dialog is open.
+    // The songs can turn up on the server while the dialog is open, which then stays closed.
+    LaunchedEffect(uploadable.isEmpty()) { if (uploadable.isEmpty()) uploading = false }
     if (uploading && uploadable.isNotEmpty()) ServerUploadsDialog(uploadable, tracks.size - uploadable.size, controller, upload = {
         controller.uploadController.upload(uploadable); uploading = false; selection.clear()
     }) { uploading = false }

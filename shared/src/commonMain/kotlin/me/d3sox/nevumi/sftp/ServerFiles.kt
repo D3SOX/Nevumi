@@ -29,12 +29,12 @@ data class PendingServerUpload(val id: String, val configurationId: String, val 
     val relativePath: String, val stagedPath: String, val sha256: String)
 
 /**
- * A song that is being uploaded to the server's files, waits for that, or failed with [failure].
- * One without a [path] yet gets the default one. One that an earlier run left unfinished has a blank [failure] and the
- * [configurationId] of its SFTP directory.
+ * A song that is being uploaded to the server's files, waits for that, or failed with [failure], which is blank for one that an
+ * earlier run left unfinished. One without a [path] yet gets the default one. [configurationId] is the SFTP directory it was
+ * started for, the only one it may go to.
  */
-data class ServerUpload(val id: String, val trackId: String, val title: String, val path: String? = null, val running: Boolean = false,
-    val failure: String? = null, val configurationId: String? = null) {
+data class ServerUpload(val id: String, val trackId: String, val title: String, val configurationId: String, val path: String? = null,
+    val running: Boolean = false, val failure: String? = null) {
     val waiting: Boolean get() = !running && failure == null
 }
 
@@ -60,8 +60,8 @@ interface ServerFiles : MusicFileEdits {
     suspend fun libraries(): List<ServerMusicDirectory>
     suspend fun connect(profile: SftpProfile, libraryId: Long, authentication: SftpAuthentication)
     suspend fun disconnect()
-    /** Uploads a local song, or continues its unfinished upload to the same path. */
-    suspend fun upload(trackId: String, relativePath: String): Track
+    /** Uploads a local song, or continues its unfinished upload to the same path. Fails when [configurationId] is no longer the connected directory. */
+    suspend fun upload(trackId: String, relativePath: String, configurationId: String? = null): Track
     suspend fun pendingUploads(): List<PendingServerUpload>
     suspend fun discardUpload(id: String)
     /** Prepares the network path to the server ahead of the first file operation, where that takes long. */

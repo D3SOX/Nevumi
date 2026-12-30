@@ -167,8 +167,8 @@ internal enum class TransferGroup(val label: StringResource) {
     PLAYLISTS(Res.string.playlists), SOUNDCLOUD(Res.string.soundcloud), YOUTUBE(Res.string.youtube), UPLOADS(Res.string.sources_uploads), SONGS(Res.string.songs),
 }
 
-/** An unfinished upload can only continue in the SFTP directory it was started for. */
-private fun ServerUpload.connected(state: AppState) = configurationId == null || configurationId == state.sftp?.id
+/** An upload can only continue in the SFTP directory it was started for. */
+private fun ServerUpload.connected(state: AppState) = configurationId == state.sftp?.id
 
 /** Asks the transfers page to show [group]; a new [revision] repeats the request while the page is open. */
 internal data class TransfersFocus(val group: TransferGroup, val revision: Int)

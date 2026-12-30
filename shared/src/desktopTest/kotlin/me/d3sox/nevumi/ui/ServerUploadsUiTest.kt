@@ -4,7 +4,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.navidrome.NavidromeConnection
@@ -34,23 +36,27 @@ class ServerUploadsUiTest {
         fun result(path: String) = results.computeIfAbsent(path) { CompletableDeferred() }
         fun forget(path: String) { results.remove(path) }
         override suspend fun configuration() = configuration
-        override suspend fun upload(trackId: String, relativePath: String): Track {
+        override suspend fun upload(trackId: String, relativePath: String, configurationId: String?): Track {
+            assertEquals(configuration.id, configurationId)
             uploads += relativePath
             result(relativePath).await()
             return requireNotNull(library.findTrack(trackId))
         }
     }
 
-    @Test
-    fun selectedSongsUploadInTheBackgroundAndCanBeCanceledOrRetried() = withUiLibrary {
+    private class Fixture(val controller: MusicController, val files: HeldServerFiles)
+
+    private fun path(name: String) = "Uploads/Artist/Album/$name.mp3"
+
+    /** Three songs that are only on this device and one that is only on the connected server. */
+    private fun TestLibrary.fixture(): Fixture {
         val http = HttpClient(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) }).closing()
         val vault = MemoryVault("navidrome" to "password")
         val navidrome = NavidromeConnection(store, http, vault)
         val profile = ServerProfile("https://music.example.test", "listener")
-        val names = listOf("Amber", "Birch", "Cedar")
         runBlocking {
             store.put("server:navidrome", "servers", profile)
-            for (name in names) library.importTrack(TrackMetadata(name, "Artist", "Album"),
+            for (name in listOf("Amber", "Birch", "Cedar")) library.importTrack(TrackMetadata(name, "Artist", "Album"),
                 TrackSource("local:$name", SourceKind.LOCAL, Files.copy(testAssets.resolve("fixture.mp3"), directory.resolve("$name.mp3")).toString()))
             library.importTrack(TrackMetadata("Dogwood", "Artist", "Album"), TrackSource("server:${profile.serverId}:dogwood", SourceKind.SERVER, "dogwood"))
         }
@@ -59,7 +65,14 @@ class ServerUploadsUiTest {
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), navidrome,
             fileEdits = LocalFileEdits(store, library, directory.resolve("local-edits").toString()), serverFiles = files,
             preferences = MusicPreferences(store).withOptionsButtons()).closing()
-        fun path(name: String) = "Uploads/Artist/Album/$name.mp3"
+        return Fixture(controller, files)
+    }
+
+    @Test
+    fun selectedSongsUploadInTheBackgroundAndCanBeCanceledOrRetried() = withUiLibrary {
+        val fixture = fixture()
+        val controller = fixture.controller
+        val files = fixture.files
         fun uploads() = controller.state.value.uploads
         runSkikoComposeUiTest(Size(400f, 860f)) {
             setContent { MusicPlayerApp(controller) }
@@ -104,5 +117,33 @@ class ServerUploadsUiTest {
             onNodeWithText("Transfers").performScrollTo().assertIsDisplayed()
             captureUiSnapshot("settings-transfers", onNodeWithTag("app-window"))
         }
+    }
+
+    @Test
+    fun waitingUploadsFollowLinkedSongsAndAreQueuedOnlyOnce() = withLibrary {
+        val fixture = fixture()
+        val controller = fixture.controller
+        val files = fixture.files
+        controller.awaitStartup()
+        fun song(name: String) = controller.state.value.tracks.single { it.metadata.title == name }
+        val (amber, birch, cedar) = listOf("Amber", "Birch", "Cedar").map(::song)
+        val uploads = controller.uploadController
+        val done = uploads.upload(listOf(amber, birch))
+        controller.state.first { it.uploads.any { upload -> upload.running } }
+        // The dialog of a song can be opened again while it is on its way.
+        uploads.upload(listOf(birch), path("Birch"))
+        assertEquals(listOf("Amber", "Birch"), controller.state.value.uploads.map { it.title })
+        files.result(path("Amber")).completeExceptionally(SftpFailure(SftpFailure.Kind.CONNECTION))
+        val failed = controller.state.first { state -> state.uploads.any { it.failure != null } && state.uploads.any { it.running } }.uploads.first { it.failure != null }
+        files.forget(path("Amber"))
+        repeat(2) { uploads.retry(listOf(failed)) }
+        val queued = controller.state.value
+        assertEquals(queued.uploads.distinctBy { it.id }, queued.uploads)
+        assertEquals(2, queued.finishedUploads + queued.uploads.size)
+        library.linkTracks(cedar.id, amber.id)
+        controller.state.first { state -> state.uploads.any { it.waiting && it.trackId == cedar.id } }
+        for (name in listOf("Birch", "Amber")) files.result(path(name)).complete(Unit)
+        withTimeout(10_000) { done.join(); controller.state.first { it.uploads.isEmpty() } }
+        assertEquals(listOf(path("Amber"), path("Birch"), path("Amber")), files.uploads.toList())
     }
 }

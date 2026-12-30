@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.app
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -18,6 +19,15 @@ class UploadController internal constructor(private val context: ControllerConte
     private val library: MusicLibrary, private val fileEdits: FileEditController, private val serverFiles: ServerFiles?) {
     private val queue = Mutex()
 
+    init {
+        // A linked song goes on under the ID of the song it was linked into, like its unfinished upload in the store.
+        context.scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            library.linkedTracks.collect { mapping ->
+                context.update { state -> state.copy(uploads = state.uploads.map { it.copy(trackId = mapping[it.trackId] ?: it.trackId) }) }
+            }
+        }
+    }
+
     /** Where [track] goes unless the listener chooses another path: by artist and album into the upload folder. */
     suspend fun defaultPath(track: Track): String = serverUploadPath(context.state.value.preferences.uploadFolder,
         track.metadata.albumArtist.ifBlank { track.metadata.artist }, track.metadata.album, fileEdits.musicFileName(track.id))
@@ -26,10 +36,11 @@ class UploadController internal constructor(private val context: ControllerConte
     fun upload(tracks: List<Track>, path: String? = null): Job {
         if (tracks.size == 1) context.confirm(Res.string.notice_uploading, ActionDestination.UPLOADS, arguments = listOf(tracks.single().metadata.title))
         else context.confirm(Res.string.notice_uploading_songs, ActionDestination.UPLOADS, arguments = listOf(tracks.size))
-        return start(tracks.map { ServerUpload(Uuid.random().toString(), it.id, it.metadata.title, path) })
+        val directory = context.state.value.sftp?.id.orEmpty()
+        return start(tracks.map { ServerUpload(Uuid.random().toString(), it.id, it.metadata.title, directory, path) })
     }
 
-    fun retry(uploads: List<ServerUpload>): Job = start(uploads.map { it.copy(failure = null, configurationId = null) })
+    fun retry(uploads: List<ServerUpload>): Job = start(uploads.map { it.copy(failure = null) })
 
     /** Takes those of [uploads] that have not started yet out of the queue. */
     fun cancel(uploads: List<ServerUpload>) {
@@ -41,7 +52,7 @@ class UploadController internal constructor(private val context: ControllerConte
     fun discard(upload: ServerUpload): Job = context.action(serialized = false) {
         val files = requireNotNull(serverFiles) { "Server uploads are unavailable" }
         val pending = files.pendingUploads().filter {
-            if (upload.configurationId != null) it.id == upload.id else it.trackId == upload.trackId && it.relativePath == upload.path
+            it.trackId == upload.trackId && it.relativePath == upload.path && it.configurationId == upload.configurationId
         }
         // Removing the copy waits for a running upload, so the entry disappears first.
         context.update { state -> state.copy(uploads = state.uploads.filter { it.id != upload.id }, serverUploads = state.serverUploads - pending.toSet()) }
@@ -50,8 +61,14 @@ class UploadController internal constructor(private val context: ControllerConte
     }
 
     private fun start(added: List<ServerUpload>): Job {
-        val songs = added.mapTo(HashSet()) { it.trackId }
-        context.update { state -> state.copy(uploads = state.uploads.filterNot { it.failure != null && it.trackId in songs } + added) }
+        context.update { state ->
+            // A second tap, or the dialog of a song that is already on its way, must not queue it twice.
+            val active = state.uploads.filter { it.failure == null }.mapTo(HashSet()) { it.trackId }
+            val queued = added.filter { it.trackId !in active }.groupBy { it.trackId }
+            state.copy(uploads = state.uploads.filterNot { old ->
+                old.failure != null && queued[old.trackId].orEmpty().any { it.path == null || old.path == null || it.path == old.path }
+            } + queued.values.flatten())
+        }
         return context.scope.launch { queue.withLock { uploadWaiting() } }
     }
 
@@ -83,7 +100,7 @@ class UploadController internal constructor(private val context: ControllerConte
             val target = path ?: defaultPath(requireNotNull(library.findTrack(upload.trackId)) { "Track is missing" })
             // Kept for a retry, which continues with the copy prepared for this path.
             path = target
-            files.upload(upload.trackId, target)
+            files.upload(upload.trackId, target, upload.configurationId)
             null
         } catch (error: Exception) {
             rethrowCancellation(error)
@@ -91,8 +108,10 @@ class UploadController internal constructor(private val context: ControllerConte
         }
         // The entry stays until the refresh is done, so the unfinished copy of a failed upload never shows up beside it.
         context.action { loader.refresh() }.join()
-        context.update { state -> state.copy(finishedUploads = state.finishedUploads + 1, uploads = if (failure == null) state.uploads.filter { it.id != upload.id }
-            else state.uploads.map { if (it.id == upload.id) it.copy(path = path, running = false, failure = failure) else it }) }
+        context.update { state ->
+            if (failure == null) state.copy(finishedUploads = state.finishedUploads + 1, uploads = state.uploads.filter { it.id != upload.id })
+            else state.copy(uploads = state.uploads.map { if (it.id == upload.id) it.copy(path = path, running = false, failure = failure) else it })
+        }
         return failure == null
     }
 }

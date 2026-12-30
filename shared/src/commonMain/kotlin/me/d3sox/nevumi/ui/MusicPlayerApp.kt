@@ -215,7 +215,8 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
             controller.notices.collectLatest { notice ->
                 messages.currentSnackbarData?.dismiss()
                 // The transfers page lists what a lasting notice is about, so there it only passes by instead of covering the list.
-                val shown = if (page == AppPage.TRANSFERS && notice.duration == NoticeDuration.UNTIL_DISMISSED) notice.copy(duration = NoticeDuration.SHORT) else notice
+                val transfersOpen = page == AppPage.TRANSFERS || page == AppPage.SETTINGS && settingsPage.value == SettingsPage.TRANSFERS
+                val shown = if (transfersOpen && notice.duration == NoticeDuration.UNTIL_DISMISSED) notice.copy(duration = NoticeDuration.SHORT) else notice
                 if (messages.showSnackbar(ActionSnackbarVisuals(shown)) == SnackbarResult.ActionPerformed) {
                     if (notice.undo != null) notice.undo.invoke()
                     else if (notice.play != null) notice.play.invoke()

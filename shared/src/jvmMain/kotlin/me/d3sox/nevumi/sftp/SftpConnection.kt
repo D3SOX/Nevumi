@@ -70,8 +70,8 @@ class SftpConnection(private val store: MusicStore, private val library: MusicLi
         remote?.second?.close()
         remote = null
     }
-    override suspend fun upload(trackId: String, relativePath: String): Track = work.withLock { withContext(Dispatchers.IO) {
-        val configuration = checkNotNull(configuration()) { "Connect to SFTP first" }
+    override suspend fun upload(trackId: String, relativePath: String, configurationId: String?): Track = work.withLock { withContext(Dispatchers.IO) {
+        val configuration = uploadDirectory(configurationId)
         val server = requireNotNull(client()) { "Connect to Navidrome first" }
         check(configuration.serverId == server.serverId) { "Reconnect to the original Navidrome server" }
         val secret = checkNotNull(vault.read(configuration.id)) { "Unlock your credential store or reconnect to SFTP" }
@@ -112,6 +112,13 @@ class SftpConnection(private val store: MusicStore, private val library: MusicLi
             throw failure
         }
     } }
+
+    /** The connected directory, which must still be the one of [expectedId]. */
+    private suspend fun uploadDirectory(expectedId: String?): SftpConfiguration {
+        val configuration = checkNotNull(configuration()) { "Connect to SFTP first" }
+        check(expectedId == null || expectedId == configuration.id) { "Reconnect to the original SFTP directory before retrying this upload" }
+        return configuration
+    }
 
     private suspend fun prepareUpload(configuration: SftpConfiguration, trackId: String, relativePath: String): PendingServerUpload {
         val track = requireNotNull(library.findTrack(trackId)) { "Track is missing" }

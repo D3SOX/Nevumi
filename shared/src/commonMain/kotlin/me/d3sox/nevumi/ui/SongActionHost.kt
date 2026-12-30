@@ -202,7 +202,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
                 option(stringResource(Res.string.rename_server_file), AppIcon.EDIT) { fileTarget = FileEditTarget.SERVER; renaming = true }
                 option(stringResource(Res.string.player_delete_server_file), AppIcon.REMOVE) { fileTarget = FileEditTarget.SERVER; deleting = true }
             }
-            if (state.canUpload && track.sources.any { it.kind == SourceKind.LOCAL && it.available })
+            if (state.canUpload(track))
                 option(stringResource(Res.string.upload_to_server), AppIcon.CLOUD) { uploading = true }
             controller.undoableEdit(track)?.let { edit -> option(stringResource(Res.string.player_undo_file_edit), AppIcon.UNDO) { controller.undoFileEdit(edit.id) } }
         }

@@ -130,6 +130,17 @@ class SftpConnectionTest {
     }
 
     @Test
+    fun anUploadStaysOutOfAnSftpDirectoryConnectedAfterItWasStarted() = withLibrary {
+        val first = SftpConfiguration("server", 1, "Music", SftpProfile("first.example.test", 22, "listener", "/music", "SHA256:first"))
+        val second = first.copy(connection = first.connection.copy(host = "second.example.test"))
+        store.put("sftp:profile:${second.id}", "sftp-profiles", second)
+        store.put("sftp:current", "sftp-settings", second.id)
+        val connection = SftpConnection(store, library, { null }, MemoryVault(), directory.resolve("backups").toString())
+        val failure = assertFailsWith<IllegalStateException> { connection.upload("song", "song.mp3", first.id) }
+        assertEquals("Reconnect to the original SFTP directory before retrying this upload", failure.message)
+    }
+
+    @Test
     fun anEmptyNavidromeMusicLibraryIsAvailableForSftpSetup() = withLibrary {
         val http = HttpClient(MockEngine { request ->
             val body = when {
