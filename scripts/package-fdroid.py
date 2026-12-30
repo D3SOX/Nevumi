@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -24,6 +25,16 @@ APP_ID = "me.d3sox.nevumi"
 def fingerprint():
     certificate = x509.load_pem_x509_certificate((ROOT / "packaging/nevumi-fdroid.pem").read_bytes())
     return hashlib.sha256(certificate.public_bytes(serialization.Encoding.DER)).hexdigest().upper()
+
+
+def changelog(version: str):
+    """F-Droid clients show changelogs as plain text, so turn the release notes' Markdown into that."""
+    text = (ROOT / f".github/release-notes/{version}.md").read_text().strip()
+    reference = r"(?:#\d+|[0-9a-f]{7,40})"
+    text = re.sub(rf"(?m) \({reference}(?:, {reference})*\)$", "", text)
+    text = re.sub(r"(?m)^## (.+)$", lambda heading: heading[1].upper(), text)
+    text = re.sub(r"(?m)^\*\*(.+)\*\*$", r"\1", text)
+    return re.sub(r"(?m)^- ", "• ", text)
 
 
 def verify_repository(repository: Path):
@@ -69,16 +80,25 @@ def repository(apk: Path, output: Path, keystore: Path):
             shutil.copyfile(ROOT / "packaging/screenshots" / f"{name}.png",
                             screenshots / f"{position}-{name}.png")
         shutil.copyfile(ROOT / "packaging/nevumi.png", directory / "icon.png")
+        changelogs = directory / "metadata" / APP_ID / "en-US" / "changelogs"
+        changelogs.mkdir(parents=True)
+        version_name = package.get_androidversion_name()
+        version_code = int(package.get_androidversion_code())
+        whats_new = changelog(version_name)
+        (changelogs / f"{version_code}.txt").write_text(whats_new)
         metadata = yaml.safe_load((ROOT / ".fdroid.yml").read_text())
         metadata.update(Name="Nevumi", WebSite="https://nevumi.app",
                         Summary="Local music, Navidrome and Subsonic in one library",
-                        CurrentVersion=package.get_androidversion_name(),
-                        CurrentVersionCode=int(package.get_androidversion_code()))
+                        CurrentVersion=version_name, CurrentVersionCode=version_code,
+                        # The index only includes changelogs of versions listed here.
+                        Builds=[{"versionName": version_name, "versionCode": version_code}])
         (directory / "metadata" / (APP_ID + ".yml")).write_text(yaml.safe_dump(metadata))
         config = {
             "repo_url": REPO_URL, "repo_name": "Nevumi",
             "repo_description": "Nevumi alpha releases for Android. Local music, Navidrome and Subsonic.",
             "repo_icon": "icon.png", "archive_older": 0,
+            # fdroidserver silently cuts changelogs after 500 characters by default.
+            "char_limits": {"whatsNew": len(whats_new)},
             "keystore": str(keystore), "repo_keyalias": "manida-fdroid",
             "keystorepass": {"env": "NEVUMI_FDROID_KEYSTORE_PASSWORD"},
             "keypass": {"env": "NEVUMI_FDROID_KEYSTORE_PASSWORD"},

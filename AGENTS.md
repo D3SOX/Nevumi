@@ -25,4 +25,5 @@ Write `.github/release-notes/<version>.md` in the commit that prepares a release
 - Describe what users notice, in plain words. Leave out refactoring, tests, CI and very small fixes.
 - Start with `## New and improved`, then `## Fixes`, grouped under bold names such as **Playback**, **Library and playlists** or **Android**. Leave out empty sections and groups.
 - Write one bullet per change and end it with its pull request, such as `(#302)`. Say when a change affects only one platform.
+- F-Droid shows the notes as plain text, so use only the headings, bold group names and bullets described here, without links or other Markdown.
 - Don't add a title, a list of all pull requests or a link to the full changelog. The workflow adds the title and the link.

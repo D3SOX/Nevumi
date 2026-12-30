@@ -35,6 +35,11 @@ class FdroidRepositoryTest(unittest.TestCase):
                     self.assertEqual(actual.size, expected.size)
                     self.assertEqual(actual.convert("RGB").tobytes(), expected.convert("RGB").tobytes())
 
+    def test_the_release_shows_its_complete_changelog(self):
+        index = json.loads((REPO / "index-v2.json").read_text())
+        for version in index["packages"][repository.APP_ID]["versions"].values():
+            self.assertEqual({"en-US": repository.changelog(version["manifest"]["versionName"])}, version["whatsNew"])
+
     def test_modified_index_and_apk_are_rejected(self):
         with tempfile.TemporaryDirectory(prefix="nevumi-fdroid-test-") as temporary:
             copy = Path(temporary) / "repo"
