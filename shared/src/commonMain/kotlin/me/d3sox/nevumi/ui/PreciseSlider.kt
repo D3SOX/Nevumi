@@ -20,14 +20,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlin.math.round
 import kotlin.math.roundToInt
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.library_decrease
-import me.d3sox.nevumi.resources.library_increase
-import me.d3sox.nevumi.resources.settings_exact_value
-import me.d3sox.nevumi.resources.settings_exact_value_range
-import me.d3sox.nevumi.resources.settings_set_exact_value
-import me.d3sox.nevumi.resources.save
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

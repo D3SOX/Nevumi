@@ -232,7 +232,6 @@
 
     <!-- SoundCloudSearch -->
     <string name="sources_soundcloud_search_failed">SoundCloud search failed</string>
-    <string name="sources_soundcloud_song_description">SoundCloud song: %1$s by %2$s</string>
     <string name="sources_free_download">Free download</string>
     <string name="sources_download_gate">Download gate</string>
     <string name="sources_download_options_for">Download options: %1$s</string>
@@ -533,7 +532,6 @@
     <string name="sources_youtube_videos">Videos</string>
     <string name="sources_youtube_search_failed">YouTube search failed</string>
     <string name="sources_no_youtube_results">No YouTube results for “%1$s”</string>
-    <string name="sources_youtube_song_description">YouTube song: %1$s by %2$s</string>
     <string name="sources_youtube_options_for">More options: %1$s</string>
     <string name="sources_search_youtube_for">Search YouTube for “%1$s”</string>
     <string name="sources_search_youtube_description">Find songs to stream or download</string>

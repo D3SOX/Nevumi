@@ -13,7 +13,6 @@ import me.d3sox.nevumi.tunnel.TailscaleStatus
 import me.d3sox.nevumi.tunnel.TunnelRoutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -23,11 +22,10 @@ internal fun TunnelSettings(controller: MusicController, dismiss: () -> Unit) {
     var routes by remember { mutableStateOf<TunnelRoutes?>(null) }
     var controlUrl by remember { mutableStateOf("") }
     var authKey by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val action = rememberBusyAction()
+    val busy by action::busy
     var pollError by remember { mutableStateOf<String?>(null) }
     val openLink = rememberLinkOpener(controller)
-    val scope = rememberCoroutineScope()
     val unavailable = stringResource(Res.string.sources_tailscale_unavailable)
     val resetFailed = stringResource(Res.string.sources_tailscale_reset_failed)
     val startFailed = stringResource(Res.string.sources_tailscale_start_failed)
@@ -44,21 +42,12 @@ internal fun TunnelSettings(controller: MusicController, dismiss: () -> Unit) {
             delay(if (status?.connected == true) 10_000 else 2_000)
         }
     }
-    fun run(fallback: String, operation: suspend () -> Unit) {
-        busy = true; error = null
-        scope.launch {
-            try { operation() }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { error = failure.message ?: fallback }
-            finally { busy = false }
-        }
-    }
     SettingsScreen(onDismissRequest = { if (!busy) dismiss() }, title = { Text(stringResource(Res.string.tunnel)) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(Res.string.sources_tunnel_intro))
             if (busy || status == null && pollError == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (status == null && pollError != null) ActionButton(stringResource(Res.string.sources_reset_tailscale), AppIcon.RESET, enabled = !busy, style = ActionStyle.OUTLINED) {
-                run(resetFailed) { controller.signOutOfTailscale(); status = controller.tailscaleStatus(); pollError = null }
+                action.run(resetFailed) { controller.signOutOfTailscale(); status = controller.tailscaleStatus(); pollError = null }
             }
             status?.let { current ->
                 if (current.state == "Stopped") {
@@ -69,7 +58,7 @@ internal fun TunnelSettings(controller: MusicController, dismiss: () -> Unit) {
                         leadingIcon = { Icon(AppIcon.KEY.vector, null) }, singleLine = true, enabled = !busy,
                         visualTransformation = PasswordVisualTransformation(), supportingText = { Text(stringResource(Res.string.sources_auth_key_hint)) })
                     ActionButton(stringResource(Res.string.sources_sign_in_to_tailscale), AppIcon.SIGN_IN, enabled = !busy && (controlUrl.isBlank() || controlUrl.trim().startsWith("http"))) {
-                        run(startFailed) {
+                        action.run(startFailed) {
                             status = controller.signInToTailscale(controlUrl.trim().trimEnd('/'), authKey.trim().takeIf { it.isNotEmpty() })
                             authKey = ""
                         }
@@ -85,28 +74,28 @@ internal fun TunnelSettings(controller: MusicController, dismiss: () -> Unit) {
                         current.authUrl?.let { url -> ActionButton(stringResource(Res.string.sources_open_sign_in_page), AppIcon.OPEN_EXTERNAL) { openLink(url) } }
                         ActionButton(if (current.connected) stringResource(Res.string.sources_sign_out_of_tailscale) else stringResource(Res.string.sources_cancel_sign_in),
                             if (current.connected) AppIcon.SIGN_OUT else AppIcon.CLOSE, enabled = !busy, style = ActionStyle.OUTLINED) {
-                            run(signOutFailed) { controller.signOutOfTailscale(); status = controller.tailscaleStatus() }
+                            action.run(signOutFailed) { controller.signOutOfTailscale(); status = controller.tailscaleStatus() }
                         }
                     }
                 }
             }
             routes?.let { current ->
-                fun change(updated: TunnelRoutes) = run(saveFailed) {
+                fun change(updated: TunnelRoutes) = action.run(saveFailed) {
                     controller.updateTunnelRoutes(updated); routes = updated
                 }
                 SettingsSection(stringResource(Res.string.sources_connect_through_tailscale)) {
-                    SettingsToggle(SettingDefs.tunnelMusicServer, stringResource(Res.string.sources_tunnel_music_server_description), current.musicServer) {
-                        if (!busy) change(current.copy(musicServer = it))
+                    SettingsToggle(SettingDefs.tunnelMusicServer, stringResource(Res.string.sources_tunnel_music_server_description), current.musicServer, enabled = !busy) {
+                        change(current.copy(musicServer = it))
                     }
                     if (SettingDefs.tunnelServerFiles.available(controller)) SettingsToggle(SettingDefs.tunnelServerFiles, stringResource(Res.string.sources_tunnel_server_files_description),
-                        current.serverFiles) { if (!busy) change(current.copy(serverFiles = it)) }
+                        current.serverFiles, enabled = !busy) { change(current.copy(serverFiles = it)) }
                     if (SettingDefs.tunnelSoundCloud.available(controller)) SettingsToggle(SettingDefs.tunnelSoundCloud, stringResource(Res.string.sources_tunnel_soundcloud_description),
-                        current.scGate) { if (!busy) change(current.copy(scGate = it)) }
+                        current.scGate, enabled = !busy) { change(current.copy(scGate = it)) }
                 }
                 if ((current.musicServer || current.serverFiles || current.scGate) && status?.state == "Stopped")
                     SettingsNote(stringResource(Res.string.sources_tunnel_sign_in_required), error = true)
             }
-            (error ?: pollError)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            (action.error ?: pollError)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }, busy = busy)
 }

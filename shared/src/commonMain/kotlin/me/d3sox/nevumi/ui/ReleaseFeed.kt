@@ -12,7 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -20,9 +19,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.ArtistMatch
 import me.d3sox.nevumi.app.MusicController
@@ -105,28 +101,17 @@ internal fun ArtistFollowButton(artist: String, state: AppState, controller: Mus
 @Composable
 private fun ArtistMatchDialog(artist: String, controller: MusicController, dismiss: () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
-    var result by remember { mutableStateOf<Result<ArtistMatch>?>(null) }
-    LaunchedEffect(attempt) {
-        result = null
-        val found = try { Result.success(controller.releasesController.findArtist(artist)) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { Result.failure(error) }
-        val match = found.getOrNull()
-        if (match is ArtistMatch.Found) { controller.releasesController.follow(artist, match.artist); dismiss() }
-        else result = found
-    }
-    val failure = result?.exceptionOrNull()
+    val result = rememberLoad(attempt) { controller.releasesController.findArtist(artist) }
+    val match = result?.getOrNull()
+    LaunchedEffect(match) { if (match is ArtistMatch.Found) { controller.releasesController.follow(artist, match.artist); dismiss() } }
     AlertDialog(onDismissRequest = dismiss, modifier = Modifier.testTag("artist-match"),
         title = { Text(stringResource(Res.string.releases_follow_artist, artist)) },
         text = {
-            val candidates = (result?.getOrNull() as? ArtistMatch.Ambiguous)?.candidates
-            when {
-                failure != null -> Text(failure.message ?: failure.toString(), color = MaterialTheme.colorScheme.error)
-                candidates == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    CircularProgressIndicator(Modifier.size(24.dp)); Text(stringResource(Res.string.releases_searching))
-                }
-                candidates.isEmpty() -> Text(stringResource(Res.string.releases_no_artist, artist))
-                else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The dialog closes once a found artist is followed, so it shows progress until then.
+            Loaded(result.takeIf { match !is ArtistMatch.Found }, stringResource(Res.string.releases_searching)) { ambiguous ->
+                val candidates = (ambiguous as ArtistMatch.Ambiguous).candidates
+                if (candidates.isEmpty()) Text(stringResource(Res.string.releases_no_artist, artist))
+                else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(Res.string.releases_choose_artist, artist))
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
                         items(candidates, key = { it.id }) { candidate ->
@@ -143,41 +128,18 @@ private fun ArtistMatchDialog(artist: String, controller: MusicController, dismi
                 }
             }
         },
-        confirmButton = { if (failure != null) TextButton({ attempt++ }) { Text(stringResource(Res.string.retry)) } },
+        confirmButton = { if (result?.isFailure == true) TextButton({ attempt++ }) { Text(stringResource(Res.string.retry)) } },
         dismissButton = { TextButton(dismiss) { Text(stringResource(Res.string.cancel)) } })
 }
 
-// Covers of recently shown releases; a release without a cover is remembered as null, so it is not asked for again.
-private val releaseCovers = mutableMapOf<String, ImageBitmap?>()
-
 @Composable
 private fun ReleaseCover(release: ArtistRelease, controller: MusicController, modifier: Modifier = Modifier) {
-    val image by produceState(releaseCovers[release.id], release.id) {
-        if (value != null || release.id in releaseCovers) return@produceState
-        value = try {
-            controller.releasesController.artwork(release.id)?.let { withContext(Dispatchers.Default) { decodeArtwork(it, 320) } }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        // An unreachable archive is asked again next time.
-        catch (_: Exception) { return@produceState }
-        releaseCovers[release.id] = value
-        if (releaseCovers.size > 200) releaseCovers.remove(releaseCovers.keys.first())
-    }
-    val description = stringResource(Res.string.releases_cover, release.title)
+    val image = rememberRemoteImage("release:${release.id}", 320) { controller.releasesController.artwork(release.id) }.image
     Surface(modifier, color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
-        image?.let { Image(it, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             ?: Box(contentAlignment = Alignment.Center) {
                 Icon(AppIcon.ALBUM.vector, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
             }
-    }
-}
-
-@Composable
-private fun FollowHint(text: String) {
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(AppIcon.NEW_RELEASES.vector, null, tint = MaterialTheme.colorScheme.primary)
-            Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
     }
 }
 
@@ -187,13 +149,13 @@ internal fun HomeReleases(title: String, state: AppState, feed: ReleaseFeed, alb
     all: () -> Unit, open: (ArtistRelease) -> Unit) {
     HomeSection(title, all) {
         when {
-            state.followedArtists.isEmpty() -> FollowHint(stringResource(Res.string.releases_follow_hint))
-            feed.all.isEmpty() -> FollowHint(stringResource(Res.string.releases_none))
+            state.followedArtists.isEmpty() -> MediaHint(stringResource(Res.string.releases_follow_hint), AppIcon.NEW_RELEASES)
+            feed.all.isEmpty() -> MediaHint(stringResource(Res.string.releases_none), AppIcon.NEW_RELEASES)
             else -> LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(feed.all.take(20), key = { it.id }) { release ->
                     val description = stringResource(Res.string.options_for, release.title)
-                    Card(Modifier.width(152.dp).clip(RoundedCornerShape(16.dp)).clickable { open(release) }
-                        .semantics { contentDescription = description }.testTag("home-release:${release.id}")) {
+                    Card(Modifier.width(152.dp).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = description) { open(release) }
+                        .testTag("home-release:${release.id}")) {
                         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             ReleaseCover(release, controller, Modifier.fillMaxWidth().aspectRatio(1f))
                             Text(release.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -250,11 +212,11 @@ internal fun ReleaseFeedPage(state: AppState, feed: ReleaseFeed, albums: Map<Str
             else if (feed.all.isEmpty() && !refresh.running) item(key = "none") { Text(stringResource(Res.string.releases_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             listOf(Triple("upcoming", Res.string.releases_upcoming, feed.upcoming), Triple("recent", Res.string.releases_recent, feed.recent))
                 .forEach { (part, heading, releases) ->
-                if (releases.isNotEmpty()) item(key = "heading:$part") { FeedHeading(stringResource(heading)) }
+                if (releases.isNotEmpty()) item(key = "heading:$part") { PageHeading(stringResource(heading)) }
                 items(releases, key = { it.id }) { release ->
                     val description = stringResource(Res.string.options_for, release.title)
-                    ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { open(release) }
-                        .semantics { contentDescription = description }.testTag("release:${release.id}"),
+                    ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = description) { open(release) }
+                        .testTag("release:${release.id}"),
                         headlineContent = { Text(release.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text("${release.artist}\n${release.details()}", maxLines = 3, overflow = TextOverflow.Ellipsis) },
                         leadingContent = { ReleaseCover(release, controller, Modifier.size(56.dp)) },
@@ -262,7 +224,7 @@ internal fun ReleaseFeedPage(state: AppState, feed: ReleaseFeed, albums: Map<Str
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } } else null)
                 }
             }
-            if (state.followedArtists.isNotEmpty()) item(key = "following") { FeedHeading(stringResource(Res.string.releases_followed_artists)) }
+            if (state.followedArtists.isNotEmpty()) item(key = "following") { PageHeading(stringResource(Res.string.releases_followed_artists)) }
             items(state.followedArtists, key = { "artist:${it.id}" }) { artist ->
                 ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { navigate(LibraryTab.ARTISTS, artist.libraryName) },
                     headlineContent = { Text(artist.libraryName) },
@@ -282,11 +244,6 @@ internal fun ReleaseFeedPage(state: AppState, feed: ReleaseFeed, albums: Map<Str
             }
         }
     })
-}
-
-@Composable
-private fun FeedHeading(text: String) {
-    Text(text, Modifier.padding(top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 }
 
 /** What can be done with a release: open it in the library, look for it on SoundCloud, or read about it on MusicBrainz. */

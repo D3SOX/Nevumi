@@ -9,15 +9,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.app.FileEditTarget
 import me.d3sox.nevumi.library.Track
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.delete
-import me.d3sox.nevumi.resources.library_delete_local_file
-import me.d3sox.nevumi.resources.library_delete_local_file_description
-import me.d3sox.nevumi.resources.library_delete_server_file
-import me.d3sox.nevumi.resources.library_delete_server_file_description
-import me.d3sox.nevumi.resources.library_music_file_unavailable
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.getString
 
@@ -25,9 +17,9 @@ import org.jetbrains.compose.resources.getString
 internal fun FileDelete(track: Track, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -> Unit) {
     var name by remember(track.id) { mutableStateOf<String?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
+    val action = rememberBusyAction()
+    val saving by action::busy
     val state by (LocalSteadyState.current ?: controller.state).collectAsState()
-    val scope = rememberCoroutineScope()
     LaunchedEffect(track.id) {
         try { name = controller.musicFileName(track.id, target) }
         catch (cancelled: CancellationException) { throw cancelled }
@@ -43,12 +35,7 @@ internal fun FileDelete(track: Track, controller: MusicController, target: FileE
         }
     }, confirmButton = {
         TextButton(enabled = name != null && !saving, onClick = {
-            saving = true
-            scope.launch {
-                controller.deleteFile(track.id, target).join()
-                saving = false
-                if (controller.state.value.error == null) dismiss()
-            }
+            action.run { if (controller.deleteFile(track.id, target).await()) dismiss() }
         }) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
     }, dismissButton = { TextButton(enabled = !saving, onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })
 }

@@ -16,7 +16,7 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun ServerUploadDialog(track: Track, controller: MusicController, dismiss: () -> Unit) {
-    val state by controller.state.collectAsState()
+    val state by (LocalSteadyState.current ?: controller.state).collectAsState()
     var original by remember { mutableStateOf<String?>(null) }
     var path by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
@@ -51,8 +51,7 @@ internal fun ServerUploadDialog(track: Track, controller: MusicController, dismi
             uploading = true; error = null
             scope.launch {
                 try {
-                    controller.uploadTrack(track.id, path).join()
-                    if (controller.state.value.error == null) dismiss()
+                    if (controller.uploadTrack(track.id, path).await()) dismiss()
                 } finally { uploading = false }
             }
         }) { Text(stringResource(Res.string.sources_upload)) }

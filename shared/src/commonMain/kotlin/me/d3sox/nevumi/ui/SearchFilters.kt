@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,9 +16,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.library
-import me.d3sox.nevumi.resources.more
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 private val lineBreaks = Regex("""\s*[\r\n]+\s*""")
@@ -65,6 +64,16 @@ internal fun rememberJoinedLines(text: String, onText: (String) -> Unit): Pair<T
 /** Where a search looks: the library, or SoundCloud or YouTube, which [SearchType] names for their results. */
 internal enum class SearchSource(val type: SearchType?, val icon: AppIcon) {
     LIBRARY(null, AppIcon.LIBRARY), YOUTUBE(SearchType.YOUTUBE, AppIcon.YOUTUBE), SOUNDCLOUD(SearchType.SOUNDCLOUD, AppIcon.CLOUD)
+}
+
+/** Offers to search [source], SoundCloud or YouTube, for [query] at the end of the library results. */
+@Composable
+internal fun SearchSourceRow(source: SearchSource, query: String, open: () -> Unit) {
+    val (title, description) = if (source == SearchSource.SOUNDCLOUD) Res.string.sources_search_soundcloud_for to Res.string.sources_search_soundcloud_description
+        else Res.string.sources_search_youtube_for to Res.string.sources_search_youtube_description
+    ListItem(modifier = Modifier.clickable(onClick = open).testTag("search-${source.name.lowercase()}"),
+        headlineContent = { Text(stringResource(title, query.trim())) }, supportingContent = { Text(stringResource(description)) },
+        leadingContent = { Icon(source.icon.vector, null) })
 }
 
 /**

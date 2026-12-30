@@ -93,7 +93,7 @@ class PairingUiTest {
                 onNodeWithText("Songs to match").performScrollTo().performClick()
                 onNodeWithText("Pair another device").assertDoesNotExist()
                 captureUiSnapshot("songs-to-match")
-                onNodeWithContentDescription("Match shared song: Shared song").performScrollTo().performClick()
+                onNodeWithText("Shared song").performScrollTo().performClick()
                 captureUiSnapshot("choose-song-copy")
                 onNode(hasText("My own song") and hasText("/desktop/ambient")).performClick()
                 waitUntil(timeoutMillis = 5_000) { runBlocking { desktop.library.unmatched().isEmpty() } }

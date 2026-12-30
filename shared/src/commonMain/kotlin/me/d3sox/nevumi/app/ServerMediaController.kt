@@ -322,7 +322,6 @@ class ServerMediaController internal constructor(private val context: Controller
 
     fun deleteShare(serverId: String?, id: String) = change(serverId) { it.deleteShare(id) }
 
-    /** Confirms that a link went to the clipboard. */
     fun announceCopied() = context.confirm(Res.string.notice_share_link_copied)
 
     /** The server's IDs of [tracks] on the connected server, in order; songs from elsewhere cannot be shared. */
@@ -361,5 +360,4 @@ private const val FEED_CHECK_POLLS = 12
 
 internal const val CHANNEL_ARTWORK_PREFIX = "podcast-channel:"
 
-/** The artwork key of a podcast channel's cover. */
 internal fun channelArtworkKey(serverId: String, channelId: String) = "$CHANNEL_ARTWORK_PREFIX$serverId:$channelId"

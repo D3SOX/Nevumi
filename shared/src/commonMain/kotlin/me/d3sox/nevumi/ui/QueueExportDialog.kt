@@ -8,36 +8,27 @@ import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.queue.QueueExportScope
 import me.d3sox.nevumi.queue.QueueSnapshot
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import me.d3sox.nevumi.resources.*
+import me.d3sox.nevumi.youtube.playlistFileName
 
 @Composable
 internal fun QueueExportDialog(snapshot: QueueSnapshot, title: String, controller: MusicController, dismiss: () -> Unit) {
     var name by remember { mutableStateOf(title) }
     var selection by remember { mutableStateOf(QueueExportScope.ALL) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    val action = rememberBusyAction()
+    val busy by action::busy
+    var error by action::error
     val ids = selection.trackIds(snapshot)
     val files = LocalPlaylistFiles.current
-    val scope = rememberCoroutineScope()
     val fallbackName = stringResource(Res.string.queue)
     val exportFailed = stringResource(Res.string.player_could_not_export_queue)
-    fun export(toFile: Boolean) {
-        busy = true; error = null
-        scope.launch {
-            try {
-                if (toFile) {
-                    val safe = name.trim().replace(Regex("[\\\\/:*?\"<>|\\r\\n]"), "_").ifBlank { fallbackName }
-                    if (files.save("$safe.m3u", controller.exportQueueM3u(snapshot, selection))) dismiss()
-                } else {
-                    controller.createQueuePlaylist(name.trim(), snapshot, selection)
-                    dismiss()
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { error = failure.message ?: exportFailed }
-            finally { busy = false }
+    fun export(toFile: Boolean) = action.run(exportFailed) {
+        if (toFile) {
+            if (files.save(playlistFileName(name, fallbackName), controller.exportQueueM3u(snapshot, selection))) dismiss()
+        } else {
+            controller.createQueuePlaylist(name.trim(), snapshot, selection)
+            dismiss()
         }
     }
     KeyboardAlertDialog(onDismissRequest = { if (!busy) dismiss() }, title = { Text(stringResource(Res.string.export_queue)) }, text = {

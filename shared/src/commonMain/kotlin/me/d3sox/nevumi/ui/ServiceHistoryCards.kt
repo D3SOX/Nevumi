@@ -90,8 +90,6 @@ internal fun SpotifyHistorySetting(state: AppState, controller: MusicController)
         }
         if (plays != null) AppIconButton(AppIcon.REMOVE, stringResource(Res.string.sources_spotify_remove), enabled = !state.importingSpotify) { removing = true }
     }
-    if (removing) AlertDialog(onDismissRequest = { removing = false }, title = { Text(stringResource(Res.string.sources_spotify_remove_question)) },
-        text = { Text(stringResource(Res.string.sources_spotify_remove_description)) },
-        confirmButton = { TextButton({ controller.spotifyController.remove(); removing = false }) { Text(stringResource(Res.string.remove)) } },
-        dismissButton = { TextButton({ removing = false }) { Text(stringResource(Res.string.cancel)) } })
+    if (removing) ConfirmDialog(stringResource(Res.string.sources_spotify_remove_question), stringResource(Res.string.sources_spotify_remove_description),
+        stringResource(Res.string.remove), { removing = false }) { controller.spotifyController.remove() }
 }

@@ -134,10 +134,9 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
                             heading?.let { Text(it, Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary) }
                             val track = catalog[entry.trackId]
-                            val snapshotDescription = stringResource(Res.string.player_snapshot_song, entry.id)
                             Surface(shape = MaterialTheme.shapes.medium, color = if (current)
                                 MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
-                                ListItem(modifier = Modifier.semantics { contentDescription = snapshotDescription },
+                                ListItem(modifier = Modifier.testTag("snapshot-song:${entry.id}"),
                                     colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent,
                                         headlineColor = if (current) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                                         supportingColor = if (current) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant),
@@ -156,10 +155,8 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(SavedQueueKind.entries, key = { it }) { group ->
-                        val groupLabel = group.label()
-                        FilterChip(filter == group, { filter = group }, label = { Text("$groupLabel · ${state.savedQueues.count { it.kind == group }}") },
-                            leadingIcon = { Icon(group.icon().vector, null, Modifier.size(18.dp)) },
-                            modifier = Modifier.semantics { contentDescription = groupLabel })
+                        FilterChip(filter == group, { filter = group }, label = { Text("${group.label()} · ${state.savedQueues.count { it.kind == group }}") },
+                            leadingIcon = { Icon(group.icon().vector, null, Modifier.size(18.dp)) })
                     }
                 }
                 PageAction(stringResource(Res.string.player_save_current_queue), AppIcon.PLUS, enabled = state.queue.entries.isNotEmpty()) { saving = true }
@@ -233,10 +230,9 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
 
 @Composable
 internal fun OverwriteQueueDialog(saved: SavedQueue, controller: MusicController, dismiss: () -> Unit) =
-    AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.player_overwrite_title, saved.name)) },
-        text = { Text(stringResource(if (saved.kind == SavedQueueKind.LIVE) Res.string.player_overwrite_live_text else Res.string.player_overwrite_snapshot_text)) },
-        confirmButton = { TextButton(onClick = { controller.overwriteSavedQueue(saved.id); dismiss() }) { Text(stringResource(Res.string.player_overwrite)) } },
-        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })
+    ConfirmDialog(stringResource(Res.string.player_overwrite_title, saved.name),
+        stringResource(if (saved.kind == SavedQueueKind.LIVE) Res.string.player_overwrite_live_text else Res.string.player_overwrite_snapshot_text),
+        stringResource(Res.string.player_overwrite), dismiss) { controller.overwriteSavedQueue(saved.id) }
 
 @Composable
 private fun QueueRecoverySettings(state: AppState, controller: MusicController, dismiss: () -> Unit) {

@@ -11,6 +11,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.playlists.Playlist
 import me.d3sox.nevumi.resources.*
+import me.d3sox.nevumi.youtube.playlistFileName
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -52,14 +53,11 @@ internal fun PlaylistDialogs(dialog: PlaylistDialog?, playlist: Playlist, state:
         null -> Unit
         PlaylistDialog.EDIT -> EditPlaylistDialog(playlist, state, controller, dismiss)
         PlaylistDialog.RULES -> SmartPlaylistDialog(state, controller, playlist, dismiss)
-        PlaylistDialog.DELETE -> AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.delete_named, playlist.name)) },
-            text = { Text(stringResource(if (playlist.server != null) Res.string.library_delete_server_playlist_description else Res.string.library_delete_playlist_description)) },
-            confirmButton = { TextButton(onClick = { controller.deletePlaylist(playlist.id); dismiss(); deleted() }) { Text(stringResource(Res.string.delete)) } },
-            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })
-        PlaylistDialog.PUBLISH -> AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.library_publish_named, playlist.name)) },
-            text = { Text(stringResource(Res.string.library_publish_description)) },
-            confirmButton = { TextButton(onClick = { controller.publishPlaylist(playlist.id); dismiss() }) { Text(stringResource(Res.string.library_publish)) } },
-            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })
+        PlaylistDialog.DELETE -> ConfirmDialog(stringResource(Res.string.delete_named, playlist.name),
+            stringResource(if (playlist.server != null) Res.string.library_delete_server_playlist_description else Res.string.library_delete_playlist_description),
+            stringResource(Res.string.delete), dismiss) { controller.deletePlaylist(playlist.id); deleted() }
+        PlaylistDialog.PUBLISH -> ConfirmDialog(stringResource(Res.string.library_publish_named, playlist.name), stringResource(Res.string.library_publish_description),
+            stringResource(Res.string.library_publish), dismiss) { controller.publishPlaylist(playlist.id) }
         PlaylistDialog.CONFLICT -> playlist.conflict?.let { conflict ->
             fun resolve(keepLocal: Boolean) { controller.resolvePlaylistConflict(playlist.id, keepLocal); dismiss() }
             AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.library_playlist_changed_on_server)) }, text = {
@@ -78,7 +76,6 @@ internal fun PlaylistDialogs(dialog: PlaylistDialog?, playlist: Playlist, state:
 
 /** Saves [playlist] as an M3U file and returns whether there is one now. [failed] gets a message to show. */
 internal suspend fun PlaylistFiles.export(playlist: Playlist, controller: MusicController, failed: (String) -> Unit): Boolean = try {
-    val filename = playlist.name.map { if (it in "/\\" || it.code < 32) '_' else it }.joinToString("").take(120) + ".m3u8"
-    save(filename, controller.exportM3u(playlist.id))
+    save(playlistFileName(playlist.name, "Playlist"), controller.exportM3u(playlist.id))
 } catch (cancelled: CancellationException) { throw cancelled }
 catch (error: Exception) { failed(error.message ?: getString(Res.string.library_playlist_export_failed)); false }

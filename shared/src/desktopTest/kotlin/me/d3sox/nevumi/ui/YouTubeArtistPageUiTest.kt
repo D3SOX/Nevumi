@@ -158,7 +158,7 @@ class YouTubeArtistPageUiTest {
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Top songs").fetchSemanticsNodes().isNotEmpty() }
                 onNode(hasText("408m monthly audience") and hasAnyAncestor(hasTestTag("youtube-page-shelves"))).assertExists()
                 onNode(hasText("Taylor Swift") and hasAnyAncestor(hasTestTag("youtube-page-header"))).assertIsDisplayed()
-                onNodeWithContentDescription("YouTube song: The Fate of Ophelia by Taylor Swift").assertExists()
+                onNode(songRow("The Fate of Ophelia", "Taylor Swift")).assertExists()
                 snapshot("youtube-artist")
                 val shelves = onNodeWithTag("youtube-page-shelves")
                 listOf("Albums", "Singles and EPs", "Videos", "Featured on", "Fans might also like").forEach { title ->
@@ -171,7 +171,7 @@ class YouTubeArtistPageUiTest {
 
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("12 songs", substring = true).fetchSemanticsNodes().isNotEmpty() }
                 snapshot("youtube-album")
-                onNodeWithContentDescription("YouTube song: The Fate of Ophelia by Taylor Swift").performClick()
+                onNode(songRow("The Fate of Ophelia", "Taylor Swift")).performClick()
                 // Tapping an album's song plays the album from that song.
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.queue.entries.size == 3 }
                 val state = controller.state.value
@@ -199,7 +199,7 @@ class YouTubeArtistPageUiTest {
                 onNodeWithText("Go to artist on YouTube Music").performScrollTo().assertIsDisplayed()
                 onAllNodesWithText("Go to album on YouTube Music").assertCountEquals(0)
                 onNodeWithText("Select song").performScrollTo().performClick()
-                onNodeWithContentDescription("YouTube song: The Fate of Ophelia by Taylor Swift").performClick()
+                onNode(songRow("The Fate of Ophelia", "Taylor Swift")).performClick()
                 onNodeWithText("2 songs selected").assertIsDisplayed()
                 snapshot("youtube-album-selection")
                 onNodeWithContentDescription("Add to queue").performClick()
@@ -258,9 +258,9 @@ class YouTubeArtistPageUiTest {
                 shelves.performScrollToNode(hasText("Top songs"))
                 onAllNodesWithText("See all")[0].performClick()
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("150 songs", substring = true).fetchSemanticsNodes().isNotEmpty() }
-                onNodeWithContentDescription("YouTube song: The Fate of Ophelia by Taylor Swift").performClick()
+                onNode(songRow("The Fate of Ophelia", "Taylor Swift")).performClick()
                 waitUntil(timeoutMillis = 5_000) { youTube.gates.size == 1 }
-                onNodeWithContentDescription("YouTube song: Blank Space by Taylor Swift").performClick()
+                onNode(songRow("Blank Space", "Taylor Swift")).performClick()
                 waitUntil(timeoutMillis = 5_000) { youTube.gates.size == 2 && youTube.cancelled == 1 }
                 val entries = controller.state.value.queue.entries.map { it.id }
                 val lookups = youTube.audioLookups.size

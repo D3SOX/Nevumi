@@ -79,9 +79,6 @@
     <string name="player_repeat_song">Song</string>
     <string name="player_repeat_count">Repeat count</string>
     <string name="player_playback_settings">Playback settings</string>
-    <string name="player_seconds">%1$d seconds</string>
-    <string name="player_gapless_playback">Gapless playback</string>
-    <string name="player_gapless_playback_text">Play adjacent tracks without a break when crossfade is off.</string>
     <string name="player_visualizer_background">Visualizer background</string>
     <string name="player_visualizer_background_text">Show the MilkDrop visualizer behind the now playing screen.</string>
     <string name="player_dim_background">Dim background</string>
@@ -102,7 +99,6 @@
     <string name="player_not_in_a_playlist">Not in a playlist</string>
     <string name="player_previous_artwork">Previous artwork: %1$s</string>
     <string name="player_next_artwork">Next artwork: %1$s</string>
-    <string name="player_queue_artwork">Queue artwork: %1$s</string>
     <string name="player_album_artwork">Album artwork: %1$s</string>
     <string name="player_live_queues">Live queues</string>
     <string name="player_snapshots">Snapshots</string>
@@ -121,7 +117,6 @@
     <string name="player_snapshot_detail">This snapshot stays fixed. Restore it into a temporary queue whenever you need it.</string>
     <string name="player_previously_played">Previously played</string>
     <string name="player_playing_from_context">Playing from %1$s</string>
-    <string name="player_snapshot_song">Snapshot song: %1$s</string>
     <string name="player_song_not_in_library">Song no longer in your library</string>
     <string name="player_unavailable_on_device">Unavailable on this device</string>
     <string name="player_restore_snapshot">Restore snapshot</string>

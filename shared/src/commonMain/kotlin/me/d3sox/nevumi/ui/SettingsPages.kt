@@ -127,7 +127,7 @@ internal fun LocalMusicSettings(state: AppState, controller: MusicController, on
 
 @Composable
 internal fun LibrarySettings(settings: MusicSettings, controller: MusicController, open: (SettingsPage) -> Unit, back: () -> Unit) {
-    val trackActions = TrackAction.entries.filter { it != TrackAction.PLAY }.map { it to it.displayLabel() }
+    val trackActions = TrackAction.entries.map { it to it.displayLabel() }
     SettingsCategory(SettingsPage.LIBRARY, back) {
         SettingsSection(stringResource(Res.string.library)) {
             SettingChoice(SettingDefs.onLaunch, settings.startupTab,
@@ -188,6 +188,12 @@ internal fun PlaybackSettings(settings: MusicSettings, controller: MusicControll
 internal fun automixDescription(settings: MusicSettings) = stringResource(
     if (speedKeepsBeat(settings.speed, settings.pitch)) Res.string.settings_automix_description else Res.string.settings_automix_speed_description)
 
+@Composable
+internal fun crossfadeLabel(value: Float) = when (val seconds = value.roundToInt()) {
+    0 -> stringResource(Res.string.off)
+    else -> pluralStringResource(Res.plurals.settings_seconds, seconds, seconds)
+}
+
 /** Playback's Sound section. Bit-perfect output plays files unchanged, so while it is on, the settings that change the sound wait ([sound] is false). */
 @Composable
 private fun PlaybackSoundSection(settings: MusicSettings, controller: MusicController, sound: Boolean, open: (SettingsPage) -> Unit) {
@@ -206,7 +212,7 @@ private fun PlaybackSoundSection(settings: MusicSettings, controller: MusicContr
             enabled -> controller.updatePreferences { it.copy(automix = enabled) }
         }
         SettingsSlider(SettingDefs.crossfade, settings.crossfadeDurationMs / 1_000f, 0f..12f, 11, enabled = sound,
-            format = { value -> when (val seconds = value.roundToInt()) { 0 -> stringResource(Res.string.off); else -> pluralStringResource(Res.plurals.settings_seconds, seconds, seconds) } }) {
+            format = { crossfadeLabel(it) }) {
             controller.updatePreferences { preferences -> preferences.copy(crossfadeDurationMs = it.roundToInt() * 1_000L) }
         }
         SettingsToggle(SettingDefs.gapless, stringResource(Res.string.settings_gapless_playback_description), settings.gaplessPlayback) {
@@ -288,8 +294,7 @@ private fun SourcePriority(order: List<SourceKind>, change: (List<SourceKind>) -
     SettingsSection(stringResource(SettingDefs.sourcePriority.title)) {
         order.forEachIndexed { index, source ->
             val name = names[source] ?: source.name
-            SettingsCard(when (source) { SourceKind.LOCAL -> AppIcon.DEVICE; SourceKind.DOWNLOAD -> AppIcon.DOWNLOAD; else -> AppIcon.CLOUD },
-                def = SettingDefs.sourcePriority) {
+            SettingsCard(source.sourceIcon(), def = SettingDefs.sourcePriority) {
                 Text("${index + 1}. $name", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 AppIconButton(AppIcon.UP, stringResource(Res.string.settings_move_section_up, name), enabled = index > 0) { change(moved(index, index - 1)) }
                 AppIconButton(AppIcon.DOWN, stringResource(Res.string.settings_move_section_down, name), enabled = index < order.lastIndex) { change(moved(index, index + 1)) }
@@ -324,8 +329,7 @@ internal fun FilesSettings(state: AppState, controller: MusicController, open: (
         SettingsLink(SettingDefs.reviewInterruptedEdit, stringResource(Res.string.settings_review_interrupted_edit_description)) { open(SettingsPage.FILE_RECOVERY) }
     }
     SettingsSection(stringResource(Res.string.settings_section_undo_backups)) {
-        SettingChoice(SettingDefs.keepUndoBackups, settings.undoRetentionDays, listOf(7, 30, 90).map { it to pluralStringResource(Res.plurals.settings_days, it, it) },
-            choiceIcon = { AppIcon.YEAR }) { days -> controller.updatePreferences { it.copy(undoRetentionDays = days) } }
+        SettingChoice(SettingDefs.keepUndoBackups, settings.undoRetentionDays, listOf(7, 30, 90).map { it to pluralStringResource(Res.plurals.settings_days, it, it) }) { days -> controller.updatePreferences { it.copy(undoRetentionDays = days) } }
         SettingChoice(SettingDefs.undoBackupStorage, settings.undoBackupBytes, listOf(268_435_456L to "256 MiB",
             1_073_741_824L to "1 GiB", 5_368_709_120L to "5 GiB")) { bytes -> controller.updatePreferences { it.copy(undoBackupBytes = bytes) } }
     }
@@ -356,22 +360,13 @@ internal fun BackupPage(state: AppState, controller: MusicController, back: () -
             }
         }
     }
-    if (clearingRatings) AlertDialog(onDismissRequest = { clearingRatings = false },
-        title = { Text(stringResource(Res.string.settings_clear_all_ratings)) },
-        text = { Text(stringResource(Res.string.settings_clear_all_ratings_message, countLabel(ratingCount, Res.plurals.songs))) },
-        confirmButton = { TextButton(onClick = { controller.clearRatings(); clearingRatings = false },
-            enabled = ratingCount > 0) { Text(stringResource(Res.string.clear)) } },
-        dismissButton = { TextButton(onClick = { clearingRatings = false }) { Text(stringResource(Res.string.cancel)) } })
-    if (clearingFavorites) AlertDialog(onDismissRequest = { clearingFavorites = false },
-        title = { Text(stringResource(Res.string.settings_clear_all_favorites)) },
-        text = { Text(stringResource(Res.string.settings_clear_all_favorites_message, countLabel(favoriteIds.size, Res.plurals.songs))) },
-        confirmButton = {
-            TextButton(onClick = { controller.setFavorite(favoriteIds, false); clearingFavorites = false },
-                enabled = favoriteIds.isNotEmpty()) { Text(stringResource(Res.string.clear)) }
-        },
-        dismissButton = { TextButton(onClick = { clearingFavorites = false }) { Text(stringResource(Res.string.cancel)) } })
-    if (clearingHistory) AlertDialog(onDismissRequest = { clearingHistory = false }, title = { Text(stringResource(Res.string.settings_clear_listening_history_question)) },
-        text = { Text(stringResource(Res.string.settings_clear_listening_history_message)) },
-        confirmButton = { TextButton(onClick = { controller.clearListeningHistory(); clearingHistory = false }) { Text(stringResource(Res.string.settings_clear_history)) } },
-        dismissButton = { TextButton(onClick = { clearingHistory = false }) { Text(stringResource(Res.string.cancel)) } })
+    if (clearingRatings) ConfirmDialog(stringResource(Res.string.settings_clear_all_ratings),
+        stringResource(Res.string.settings_clear_all_ratings_message, countLabel(ratingCount, Res.plurals.songs)),
+        stringResource(Res.string.clear), { clearingRatings = false }) { controller.clearRatings() }
+    if (clearingFavorites) ConfirmDialog(stringResource(Res.string.settings_clear_all_favorites),
+        stringResource(Res.string.settings_clear_all_favorites_message, countLabel(favoriteIds.size, Res.plurals.songs)),
+        stringResource(Res.string.clear), { clearingFavorites = false }) { controller.setFavorite(favoriteIds, false) }
+    if (clearingHistory) ConfirmDialog(stringResource(Res.string.settings_clear_listening_history_question),
+        stringResource(Res.string.settings_clear_listening_history_message), stringResource(Res.string.settings_clear_history),
+        { clearingHistory = false }) { controller.clearListeningHistory() }
 }

@@ -27,7 +27,6 @@
     <string name="releases_search_soundcloud">Search SoundCloud</string>
     <string name="releases_open_musicbrainz">Open on MusicBrainz</string>
     <string name="releases_close_options">Close release options</string>
-    <string name="releases_cover">Cover of %1$s</string>
     <string name="releases_notification_one">New release from %1$s</string>
     <string name="notice_following_artist">Following %1$s</string>
     <string name="notice_unfollowed_artist">Unfollowed %1$s</string>

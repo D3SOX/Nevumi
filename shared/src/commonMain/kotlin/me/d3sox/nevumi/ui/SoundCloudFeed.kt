@@ -12,8 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -26,18 +24,7 @@ import me.d3sox.nevumi.releases.releaseDate
 import me.d3sox.nevumi.soundcloud.SoundCloudFeedItem
 import me.d3sox.nevumi.soundcloud.SoundCloudPlayback
 import me.d3sox.nevumi.soundcloud.SoundCloudTrack
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.retry
-import me.d3sox.nevumi.resources.sources_soundcloud_feed
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_days
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_empty
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_hours
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_minutes
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_now
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_refresh
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_reposted
-import me.d3sox.nevumi.resources.sources_soundcloud_feed_sign_in_hint
-import me.d3sox.nevumi.resources.sources_soundcloud_song_description
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 
@@ -79,16 +66,17 @@ internal fun HomeSoundCloudFeed(title: String, state: AppState, controller: Musi
     val feed by controller.soundCloudController.feed.collectAsState()
     var picked by remember { mutableStateOf<SoundCloudTrack?>(null) }
     val error = feed.error
+    @Composable fun Hint(text: String) = MediaHint(text, AppIcon.CLOUD, Modifier.testTag("soundcloud-feed-hint"), all)
     HomeSection(title, all) {
         when {
-            state.soundCloud?.feed == false -> FeedHint(stringResource(Res.string.sources_soundcloud_feed_sign_in_hint), all)
+            state.soundCloud?.feed == false -> Hint(stringResource(Res.string.sources_soundcloud_feed_sign_in_hint))
             feed.items.isNotEmpty() -> LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(feed.items.take(20), key = { it.track.id }) { item ->
                     SoundCloudFeedCard(item, controller, { picked = item.track }) { if (!controller.playFeed(item, feed, title)) picked = item.track }
                 }
             }
-            error != null -> FeedHint(error, all)
-            feed.loadedAt != null -> FeedHint(stringResource(Res.string.sources_soundcloud_feed_empty), all)
+            error != null -> Hint(error)
+            feed.loadedAt != null -> Hint(stringResource(Res.string.sources_soundcloud_feed_empty))
             else -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
         }
     }
@@ -96,21 +84,10 @@ internal fun HomeSoundCloudFeed(title: String, state: AppState, controller: Musi
 }
 
 @Composable
-private fun FeedHint(text: String, open: () -> Unit) {
-    Card(open, Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("soundcloud-feed-hint")) {
-        Row(Modifier.padding(16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(AppIcon.CLOUD.vector, null, tint = MaterialTheme.colorScheme.primary)
-            Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
 private fun SoundCloudFeedCard(item: SoundCloudFeedItem, controller: MusicController, options: () -> Unit, play: () -> Unit) {
     val track = item.track
-    val description = stringResource(Res.string.sources_soundcloud_song_description, track.title, track.artist)
-    Card(Modifier.width(152.dp).clip(RoundedCornerShape(16.dp)).combinedClickable(onClick = play, onLongClick = options).onSecondaryClick(options)
-        .semantics { contentDescription = description }.testTag("home-soundcloud:${track.id}")) {
+    Card(Modifier.width(152.dp).clip(RoundedCornerShape(16.dp))
+        .combinedClickable(onClickLabel = stringResource(Res.string.play), onClick = play, onLongClick = options).onSecondaryClick(options).testTag("home-soundcloud:${track.id}")) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SoundCloudCover(track, controller, Modifier.fillMaxWidth().aspectRatio(1f))
             Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -22,15 +22,7 @@ import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.ActionDestination
 import me.d3sox.nevumi.app.ActionNotice
 import me.d3sox.nevumi.app.NoticeDuration
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.play
-import me.d3sox.nevumi.resources.player_dismiss_message
-import me.d3sox.nevumi.resources.player_open_downloads
-import me.d3sox.nevumi.resources.player_open_favorites
-import me.d3sox.nevumi.resources.player_open_playlists
-import me.d3sox.nevumi.resources.player_open_queue
-import me.d3sox.nevumi.resources.player_redo
-import me.d3sox.nevumi.resources.undo
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.Job

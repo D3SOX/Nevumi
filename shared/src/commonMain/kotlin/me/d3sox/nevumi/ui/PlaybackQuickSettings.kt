@@ -17,48 +17,11 @@ import me.d3sox.nevumi.app.MusicController
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import kotlin.time.Clock
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.audio_effects
-import me.d3sox.nevumi.resources.automix
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.crossfade
-import me.d3sox.nevumi.resources.done
-import me.d3sox.nevumi.resources.off
-import me.d3sox.nevumi.resources.player_add_minutes
-import me.d3sox.nevumi.resources.player_blur_background
-import me.d3sox.nevumi.resources.player_cancel_timer
-import me.d3sox.nevumi.resources.player_custom_sleep_timer
-import me.d3sox.nevumi.resources.player_end_of_song
-import me.d3sox.nevumi.resources.player_dim_background
-import me.d3sox.nevumi.resources.player_gapless_playback
-import me.d3sox.nevumi.resources.player_gapless_playback_text
-import me.d3sox.nevumi.resources.player_minutes_short
-import me.d3sox.nevumi.resources.player_playback_settings
-import me.d3sox.nevumi.resources.player_playback_stops_after_song
-import me.d3sox.nevumi.resources.player_playback_stops_in
-import me.d3sox.nevumi.resources.player_seconds
-import me.d3sox.nevumi.resources.player_sleep_timer
-import me.d3sox.nevumi.resources.player_sleep_timer_fade
-import me.d3sox.nevumi.resources.player_sleep_timer_minutes
-import me.d3sox.nevumi.resources.player_sleep_timer_range
-import me.d3sox.nevumi.resources.player_start_timer
-import me.d3sox.nevumi.resources.player_visualizer_background
-import me.d3sox.nevumi.resources.player_visualizer_background_text
-import me.d3sox.nevumi.resources.settings_smart_shuffle
-import me.d3sox.nevumi.resources.settings_smart_shuffle_description
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun PlaybackQuickSettings(state: AppState, controller: MusicController, audioEffects: () -> Unit, close: () -> Unit) {
-    val deadline = state.sleepTimerEndsAt
-    val remaining by produceState(0L, deadline) {
-        while (deadline != null) {
-            value = (deadline - Clock.System.now().toEpochMilliseconds()).coerceAtLeast(0)
-            delay(1_000)
-        }
-    }
-    val off = stringResource(Res.string.off)
-    val crossfadeSeconds = (0..12).map { stringResource(Res.string.player_seconds, it) }
     // Opt out of the platform's narrow default width so the sliders get room on phones.
     AlertDialog(onDismissRequest = close, modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).fillMaxWidth(),
         properties = DialogProperties(usePlatformDefaultWidth = false), title = { Text(stringResource(Res.string.player_playback_settings)) }, text = {
@@ -69,16 +32,16 @@ internal fun PlaybackQuickSettings(state: AppState, controller: MusicController,
                 Text(stringResource(Res.string.audio_effects))
             }
             if (!state.preferences.bitPerfect(controller.engine.supportsBitPerfectOutput)) {
-                SettingsToggle(stringResource(Res.string.automix), AppIcon.AUTOMIX, automixDescription(state.preferences),
+                SettingsToggle(SettingDefs.automix, automixDescription(state.preferences),
                     state.preferences.automix) { enabled -> controller.updatePreferences { it.copy(automix = enabled) } }
-                SettingsSlider(stringResource(Res.string.crossfade), AppIcon.CROSSFADE, state.preferences.crossfadeDurationMs / 1_000f, 0f..12f, 11,
-                    format = { if (it == 0f) off else crossfadeSeconds[it.roundToInt()] }) { seconds ->
+                SettingsSlider(SettingDefs.crossfade, state.preferences.crossfadeDurationMs / 1_000f, 0f..12f, 11,
+                    format = { crossfadeLabel(it) }) { seconds ->
                     controller.updatePreferences { it.copy(crossfadeDurationMs = seconds.roundToInt() * 1_000L) }
                 }
             }
-            SettingsToggle(stringResource(Res.string.player_gapless_playback), AppIcon.MUSIC, stringResource(Res.string.player_gapless_playback_text),
+            SettingsToggle(SettingDefs.gapless, stringResource(Res.string.settings_gapless_playback_description),
                 state.preferences.gaplessPlayback) { enabled -> controller.updatePreferences { it.copy(gaplessPlayback = enabled) } }
-            SettingsToggle(stringResource(Res.string.settings_smart_shuffle), AppIcon.SHUFFLE, stringResource(Res.string.settings_smart_shuffle_description),
+            SettingsToggle(SettingDefs.smartShuffle, stringResource(Res.string.settings_smart_shuffle_description),
                 state.preferences.smartShuffle) { enabled -> controller.updatePreferences { it.copy(smartShuffle = enabled) } }
             if (milkDropBackgroundSupported) {
                 val milkDrop = state.preferences.milkDrop
@@ -93,13 +56,20 @@ internal fun PlaybackQuickSettings(state: AppState, controller: MusicController,
                         input = SliderInput.Percent, format = { "${(it * 100).roundToInt()}%" }) { blur -> visualizer { it.copy(backgroundBlur = blur) } }
                 }
             }
-            SleepTimerControls(state, controller, deadline, remaining)
+            SleepTimerControls(state, controller)
         }
     }, confirmButton = { TextButton(onClick = close) { Text(stringResource(Res.string.done)) } })
 }
 
 @Composable
-private fun SleepTimerControls(state: AppState, controller: MusicController, deadline: Long?, remaining: Long) {
+private fun SleepTimerControls(state: AppState, controller: MusicController) {
+    val deadline = state.sleepTimerEndsAt
+    val remaining by produceState(0L, deadline) {
+        while (deadline != null) {
+            value = (deadline - Clock.System.now().toEpochMilliseconds()).coerceAtLeast(0)
+            delay(1_000)
+        }
+    }
     var customMinutes by remember { mutableStateOf<String?>(null) }
     // Fixed rows of equal buttons fit a phone's dialog without wrapping.
     val compact = PaddingValues(horizontal = 4.dp)

@@ -43,7 +43,6 @@ import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.queue.QueueAction
-import me.d3sox.nevumi.settings.TrackAction
 import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.youtube.*
 import org.jetbrains.compose.resources.stringResource
@@ -325,18 +324,11 @@ private fun YouTubeCollectionMenuHost(collection: YouTubeCollection, state: AppS
         val openLink = rememberLinkOpener(controller)
         val actions = if (collection.kind == YouTubeCollectionKind.LIST) null else controller.collectionActions(collection, state)
         val options = buildList {
-            // The menu closes before an option runs.
-            fun option(label: String, icon: AppIcon, detail: String? = null, click: () -> Unit) = add(TrackOption(label, icon, detail) { dismiss(); click() })
             if (actions != null) {
                 option(stringResource(Res.string.play), AppIcon.PLAY) { actions.play(false) }
                 option(stringResource(Res.string.library_shuffle_collection), AppIcon.SHUFFLE) { actions.play(true) }
-                listOf(TrackAction.PLAY_NEXT to QueueAction.PLAY_NEXT, TrackAction.PLAY_AFTER to QueueAction.PLAY_AFTER, TrackAction.APPEND to QueueAction.APPEND)
-                    .forEach { (track, queue) -> option(track.displayLabel(), track.icon()) { actions.enqueue(queue) } }
-                option(stringResource(Res.string.sources_save_to_this_device), AppIcon.DEVICE) { actions.download(YouTubeDestination.DEVICE) }
-                val sftp = state.sftp
-                if (sftp != null) option(stringResource(Res.string.sources_youtube_save_to_server), AppIcon.SERVER, sftp.libraryName) {
-                    actions.download(YouTubeDestination.SERVER)
-                }
+                QueueAction.entries.forEach { action -> option(action.label(), action.icon()) { actions.enqueue(action) } }
+                youTubeSaveOptions(state, actions.download)
             }
             if (collection.kind == YouTubeCollectionKind.PLAYLIST) {
                 val followed = state.followedPlaylist(collection.link)
@@ -467,15 +459,14 @@ private fun YouTubeCardContent(item: YouTubeItem, controller: MusicController, m
         is YouTubeTrack -> item.title to item.artist
         is YouTubeCollection -> item.title to item.subtitle
     }
-    val description = item.description()
+    val label = if (item is YouTubeCollection) item.openLabel() else stringResource(Res.string.play)
     val artist = item is YouTubeCollection && item.kind == YouTubeCollectionKind.ARTIST
     // A grid sizes its cards; in a carousel, videos are wider than the square covers.
     Column((modifier ?: Modifier.width(if (wide) 256.dp else 160.dp)).clip(RoundedCornerShape(12.dp))
         .combinedClickable(onClick = { if (item is YouTubeTrack) controller.playYouTube(item, page = page) else open(item as YouTubeCollection) },
-            onLongClick = openMenu, onClickLabel = description.takeIf { item is YouTubeCollection })
+            onLongClick = openMenu, onClickLabel = label)
         // The press highlight is rounded; space below the text keeps its corners from clipping the subtitle's first letter.
-        .padding(bottom = 8.dp)
-        .semantics(mergeDescendants = true) { if (item is YouTubeTrack) contentDescription = description }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        .padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val kind = (item as? YouTubeCollection)?.kind
         YouTubeImage(item.artworkUrl()?.let { sizedArtwork(it, 400) }, controller, Modifier.fillMaxWidth().aspectRatio(if (wide) 16 / 9f else 1f),
             kind?.shape() ?: RoundedCornerShape(12.dp), kind?.icon() ?: AppIcon.YOUTUBE, 320)
@@ -498,8 +489,7 @@ internal fun YouTubeCollectionRow(collection: YouTubeCollection, state: AppState
 @Composable
 private fun YouTubeCollectionRowContent(collection: YouTubeCollection, controller: MusicController, openMenu: () -> Unit) {
     val open = LocalOpenYouTubePage.current
-    val description = collection.description()
-    ListItem(modifier = Modifier.combinedClickable(onClick = { open(collection) }, onLongClick = openMenu, onClickLabel = description),
+    ListItem(modifier = Modifier.combinedClickable(onClick = { open(collection) }, onLongClick = openMenu, onClickLabel = collection.openLabel()),
         headlineContent = { Text(collection.title, maxLines = 2) },
         supportingContent = { if (collection.subtitle.isNotEmpty()) Text(collection.subtitle, maxLines = 1) },
         leadingContent = {
@@ -514,15 +504,12 @@ private fun YouTubeItem.artworkUrl() = when (this) {
 }
 
 @Composable
-private fun YouTubeItem.description() = when (this) {
-    is YouTubeTrack -> stringResource(Res.string.sources_youtube_song_description, title, artist)
-    is YouTubeCollection -> stringResource(when (kind) {
-        YouTubeCollectionKind.ARTIST -> Res.string.library_open_artist
-        YouTubeCollectionKind.ALBUM -> Res.string.library_open_album
-        YouTubeCollectionKind.PLAYLIST -> Res.string.library_open_playlist
-        YouTubeCollectionKind.LIST -> Res.string.open_named
-    }, title)
-}
+private fun YouTubeCollection.openLabel() = stringResource(when (kind) {
+    YouTubeCollectionKind.ARTIST -> Res.string.library_open_artist
+    YouTubeCollectionKind.ALBUM -> Res.string.library_open_album
+    YouTubeCollectionKind.PLAYLIST -> Res.string.library_open_playlist
+    YouTubeCollectionKind.LIST -> Res.string.open_named
+}, title)
 
 private fun YouTubeCollectionKind.shape(): Shape = if (this == YouTubeCollectionKind.ARTIST) CircleShape else RoundedCornerShape(12.dp)
 

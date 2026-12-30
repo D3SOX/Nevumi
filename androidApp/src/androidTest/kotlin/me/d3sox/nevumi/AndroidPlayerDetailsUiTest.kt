@@ -78,7 +78,7 @@ class AndroidPlayerDetailsUiTest {
                 val entry = app.controller.state.value.queue.upNext.last()
                 val row = hasTestTag("queue-entry:${entry.id}")
                 compose.onNode(hasScrollAction() and hasAnyDescendant(hasText("Up next"))).performScrollToNode(row)
-                check(compose.onNodeWithContentDescription("Queue artwork: ${entry.id}", useUnmergedTree = true),
+                check(compose.onNodeWithTag("queue-artwork:${entry.id}", useUnmergedTree = true),
                     compose.onNode(hasContentDescription("Track options: Queued cover") and hasAnyAncestor(row)))
                 assertEquals(entry.id, app.controller.state.value.queue.upNext.last().id)
                 assertFalse(app.controller.state.value.playback.playing)

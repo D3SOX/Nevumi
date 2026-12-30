@@ -85,7 +85,6 @@ internal fun PlayingArtwork(state: AppState, current: Track, swipe: PlayingArtwo
                 MusicArtwork(state, track.id, when {
                     direction < 0 -> stringResource(Res.string.player_previous_artwork, track.metadata.title)
                     direction > 0 -> stringResource(Res.string.player_next_artwork, track.metadata.title)
-                    queueProgress >= .999f -> stringResource(Res.string.player_queue_artwork, state.queue.currentEntryId.toString())
                     else -> stringResource(Res.string.player_album_artwork, track.metadata.title)
                 }, maxDimension = 1024)
             }

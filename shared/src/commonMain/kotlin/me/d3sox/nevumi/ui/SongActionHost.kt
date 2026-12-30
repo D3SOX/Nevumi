@@ -41,11 +41,10 @@ internal fun Modifier.onSecondaryClick(action: () -> Unit): Modifier {
 
 @Composable
 internal fun SongActionHost(track: Track, state: AppState, controller: MusicController,
-    contextTrackIds: List<String>? = null, contextIndex: Int? = null, playlistId: String? = null,
-    onSelect: (() -> Unit)? = null, queueEntryId: String? = null, contextName: String = "Library",
+    playlistId: String? = null, onSelect: (() -> Unit)? = null, queueEntryId: String? = null,
     /** Where a song in the player or queue came from, which outside the library the page cannot tell. */
     queueOrigin: me.d3sox.nevumi.queue.QueueOrigin? = null,
-    playlistPosition: Int? = null, shuffleContext: Boolean = false,
+    playlistPosition: Int? = null,
     artworkOrigin: () -> androidx.compose.ui.geometry.Rect? = { null },
     artworkCornerRadius: androidx.compose.ui.unit.Dp = 16.dp,
     hiddenAction: TrackAction = TrackAction.NONE,
@@ -92,7 +91,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
     var soundCloudOptions by remember { mutableStateOf<SoundCloudTrack?>(null) }
     fun inLibrary(matches: (Track) -> Boolean) = track.inLibrary || state.tracks.any { it.inLibrary && matches(it) }
     fun available(action: TrackAction): Boolean = when (action) {
-        TrackAction.NONE, TrackAction.PLAY -> false
+        TrackAction.NONE -> false
         TrackAction.DOWNLOAD -> youTubeOnly || soundCloudOnly ||
             track.sources.any { it.kind == SourceKind.SERVER || it.kind == SourceKind.LOCAL && it.available }
         TrackAction.GO_ARTIST -> artists.isNotEmpty()
@@ -114,8 +113,6 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
             TrackAction.PLAY_NEXT -> enqueue(QueueAction.PLAY_NEXT)
             TrackAction.PLAY_AFTER -> enqueue(QueueAction.PLAY_AFTER)
             TrackAction.APPEND -> enqueue(QueueAction.APPEND)
-            TrackAction.PLAY -> controller.playTrack(track.id, contextTrackIds, contextIndex, contextName,
-                shuffleContext = shuffleContext, origin = origin, preserveManualQueue = true)
             TrackAction.FAVORITE -> controller.setFavorite(currentTrack.id, !currentTrack.favorite)
             TrackAction.RATE -> rating = true
             TrackAction.ADD_TO_PLAYLIST -> playlistPicker = true
@@ -143,9 +140,6 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
         val imageUnavailable = stringResource(Res.string.selected_image_unavailable)
         val shareLink = rememberShareLink(controller, shareIds(controller, listOf(track)), track.metadata.title)
         val shareLabel = stringResource(Res.string.shares_share_link)
-        fun MutableList<TrackOption>.option(label: String, icon: AppIcon, detail: String? = null, click: () -> Unit) {
-            add(TrackOption(label, icon, detail) { menu = false; click() })
-        }
         val options = buildList {
             val primary = listOf(TrackAction.PLAY_NEXT, TrackAction.PLAY_AFTER, TrackAction.APPEND,
                 TrackAction.FAVORITE, TrackAction.RATE, TrackAction.ADD_TO_PLAYLIST,
@@ -166,17 +160,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
             }
             youTubeVideoId?.let { videoId ->
                 // A song streamed from YouTube has no file yet, so it is saved like a YouTube search result.
-                if (!track.inLibrary) {
-                    val reviewTags = state.preferences.youTubeReviewTags
-                    option(stringResource(Res.string.sources_save_to_this_device), AppIcon.DEVICE) {
-                        controller.downloadFromYouTube(track.id, YouTubeDestination.DEVICE, reviewTags)
-                    }
-                    val sftp = state.sftp
-                    if (sftp != null)
-                        option(stringResource(Res.string.sources_youtube_save_to_server), AppIcon.SERVER, sftp.libraryName) {
-                            controller.downloadFromYouTube(track.id, YouTubeDestination.SERVER, reviewTags)
-                        }
-                }
+                if (!track.inLibrary) youTubeSaveOptions(state) { controller.downloadFromYouTube(track.id, it, state.preferences.youTubeReviewTags) }
                 option(stringResource(Res.string.sources_open_on_youtube), AppIcon.OPEN_EXTERNAL) {
                     openLink("https://www.youtube.com/watch?v=$videoId")
                 }
@@ -192,11 +176,10 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
                     }
                 }
             }
-            songRadioOption(track) { menu = false }
+            songRadioOption(track)
             shareLink?.let { share -> option(shareLabel, AppIcon.SHARE, click = share) }
-            val playlistIndex = playlistPosition ?: contextIndex
-            if (playlistId != null && playlistIndex != null) {
-                option(stringResource(Res.string.player_remove_from_playlist), AppIcon.REMOVE) { controller.removePlaylistTrack(playlistId, playlistIndex) }
+            if (playlistId != null && playlistPosition != null) {
+                option(stringResource(Res.string.player_remove_from_playlist), AppIcon.REMOVE) { controller.removePlaylistTrack(playlistId, playlistPosition) }
             }
         }
         val fileOptions = buildList {
@@ -279,7 +262,7 @@ internal fun SongActionHost(track: Track, state: AppState, controller: MusicCont
         }, confirmButton = {}, dismissButton = { TextButton(onClick = { choosingPlaylist = null }) { Text(stringResource(Res.string.cancel)) } })
     }
     if (rating) SongRating(track, controller) { rating = false }
-    if (playlistPicker) PlaylistPicker(controller, track.id) { playlistPicker = false }
+    if (playlistPicker) PlaylistPicker(controller, listOf(track.id)) { playlistPicker = false }
     if (tagEditor) TagEditor(track, controller) { tagEditor = false }
     if (renaming) FileRename(track, controller, fileTarget) { renaming = false }
     if (deleting) FileDelete(track, controller, fileTarget) { deleting = false }

@@ -23,7 +23,7 @@ private class SettingResult(val def: SettingDef, val title: String, val page: St
 @Composable
 internal fun SettingsSearch(query: String, onQuery: (String) -> Unit, back: () -> Unit, controller: MusicController, open: (SettingDef) -> Unit) {
     // Some settings only show in some states, such as an edit waiting for review, so search follows the app state.
-    val appState by controller.state.collectAsState()
+    val appState by (LocalSteadyState.current ?: controller.state).collectAsState()
     val available = remember(appState) { SettingDefs.all.filter { it.available(controller) } }
     // Search the displayed, localized names together with the localized keywords.
     val index = available.map { def ->
@@ -31,10 +31,10 @@ internal fun SettingsSearch(query: String, onQuery: (String) -> Unit, back: () -
         SettingResult(def, stringResource(def.title), page, def.keywords?.let { stringResource(it) }.orEmpty())
     }
     val terms = query.trim().lowercase().split(' ').filter { it.isNotBlank() }
-    val results = remember(query, index) { if (terms.isEmpty()) emptyList() else index.filter { result ->
+    val results = if (terms.isEmpty()) emptyList() else index.filter { result ->
         val text = "${result.title} ${result.page} ${result.keywords}".lowercase()
         terms.all(text::contains)
-    } }
+    }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }

@@ -3,17 +3,12 @@ package me.d3sox.nevumi.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.youtube.YouTubeDestination
 import me.d3sox.nevumi.youtube.YouTubeTrack
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** The songs of one YouTube list, such as a page's song shelf, which [key] tells apart; read each time, so songs it loaded since count too. */
@@ -48,29 +43,14 @@ internal val LocalYouTubeSelection = compositionLocalOf<YouTubeSelection?> { nul
 @Composable
 internal fun YouTubeSelectionHeader(selection: YouTubeSelection, state: AppState, controller: MusicController) {
     val tracks = selection.tracks
-    var actions by remember { mutableStateOf(false) }
     val page = LocalYouTubePage.current
     fun enqueue(action: QueueAction) { controller.enqueueYouTube(tracks, action, page); selection.clear() }
     fun download(destination: YouTubeDestination) {
         controller.downloadFromYouTube(tracks, null, destination, state.preferences.youTubeReviewTags); selection.clear()
     }
     PlatformBackHandler(selection::clear)
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        AppIconButton(AppIcon.CLOSE, stringResource(Res.string.player_clear_selection), onClick = selection::clear)
-        Text(pluralStringResource(Res.plurals.player_songs_selected, tracks.size, tracks.size), Modifier.weight(1f),
-            style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        AppIconButton(if (selection.allSelected) AppIcon.SELECT_NONE else AppIcon.SELECT_ALL,
-            stringResource(if (selection.allSelected) Res.string.player_select_none else Res.string.select_all), onClick = selection::selectAll)
-        AppIconButton(QueueAction.PLAY_NEXT.icon(), stringResource(Res.string.play_next), enabled = tracks.isNotEmpty()) { enqueue(QueueAction.PLAY_NEXT) }
-        AppIconButton(QueueAction.APPEND.icon(), stringResource(Res.string.add_to_queue), enabled = tracks.isNotEmpty()) { enqueue(QueueAction.APPEND) }
-        Box {
-            AppIconButton(AppIcon.MORE, stringResource(Res.string.player_selection_actions), enabled = tracks.isNotEmpty()) { actions = true }
-            DropdownMenu(actions, { actions = false }) {
-                AppMenuItem(text = { Text(stringResource(Res.string.play_after)) }, leadingIcon = { Icon(AppIcon.PLAY_AFTER.vector, null) },
-                    onClick = { actions = false; enqueue(QueueAction.PLAY_AFTER) })
-                YouTubeSaveMenuItems(state) { destination -> actions = false; download(destination) }
-            }
-        }
+    SelectionHeader(tracks.size, selection.allSelected, selection::clear, selection::selectAll, ::enqueue) { close ->
+        YouTubeSaveMenuItems(state) { destination -> close(); download(destination) }
     }
 }
 
@@ -86,4 +66,13 @@ internal fun YouTubeSaveMenuItems(state: AppState, save: (YouTubeDestination) ->
             Text(sftp.libraryName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }, { save(YouTubeDestination.SERVER) }, leadingIcon = { Icon(AppIcon.SERVER.vector, null) })
+}
+
+/** The same choices as [YouTubeSaveMenuItems] for a song menu. */
+@Composable
+internal fun MutableList<TrackOption>.youTubeSaveOptions(state: AppState, save: (YouTubeDestination) -> Unit) {
+    option(stringResource(Res.string.sources_save_to_this_device), AppIcon.DEVICE) { save(YouTubeDestination.DEVICE) }
+    val sftp = state.sftp
+    if (sftp != null)
+        option(stringResource(Res.string.sources_youtube_save_to_server), AppIcon.SERVER, sftp.libraryName) { save(YouTubeDestination.SERVER) }
 }

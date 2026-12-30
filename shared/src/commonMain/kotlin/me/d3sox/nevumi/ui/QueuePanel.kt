@@ -37,7 +37,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.geometry.Offset
@@ -250,8 +249,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                         AppIconButton(AppIcon.CLEAR_QUEUE, stringResource(Res.string.player_clear_queue), enabled = state.queue.entries.size > 1) { queueList.clearMenu = true }
                         DropdownMenu(queueList.clearMenu, { queueList.clearMenu = false }) {
                             QueueClear.entries.forEach { selection ->
-                                AppMenuItem(text = { Text(selection.label()) }, leadingIcon = { Icon(selection.icon().vector, null) },
-                                    onClick = { queueList.clearMenu = false; queueList.clearing = selection })
+                                AppMenuItem(selection.label(), selection.icon()) { queueList.clearMenu = false; queueList.clearing = selection }
                             }
                         }
                     }
@@ -281,14 +279,14 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                                     Text(row.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                                         maxLines = if (sortable) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                                     // Beside the button there is no room for the time on narrow screens.
-                                    if (sortable && row.section == QueueSection.MANUAL) ManualQueueTime(controller)
+                                    if (sortable && row.section == QueueSection.MANUAL) ManualQueueTime(controller, catalog)
                                 }
                                 if (row.key == "queue:previous" && (queueList.expandedHistory || state.queue.currentIndex > state.preferences.previousQueueTrackLimit)) {
                                     TextButton(onClick = { queueList.expandedHistory = !queueList.expandedHistory }) {
                                         Text(if (queueList.expandedHistory) stringResource(Res.string.show_less) else stringResource(Res.string.player_show_all, state.queue.currentIndex))
                                     }
                                 }
-                                if (!sortable && row.section == QueueSection.MANUAL) ManualQueueTime(controller)
+                                if (!sortable && row.section == QueueSection.MANUAL) ManualQueueTime(controller, catalog)
                                 if (sortable) TextButton(onClick = {
                                     // The listener put Up next in this order, so it only changes after asking.
                                     if (row.section == QueueSection.MANUAL) queueList.sortingUpNext = true else controller.sortQueueForMixing(QueueSection.CONTEXT)
@@ -300,6 +298,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                         }
                         val index = displayedEntries.indexOfFirst { it.id == entry.id }
                         val track = catalog[entry.trackId]
+                        val title = track?.metadata?.title ?: stringResource(Res.string.player_unavailable_track)
                         val upcoming = index > state.queue.currentIndex
                         var rowTop by remember(entry.id) { mutableFloatStateOf(0f) }
                         var artworkBounds by remember(entry.id) { mutableStateOf<Rect?>(null) }
@@ -314,7 +313,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                         val nowPlaying = stringResource(Res.string.now_playing)
                         val moveUp = stringResource(Res.string.move_up)
                         val moveDown = stringResource(Res.string.move_down)
-                        val reorderDescription = stringResource(Res.string.player_reorder, track?.metadata?.title.toString())
+                        val reorderDescription = stringResource(Res.string.player_reorder, title)
                         ReorderableItem(reorderable, entry.id, enabled = upcoming) { isDragging ->
                         QueueSwipe(entry.id, { controller.removeQueueEntry(entry.id) }) {
                         val item: @Composable ((() -> Unit)?, Boolean) -> Unit = { openMenu, menuOpen ->
@@ -340,7 +339,7 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                                     else controller.selectQueueEntry(entry.id)
                                 }
                             }),
-                            headlineContent = { Text(track?.metadata?.title ?: stringResource(Res.string.player_unavailable_track), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text(track?.metadata?.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             leadingContent = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -358,17 +357,17 @@ internal fun QueuePanel(state: AppState, controller: MusicController, queueList:
                                             onDragStarted = { queueList.draggingEntry = entry.id },
                                             onDragStopped = { finishDrag(entry.id, boundary.atBoundary) }),
                                         contentAlignment = Alignment.Center) { Icon(AppIcon.DRAG.vector, null) }
-                                    Surface(Modifier.size(48.dp).onGloballyPositioned { artworkBounds = Rect(it.positionOnScreen(), it.size.toSize()) }
+                                    Surface(Modifier.size(48.dp).testTag("queue-artwork:${entry.id}").onGloballyPositioned { artworkBounds = Rect(it.positionOnScreen(), it.size.toSize()) }
                                         .graphicsLayer { alpha = if (menuOpen) 0f else 1f },
                                         shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                                        MusicArtwork(state, entry.trackId, stringResource(Res.string.player_queue_artwork, entry.id))
+                                        MusicArtwork(state, entry.trackId)
                                     }
                                 }
                             }, trailingContent = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (track != null && track.metadata.durationMs > 0) Text(playbackTime(track.metadata.durationMs),
                                     style = MaterialTheme.typography.labelMedium, color = supporting)
-                                if (openMenu != null && state.preferences.showMoreButtons) AppIconButton(AppIcon.MORE, stringResource(Res.string.track_options, track?.metadata?.title.toString()), onClick = openMenu)
+                                if (openMenu != null && state.preferences.showMoreButtons) AppIconButton(AppIcon.MORE, stringResource(Res.string.track_options, title), onClick = openMenu)
                             }
                         },
                             colors = ListItemDefaults.colors(headlineColor = foreground, supportingColor = supporting,
@@ -427,17 +426,13 @@ internal fun QueueDialogs(state: AppState, controller: MusicController, queueLis
 }
 
 @Composable
-private fun ManualQueueTime(controller: MusicController) {
-    val remainingFlow = remember(controller) {
-        // Playback status arrives many times per second; index the library only when it changes.
-        var indexed: Pair<List<Track>, Map<String, Track>>? = null
+private fun ManualQueueTime(controller: MusicController, catalog: Map<String, Track>) {
+    val remainingFlow = remember(controller, catalog) {
         controller.state.map { state ->
-            val tracks = indexed?.takeIf { it.first === state.tracks }?.second
-                ?: state.tracks.associateBy { it.id }.also { indexed = state.tracks to it }
-            val queued = state.queue.upNext.sumOf { tracks[it.trackId]?.metadata?.durationMs ?: 0 }
+            val queued = state.queue.upNext.sumOf { catalog[it.trackId]?.metadata?.durationMs ?: 0 }
             val current = state.queue.entries.getOrNull(state.queue.currentIndex)
             val playing = if (current?.section == QueueSection.MANUAL)
-                ((tracks[current.trackId]?.metadata?.durationMs ?: 0) - state.playback.positionMs).coerceAtLeast(0) else 0
+                ((catalog[current.trackId]?.metadata?.durationMs ?: 0) - state.playback.positionMs).coerceAtLeast(0) else 0
             (queued + playing) / 1_000
         }.distinctUntilChanged()
     }

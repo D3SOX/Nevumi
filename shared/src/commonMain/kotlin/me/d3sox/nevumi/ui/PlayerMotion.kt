@@ -85,14 +85,13 @@ internal fun PlayerMotionGlow(motion: PlayerMotion, path: String?, expansion: Fl
 
 @Composable
 internal fun PlayerMotionElements(motion: PlayerMotion, state: AppState, controller: MusicController, track: Track, buffering: Boolean,
-    expansion: Float, queueProgress: Float, drag: Modifier, artworkSwipe: PlayingArtworkSwipe, artworkCovered: Boolean,
+    expansion: Float, queueProgress: Float, artworkSwipe: PlayingArtworkSwipe, artworkCovered: Boolean,
     artworkModifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val requested = state.playback.playWhenReady && !state.playback.ended && state.playback.error == null
     val theme = MaterialTheme.typography
     PlayerElement.entries.forEach { element ->
         if (expansion >= .999f && queueProgress == 0f && element != PlayerElement.ARTWORK) return@forEach
-        if (queueProgress >= .999f && element in setOf(PlayerElement.PREVIOUS, PlayerElement.PLAY, PlayerElement.NEXT)) return@forEach
         val destination = motion.bounds(element, expansion, queueProgress) ?: return@forEach
         // Metadata takes a shallow arc around the shrinking cover instead of crossing it.
         val arc = sin(queueProgress * PI).toFloat()
@@ -101,7 +100,7 @@ internal fun PlayerMotionElements(motion: PlayerMotion, state: AppState, control
         val modifier = Modifier.offset { IntOffset(bounds.left.roundToInt(), bounds.top.roundToInt()) }
             .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })
         when (element) {
-            PlayerElement.ARTWORK -> Box(modifier.then(artworkModifier).then(drag)) {
+            PlayerElement.ARTWORK -> Box(modifier.then(artworkModifier)) {
                 PulsingArtwork(controller.engine, state.playback.playing && !artworkCovered && expansion > .9f && queueProgress < .1f,
                     expansion * (1 - queueProgress)) {
                 PlayingArtwork(state, track, artworkSwipe, expansion, queueProgress)
@@ -111,19 +110,17 @@ internal fun PlayerMotionElements(motion: PlayerMotion, state: AppState, control
                 val title = element == PlayerElement.TITLE
                 val full = if (title) theme.headlineSmall else theme.titleMedium
                 val small = if (title) theme.titleSmall else theme.bodySmall
-                val queue = if (title) theme.titleSmall else theme.bodySmall
-                val style = if (queueProgress > 0) lerp(full, queue, queueProgress) else lerp(small, full, expansion)
-                Box(modifier.then(drag), contentAlignment = Alignment.CenterStart) {
-                    PlayerMarquee(if (title) track.metadata.title else track.metadata.artist.ifBlank { stringResource(Res.string.unknown_artist) },
-                        style = style, centerProgress = 0f,
-                        marqueeState = motion.marquee(element, if (title) track.metadata.title else track.metadata.artist.ifBlank { stringResource(Res.string.unknown_artist) }),
+                val style = if (queueProgress > 0) lerp(full, small, queueProgress) else lerp(small, full, expansion)
+                Box(modifier, contentAlignment = Alignment.CenterStart) {
+                    val text = if (title) track.metadata.title else artistLine(track, state)
+                    PlayerMarquee(text, style = style, centerProgress = 0f, marqueeState = motion.marquee(element, text),
                         color = if (title) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             else -> Box(modifier.graphicsLayer {
                 val visible = if (element == PlayerElement.PLAY) 1f else (1 - queueProgress * 2).coerceAtLeast(0f)
                 alpha = visible * visible
-            }.then(drag), contentAlignment = Alignment.Center) {
+            }, contentAlignment = Alignment.Center) {
                 when (element) {
                     PlayerElement.PREVIOUS -> AppIconButton(AppIcon.PREVIOUS, stringResource(Res.string.previous_track), Modifier.fillMaxSize()) { controller.skip(-1) }
                     PlayerElement.NEXT -> AppIconButton(AppIcon.NEXT, stringResource(Res.string.next_track), Modifier.fillMaxSize()) { controller.skip(1) }

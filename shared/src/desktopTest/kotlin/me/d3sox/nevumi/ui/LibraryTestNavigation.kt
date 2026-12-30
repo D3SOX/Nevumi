@@ -58,3 +58,6 @@ internal fun ComposeUiTest.pickFilter(tag: String) {
 
 /** Finds a row by what it says a tap does, such as "Open album: Name". */
 internal fun hasClickLabel(label: String) = SemanticsMatcher("Click label = '$label'") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }
+
+/** Finds the row or card of a song that is not in the library by its own text. */
+internal fun songRow(title: String, artist: String) = hasText(title) and hasText(artist, substring = true) and hasClickAction()

@@ -13,29 +13,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.settings_color_amber
-import me.d3sox.nevumi.resources.settings_color_blue
-import me.d3sox.nevumi.resources.settings_color_brown
-import me.d3sox.nevumi.resources.settings_color_coral
-import me.d3sox.nevumi.resources.settings_color_cyan
-import me.d3sox.nevumi.resources.settings_color_emerald
-import me.d3sox.nevumi.resources.settings_color_green
-import me.d3sox.nevumi.resources.settings_color_indigo
-import me.d3sox.nevumi.resources.settings_color_lime
-import me.d3sox.nevumi.resources.settings_color_mint
-import me.d3sox.nevumi.resources.settings_color_orange
-import me.d3sox.nevumi.resources.settings_color_pink
-import me.d3sox.nevumi.resources.settings_color_purple
-import me.d3sox.nevumi.resources.settings_color_red
-import me.d3sox.nevumi.resources.settings_color_rose
-import me.d3sox.nevumi.resources.settings_color_sky_blue
-import me.d3sox.nevumi.resources.settings_color_slate
-import me.d3sox.nevumi.resources.settings_color_teal
-import me.d3sox.nevumi.resources.settings_color_violet
-import me.d3sox.nevumi.resources.settings_color_yellow
-import me.d3sox.nevumi.resources.settings_custom_color
-import me.d3sox.nevumi.resources.settings_custom_color_named
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 private val customColors = listOf(

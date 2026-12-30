@@ -64,7 +64,7 @@ class LibraryController internal constructor(private val context: ControllerCont
 
     suspend fun refresh(loading: Boolean = false) = loader.refresh(loading)
     fun reload() = context.action { loader.refresh() }
-    fun linkTracks(keepId: String, otherId: String) = context.action {
+    fun linkTracks(keepId: String, otherId: String) = context.checkedAction {
         context.update { it.copy(error = null) }
         suspend fun link() {
             val linked = mergeTracks(keepId, otherId)

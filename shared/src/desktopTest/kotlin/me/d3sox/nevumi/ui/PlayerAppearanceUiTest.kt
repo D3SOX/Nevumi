@@ -166,13 +166,13 @@ class PlayerAppearanceUiTest {
                     waitUntil(timeoutMillis = 3_000) {
                         val cover = if (description.startsWith("Album artwork:"))
                             onNode(hasContentDescription(description) and hasAnyAncestor(hasTestTag("player-artwork")), useUnmergedTree = true)
-                            else onNodeWithContentDescription(description, useUnmergedTree = true)
+                            else onNode(hasContentDescription(description) or hasTestTag(description), useUnmergedTree = true)
                         cover.captureToImage().toPixelMap().let { it[it.width / 2, it.height / 2] } == Color(0xFFE05040)
                     }
                 }
                 assertRed("Mini-player artwork: Track 70")
                 onNodeWithContentDescription("Album artwork: Track 70", useUnmergedTree = true).assertDoesNotExist()
-                onNodeWithContentDescription("Queue artwork: ${controller.state.value.queue.currentEntryId}", useUnmergedTree = true).assertDoesNotExist()
+                onNodeWithTag("queue-artwork:${controller.state.value.queue.currentEntryId}", useUnmergedTree = true).assertDoesNotExist()
                 onNodeWithTag("mini-player").performClick()
                 onNodeWithTag("mini-player").assertDoesNotExist()
                 assertRed("Album artwork: Track 70")
@@ -182,7 +182,7 @@ class PlayerAppearanceUiTest {
                 val entry = controller.state.value.queue.currentEntryId!!
                 assertRed("Queue mini-player artwork: Track 70")
                 onNodeWithTag("queue-entry:$entry").assertIsDisplayed()
-                assertRed("Queue artwork: $entry")
+                assertRed("queue-artwork:$entry")
                 onNode(hasContentDescription("Track options: Track 70") and hasAnyAncestor(hasTestTag("queue-entry:$entry"))).assertHasClickAction()
                 onNodeWithText("Remove").assertDoesNotExist()
                 onNodeWithContentDescription("Now playing").performClick()

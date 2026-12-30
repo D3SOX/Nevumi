@@ -48,10 +48,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.app.playRequested
 import me.d3sox.nevumi.playback.PlaybackStatus
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.pause
-import me.d3sox.nevumi.resources.play
-import me.d3sox.nevumi.resources.player_buffering
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.PI
 import kotlin.math.atan2

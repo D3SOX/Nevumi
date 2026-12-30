@@ -118,11 +118,15 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
                 Modifier.weight(1f).fillMaxWidth(), depth = { if (it == null) 0 else 1 }) { page ->
             val shown = page?.let { (pageType, id) -> results.collections[pageType].orEmpty().firstOrNull { it.id == id } }
             if (page != null) {
-                val shuffle = page.first == SearchType.PLAYLISTS && state.playlists.firstOrNull { it.id == page.second }?.shuffle == true
                 if (shown != null) CompositionLocalProvider(LocalLibraryOrigin provides QueueOrigin(requireNotNull(page.first.tab), shown.id),
                     LocalLibraryScrollKey provides "search-detail:${page.first.name}:${shown.id}") {
-                    SongList(shown.tracks, controller, playlistId = shown.id.takeIf { page.first == SearchType.PLAYLISTS }, contextName = shown.title,
-                        shuffleContext = shuffle, header = { CollectionHero(shown, requireNotNull(page.first.tab), state, controller, startShuffled = shuffle) })
+                    val playlist = if (page.first == SearchType.PLAYLISTS) state.playlists.firstOrNull { it.id == shown.id } else null
+                    val shuffle = playlist?.shuffle == true
+                    // The search index is prepared again after the playlist changed, so the positions come from the playlist itself.
+                    val ordered = remember(playlist, shown) { playlist?.orderedTracks(shown.tracks.associateBy { it.id }) }
+                    SongList(ordered?.map { it.value } ?: shown.tracks, controller, playlistId = playlist?.id?.takeIf { playlist.editable },
+                        contextName = shown.title, playlistPositions = ordered?.map { it.index }, shuffleContext = shuffle,
+                        header = { CollectionHero(shown, requireNotNull(page.first.tab), state, controller, startShuffled = shuffle) })
                 }
             } else Column(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -196,10 +200,10 @@ internal fun LibrarySearchScreen(state: AppState, controller: MusicController, b
                             }
                         }
                         if (type == SearchType.ALL && state.soundCloud != null) item(key = "search-soundcloud") {
-                            SearchSoundCloudRow(query) { type = SearchType.SOUNDCLOUD; stopTyping() }
+                            SearchSourceRow(SearchSource.SOUNDCLOUD, query) { type = SearchType.SOUNDCLOUD; stopTyping() }
                         }
                         if (type == SearchType.ALL && youTube) item(key = "search-youtube") {
-                            SearchYouTubeRow(query) { type = SearchType.YOUTUBE; stopTyping() }
+                            SearchSourceRow(SearchSource.YOUTUBE, query) { type = SearchType.YOUTUBE; stopTyping() }
                         }
                     }
                     }

@@ -1,5 +1,7 @@
 package me.d3sox.nevumi.app
 
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,13 +49,18 @@ internal class ControllerContext {
     }
 
     /** Runs [block] on the scope, serialized with the other operations unless told otherwise, and reports a failure as the app error. */
-    fun action(serialized: Boolean = true, block: suspend () -> Unit) = scope.launch {
-        try { if (serialized) operations.withLock { block() } else block() }
+    fun action(serialized: Boolean = true, block: suspend () -> Unit): Job = scope.launch { attempt(serialized, block) }
+
+    /** Like [action], and tells whoever waits for it whether [block] succeeded. The app error can come from something else. */
+    fun checkedAction(serialized: Boolean = true, block: suspend () -> Unit): Deferred<Boolean> = scope.async { attempt(serialized, block) }
+
+    private suspend fun attempt(serialized: Boolean, block: suspend () -> Unit): Boolean =
+        try { if (serialized) operations.withLock { block() } else block(); true }
         catch (error: Exception) {
             rethrowCancellation(error)
             mutableState.update { it.copy(error = error.message ?: "Operation failed", loading = it.serverRefresh?.running == true) }
+            false
         }
-    }
 
     /** Shows [message] as a notice; with [undo] it offers a reversal that in turn offers [redo], alternating until one is used. */
     fun confirm(message: StringResource, destination: ActionDestination? = null, serializedUndo: Boolean = true,

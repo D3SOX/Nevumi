@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.*
-import kotlinx.coroutines.launch
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -21,8 +20,8 @@ internal fun SongSources(track: Track, controller: MusicController, dismiss: () 
     var choosing by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var candidate by remember { mutableStateOf<Track?>(null) }
-    var saving by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val action = rememberBusyAction()
+    val saving by action::busy
     val selected = candidate
     if (selected != null) {
         AlertDialog(onDismissRequest = { if (!saving) candidate = null }, title = { Text(stringResource(Res.string.player_link_songs_title)) }, text = {
@@ -35,12 +34,10 @@ internal fun SongSources(track: Track, controller: MusicController, dismiss: () 
             }
         }, confirmButton = {
             TextButton(enabled = !saving, onClick = {
-                saving = true
-                scope.launch {
+                action.run {
                     // A song that only streams, such as from YouTube, has sparse tags, so the library song is the one kept.
-                    if (track.inLibrary) controller.linkTracks(track.id, selected.id).join() else controller.linkTracks(selected.id, track.id).join()
-                    saving = false
-                    if (controller.state.value.error == null) dismiss()
+                    val linked = (if (track.inLibrary) controller.linkTracks(track.id, selected.id) else controller.linkTracks(selected.id, track.id)).await()
+                    if (linked) dismiss()
                 }
             }) { Text(stringResource(Res.string.player_link_songs)) }
         }, dismissButton = { TextButton(enabled = !saving, onClick = { candidate = null }) { Text(stringResource(Res.string.cancel)) } })

@@ -35,7 +35,7 @@ private enum class ImportSource { LASTFM, MUSICBRAINZ }
 
 /** What [load] returned, or null while it runs; a new [keys] or retry loads again. */
 @Composable
-private fun <T> rememberLoad(vararg keys: Any?, load: suspend () -> T): Result<T>? {
+internal fun <T> rememberLoad(vararg keys: Any?, load: suspend () -> T): Result<T>? {
     val result by produceState<Result<T>?>(null, *keys) {
         value = null
         value = try { Result.success(load()) }
@@ -129,13 +129,13 @@ internal fun ArtistImportDialog(state: AppState, controller: MusicController, di
         dismissButton = { TextButton(dismiss) { Text(stringResource(Res.string.cancel)) } })
 }
 
-/** A spinner while [result] loads, its error, or its [content]. */
+/** A spinner and [label] while [result] loads, its error, or its [content]. */
 @Composable
-private fun <T> Loaded(result: Result<T>?, content: @Composable (T) -> Unit) {
+internal fun <T> Loaded(result: Result<T>?, label: String = stringResource(Res.string.releases_import_loading), content: @Composable (T) -> Unit) {
     val failure = result?.exceptionOrNull()
     when {
         result == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            CircularProgressIndicator(Modifier.size(24.dp)); Text(stringResource(Res.string.releases_import_loading))
+            CircularProgressIndicator(Modifier.size(24.dp)); Text(label)
         }
         failure != null -> Text(failure.message ?: failure.toString(), color = MaterialTheme.colorScheme.error)
         else -> content(result.getOrThrow())

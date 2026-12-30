@@ -141,11 +141,11 @@ class AdaptiveLayoutUiTest {
 
     @Test fun theDockedQueueMenuNavigatesAnOpenSavedQueuesScreen() = withApp(1200.dp) { controller, tracks ->
         runBlocking { controller.playTrack(tracks[10].id, tracks.map { it.id }, 10).join(); controller.pause().join(); controller.saveQueue("Evening").join(); controller.saveQueue("Morning").join() }
-        val current = "Snapshot song: ${controller.state.value.savedQueues.first { it.name == "Evening" }.snapshot.currentEntryId}"
+        val current = "snapshot-song:${controller.state.value.savedQueues.first { it.name == "Evening" }.snapshot.currentEntryId}"
         onNodeWithContentDescription("Queue").performClick()
         fun queueMenu() = onNodeWithContentDescription("Saved queues").performClick()
         fun showDetails(name: String = "Evening") { queueMenu(); onNode(hasText(name) and hasAnyAncestor(isPopup())).performTouchInput { longClick() } }
-        fun scrollDetailsToTop() = onNode(hasScrollToIndexAction() and hasAnyDescendant(hasContentDescription("Snapshot song:", substring = true))).performScrollToIndex(0)
+        fun scrollDetailsToTop() = onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag(current))).performScrollToIndex(0)
         queueMenu()
         onNodeWithText("Manage saved queues").performClick()
         onNodeWithText("Save current queue").assertIsDisplayed()
@@ -155,17 +155,17 @@ class AdaptiveLayoutUiTest {
         onNodeWithContentDescription("Back").performClick()
         onNodeWithText("Save current queue").assertIsDisplayed()
         showDetails()
-        onNodeWithContentDescription(current).assertIsDisplayed()
+        onNodeWithTag(current).assertIsDisplayed()
         // Requesting the queue that is already open scrolls back to its current song.
         scrollDetailsToTop()
-        assertFalse(runCatching { onNodeWithContentDescription(current).assertIsDisplayed() }.isSuccess)
+        assertFalse(runCatching { onNodeWithTag(current).assertIsDisplayed() }.isSuccess)
         showDetails()
-        onNodeWithContentDescription(current).assertIsDisplayed()
+        onNodeWithTag(current).assertIsDisplayed()
         // Returning from another queue's details restores this page, which still scrolls to the current song.
         scrollDetailsToTop()
         showDetails("Morning")
         showDetails()
-        onNodeWithContentDescription(current).assertIsDisplayed()
+        onNodeWithTag(current).assertIsDisplayed()
         queueMenu()
         onNodeWithText("Manage saved queues").performClick()
         onNodeWithText("Save current queue").assertIsDisplayed()

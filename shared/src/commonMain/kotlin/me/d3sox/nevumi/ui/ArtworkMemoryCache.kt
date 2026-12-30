@@ -48,15 +48,7 @@ internal object ArtworkMemoryCache {
                     lock.withLock {
                         pending.remove(key)
                         if (image != null) {
-                            val cached = images.toMutableMap().apply { put(key, image) }
-                            var bytes = cached.values.sumOf { it.width.toLong() * it.height * 4 }
-                            val oldest = cached.entries.iterator()
-                            while (bytes > MAX_BYTES && oldest.hasNext()) {
-                                val entry = oldest.next()
-                                bytes -= entry.value.width.toLong() * entry.value.height * 4
-                                oldest.remove()
-                            }
-                            images = cached
+                            images = images.toMutableMap().apply { put(key, image); dropOldest(MAX_BYTES) }
                         }
                     }
                     image
