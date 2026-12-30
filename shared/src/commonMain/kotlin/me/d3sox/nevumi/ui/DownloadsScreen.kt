@@ -74,9 +74,10 @@ internal fun DownloadsScreen(state: AppState, controller: MusicController, focus
     val metadata = remember(state.tracks) { state.tracks.associate { it.id to it.metadata } }
     // A finished download's song may since have been deleted, and only songs still in the library can be shown or added to playlists.
     val libraryIds = remember(state.tracks) { state.tracks.filter { it.inLibrary }.mapTo(HashSet()) { it.id } }
-    // Unfinished songs come first so failures and progress are not buried under thousands of finished ones.
-    val downloads = remember(state.downloads, metadata) {
-        state.downloads.values.sortedWith(compareBy({ it.status == DownloadStatus.COMPLETE }, { metadata[it.trackId]?.title?.lowercase() }))
+    val sortTitles = remember(metadata) { metadata.mapValues { it.value.title.lowercase() } }
+    // Running downloads come first, then failures, so neither is buried under hundreds of queued and thousands of finished songs.
+    val downloads = remember(state.downloads, sortTitles) {
+        state.downloads.values.sortedWith(compareBy({ LIST_ORDER.indexOf(it.status) }, { sortTitles[it.trackId] }))
     }
     var query by rememberSaveable { mutableStateOf("") }
     val shownSongs = remember(downloads, metadata, query) {
@@ -189,6 +190,7 @@ private fun DownloadedSongMenu(trackId: String, title: String, controller: Music
 
 private val SOUNDCLOUD_NEEDS_USER = setOf(SoundCloudJobState.NEEDS_LINK, SoundCloudJobState.NEEDS_TRACK, SoundCloudJobState.NEEDS_TAGS,
     SoundCloudJobState.FAILED, SoundCloudJobState.LOST)
+private val LIST_ORDER = listOf(DownloadStatus.DOWNLOADING, DownloadStatus.FAILED, DownloadStatus.PAUSED, DownloadStatus.PENDING, DownloadStatus.COMPLETE)
 private const val SONG_SEARCH_THRESHOLD = 20
 private val RETRY_ORDER = listOf(ScGateBrowser.HEADED, ScGateBrowser.XVFB, ScGateBrowser.HEADLESS)
 private const val MEBIBYTE = 1_048_576L
@@ -217,6 +219,12 @@ private fun PlaylistDownloadItem(progress: PlaylistDownloadProgress) {
     }
 }
 
+private fun failure(problem: DownloadProblem?) = when (problem) {
+    DownloadProblem.INSUFFICIENT_SPACE -> Res.string.sources_download_status_insufficient_space
+    DownloadProblem.NOT_ON_SERVER -> Res.string.sources_download_status_not_on_server
+    null -> Res.string.sources_download_status_failed
+}
+
 @Composable
 private fun SongDownloadItem(record: DownloadRecord, metadata: TrackMetadata?, controller: MusicController) {
     val title = metadata?.title ?: stringResource(Res.string.sources_unavailable_song)
@@ -227,8 +235,7 @@ private fun SongDownloadItem(record: DownloadRecord, metadata: TrackMetadata?, c
         DownloadStatus.DOWNLOADING -> stringResource(Res.string.sources_download_status_downloading)
         DownloadStatus.PENDING -> stringResource(Res.string.sources_download_status_pending)
         DownloadStatus.PAUSED -> stringResource(Res.string.sources_download_status_paused)
-        DownloadStatus.FAILED -> if (record.problem == DownloadProblem.INSUFFICIENT_SPACE)
-            stringResource(Res.string.sources_download_status_insufficient_space) else stringResource(Res.string.sources_download_status_failed)
+        DownloadStatus.FAILED -> stringResource(failure(record.problem))
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

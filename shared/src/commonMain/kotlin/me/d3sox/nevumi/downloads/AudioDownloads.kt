@@ -24,7 +24,7 @@ import me.d3sox.nevumi.playlists.Playlist
 enum class DownloadStatus { PENDING, DOWNLOADING, COMPLETE, PAUSED, FAILED }
 
 @Serializable
-enum class DownloadProblem { INSUFFICIENT_SPACE }
+enum class DownloadProblem { INSUFFICIENT_SPACE, NOT_ON_SERVER }
 
 @Serializable
 data class DownloadRecord(
@@ -79,6 +79,21 @@ class AudioDownloads(
             if (existing[trackId]?.owners != owners) store.put("pins:$trackId", "pins", TrackPins(trackId, owners))
         }
     }
+
+    /**
+     * Cleans up unfinished downloads nothing asks for anymore, such as a failed song of a playlist that stopped downloading.
+     * Run it after [replacePlaylistPins], while no transfer is writing.
+     */
+    internal suspend fun dropAbandoned() {
+        for (record in store.list<DownloadRecord>("downloads")) {
+            if (record.status == DownloadStatus.COMPLETE || store.read<OfflineRequest>("request:${record.trackId}") != null) continue
+            val owners = store.read<TrackPins>("pins:${record.trackId}")?.owners.orEmpty()
+            // The app stopped while it replaced a finished manual download, which had no request anymore.
+            if ("manual" in owners) store.put("request:${record.trackId}", "offline-requests", OfflineRequest(record.trackId))
+            else if (owners.isEmpty()) remove(record.trackId)
+        }
+    }
+
     suspend fun enforceCacheBudget(bytes: Long, inUse: Set<String> = emptySet()) = withContext(Dispatchers.IO) {
         require(bytes >= 0)
         val protected = store.list<TrackPins>("pins").filter { it.owners.isNotEmpty() }.map { it.trackId }.toSet()
@@ -212,8 +227,11 @@ class AudioDownloads(
 
 private class InsufficientDownloadSpace : Exception()
 
-/** Whether another attempt soon could complete this download; one that ran out of space waits until enough is free. */
-internal fun DownloadRecord.retryable() = status != DownloadStatus.COMPLETE && problem != DownloadProblem.INSUFFICIENT_SPACE
+/**
+ * Whether another attempt soon could complete this download. One that ran out of space waits until enough is free, and one the
+ * server lacks for a library change, such as the next server refresh.
+ */
+internal fun DownloadRecord.retryable() = status != DownloadStatus.COMPLETE && problem == null
 
 /** The owners keeping a song's download out of cache eviction, such as "manual" or "playlist:<id>". */
 @Serializable

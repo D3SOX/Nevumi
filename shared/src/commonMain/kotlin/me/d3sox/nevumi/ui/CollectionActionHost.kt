@@ -61,7 +61,12 @@ internal fun CollectionActionHost(entry: CollectionItem, tab: LibraryTab, state:
                 AppMenuItem(stringResource(Res.string.shares_share_link), AppIcon.SHARE) { close(share) }
             }
             if (tracks.any { it.sources.any { source -> source.kind == SourceKind.SERVER } })
-                AppMenuItem(stringResource(Res.string.download), AppIcon.DOWNLOAD) { close { controller.downloadTracks(trackIds) } }
+                AppMenuItem(stringResource(Res.string.download), AppIcon.DOWNLOAD) { close {
+                    // A downloaded playlist also keeps up with songs added later and shows its progress in Downloads. YouTube playlists
+                    // cannot, and downloading one that already does brings back songs removed from its downloads.
+                    if (playlist != null && playlist.youTube == null && !playlist.autoDownload) controller.setPlaylistDownload(playlist.id, true)
+                    else controller.downloadTracks(trackIds)
+                } }
             if (playlist != null) {
                 HorizontalDivider()
                 val files = LocalPlaylistFiles.current

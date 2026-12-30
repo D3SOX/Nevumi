@@ -371,7 +371,7 @@
     <string name="sources_download_progress">Download progress</string>
     <string name="sources_resume_downloads">Resume downloads</string>
     <string name="sources_pause_downloads">Pause downloads</string>
-    <string name="sources_retry_failed_downloads">Retry failed downloads</string>
+    <string name="sources_retry_failed_downloads">Retry failed</string>
     <string name="sources_playlist_download_progress">Playlist download progress: %1$s</string>
     <string name="sources_unavailable_song">Unavailable song</string>
     <string name="sources_download_status_downloading">Downloading</string>
@@ -379,6 +379,7 @@
     <string name="sources_download_status_paused">Paused</string>
     <string name="sources_download_status_insufficient_space">Not enough storage — free space and retry</string>
     <string name="sources_download_status_failed">Failed — retry to continue</string>
+    <string name="sources_download_status_not_on_server">No longer on the music server</string>
     <string name="sources_remove_download">Remove download</string>
     <string name="sources_downloads_empty">Download songs or enable automatic downloads on a playlist.</string>
 

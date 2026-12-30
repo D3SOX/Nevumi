@@ -4,7 +4,6 @@ import me.d3sox.nevumi.app.orNull
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.navidrome.NavidromeException
-import me.d3sox.nevumi.navidrome.ServerSong
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.FileAudioAccess
 import me.d3sox.nevumi.navidrome.NavidromeClient
@@ -122,11 +121,12 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
             catch (_: Exception) {
                 awaitingRetry = true
                 fruitlessPasses++
+                // No song could be tried, such as with locked credentials. One that failed for its own reason keeps that.
                 store.list<OfflineRequest>("offline-requests").forEach { request ->
                     if (library.findTrack(request.trackId)?.onDevice() == true) return@forEach
                     val previous = store.read<DownloadRecord>("download:${request.trackId}")
                     // Keeping the source, size and validator lets the next attempt resume the partial file.
-                    if (previous?.status != DownloadStatus.COMPLETE)
+                    if (previous?.status != DownloadStatus.COMPLETE && previous?.status != DownloadStatus.FAILED)
                         store.put("download:${request.trackId}", "downloads", previous?.copy(status = DownloadStatus.FAILED, problem = null)
                             ?: DownloadRecord(request.trackId, DownloadStatus.FAILED))
                 }
@@ -154,10 +154,7 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
                 if (record?.status != DownloadStatus.COMPLETE || record.path?.let(sourceAccessible) != true) {
                     requested = true
                     store.put("request:$id", "offline-requests", OfflineRequest(id))
-                    if (record == null || record.status == DownloadStatus.COMPLETE) {
-                        library.removeSource(id, "download:$id")
-                        store.put("download:$id", "downloads", DownloadRecord(id, DownloadStatus.PENDING))
-                    }
+                    showRequested(id, record)
                 }
             }
             requested
@@ -165,6 +162,13 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
         refresh()
         scheduleWork?.invoke(owner != null, requested)
         wake.trySend(Unit)
+    }
+
+    private suspend fun showRequested(id: String, record: DownloadRecord?) {
+        if (record == null || record.status == DownloadStatus.COMPLETE) {
+            library.removeSource(id, "download:$id")
+            store.put("download:$id", "downloads", DownloadRecord(id, DownloadStatus.PENDING))
+        } else if (record.status == DownloadStatus.FAILED) store.put("download:$id", "downloads", record.queued())
     }
 
     suspend fun requestUndoable(trackIds: List<String>): suspend () -> Unit {
@@ -196,10 +200,23 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
         }
     }
 
+    /** Checks again what a settled pass gave up on, such as songs the server lacked. */
     fun retry() {
-        // Asking again also covers what a settled pass gave up on, such as songs the server lacked.
         settled = null
         wake.trySend(Unit)
+    }
+
+    /** Queues every failed download again right away because the user asked for it. */
+    suspend fun retryFailed() {
+        store.transaction {
+            store.list<DownloadRecord>("downloads").filter { it.status == DownloadStatus.FAILED }.forEach {
+                store.put("download:${it.trackId}", "downloads", it.queued())
+            }
+        }
+        fruitlessPasses = 0
+        refresh()
+        scheduleWork?.invoke(true, true)
+        retry()
     }
 
     // The user asked for these downloads, so the platform may show the transfer and its progress.
@@ -210,25 +227,25 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
 
     internal suspend fun withLibraryChanges(change: suspend () -> Unit) {
         changingLibrary = true
+        val interrupted = processing
         try {
-            processing?.cancelAndJoin()
+            interrupted?.cancelAndJoin()
             runs.withLock { transfers.withLock { change() } }
         } finally {
             changingLibrary = false
             refresh()
+            // Android's job ends with the pass it ran, so the remaining songs need a new one that may run as long.
+            if (interrupted != null) scheduleWork?.invoke(true, true)
             wake.trySend(Unit)
         }
     }
 
-    suspend fun remove(trackId: String) {
+    suspend fun remove(trackId: String) = withLibraryChanges {
         store.transaction {
             store.put("excluded:$trackId", "offline-exclusions", OfflineRequest(trackId))
             store.database.records().delete("request:$trackId")
         }
-        processing?.cancelAndJoin()
-        transfers.withLock { AudioDownloads(store, library, null, directory).remove(trackId) }
-        refresh()
-        wake.trySend(Unit)
+        AudioDownloads(store, library, null, directory).remove(trackId)
     }
 
     suspend fun pause() {
@@ -295,47 +312,27 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
         val paused = downloadsPaused || !networkPermitted()
         val connection = if (paused) null else client()
         val downloads = AudioDownloads(store, library, connection, directory, availableSpace)
-        downloads.removeUnusedFiles()
         val excluded = store.list<OfflineRequest>("offline-exclusions").map { it.trackId }.toSet()
+        downloads.replacePlaylistPins(playlists.all(), excluded)
+        downloads.dropAbandoned()
+        downloads.removeUnusedFiles()
         if (paused || connection == null) {
-            downloads.replacePlaylistPins(playlists.all(), excluded)
             downloads.enforceCacheBudget(preferences.load().cacheBytes, inUseTracks())
             // Without a music server nothing can download until one connects, which wakes the worker.
             return if (downloadsPaused) PassResult.PAUSED else if (paused) PassResult.RETRY else PassResult.FINISHED
         }
         val replaced = replaceChangedDownloads(downloads, connection)
-        val requests = store.list<OfflineRequest>("offline-requests")
-            .filterNot { it.trackId in excluded || library.findTrack(it.trackId)?.onDevice() == true }
-        // A few songs are cheaper to look up one by one; a large share of the library is cheaper as one catalogue download,
-        // which the playlist downloads below reuse instead of downloading it again.
-        var fetched: Map<String, ServerSong>? = null
-        suspend fun catalogue() = fetched ?: connection.songs().associateBy { it.id }.also { fetched = it }
-        val serverSongs = library.tracks().count { track -> track.sources.any { it.isOnServer(connection.serverId) } }
-        val catalogue = if (PlaylistDownloads.catalogueCheaper(requests.size, serverSongs)) catalogue() else null
-        val releases = mutableMapOf<String, String>()
-        var completed = replaced
-        for (request in requests) {
-            currentCoroutineContext().ensureActive()
+        // Requested songs come first, then what automatically downloaded playlists lack.
+        val songs = linkedMapOf<String, String>()
+        for (request in store.list<OfflineRequest>("offline-requests")) {
             val track = library.findTrack(request.trackId) ?: continue
-            if (downloads.waitingForSpace(downloads.state(track.id))) continue
-            val source = track.sources.firstOrNull { it.isOnServer(connection.serverId) } ?: continue
-            // A song the server lacks shows as failed and waits for a retry or a library change, such as the next server refresh.
-            val song = (if (catalogue != null) catalogue[source.location]
-                else try { connection.song(source.location, releases) }
-                catch (gone: NavidromeException) { if (gone.code == 70) null else throw gone }) ?: run {
-                    val record = downloads.state(track.id)
-                    if (record?.status != DownloadStatus.FAILED || record.problem != null)
-                        store.put("download:${track.id}", "downloads", record?.copy(status = DownloadStatus.FAILED, problem = null)
-                            ?: DownloadRecord(track.id, DownloadStatus.FAILED))
-                    refresh()
-                    continue
-                }
-            val complete = downloads.download(track.id, song)
-            if (complete.status == DownloadStatus.COMPLETE) store.database.records().delete("request:${track.id}")
-            else if (complete.retryable()) completed = false
-            refresh()
+            if (track.id in excluded || track.onDevice() || downloads.waitingForSpace(downloads.state(track.id))) continue
+            songs[track.id] = track.sources.firstOrNull { it.isOnServer(connection.serverId) }?.location ?: continue
         }
-        if (!PlaylistDownloads(playlists, library, downloads, connection, sourceAccessible, ::catalogue).synchronize(excluded)) completed = false
+        songs += PlaylistDownloads(playlists, library, downloads, connection.serverId, sourceAccessible).missing(excluded)
+        val serverSongs = library.tracks().count { track -> track.sources.any { it.isOnServer(connection.serverId) } }
+        val catalogue = if (catalogueCheaper(songs.size, serverSongs)) connection.songs().associateBy { it.id } else null
+        val completed = DownloadQueue(store, downloads, connection, catalogue).download(songs) && replaced
         downloads.enforceCacheBudget(preferences.load().cacheBytes, inUseTracks())
         return if (completed) PassResult.FINISHED else PassResult.RETRY
     }
@@ -411,6 +408,16 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
     override fun close() { processing?.cancel(); supervisor.cancel() }
     suspend fun closeAndJoin() { val task = processing; close(); task?.join(); supervisor.join() }
 }
+
+/** Up to this many missing songs are always looked up individually. */
+private const val SINGLE_LOOKUPS = 20
+
+/**
+ * A catalogue download costs about one request per 500 songs, and one more for each album whose release ID the server's album
+ * list does not give, or for every album on a server without a full song list. At worst that is roughly a tenth of the server's
+ * songs, while a single lookup costs one request, so beyond that share of the library one catalogue download is cheaper.
+ */
+private fun catalogueCheaper(missing: Int, serverSongs: Int) = missing > SINGLE_LOOKUPS && missing > serverSongs / 10
 
 /** How a pass ended: nothing left that another attempt soon could download, downloads paused, or worth retrying. */
 private enum class PassResult { FINISHED, PAUSED, RETRY }

@@ -205,8 +205,17 @@ class PlaylistController internal constructor(private val context: ControllerCon
     fun movePlaylistTrack(playlistId: String, from: Int, to: Int) = change { it.moveTrack(playlistId, from, to) }
     fun deletePlaylist(playlistId: String) = change { it.delete(playlistId) }
     fun resolvePlaylistConflict(playlistId: String, keepLocal: Boolean) = change { it.resolveConflict(playlistId, keepLocal) }
-    fun setPlaylistDownload(playlistId: String, enabled: Boolean) = change {
-        it.setAutoDownload(playlistId, enabled)
+    fun setPlaylistDownload(playlistId: String, enabled: Boolean) = context.action {
+        setPlaylistDownloadNow(playlistId, enabled)
+        if (enabled) context.confirm(Res.string.notice_playlist_downloading, ActionDestination.PLAYLIST_DOWNLOADS,
+            undo = { setPlaylistDownloadNow(playlistId, false) }, redo = { setPlaylistDownloadNow(playlistId, true) })
+    }
+    private suspend fun setPlaylistDownloadNow(playlistId: String, enabled: Boolean) {
+        val collections = requireNotNull(playlists) { "Playlists are unavailable" }
+        // Interrupts a running download, which would otherwise go on with the playlist's songs.
+        if (!enabled && offline != null) offline.withLibraryChanges { collections.setAutoDownload(playlistId, false) }
+        else collections.setAutoDownload(playlistId, enabled)
         if (enabled) offline?.downloadPlaylists()
+        refreshPlaylists()
     }
 }

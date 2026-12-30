@@ -188,8 +188,10 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                 }
                 ActionDestination.FAVORITES -> openLibrary(me.d3sox.nevumi.library.LibraryTab.FAVORITES, null)
                 ActionDestination.PLAYLISTS -> openLibrary(me.d3sox.nevumi.library.LibraryTab.PLAYLISTS, null)
-                ActionDestination.DOWNLOADS, ActionDestination.SOUNDCLOUD_DOWNLOADS, ActionDestination.YOUTUBE_DOWNLOADS -> {
+                ActionDestination.DOWNLOADS, ActionDestination.PLAYLIST_DOWNLOADS, ActionDestination.SOUNDCLOUD_DOWNLOADS,
+                ActionDestination.YOUTUBE_DOWNLOADS -> {
                     val group = when (destination) {
+                        ActionDestination.PLAYLIST_DOWNLOADS -> DownloadGroup.PLAYLISTS
                         ActionDestination.SOUNDCLOUD_DOWNLOADS -> DownloadGroup.SOUNDCLOUD
                         ActionDestination.YOUTUBE_DOWNLOADS -> DownloadGroup.YOUTUBE
                         else -> DownloadGroup.SONGS

@@ -500,7 +500,7 @@ class OfflineMusicTest {
             availableSpace = { Long.MAX_VALUE }, scheduleWork = { _, _ -> }).closing()
         worker.request(listOf(gone.id))
         repeat(2) { worker.runPending() }
-        assertEquals(DownloadStatus.FAILED to null, worker.state.value.getValue(gone.id).let { it.status to it.problem })
+        assertEquals(DownloadStatus.FAILED to DownloadProblem.NOT_ON_SERVER, worker.state.value.getValue(gone.id).let { it.status to it.problem })
         assertEquals(true, worker.settledNow())
     }
 
@@ -535,6 +535,48 @@ class OfflineMusicTest {
         worker.runPending()
         assertEquals(DownloadStatus.COMPLETE, worker.state.value.getValue(track.id).status)
         assertEquals(false to 30.seconds, worker.awaitingRetry to worker.nextPassDelay)
+    }
+
+    @Test
+    fun anOutageLeavesTheOtherSongsQueuedAndRetryingQueuesTheFailedOnesAgainRightAway() = withLibrary {
+        val available = AtomicBoolean(false)
+        val transfers = AtomicInteger()
+        val parallel = AtomicInteger()
+        val http = HttpClient(MockEngine { request ->
+            val id = request.url.parameters["id"].orEmpty()
+            when {
+                !available.get() || id == "broken" -> respond("Unavailable", HttpStatusCode.ServiceUnavailable)
+                request.url.encodedPath.endsWith("getSong.view") -> respondSong(id, id)
+                else -> {
+                    parallel.accumulateAndGet(transfers.incrementAndGet(), ::maxOf)
+                    delay(50)
+                    transfers.decrementAndGet()
+                    respond(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), headers = headersOf(HttpHeaders.ContentType, "audio/flac"))
+                }
+            }
+        }).closing()
+        val client = mockServer(http)
+        val broken = importServerSong(client, "broken", "broken")
+        val songs = List(12) { importServerSong(client, "Song $it", "song$it") }
+        val scheduled = mutableListOf<Pair<Boolean, Boolean>>()
+        val worker = offline(client, scheduleWork = { userInitiated, newWork -> if (userInitiated) scheduled += true to newWork }).closing()
+        fun count(status: DownloadStatus) = worker.state.value.values.count { it.status == status }
+        worker.request(listOf(broken.id) + songs.map { it.id })
+        worker.runPending()
+        // The pass gave up after a few failures in a row, which says nothing about the songs it never tried.
+        assertEquals(true, count(DownloadStatus.FAILED) in 1..6)
+        assertEquals(13, count(DownloadStatus.FAILED) + count(DownloadStatus.PENDING))
+        assertEquals(true, worker.awaitingRetry)
+
+        scheduled.clear()
+        worker.retryFailed()
+        assertEquals(13, count(DownloadStatus.PENDING))
+        assertEquals(listOf(true to true), scheduled)
+        available.set(true)
+        worker.runPending()
+        assertEquals(12, count(DownloadStatus.COMPLETE))
+        assertEquals(DownloadStatus.FAILED, worker.state.value.getValue(broken.id).status)
+        assertEquals(3, parallel.get())
     }
 
     @Test
