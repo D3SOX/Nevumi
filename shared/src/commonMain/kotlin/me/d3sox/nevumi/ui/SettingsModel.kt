@@ -76,6 +76,7 @@ internal object SettingDefs {
     val speed = SettingDef(Res.string.settings_playback_speed, SettingsPage.PLAYBACK, AppIcon.SPEED, Res.string.settings_keywords_playback_speed)
     val pitch = SettingDef(Res.string.settings_playback_pitch, SettingsPage.PLAYBACK, AppIcon.PITCH, Res.string.settings_keywords_playback_pitch)
     val crossfade = SettingDef(Res.string.crossfade, SettingsPage.PLAYBACK, AppIcon.CROSSFADE, Res.string.settings_keywords_crossfade)
+    val crossfadeOnSkip = SettingDef(Res.string.settings_crossfade_on_skip, SettingsPage.PLAYBACK, AppIcon.NEXT, Res.string.settings_keywords_crossfade_on_skip)
     val automix = SettingDef(Res.string.automix, SettingsPage.PLAYBACK, AppIcon.AUTOMIX, Res.string.settings_keywords_automix)
     val gapless = SettingDef(Res.string.settings_gapless_playback, SettingsPage.PLAYBACK, AppIcon.MUSIC, Res.string.settings_keywords_gapless_playback)
     val fadePlayPause = SettingDef(Res.string.settings_fade_play_pause, SettingsPage.PLAYBACK, AppIcon.FADE, Res.string.settings_keywords_fade_play_pause)
@@ -184,7 +185,7 @@ internal object SettingDefs {
     /** Every setting, in the order search lists them. */
     val all = listOf(theme, amoledBlack, colors, titleScrollSpeed, scanMusic, minimumSongLength, includeFolders, excludeFolders,
         onLaunch, rememberScrollPositions, splitArtists, customizeHome, libraryTabs, swipeRight, swipeLeft, quickAction, showOptionsButtons,
-        bitPerfect, speed, pitch, automix, crossfade, gapless, fadePlayPause, skipSilence, replayGain, replayGainPreamp, audioEffects,
+        bitPerfect, speed, pitch, automix, crossfade, crossfadeOnSkip, gapless, fadePlayPause, skipSilence, replayGain, replayGainPreamp, audioEffects,
         showAudioInfo, songAnalysis, lyricsOnline, lyricsNetEase, smartShuffle, resumeLongSongs, showPreviousTracks, previousTrackLimit,
         confirmQueueJumps, confirmUpNext, resumeOnHeadphones, pauseAtZeroVolume, keepPlaying, trayIcon,
         prepareAutomatically, prepareAllSongs,

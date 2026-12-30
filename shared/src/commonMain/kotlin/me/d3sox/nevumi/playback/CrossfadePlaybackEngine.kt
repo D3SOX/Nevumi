@@ -92,6 +92,9 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
     private var endAfterCurrent = false
     private var fadeElapsedMs = 0.0
     private var fadeDurationMs = 0.0
+    private var crossfadeOnSkip = false
+    /** Set while the outgoing song fades out because the listener skipped it, instead of at its end. */
+    private var skip: SkipFade? = null
     /** The shares of the volume the two songs of a fade get. */
     private var activeFade = 1.0
     private var outgoingFade = 0.0
@@ -164,6 +167,8 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
             applyCrossfade()
         }
     }
+
+    override fun setCrossfadeOnSkip(enabled: Boolean) = command { crossfadeOnSkip = enabled }
 
     /** Gives the playing decoder the whole queue when it plays without crossfade, and only the current song when it crossfades. */
     private suspend fun applyCrossfade() {
@@ -252,25 +257,72 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
             val audible = active.status.value.playing || outgoing?.status?.value?.playing == true
             if (playPauseFade && (!play || !audible)) transportGain = 0.0
             decodersPlaying = play
-            cancelFade()
-            this.tracks = tracks.toList()
-            selectedEntry = tracks[startIndex].entryId
-            loadingEntry = selectedEntry
-            prepared = null
-            chained = null
-            standby?.pause()
-            tempo = 1.0
-            active.playAt(1.0)
-            applyRepeat()
+            val fades = play && audible && crossfadeOnSkip && (activeCrossfadeMs > 0 || mixes) &&
+                (loadingEntry ?: active.status.value.entryId) != tracks[startIndex].entryId
             try {
-                active.loadQueue(decoderQueue(startIndex), if (nativeQueue()) startIndex else 0, positionMs, play)
+                if (fades) fadeTo(tracks, startIndex, positionMs) else replace(tracks, startIndex, positionMs, play)
             } catch (failure: Exception) {
                 // The decoder never adopts the entry, so stop reporting it as loading and let the failure surface.
                 pendingLoad.clear(pending)
                 loadingEntry = null
+                // The song that was to fade out plays on as before.
+                if (fades) { cancelFade(); applyRepeat() }
                 throw failure
             }
         }
+    }
+
+    /** Loads the song at [startIndex] into the playing decoder, in place of the one it plays. */
+    private suspend fun replace(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long, play: Boolean) {
+        cancelFade()
+        this.tracks = tracks.toList()
+        selectedEntry = tracks[startIndex].entryId
+        loadingEntry = selectedEntry
+        prepared = null
+        chained = null
+        standby?.pause()
+        tempo = 1.0
+        active.playAt(1.0)
+        applyRepeat()
+        active.loadQueue(decoderQueue(startIndex), if (nativeQueue()) startIndex else 0, positionMs, play)
+    }
+
+    /** Loads the song at [startIndex] into the second decoder; the one that is heard plays on and fades out once the chosen one plays. */
+    private suspend fun fadeTo(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long) {
+        val level = keepLouder()
+        // The skipped song must neither go on to the next one nor start over while it fades.
+        if (chained != null) active.updateQueue(this.tracks.filter { it.entryId == active.status.value.entryId })
+        chained = null
+        active.setRepeat(RepeatMode.OFF)
+        this.tracks = tracks.toList()
+        val chosen = tracks[startIndex]
+        prepare(chosen, positionMs, tempo = 1.0, level = 1.0)
+        handOver(chosen, requireNotNull(standby))
+        loadingEntry = chosen.entryId
+        tempo = 1.0
+        skip = SkipFade(level)
+        fadeElapsedMs = 0.0
+        fadeDurationMs = SkipFade.MAX_MS
+        applyRepeat()
+        applyGains()
+        active.play()
+    }
+
+    /** Leaves one song to fade out, as only two play at once: the quieter one of a running fade or mix stops. Returns the other's level. */
+    private fun keepLouder(): Double {
+        joining()?.let { it.pause(); prepared = null }
+        if (standby?.status?.value?.error != null) prepared = null
+        val tail = outgoing
+        val level = if (tail != null && mix == null) maxOf(activeFade, outgoingFade) else 1.0
+        if (tail != null) {
+            val quieter = if (mix == null && outgoingFade > activeFade) active.also { active = tail } else tail
+            quieter.pause()
+            quieter.setVolume(0.0)
+            standby = quieter
+            outgoing = null
+        }
+        mix = null
+        return level
     }
 
     override fun updateQueue(tracks: List<PlayableTrack>) {
@@ -284,7 +336,9 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
 
     private suspend fun applyQueue(tracks: List<PlayableTrack>) {
         this.tracks = tracks.toList()
-        if (outgoing != null && tracks.none { it.entryId == outgoing?.status?.value?.entryId }) cancelFade()
+        // A skipped song may belong to the queue before this one, and still fades out.
+        val fadesOn = skip != null && tracks.isNotEmpty()
+        if (outgoing != null && !fadesOn && tracks.none { it.entryId == outgoing?.status?.value?.entryId }) cancelFade()
         // The incoming song is no longer next; one that is already heard keeps playing even when its source changes.
         mix?.let { if (outgoing == null && it.next.entryId != nextTrack()?.entryId) cancelFade() }
         // A removed song may never be reported, and waiting for it would stop crossfades until the next load. Clearing it first
@@ -492,11 +546,13 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
             } else if (repeatPlays != null) repeatPlays = current.repeatPlays
         }
         val playing = tracks.getOrNull(currentIndex())
-        if ((activeCrossfadeMs > 0 || mixes) && current.error == null) {
+        // Until the decoder reports the song it loads, an error is that of the song before.
+        val failed = current.error != null && loadingEntry == null
+        if ((activeCrossfadeMs > 0 || mixes) && !failed) {
             val running = mix
             if (running?.joined == true) continueMix(running, elapsed)
             else if (outgoing != null) {
-                if (requestedPlaying.value && current.playing) fadeElapsedMs += elapsed
+                advanceFade(current, elapsed)
                 applyGains()
                 // During a pause's fade-out, ending the crossfade would raise the incoming song to the full volume; it ends after the pause.
                 if (!pausePending && (fadeElapsedMs >= fadeDurationMs || outgoing?.status?.value?.ended == true)) cancelFade()
@@ -511,14 +567,12 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
             nextTrack()?.let(::loadNext)
         }
         pendingLoad.load()?.takeIf { it.track.entryId == active.status.value.entryId }?.let(pendingLoad::clear)
-        val playback = reported(active.status.value)
-        val tail = outgoing?.status?.value?.takeIf { !it.ended }
+        // A song that fades out here played to its end, for the listening history and for songs that resume; a skipped one did not.
+        val tail = outgoing?.status?.value?.takeIf { !it.ended && skip == null }
         val rhythm = if (mixes && pendingLoad.load() == null) tracks.getOrNull(currentIndex())?.let(rhythms::known) else null
-        mutableAudioLevel.value = if (audioLevelEnabled && requestedPlaying.value && playback.playing) {
-            val beat = active.audioLevel.value * activeFade
-            val tailBeat = if (tail == null) 0.0 else (outgoing?.audioLevel?.value ?: 0f) * outgoingFade
-            maxOf(beat, tailBeat).toFloat()
-        } else 0f
+        fun PlaybackEngine.beat(fade: Double) = if (status.value.playing) audioLevel.value * fade else 0.0
+        mutableAudioLevel.value = if (audioLevelEnabled && requestedPlaying.value)
+            maxOf(active.beat(activeFade), outgoing?.beat(outgoingFade) ?: 0.0).toFloat() else 0f
         // Runs again when a request changed the status meanwhile.
         mutableStatus.update {
             val playback = reported(active.status.value)
@@ -528,6 +582,15 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
                 repeatMode = repeat.first, repeatPlays = repeat.second, fadingOut = tail, crossfadeDurationMs = activeCrossfadeMs,
                 bpm = rhythm?.bpm, key = rhythm?.key)
         }
+    }
+
+    private fun advanceFade(current: PlaybackStatus, elapsedMs: Long) {
+        if (!requestedPlaying.value) return
+        val heard = current.playing && loadingEntry == null
+        val skip = skip
+        if (skip?.started ?: heard) fadeElapsedMs += elapsedMs
+        else if (skip?.start(heard, elapsedMs) == true)
+            fadeDurationMs = skip.durationMs(activeCrossfadeMs, outgoing?.status?.value, current.takeIf { heard }, speed)
     }
 
     /** Prepares the next song and starts its mix or crossfade when the current one gets there. */
@@ -724,7 +787,7 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
         } else if (outgoing != null) {
             val progress = (fadeElapsedMs / fadeDurationMs.coerceAtLeast(1.0)).coerceIn(0.0, 1.0)
             activeFade = sin(progress * PI / 2)
-            outgoingFade = cos(progress * PI / 2)
+            outgoingFade = (skip?.level ?: 1.0) * cos(progress * PI / 2)
             active.setFade(activeFade)
             outgoing?.setFade(outgoingFade)
         }
@@ -738,6 +801,7 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
         mix = null
         outgoing?.let { old -> old.pause(); old.setVolume(0.0); standby?.close(); standby = old }
         outgoing = null
+        skip = null
         tempos.keys.retainAll(engines().toSet())
         prepared = null
         fadeElapsedMs = 0.0

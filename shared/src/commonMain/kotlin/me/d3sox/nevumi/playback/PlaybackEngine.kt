@@ -27,6 +27,7 @@ data class PlaybackStatus(
     val playbackId: String? = null,
     val pitch: Double = 1.0,
     val audioEffects: AudioEffects = AudioEffects(),
+    /** The song that played to its end and still fades out under this one; a skipped song that fades out is not reported. */
     val fadingOut: PlaybackStatus? = null,
     val crossfadeDurationMs: Long = 0,
     val audioInfo: AudioInfo? = null,
@@ -70,6 +71,8 @@ interface PlaybackEngine : AutoCloseable {
     fun setPitch(pitch: Double)
     suspend fun setAudioEffects(effects: AudioEffects)
     fun setCrossfadeDuration(milliseconds: Long) { require(milliseconds == 0L) { "This decoder does not support crossfade" } }
+    /** Fades briefly into a song that replaces a playing one through [loadQueue], while crossfade or Automix is on. */
+    fun setCrossfadeOnSkip(enabled: Boolean) {}
     fun setGaplessPlayback(enabled: Boolean) {}
     /** Blends songs whose beats can be matched into each other like a DJ; other songs play as they would without it. */
     fun setAutomix(enabled: Boolean) {}

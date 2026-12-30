@@ -88,6 +88,8 @@ data class MusicSettings(
     val pitch: Double = 1.0,
     val audioEffects: AudioEffects = AudioEffects(),
     val crossfadeDurationMs: Long = 0,
+    /** While crossfade or Automix is on, skipping to or picking another song fades into it briefly. */
+    val crossfadeOnSkip: Boolean = true,
     val gaplessPlayback: Boolean = true,
     /** Blends songs whose beats match into each other; other songs follow the crossfade and gapless settings. */
     val automix: Boolean = false,

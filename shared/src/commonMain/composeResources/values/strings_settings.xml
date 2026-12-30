@@ -119,6 +119,8 @@
     <string name="settings_automix_description">Blend songs on the beat like a DJ, except streams and songs without a steady beat</string>
     <!-- Replaces the description of Automix while the listener changed the speed or the pitch of the music -->
     <string name="settings_automix_speed_description">Blends songs again once playback speed and pitch match, as they do at their normal settings</string>
+    <string name="settings_crossfade_on_skip">Crossfade when skipping</string>
+    <string name="settings_crossfade_on_skip_description">While Crossfade or Automix is on, fade briefly into a song you skip to or pick</string>
     <string name="settings_gapless_playback">Gapless playback</string>
     <string name="settings_gapless_playback_description">Play adjacent tracks without a break when crossfade is off.</string>
     <string name="settings_fade_play_pause">Fade on play and pause</string>
@@ -304,6 +306,7 @@
     <string name="settings_keywords_playback_pitch">semitones</string>
     <string name="settings_keywords_automix">dj mix beat matching beatmatch bpm tempo key harmonic transition blend</string>
     <string name="settings_keywords_crossfade">transition seconds</string>
+    <string name="settings_keywords_crossfade_on_skip">manual next previous change song transition fade blend</string>
     <string name="settings_keywords_fade_play_pause">fade in out smooth soft volume ramp resume stop</string>
     <string name="settings_keywords_skip_silence">silent gaps quiet trim remove hidden track</string>
     <string name="settings_keywords_gapless_playback">gap pause break between tracks seamless live album</string>

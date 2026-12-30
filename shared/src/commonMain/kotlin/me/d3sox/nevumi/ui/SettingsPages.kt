@@ -215,6 +215,8 @@ private fun PlaybackSoundSection(settings: MusicSettings, controller: MusicContr
             format = { crossfadeLabel(it) }) {
             controller.updatePreferences { preferences -> preferences.copy(crossfadeDurationMs = it.roundToInt() * 1_000L) }
         }
+        SettingsToggle(SettingDefs.crossfadeOnSkip, stringResource(Res.string.settings_crossfade_on_skip_description), settings.crossfadeOnSkip,
+            enabled = sound && (settings.crossfadeDurationMs > 0 || settings.automix)) { enabled -> controller.updatePreferences { it.copy(crossfadeOnSkip = enabled) } }
         SettingsToggle(SettingDefs.gapless, stringResource(Res.string.settings_gapless_playback_description), settings.gaplessPlayback) {
             enabled -> controller.updatePreferences { it.copy(gaplessPlayback = enabled) }
         }
