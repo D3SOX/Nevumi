@@ -30,7 +30,7 @@ internal data class MixPlan(val joinMs: Double, val bassSwapMs: Double, val endM
     val startMs: Double get() = anchorMs - incomingAnchorMs / stretch
 
     /** The last moment the incoming song may become audible; it then has to blend in with whatever beat it has. */
-    val latestOpeningMs: Double get() = joinMs + (endMs - joinMs) * 0.3
+    val latestOpeningMs: Double get() = (joinMs + endMs) / 2
 
     /** Where the incoming song becomes the one that plays, halfway through the mix. */
     val handOverMs: Double get() = (joinMs + endMs) / 2

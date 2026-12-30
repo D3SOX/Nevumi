@@ -24,7 +24,7 @@ internal class BeatLock(private val latencyMs: Double, startedAtMs: Double) {
 
     /**
      * Takes a measurement at [nowMs] of how many milliseconds the incoming song is ahead and returns the factor to play it
-     * at. While the song is not [audible], it catches up as fast as it can; later it only bends a little, as a DJ would.
+     * at. While the song is not [audible], it catches up as fast as it can; later it bends too little to sound out of tune.
      */
     fun correct(errorMs: Double, nowMs: Double, audible: Boolean): Double {
         if (nowMs < measureFromMs) return 1.0
@@ -54,7 +54,8 @@ internal class BeatLock(private val latencyMs: Double, startedAtMs: Double) {
 
     private companion object {
         const val SAMPLES = 7
-        const val AUDIBLE_BEND = 0.04
+        /** A twelfth of a semitone. */
+        const val AUDIBLE_BEND = 0.005
         /** Two drums this close sound as one. */
         const val TIGHT_MS = 3.0
         /** Once together, the songs are left alone until they are this far apart, so readings that vary do not move them. */
