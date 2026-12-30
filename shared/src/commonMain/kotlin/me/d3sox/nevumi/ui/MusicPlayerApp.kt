@@ -130,6 +130,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
     val density = LocalDensity.current
     var navigationHeight by remember { mutableStateOf(80.dp) }
     val settingsPage = rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var shownSettingsPage by remember { mutableStateOf<SettingsPage?>(null) }
     var sessionLibraryTab by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var libraryDestination by remember { mutableStateOf<LibraryDestination?>(null) }
@@ -211,11 +212,16 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         }
         // The collector outlives layout changes, so it reads the latest callback, which knows whether the player is docked.
         val currentOpenNotice by rememberUpdatedState<(ActionDestination) -> Unit> { openNotice(it) }
+        // The transfers page lists what a lasting notice is about, so there it only passes by instead of covering the list.
+        val transfersOpen by remember { derivedStateOf {
+            page == AppPage.TRANSFERS || page == AppPage.SETTINGS && shownSettingsPage == SettingsPage.TRANSFERS
+        } }
+        LaunchedEffect(transfersOpen) {
+            if (transfersOpen) messages.currentSnackbarData?.takeIf { it.visuals.duration == SnackbarDuration.Indefinite }?.dismiss()
+        }
         LaunchedEffect(controller) {
             controller.notices.collectLatest { notice ->
                 messages.currentSnackbarData?.dismiss()
-                // The transfers page lists what a lasting notice is about, so there it only passes by instead of covering the list.
-                val transfersOpen = page == AppPage.TRANSFERS || page == AppPage.SETTINGS && settingsPage.value == SettingsPage.TRANSFERS
                 val shown = if (transfersOpen && notice.duration == NoticeDuration.UNTIL_DISMISSED) notice.copy(duration = NoticeDuration.SHORT) else notice
                 if (messages.showSnackbar(ActionSnackbarVisuals(shown)) == SnackbarResult.ActionPerformed) {
                     if (notice.undo != null) notice.undo.invoke()
@@ -254,7 +260,8 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                     AppPage.PAIRED_DEVICES -> controller.pairedDevices?.let { PairingSettings(it, state.tracks, ::closePage, state.artwork) }
                     AppPage.SETTINGS -> AppSettings(state, controller,
                         pageState = settingsPage, onAddMusic = onAddMusic, folderPicker = folders,
-                        showInSongs = { openLibrary(me.d3sox.nevumi.library.LibraryTab.SONGS, null, it) }, lock = settingsLock) { page = AppPage.LIBRARY }
+                        showInSongs = { openLibrary(me.d3sox.nevumi.library.LibraryTab.SONGS, null, it) }, lock = settingsLock,
+                        onPageShown = { shownSettingsPage = it }) { page = AppPage.LIBRARY }
                     AppPage.LIBRARY -> {
                         Column(Modifier.fillMaxSize().then(if (miniPlayer && playerSheet.targetValue != PlayerPanel.MINI) Modifier.clearAndSetSemantics {} else Modifier)) {
                             val refresh = state.serverRefresh

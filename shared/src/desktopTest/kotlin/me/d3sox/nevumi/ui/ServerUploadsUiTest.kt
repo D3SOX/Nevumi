@@ -25,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 @OptIn(ExperimentalTestApi::class)
 class ServerUploadsUiTest {
@@ -120,6 +121,36 @@ class ServerUploadsUiTest {
     }
 
     @Test
+    fun failureNoticesStayUntilDismissedUnlessTransfersIsInView() = withUiLibrary {
+        val fixture = fixture()
+        val controller = fixture.controller
+        val notice = "“Amber” could not be uploaded"
+        runSkikoComposeUiTest(Size(400f, 860f)) {
+            setContent { MusicPlayerApp(controller) }
+            waitForStartup(controller)
+            fun failUpload() {
+                val song = controller.state.value.tracks.single { it.metadata.title == "Amber" }
+                fixture.files.forget(path("Amber"))
+                fixture.files.result(path("Amber")).completeExceptionally(SftpFailure(SftpFailure.Kind.CONNECTION))
+                controller.uploadController.upload(listOf(song))
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(notice).fetchSemanticsNodes().isNotEmpty() }
+                mainClock.advanceTimeBy(20_000)
+                onNodeWithText(notice).assertIsDisplayed()
+            }
+            failUpload()
+            onNodeWithContentDescription("Settings").performClick()
+            onNodeWithText("Transfers").performScrollTo().performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(notice).fetchSemanticsNodes().isEmpty() }
+            onNodeWithText("Could not connect to the SFTP server").assertIsDisplayed()
+            // The search covers the list, so it no longer says what failed.
+            onNodeWithContentDescription("Search settings").performClick()
+            failUpload()
+            onNodeWithContentDescription("Back").performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(notice).fetchSemanticsNodes().isEmpty() }
+        }
+    }
+
+    @Test
     fun waitingUploadsFollowLinkedSongsAndAreQueuedOnlyOnce() = withLibrary {
         val fixture = fixture()
         val controller = fixture.controller
@@ -140,8 +171,10 @@ class ServerUploadsUiTest {
         val queued = controller.state.value
         assertEquals(queued.uploads.distinctBy { it.id }, queued.uploads)
         assertEquals(2, queued.finishedUploads + queued.uploads.size)
+        // Songs stay as they were when the change that links them is undone.
+        assertFailsWith<IllegalStateException> { store.transaction { library.linkTracks(birch.id, amber.id); error("Undo") } }
         library.linkTracks(cedar.id, amber.id)
-        controller.state.first { state -> state.uploads.any { it.waiting && it.trackId == cedar.id } }
+        withTimeout(10_000) { controller.state.first { state -> state.uploads.any { it.waiting && it.trackId == cedar.id } } }
         for (name in listOf("Birch", "Amber")) files.result(path(name)).complete(Unit)
         withTimeout(10_000) { done.join(); controller.state.first { it.uploads.isEmpty() } }
         assertEquals(listOf(path("Amber"), path("Birch"), path("Amber")), files.uploads.toList())

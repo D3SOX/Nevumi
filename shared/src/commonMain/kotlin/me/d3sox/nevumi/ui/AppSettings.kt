@@ -31,16 +31,18 @@ private val SettingsTwoPaneWidth = 1080.dp
 
 /**
  * Settings: an overview of categories and every page reachable from it. [pageState] is the open page, or null for the
- * overview. Wide windows show the overview beside the open page.
+ * overview. Wide windows show the overview beside the open page. [onPageShown] gets the page in view, which is none while
+ * the settings search covers it.
  */
 @Composable
 internal fun AppSettings(state: AppState, controller: MusicController, pageState: MutableState<SettingsPage?>, onAddMusic: (() -> Unit)? = null,
     folderPicker: FolderPicker, showInSongs: (String) -> Unit = {}, lock: SettingsNavigationLock = remember { SettingsNavigationLock() },
-    dismiss: () -> Unit) {
+    onPageShown: (SettingsPage?) -> Unit = {}, dismiss: () -> Unit) {
     var page by pageState
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var highlight by remember { mutableStateOf<SettingDef?>(null) }
+    SideEffect { onPageShown(page.takeUnless { searching }) }
     // A page closes itself through pageBack, such as after connecting, and guards its own Back button while busy.
     val pageBack: () -> Unit = { when { searching -> searching = false; page != null -> page = page?.parent; else -> dismiss() } }
     // Back gestures, Escape and the overview's Back button come from outside the page, so they wait while it is busy.

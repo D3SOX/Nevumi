@@ -138,6 +138,7 @@ private fun SQLiteDriver.withRelaxedDurability(): SQLiteDriver = object : SQLite
 
 /** Marks the coroutines of a writer transaction, whose reads may see changes that are rolled back later. */
 private class WriterTransaction : AbstractCoroutineContextElement(WriterTransaction) {
+    val committed = mutableListOf<() -> Unit>()
     companion object : CoroutineContext.Key<WriterTransaction>
 }
 
@@ -166,8 +167,18 @@ class MusicStore internal constructor(internal val database: MusicDatabase) {
             last = page.lastOrNull()
         } while (last != null)
     }
-    internal suspend fun <T> transaction(block: suspend () -> T): T =
-        database.useWriterConnection { connection -> connection.immediateTransaction { withContext(WriterTransaction()) { block() } } }
+    internal suspend fun <T> transaction(block: suspend () -> T): T {
+        val outer = currentCoroutineContext()[WriterTransaction]
+        val current = WriterTransaction()
+        val result = database.useWriterConnection { connection -> connection.immediateTransaction { withContext(current) { block() } } }
+        // A nested transaction can still be rolled back with the one around it.
+        if (outer != null) outer.committed += current.committed else current.committed.forEach { it() }
+        return result
+    }
+    /** Runs [action] once the changes of the caller's [transaction] are saved, and never if they are rolled back. */
+    internal suspend fun afterCommit(action: () -> Unit) {
+        requireNotNull(currentCoroutineContext()[WriterTransaction]) { "No transaction is open" }.committed += action
+    }
     /** Whether the caller runs inside [transaction]; caches filled there must be verified again after it ends. */
     internal suspend fun inTransaction(): Boolean = currentCoroutineContext()[WriterTransaction] != null
     /** Counts the changes to this kind of record, so a cache can tell whether it is still current. */

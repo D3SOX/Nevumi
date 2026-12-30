@@ -398,7 +398,7 @@ class MusicLibrary(internal val store: MusicStore) {
     val linkedTracks = mutableLinkedTracks.asSharedFlow()
 
     private suspend fun remapReferences(mapping: Map<String, String>) {
-        mutableLinkedTracks.tryEmit(mapping)
+        store.afterCommit { mutableLinkedTracks.tryEmit(mapping) }
         remapQueueTracks(store, mapping)
         remapPlaylistTracks(store, mapping)
         remapListeningHistory(store, mapping)
