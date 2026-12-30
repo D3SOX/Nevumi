@@ -124,10 +124,6 @@ class ActionUndoTest {
             assertEquals(0, requireNotNull(library.findTrack(songs[0].id)).rating)
             undo { player.createPlaylist("Temporary", songs.map { it.id }) }
             assertEquals(listOf("Keep"), collections.all().map { it.name })
-            undo { player.addToPlaylist(playlist.id, songs[1].id) }
-            assertEquals(listOf(songs[0].id), collections.get(playlist.id)?.trackIds)
-            undo { player.addToPlaylist(playlist.id, songs.map { it.id }) }
-            assertEquals(listOf(songs[0].id), collections.get(playlist.id)?.trackIds)
             undo { player.managePlaylistMembership(songs.map { it.id }, mapOf(playlist.id to false)) }
             assertEquals(listOf(songs[0].id), collections.get(playlist.id)?.trackIds)
         } finally { player.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }

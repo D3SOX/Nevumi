@@ -198,7 +198,7 @@ class PlaylistMembershipUiTest {
             library.importTrack(TrackMetadata("Song"), TrackSource("song", SourceKind.LOCAL,
                 Files.createFile(directory.resolve("song.flac")).toString())).also { song ->
                 val alpha = listOf("Alpha", "Beta", "Gamma").map { now++; playlists.create(it, emptyList()) }.first()
-                now++; playlists.append(alpha.id, song.id)
+                now++; playlists.append(alpha.id, listOf(song.id))
             }
         }
         val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), playlists = playlists,

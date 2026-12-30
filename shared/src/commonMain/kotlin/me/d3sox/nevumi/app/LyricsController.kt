@@ -1,6 +1,5 @@
 package me.d3sox.nevumi.app
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +39,6 @@ class LyricsController internal constructor(private val context: ControllerConte
         }
     }
     private var last: Pair<Request, LyricsState>? = null
-    val available: Boolean get() = library != null
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val lyrics: StateFlow<LyricsState> = context.state
@@ -61,9 +59,7 @@ class LyricsController internal constructor(private val context: ControllerConte
             // A station's name or an episode's title would only find another song's lyrics.
             if (track == null || library == null || track.isRadio || track.isPodcastEpisode) { emit(LyricsState.None); return@transformLatest }
             emit(LyricsState.Loading)
-            val found = try { library.lyrics(track, request.online, request.query) }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { null }
+            val found = orNull { library.lyrics(track, request.online, request.query) }
             val result = found?.let(LyricsState::Available) ?: LyricsState.None
             last = request to result
             emit(result)

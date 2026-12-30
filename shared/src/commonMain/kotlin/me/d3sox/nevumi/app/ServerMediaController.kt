@@ -100,9 +100,7 @@ class ServerMediaController internal constructor(private val context: Controller
         }
     }
 
-    private suspend fun client(): NavidromeClient? = try { navidrome?.client() }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { null }
+    private suspend fun client(): NavidromeClient? = orNull { navidrome?.client() }
 
     private suspend fun requireClient(): NavidromeClient = requireNotNull(client()) { "Connect a music server first" }
 
@@ -159,8 +157,6 @@ class ServerMediaController internal constructor(private val context: Controller
         try { block(client) } finally { load(client.serverId) }
     }
 
-    // Internet radio
-
     /** Adds a station on [serverId], the server whose page opened the dialog. */
     fun addStation(serverId: String?, name: String, streamUrl: String, homepageUrl: String) =
         change(serverId) { it.createRadioStation(name, streamUrl, homepageUrl) }
@@ -185,8 +181,6 @@ class ServerMediaController internal constructor(private val context: Controller
     private fun radioTrack(serverId: String, station: RadioStation) = TrackMetadata(station.name,
         station.homepageUrl.ifBlank { station.streamUrl }.substringAfter("://").substringBefore('/').substringBefore('?').substringAfterLast('@')) to
         TrackSource("radio:$serverId:${station.id}", SourceKind.RADIO, station.streamUrl)
-
-    // Podcasts
 
     /** Subscribes on [serverId], the server whose page opened the dialog. */
     fun subscribe(serverId: String?, url: String) = change(serverId) { client ->
@@ -251,7 +245,7 @@ class ServerMediaController internal constructor(private val context: Controller
         var savedAt = 0L
         val clock = kotlin.time.TimeSource.Monotonic.markNow()
         // A failed library lookup must not stop the collector, or no later position would be saved.
-        context.state.map { it.playback }.distinctUntilChanged().collect { current -> try {
+        context.state.map { it.playback }.distinctUntilChanged().collect { current -> orNull {
             val last = previous
             previous = current
             if (last == null || last.trackId == null) return@collect
@@ -273,8 +267,7 @@ class ServerMediaController internal constructor(private val context: Controller
             val faded = changed && current.fadingOut?.entryId == last.entryId
             val finished = status.ended || faded || duration > 0 && status.positionMs >= duration - 15_000
             savePosition(episode, if (finished) null else status.positionMs.takeIf { it >= 5_000 })
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { } }
+        } }
     }
 
     private fun resumeBookmark(status: PlaybackStatus) {
@@ -289,7 +282,8 @@ class ServerMediaController internal constructor(private val context: Controller
     /** Writes only to the server [episode] came from, as another server may use the same stream ID for something else. */
     private suspend fun savePosition(episode: me.d3sox.nevumi.library.TrackSource, positionMs: Long?) {
         val streamId = episode.location
-        try {
+        // A position that could not be saved only means the episode starts earlier next time.
+        orNull {
             val client = client()?.takeIf { episode.id.startsWith("podcast:${it.serverId}:") } ?: return
             if (positionMs == null) client.deleteBookmark(streamId) else client.saveBookmark(streamId, positionMs)
             // The answer can arrive after a switch to another server, whose bookmarks it must not change.
@@ -297,12 +291,8 @@ class ServerMediaController internal constructor(private val context: Controller
                 if (media.serverId != client.serverId) media
                 else media.copy(bookmarks = if (positionMs == null) media.bookmarks - streamId else media.bookmarks + (streamId to positionMs))
             }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        // A position that could not be saved only means the episode starts earlier next time.
-        catch (_: Exception) { }
+        }
     }
-
-    // Shares
 
     /**
      * Creates a link to [ids], songs or a single album or playlist on the server, and hands it to [deliver]; when [deliver] says it
@@ -337,18 +327,12 @@ class ServerMediaController internal constructor(private val context: Controller
 
     /** The server's IDs of [tracks] on the connected server, in order; songs from elsewhere cannot be shared. */
     fun serverSongIds(serverId: String, tracks: List<Track>): List<String> =
-        tracks.mapNotNull { track -> track.sources.firstOrNull { it.kind == SourceKind.SERVER && it.id.startsWith("server:$serverId:") }?.location }
-
-    // Shared helpers
+        tracks.mapNotNull { track -> track.sources.firstNotNullOfOrNull { it.serverSongId(serverId) } }
 
     /** The songs that play [items]; the same station or episode keeps its song, which the library views leave out. */
     private suspend fun libraryTracks(items: List<Pair<TrackMetadata, TrackSource>>): List<String> {
         val ids = items.map { (metadata, source) -> library.importTrack(metadata, source).id }
-        // The queue looks songs up in the app state, which the library's own update reaches only a moment later.
-        context.operations.withLock {
-            val all = library.tracks()
-            context.update { it.copy(tracks = all) }
-        }
+        context.reloadTracks(library)
         return ids
     }
 
@@ -356,12 +340,12 @@ class ServerMediaController internal constructor(private val context: Controller
         if (artwork == null) return
         val missing = trackIds.filter { context.state.value.artwork[it] == null }
         if (missing.isEmpty()) return
-        try {
+        // The episode shows the podcast icon instead.
+        orNull {
             artwork.fetch(missing, client, coverId)
             val paths = artwork.paths(missing)
             context.update { it.copy(artwork = it.artwork + paths) }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { /* The episode shows the podcast icon instead. */ }
+        }
     }
 
     private suspend fun saveChannelCovers(client: NavidromeClient, channels: List<PodcastChannel>) {

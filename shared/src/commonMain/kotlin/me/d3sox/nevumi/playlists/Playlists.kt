@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.delay
 import kotlin.time.Clock
 import me.d3sox.nevumi.library.MusicLibrary
-import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.LibraryQuery
 import me.d3sox.nevumi.library.filterTracks
 import me.d3sox.nevumi.navidrome.ServerProfile
@@ -125,7 +124,7 @@ class Playlists(private val store: MusicStore, private val clock: () -> Long = {
     suspend fun followed(link: YouTubeLink): Playlist? = store.list<Playlist>("playlists").firstOrNull { it.youTube?.browseId == link.browseId }
     /** Takes over what YouTube Music shows now; an unchanged playlist is left as it is, so it does not count as updated. */
     suspend fun updateFollowed(id: String, name: String, description: String, trackIds: List<String>): Playlist = store.transaction {
-        val playlist = requireNotNull(store.read<Playlist>("playlist:$id")) { "Playlist is missing" }
+        val playlist = stored(id)
         requireNotNull(playlist.youTube) { "This playlist does not follow YouTube Music" }
         val updated = playlist.copy(name = name.trim().ifEmpty { playlist.name }, description = description.trim(), trackIds = trackIds)
         if (updated == playlist) return@transaction playlist
@@ -137,12 +136,15 @@ class Playlists(private val store: MusicStore, private val clock: () -> Long = {
         store.put("playlist:${playlist.id}", "playlists", playlist.copy(revision = Uuid.random().toString()))
     }
     suspend fun updateRule(id: String, rule: LibraryQuery) = store.transaction {
-        val playlist = requireNotNull(get(id)) { "Playlist is missing" }
+        val playlist = stored(id)
         require(playlist.rule != null) { "This playlist has no rules" }
         store.put("playlist:$id", "playlists", playlist.copy(rule = rule, trackIds = emptyList(), updatedAt = clock(),
             revision = Uuid.random().toString()))
     }
     suspend fun get(id: String): Playlist? = store.read<Playlist>("playlist:$id")?.let { evaluate(listOf(it)).single() }
+    /** The playlist as it is saved, where a smart playlist lists no songs; only [get] works them out. */
+    private suspend fun stored(id: String) = requireNotNull(store.read<Playlist>("playlist:$id")) { "Playlist is missing" }
+    private suspend fun change(id: String, edit: (Playlist) -> Playlist) = store.transaction { store.put("playlist:$id", "playlists", edit(stored(id))) }
     suspend fun all(): List<Playlist> = evaluate(store.list("playlists"))
     /** Whether any playlist downloads automatically; read from the stored records, without evaluating smart playlists. */
     suspend fun anyAutoDownload(): Boolean = store.list<Playlist>("playlists").any { it.autoDownload }
@@ -158,7 +160,7 @@ class Playlists(private val store: MusicStore, private val clock: () -> Long = {
         } ?: playlist }
     }
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    fun observe(): Flow<List<Playlist>> = store.database.records().observe("playlists").distinctUntilChanged().flatMapLatest { records ->
+    fun observe(): Flow<List<Playlist>> = store.database.records().observe("playlists").flatMapLatest { records ->
         val playlists = records.map { store.json.decodeFromString<Playlist>(it.value) }
         if (playlists.none { it.rule != null }) flowOf(playlists)
         // Rules read play counts and play times only; listened time grows on every checkpoint and would re-filter the library each time.
@@ -171,19 +173,12 @@ class Playlists(private val store: MusicStore, private val clock: () -> Long = {
         }
         }
     }.distinctUntilChanged()
-    suspend fun append(id: String, trackId: String) = append(id, listOf(trackId))
-    suspend fun append(id: String, trackIds: List<String>) = store.transaction {
-        val playlist = requireNotNull(get(id)) { "Playlist is missing" }
-        require(playlist.rule == null) { "Edit this smart playlist's rules to change its songs" }
-        validateServerTracks(playlist, trackIds)
-        store.put("playlist:$id", "playlists", playlist.copy(trackIds = playlist.trackIds + trackIds, updatedAt = clock(),
-            pendingSync = playlist.server != null, revision = Uuid.random().toString()))
-    }
+    suspend fun append(id: String, trackIds: List<String>) = store.transaction { replaceTracks(id, stored(id).trackIds + trackIds) }
     suspend fun updateMembership(trackIds: List<String>, choices: Map<String, Boolean>) = store.transaction {
         val selected = trackIds.distinct()
         require(selected.isNotEmpty()) { "Select at least one song" }
         for ((id, included) in choices) {
-            val playlist = requireNotNull(get(id)) { "Playlist is missing" }
+            val playlist = stored(id)
             require(playlist.rule == null) { "Edit this smart playlist's rules to change its songs" }
             val updated = if (included) playlist.trackIds + selected.filterNot { it in playlist.trackIds }
                 else playlist.trackIds.filterNot { it in selected }
@@ -191,32 +186,18 @@ class Playlists(private val store: MusicStore, private val clock: () -> Long = {
         }
     }
     suspend fun replaceTracks(id: String, trackIds: List<String>) = store.transaction {
-        val playlist = requireNotNull(get(id)) { "Playlist is missing" }
+        val playlist = stored(id)
         require(playlist.rule == null) { "Edit this smart playlist's rules to change its songs" }
         validateServerTracks(playlist, trackIds)
         store.put("playlist:$id", "playlists", playlist.copy(trackIds = trackIds, updatedAt = clock(),
             pendingSync = playlist.server != null, revision = Uuid.random().toString()))
     }
-    suspend fun rename(id: String, name: String) = store.transaction {
-        require(name.isNotBlank()) { "Name the playlist" }
-        val playlist = requireNotNull(get(id)) { "Playlist is missing" }
-        requireMetadataEditable(playlist)
-        requireNotFollowed(playlist)
-        store.put("playlist:$id", "playlists", playlist.copy(name = name.trim(), updatedAt = clock(),
-            pendingSync = playlist.server != null, revision = Uuid.random().toString()))
-    }
-    suspend fun setShuffle(id: String, enabled: Boolean) = store.transaction {
-        val playlist = requireNotNull(get(id)) { "Playlist is missing" }
-        store.put("playlist:$id", "playlists", playlist.copy(shuffle = enabled))
-    }
-    suspend fun setSort(id: String, sort: PlaylistSort, descending: Boolean) = store.transaction {
-        val playlist = requireNotNull(get(id)) { "Playlist is missing" }
-        store.put("playlist:$id", "playlists", playlist.copy(sort = sort, descending = descending))
-    }
+    suspend fun setShuffle(id: String, enabled: Boolean) = change(id) { it.copy(shuffle = enabled) }
+    suspend fun setSort(id: String, sort: PlaylistSort, descending: Boolean) = change(id) { it.copy(sort = sort, descending = descending) }
 
     suspend fun edit(id: String, name: String, description: String) = store.transaction {
         require(name.isNotBlank()) { "Name the playlist" }
-        val playlist = requireNotNull(get(id)) { "Playlist is missing" }
+        val playlist = stored(id)
         requireMetadataEditable(playlist)
         requireNotFollowed(playlist)
         store.put("playlist:$id", "playlists", playlist.copy(name = name.trim(), description = description.trim(), updatedAt = clock(),
@@ -224,7 +205,7 @@ class Playlists(private val store: MusicStore, private val clock: () -> Long = {
     }
 
     suspend fun moveTrack(id: String, from: Int, to: Int) = store.transaction {
-        val playlist = requireNotNull(get(id)) { "Playlist is missing" }
+        val playlist = stored(id)
         require(playlist.rule == null) { "Edit this smart playlist's rules to change its songs" }
         require(from in playlist.trackIds.indices && to in playlist.trackIds.indices) { "Playlist entry is missing" }
         val tracks = playlist.trackIds.toMutableList()
@@ -232,7 +213,7 @@ class Playlists(private val store: MusicStore, private val clock: () -> Long = {
         replaceTracks(id, tracks)
     }
     suspend fun delete(id: String) = store.transaction {
-        val playlist = requireNotNull(get(id)) { "Playlist is missing" }
+        val playlist = stored(id)
         requireMetadataEditable(playlist)
         if (playlist.server != null) store.put("playlist-removal:$id", "playlist-removals", PlaylistRemoval(playlist))
         store.database.records().delete("playlist:$id")
@@ -242,12 +223,9 @@ class Playlists(private val store: MusicStore, private val clock: () -> Long = {
         val playlist = store.read<Playlist>("playlist:$id") ?: return@transaction
         store.put("playlist:$id", "playlists", playlist.copy(playedAt = clock()))
     }
-    suspend fun setAutoDownload(id: String, enabled: Boolean) = store.transaction {
-        val playlist = requireNotNull(get(id)) { "Playlist is missing" }
-        store.put("playlist:$id", "playlists", playlist.copy(autoDownload = enabled))
-    }
+    suspend fun setAutoDownload(id: String, enabled: Boolean) = change(id) { it.copy(autoDownload = enabled) }
     suspend fun resolveConflict(id: String, keepLocal: Boolean) = store.transaction {
-        val playlist = requireNotNull(get(id)) { "Playlist is missing" }
+        val playlist = stored(id)
         requireMetadataEditable(playlist)
         val conflict = requireNotNull(playlist.conflict) { "Playlist has no conflict" }
         val link = requireNotNull(playlist.server)
@@ -269,7 +247,7 @@ class Playlists(private val store: MusicStore, private val clock: () -> Long = {
         requireEditable(playlist)
         val server = playlist.server ?: return
         for (trackId in trackIds - playlist.trackIds.toSet()) require(library.findTrack(trackId)?.sources?.any {
-            it.kind == SourceKind.SERVER && it.id.startsWith("server:${server.serverId}:")
+            it.isOnServer(server.serverId)
         } == true) { "Server playlists can only contain tracks from their server. Use an app playlist for mixed sources." }
     }
     private fun requireEditable(playlist: Playlist) {

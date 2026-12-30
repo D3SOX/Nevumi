@@ -34,7 +34,6 @@ import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.LibraryQuery
 import me.d3sox.nevumi.library.filterTracks
-import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.recentAt
 import me.d3sox.nevumi.library.SearchQuery
 import me.d3sox.nevumi.playlists.Playlist
@@ -236,10 +235,8 @@ internal fun PlaylistsScreen(state: AppState, controller: MusicController, backE
             val catalog = remember(state.tracks) { state.tracks.associateBy { it.id } }
             val ordered = remember(playlist, catalog) { playlist.orderedTracks(catalog) }
             val server = state.server
-            val publishable = playlist.server == null && playlist.rule == null && playlist.youTube == null && server != null && controller.serverPlaylistPublishingAvailable &&
-                playlist.trackIds.all { id -> catalog[id]?.sources?.any {
-                    it.kind == SourceKind.SERVER && it.id.startsWith("server:${server.serverId}:")
-                } == true }
+            val publishable = playlist.server == null && playlist.rule == null && playlist.youTube == null && server != null &&
+                playlist.trackIds.all { id -> catalog[id]?.sources?.any { it.isOnServer(server.serverId) } == true }
             val editable = playlist.rule == null && playlist.server?.readOnly != true && playlist.youTube == null
             // A followed YouTube Music playlist catches up with YouTube Music each time it opens or comes back into view.
             val shownPage = LocalNavigationActive.current
@@ -469,9 +466,7 @@ internal fun PlaylistPicker(controller: MusicController, trackIds: List<String>,
                     val contained = selected.count { it in playlist.trackIds }
                     val initial = when (contained) { 0 -> ToggleableState.Off; selected.size -> ToggleableState.On; else -> ToggleableState.Indeterminate }
                     val checked = choices[playlist.id]?.let { if (it) ToggleableState.On else ToggleableState.Off } ?: initial
-                    val eligible = playlist.server == null || selected.all { id -> catalog[id]?.sources?.any {
-                        it.kind == SourceKind.SERVER && it.id.startsWith("server:${playlist.server.serverId}:")
-                    } == true }
+                    val eligible = playlist.server == null || selected.all { id -> catalog[id]?.sources?.any { it.isOnServer(playlist.server.serverId) } == true }
                     val editable = playlist.rule == null && playlist.server?.readOnly != true && playlist.youTube == null && eligible
                     val membershipDescription = stringResource(Res.string.library_playlist_membership, playlist.name)
                     val artworkDescription = stringResource(Res.string.library_playlist_artwork, playlist.name)

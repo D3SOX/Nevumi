@@ -1,6 +1,7 @@
 package me.d3sox.nevumi.sync
 
 import me.d3sox.nevumi.library.MusicLibrary
+import me.d3sox.nevumi.navidrome.NavidromeChanges
 import me.d3sox.nevumi.library.TrackMetadata
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.LibraryQuery
@@ -22,7 +23,6 @@ import me.d3sox.nevumi.history.Listen
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlin.uuid.Uuid
 import kotlin.math.abs
@@ -56,7 +56,7 @@ data class SyncPlaylist(val id: String, val name: String, val trackKeys: List<St
 @Serializable
 data class SyncSavedQueue(val id: String, val name: String, val trackKeys: List<String>, val repeatMode: RepeatMode,
     val repeatPlays: Int?, val revision: SyncRevision, val deleted: Boolean = false,
-    val unshuffledIndices: List<Int>? = null, val albumShuffled: Boolean = false,
+    val unshuffledIndices: List<Int>? = null,
     val kind: SavedQueueKind = SavedQueueKind.LIVE, val capturedAt: Long = 0,
     val sections: List<QueueSection> = trackKeys.map { QueueSection.CONTEXT },
     val contextName: String = "Library", val origin: QueueOrigin? = null, val lastInsertedIndex: Int? = null)
@@ -114,13 +114,13 @@ internal class SyncTransferTooLarge : IllegalArgumentException("This library is 
 internal class SyncPage(val snapshot: SyncSnapshot, val more: Boolean)
 
 class LibrarySync(private val store: MusicStore, private val library: MusicLibrary,
-    private val serverChanges: me.d3sox.nevumi.navidrome.NavidromeChanges? = null,
+    private val serverChanges: NavidromeChanges = NavidromeChanges(store, library) { null },
     private val audioContentId: (String) -> AudioContentId? = FileAudioAccess::contentId) {
     private val work = Mutex()
-    val unmatchedSongs = store.database.records().observe("sync-unmatched").distinctUntilChanged().map { records ->
+    val unmatchedSongs = store.database.records().observe("sync-unmatched").map { records ->
         records.map { store.json.decodeFromString<SyncUnmatched>(it.value) }
     }
-    val folderRequests = store.database.records().observe("sync-pending-folders").distinctUntilChanged().map { records ->
+    val folderRequests = store.database.records().observe("sync-pending-folders").map { records ->
         records.map { store.json.decodeFromString<SyncFolderRequest>(it.value) }
     }
     suspend fun pendingFolders(): List<SyncFolderRequest> = store.list("sync-pending-folders")
@@ -256,7 +256,7 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
         val entries = playback.queue.entries.mapIndexedNotNull { index, entry ->
             val localId = mappings[entry.trackId]?.localTrackId
             require(localId != null || (entry.id != playback.queue.currentEntryId &&
-                (index < playback.queue.currentIndex || entry.section != me.d3sox.nevumi.queue.QueueSection.MANUAL))) {
+                (index < playback.queue.currentIndex || entry.section != QueueSection.MANUAL))) {
                 "The current song or a manually queued song is missing on this device. Sync and match your libraries first."
             }
             localId?.let { entry.copy(trackId = it) }
@@ -275,17 +275,18 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
         val tracks = library.tracks()
         val device = deviceId()
         var counter = store.read<Long>("sync:clock") ?: 0
+        fun nextRevision(): SyncRevision {
+            check(counter < Long.MAX_VALUE) { "Sync revision limit reached" }
+            return SyncRevision(++counter, device)
+        }
         val recorded = store.list<SyncFavorite>("sync-favorites").associateBy { it.trackKey }
         val favorites = tracks.map { track ->
             val previous = recorded[track.id]
             when {
                 previous?.favorite == track.favorite -> previous
                 previous == null && !track.favorite -> SyncFavorite(track.id, false, SyncRevision(0, device))
-                else -> {
-                    check(counter < Long.MAX_VALUE) { "Sync revision limit reached" }
-                    SyncFavorite(track.id, track.favorite, SyncRevision(++counter, device)).also {
-                        store.put("sync:favorite:${track.id}", "sync-favorites", it)
-                    }
+                else -> SyncFavorite(track.id, track.favorite, nextRevision()).also {
+                    store.put("sync:favorite:${track.id}", "sync-favorites", it)
                 }
             }
         }
@@ -295,11 +296,8 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
             when {
                 previous?.rating == track.rating -> previous
                 previous == null && track.rating == 0 -> SyncRating(track.id, 0, SyncRevision(0, device))
-                else -> {
-                    check(counter < Long.MAX_VALUE) { "Sync revision limit reached" }
-                    SyncRating(track.id, track.rating, SyncRevision(++counter, device)).also {
-                        store.put("sync:rating:${track.id}", "sync-ratings", it)
-                    }
+                else -> SyncRating(track.id, track.rating, nextRevision()).also {
+                    store.put("sync:rating:${track.id}", "sync-ratings", it)
                 }
             }
         }
@@ -316,19 +314,14 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
                 playlist.rule?.copy(folder = null), SyncRevision(0, device), folderToken, seen = previous?.seen.orEmpty(),
                 description = playlist.description, shuffle = playlist.shuffle, sort = playlist.sort, descending = playlist.descending)
             if (previous != null && previous.copy(revision = payload.revision) == payload) previous
-            else {
-                check(counter < Long.MAX_VALUE) { "Sync revision limit reached" }
-                payload.copy(revision = SyncRevision(++counter, device), seen = previous?.let { observed(it.seen, it.revision) }.orEmpty()).also {
-                    store.put("sync:playlist:${playlist.id}", "sync-playlists", it)
-                }
+            else payload.copy(revision = nextRevision(), seen = previous?.let { observed(it.seen, it.revision) }.orEmpty()).also {
+                store.put("sync:playlist:${playlist.id}", "sync-playlists", it)
             }
         } + recordedPlaylists.values.filter { previous -> currentPlaylists.none { it.id == previous.id } }.map { previous ->
-            if (previous.deleted) previous else {
-                check(counter < Long.MAX_VALUE) { "Sync revision limit reached" }
-                previous.copy(name = "", trackKeys = emptyList(), rule = null, folderToken = null, deleted = true,
-                    revision = SyncRevision(++counter, device), seen = observed(previous.seen, previous.revision)).also {
-                    store.put("sync:playlist:${it.id}", "sync-playlists", it)
-                }
+            if (previous.deleted) previous
+            else previous.copy(name = "", trackKeys = emptyList(), rule = null, folderToken = null, deleted = true,
+                revision = nextRevision(), seen = observed(previous.seen, previous.revision)).also {
+                store.put("sync:playlist:${it.id}", "sync-playlists", it)
             }
         }
         val recordedQueues = store.list<SyncSavedQueue>("sync-saved-queues").associateBy { it.id }
@@ -337,26 +330,21 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
             val indices = queue.snapshot.entries.withIndex().associate { it.value.id to it.index }
             val payload = SyncSavedQueue(queue.id, queue.name, queue.snapshot.entries.map { it.trackId },
                 queue.snapshot.repeatMode, queue.snapshot.repeatPlays, SyncRevision(0, device),
-                unshuffledIndices = queue.snapshot.unshuffledEntryIds?.mapNotNull { indices[it] }, albumShuffled = queue.snapshot.albumShuffled,
+                unshuffledIndices = queue.snapshot.unshuffledEntryIds?.mapNotNull { indices[it] },
                 kind = queue.kind, capturedAt = queue.capturedAt, sections = queue.snapshot.entries.map { it.section },
                 contextName = if (queue.snapshot.origin?.tab == LibraryTab.FOLDERS) "Library" else queue.snapshot.contextName,
                 origin = queue.snapshot.origin?.takeIf { it.tab != LibraryTab.FOLDERS }, lastInsertedIndex = indices[queue.snapshot.lastInsertedEntryId])
             val previous = recordedQueues[queue.id]
             if (previous != null && previous.copy(revision = payload.revision) == payload) previous
-            else {
-                check(counter < Long.MAX_VALUE) { "Sync revision limit reached" }
-                payload.copy(revision = SyncRevision(++counter, device)).also {
-                    store.put("sync:saved-queue:${queue.id}", "sync-saved-queues", it)
-                }
+            else payload.copy(revision = nextRevision()).also {
+                store.put("sync:saved-queue:${queue.id}", "sync-saved-queues", it)
             }
         } + recordedQueues.values.filter { previous -> currentQueues.none { it.id == previous.id } }.map { previous ->
-            if (previous.deleted) previous else {
-                check(counter < Long.MAX_VALUE) { "Sync revision limit reached" }
-                previous.copy(name = "", trackKeys = emptyList(), repeatMode = RepeatMode.OFF, repeatPlays = null, deleted = true,
-                    unshuffledIndices = null, albumShuffled = false, sections = emptyList(), contextName = "Library", origin = null, lastInsertedIndex = null,
-                    revision = SyncRevision(++counter, device)).also {
-                    store.put("sync:saved-queue:${it.id}", "sync-saved-queues", it)
-                }
+            if (previous.deleted) previous
+            else previous.copy(name = "", trackKeys = emptyList(), repeatMode = RepeatMode.OFF, repeatPlays = null, deleted = true,
+                unshuffledIndices = null, sections = emptyList(), contextName = "Library", origin = null, lastInsertedIndex = null,
+                revision = nextRevision()).also {
+                store.put("sync:saved-queue:${it.id}", "sync-saved-queues", it)
             }
         }
         store.put("sync:clock", "sync-settings", counter)
@@ -472,10 +460,7 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
             for (favorite in snapshot.favorites) matched[favorite.trackKey]?.let { localId ->
                 val previous = favorites[localId]
                 if (previous != null && favorite.revision > previous.revision) {
-                    if (previous.favorite != favorite.favorite) {
-                        if (serverChanges != null) serverChanges.setFavorite(localId, favorite.favorite)
-                        else library.setFavorite(localId, favorite.favorite)
-                    }
+                    if (previous.favorite != favorite.favorite) serverChanges.setFavorite(localId, favorite.favorite)
                     val applied = favorite.copy(trackKey = localId)
                     store.put("sync:favorite:$localId", "sync-favorites", applied)
                     favorites[localId] = applied
@@ -484,10 +469,7 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
             for (rating in snapshot.ratings) matched[rating.trackKey]?.let { localId ->
                 val previous = ratings[localId]
                 if (previous != null && rating.revision > previous.revision) {
-                    if (previous.rating != rating.rating) {
-                        if (serverChanges != null) serverChanges.setRating(localId, rating.rating)
-                        else library.setRating(localId, rating.rating)
-                    }
+                    if (previous.rating != rating.rating) serverChanges.setRating(localId, rating.rating)
                     val applied = rating.copy(trackKey = localId)
                     store.put("sync:rating:$localId", "sync-ratings", applied)
                     ratings[localId] = applied
@@ -573,7 +555,7 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
                 require(queue.repeatPlays == null || queue.repeatMode == RepeatMode.ONE && queue.repeatPlays > 0) {
                     "Invalid queue repeat count"
                 }
-                require((!queue.albumShuffled || queue.unshuffledIndices != null) && queue.unshuffledIndices?.let { indices ->
+                require(queue.unshuffledIndices?.let { indices ->
                     indices.size == queue.trackKeys.size && indices.toSet() == queue.trackKeys.indices.toSet()
                 } != false) { "Invalid saved queue shuffle order" }
                 val existing = store.read<SavedQueue>("saved-queue:${queue.id}")?.snapshot
@@ -586,7 +568,7 @@ class LibrarySync(private val store: MusicStore, private val library: MusicLibra
                 val localQueue = SavedQueue(queue.id, queue.name, QueueSnapshot(entries, currentEntryId = retainedCurrent ?: entries.firstOrNull()?.id,
                     positionMs = if (retainedCurrent != null) existing.positionMs else 0,
                     repeatMode = queue.repeatMode, repeatPlays = queue.repeatPlays,
-                    unshuffledEntryIds = queue.unshuffledIndices?.map { entries[it].id }, albumShuffled = queue.albumShuffled,
+                    unshuffledEntryIds = queue.unshuffledIndices?.map { entries[it].id },
                     contextName = queue.contextName, origin = queue.origin?.takeIf { it.tab != LibraryTab.FOLDERS },
                     lastInsertedEntryId = queue.lastInsertedIndex?.let { entries[it].id }), kind = queue.kind, capturedAt = queue.capturedAt)
                 store.put("saved-queue:${queue.id}", "saved-queues", localQueue)

@@ -10,7 +10,6 @@ import org.jetbrains.compose.resources.getString
 
 /** Adds the plays of Spotify's data exports to the listening history, through the file picker. */
 class SpotifyController internal constructor(private val context: ControllerContext, private val history: SpotifyHistory?) {
-    val available: Boolean get() = history != null
 
     init {
         history?.let { context.scope.launch { it.observe().collect { plays -> context.update { it.copy(spotifyPlays = plays) } } } }

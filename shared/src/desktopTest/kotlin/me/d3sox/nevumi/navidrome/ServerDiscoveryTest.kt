@@ -53,7 +53,6 @@ class ServerDiscoveryTest {
             assertEquals("A band from Somewhere.", info.biography)
             assertEquals("mbid-1", info.musicBrainzId)
             assertEquals("https://www.last.fm/music/Artist", info.lastFmUrl)
-            assertEquals(listOf("https://img/l.jpg"), info.imageUrls)
             assertEquals(listOf(ServerArtistRef("ar-2", "Library Friend"), ServerArtistRef(null, "Stranger")), info.similarArtists)
             assertEquals(listOf("s2", "s3"), client.similarSongs("s1", 10)?.map { it.id })
             assertEquals(listOf("s4"), client.similarSongsByArtist("ar-1", 10)?.map { it.id })

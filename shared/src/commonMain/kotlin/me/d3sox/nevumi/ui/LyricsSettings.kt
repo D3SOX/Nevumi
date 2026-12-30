@@ -10,7 +10,6 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun LyricsSettings(settings: MusicSettings, controller: MusicController) {
-    if (!controller.lyricsController.available) return
     SettingsToggle(SettingDefs.lyricsOnline, stringResource(Res.string.lyrics_setting_online_description),
         settings.fetchLyricsOnline) { enabled -> controller.updatePreferences { it.copy(fetchLyricsOnline = enabled) } }
     SettingsToggle(SettingDefs.lyricsNetEase, stringResource(Res.string.lyrics_setting_netease_description), settings.fetchLyricsFromNetEase,

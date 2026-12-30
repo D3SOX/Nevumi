@@ -64,20 +64,6 @@ class AudioDownloads(
     private val directory: String,
     private val availableSpace: (String) -> Long = ::downloadUsableSpace,
 ) {
-    suspend fun markUsed(trackId: String) = store.transaction {
-        val record = state(trackId)
-        if (record?.status == DownloadStatus.COMPLETE)
-            store.put("download:$trackId", "downloads", record.copy(lastUsedAt = Clock.System.now().toEpochMilliseconds()))
-    }
-    suspend fun pin(trackId: String, owner: String) = store.transaction {
-        val pins = store.read<TrackPins>("pins:$trackId") ?: TrackPins(trackId)
-        if (owner !in pins.owners) store.put("pins:$trackId", "pins", pins.copy(owners = pins.owners + owner))
-    }
-    suspend fun unpinOwner(owner: String) = store.transaction {
-        store.list<TrackPins>("pins").filter { owner in it.owners }.forEach {
-            store.put("pins:${it.trackId}", "pins", it.copy(owners = it.owners - owner))
-        }
-    }
     internal suspend fun replacePlaylistPins(playlists: List<Playlist>, excluded: Set<String> = emptySet()) = store.transaction {
         val existing = store.list<TrackPins>("pins").associateBy { it.trackId }
         val desired = mutableMapOf<String, Set<String>>()

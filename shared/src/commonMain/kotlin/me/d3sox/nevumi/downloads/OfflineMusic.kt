@@ -10,12 +10,12 @@ import me.d3sox.nevumi.navidrome.NavidromeClient
 import me.d3sox.nevumi.playlists.Playlist
 import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.storage.MusicStore
+import me.d3sox.nevumi.storage.decodedRecords
 import me.d3sox.nevumi.storage.RecordRevision
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.StateFlow
@@ -60,6 +60,8 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
     private val transfers = Mutex()
     private val runs = Mutex()
     private val refreshing = Mutex()
+    // A running download saves its progress twice a second, so only the changed records are decoded again.
+    private val records = decodedRecords<DownloadRecord>(store.json)
     @Volatile private var processing: Deferred<Unit>? = null
     @Volatile private var changingLibrary = false
     // What the last pass that left nothing to download read; while it stays the same, another pass would only repeat it.
@@ -75,7 +77,7 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
     init {
         scope.launch {
             var allowed: Boolean? = null
-            merge(network.map { }, store.database.records().observeRevision("settings").distinctUntilChanged().map { }).collect {
+            merge(network.map { }, store.database.records().observeRevision("settings").map { }).collect {
                 val before = allowed
                 val now = !preferences.load().downloadsPaused && networkPermitted()
                 allowed = now
@@ -86,13 +88,13 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
             }
         }
         scope.launch {
-            store.database.records().observeRevision("servers").distinctUntilChanged().collect { wake.trySend(Unit) }
+            store.database.records().observeRevision("servers").collect { wake.trySend(Unit) }
         }
         scope.launch {
             playlists.observe().collect { wake.trySend(Unit) }
         }
         scope.launch {
-            store.database.records().observeRevision("downloads").distinctUntilChanged().collect { refresh() }
+            store.database.records().observeRevision("downloads").collect { refresh() }
         }
         scope.launch {
             refresh()
@@ -306,7 +308,7 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
         // which the playlist downloads below reuse instead of downloading it again.
         var fetched: Map<String, ServerSong>? = null
         suspend fun catalogue() = fetched ?: connection.songs().associateBy { it.id }.also { fetched = it }
-        val serverSongs = library.tracks().count { track -> track.sources.any { it.kind == SourceKind.SERVER && it.id.startsWith("server:${connection.serverId}:") } }
+        val serverSongs = library.tracks().count { track -> track.sources.any { it.isOnServer(connection.serverId) } }
         val catalogue = if (PlaylistDownloads.catalogueCheaper(requests.size, serverSongs)) catalogue() else null
         val releases = mutableMapOf<String, String>()
         var completed = replaced
@@ -314,9 +316,7 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
             currentCoroutineContext().ensureActive()
             val track = library.findTrack(request.trackId) ?: continue
             if (downloads.waitingForSpace(downloads.state(track.id))) continue
-            val source = track.sources.firstOrNull {
-                it.kind == SourceKind.SERVER && it.id.startsWith("server:${connection.serverId}:")
-            } ?: continue
+            val source = track.sources.firstOrNull { it.isOnServer(connection.serverId) } ?: continue
             // A song the server lacks shows as failed and waits for a retry or a library change, such as the next server refresh.
             val song = (if (catalogue != null) catalogue[source.location]
                 else try { connection.song(source.location, releases) }
@@ -401,15 +401,9 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
     private suspend fun inUseTracks(): Set<String> =
         setOfNotNull(activeTrack.value, PlaybackQueue(store).snapshot().currentTrackId)
 
-    /** Lets tests evict down to [bytes] without changing the saved cache size. */
-    internal suspend fun enforceCacheBudget(bytes: Long) {
-        transfers.withLock { AudioDownloads(store, library, null, directory).enforceCacheBudget(bytes, inUseTracks()) }
-        refresh()
-    }
-
     // Refreshes run concurrently, so read and publish under one lock. Otherwise an older read can replace newer state.
     private suspend fun refresh() = refreshing.withLock {
-        mutableState.value = store.list<DownloadRecord>("downloads").associateBy { it.trackId }
+        mutableState.value = records.read(store, "downloads").associateBy { it.trackId }
         mutableExcluded.value = store.list<OfflineRequest>("offline-exclusions").map { it.trackId }.toSet()
     }
     override fun close() { processing?.cancel(); supervisor.cancel() }

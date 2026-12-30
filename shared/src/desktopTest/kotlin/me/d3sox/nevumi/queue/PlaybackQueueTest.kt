@@ -128,21 +128,6 @@ class PlaybackQueueTest {
     }
 
     @Test
-    fun albumShuffleFinishesTheCurrentAlbumAndKeepsOtherAlbumsTogetherInTrackOrder() = runBlocking {
-        withQueue { queue ->
-            queue.replace(listOf("a1", "b2", "c2", "a2", "b1", "c1"))
-            val original = queue.snapshot()
-            queue.shuffleAlbums(listOf(listOf("a1", "a2"), listOf("b1", "b2"), listOf("c1", "c2")), Random(71))
-            val tracks = queue.snapshot().entries.map { it.trackId }
-            assertEquals(listOf("a1", "a2"), tracks.take(2))
-            assertEquals(setOf(listOf("b1", "b2"), listOf("c1", "c2")), tracks.drop(2).chunked(2).toSet())
-            assertEquals(original.currentEntryId, queue.snapshot().currentEntryId)
-            queue.shuffle(false)
-            assertEquals(original, queue.snapshot())
-        }
-    }
-
-    @Test
     fun turningShuffleOffKeepsRequestedTracksAtTheirInsertionPoints() = runBlocking {
         withQueue { queue ->
             queue.replace(listOf("playing", "a", "b", "c", "d", "e"))
@@ -320,7 +305,6 @@ class PlaybackQueueTest {
             assertEquals("selected-song" to 0L, selected.currentTrackId to selected.positionMs)
         }
     }
-
 
     @Test
     fun playAfterFollowsTheLastManualInsertionAfterMovingSongsBetweenSections() = runBlocking {

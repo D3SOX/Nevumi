@@ -9,7 +9,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.d3sox.nevumi.artwork.ArtworkLibrary
-import me.d3sox.nevumi.library.LocalFolderRules
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.TrackMetadata
@@ -28,8 +27,6 @@ class SoundCloudController internal constructor(private val context: ControllerC
     private val library: MusicLibrary, private val libraryController: LibraryController, private val queueController: QueueController,
     private val artwork: ArtworkLibrary?,
     private val soundCloud: SoundCloudDownloads?) {
-    val soundCloudAvailable: Boolean get() = soundCloud != null
-    val soundCloudDeviceDownloads: Boolean get() = soundCloud?.deviceDownloads == true
     private val mutableFeed = MutableStateFlow(SoundCloudFeed())
     val feed = mutableFeed.asStateFlow()
     private val feedLoads = Mutex()
@@ -250,13 +247,7 @@ class SoundCloudController internal constructor(private val context: ControllerC
     /** Adds the folder a finished download was saved to, so the song joins the library. */
     fun addSoundCloudFolder(id: String) = context.action(serialized = false) {
         val folder = requireNotNull(context.state.value.soundCloudJobs.firstOrNull { it.id == id }?.excludedFolder) { "The download is no longer listed" }
-        val rules = LocalFolderRules(context.state.value.preferences.includeFolders, context.state.value.preferences.excludeFolders)
-        // Lifting an excluded parent would add everything else in it too, so leave that choice to Local music settings.
-        rules.excludedParent(folder)?.let { parent ->
-            error("Your excluded folder $parent also hides $folder. Remove that exclusion in Settings › Local music to add your downloads.")
-        }
-        val allowed = rules.allowing(folder)
-        libraryController.updateLocalFolders(allowed.included, allowed.excluded).join()
+        libraryController.allowFolder(folder)
         service().importSaved(id)
     }
 

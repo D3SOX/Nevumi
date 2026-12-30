@@ -109,7 +109,7 @@ internal fun SoundCloudSearchResults(query: String, state: AppState, controller:
         val server = profile?.libraryDestination == true && state.server != null
         when {
             profile?.destination == SoundCloudDestination.SERVER && server -> controller.downloadFromSoundCloud(track, ScGateDestination.LIBRARY)
-            profile?.destination == SoundCloudDestination.DEVICE && controller.soundCloudDeviceDownloads ->
+            profile?.destination == SoundCloudDestination.DEVICE ->
                 controller.downloadFromSoundCloud(track, ScGateDestination.CLIENT)
             else -> picked = track
         }
@@ -244,7 +244,7 @@ internal fun SoundCloudDownloadSheet(track: SoundCloudTrack, state: AppState, co
             ListItem(headlineContent = { Text(stringResource(Res.string.sources_save_to_server_keep_offline)) }, supportingContent = { Text(stringResource(Res.string.sources_save_to_server_keep_offline_description)) },
                 leadingContent = { Icon(AppIcon.AVAILABLE_OFFLINE.vector, null) }, modifier = Modifier.clickable { download(ScGateDestination.LIBRARY, keepOffline = true) })
         }
-        if (controller.soundCloudDeviceDownloads) ListItem(headlineContent = { Text(stringResource(Res.string.sources_save_to_this_device)) },
+        ListItem(headlineContent = { Text(stringResource(Res.string.sources_save_to_this_device)) },
             supportingContent = { Text(stringResource(Res.string.sources_save_to_device_description)) },
             leadingContent = { Icon(AppIcon.DEVICE.vector, null) }, modifier = Modifier.clickable { download(ScGateDestination.CLIENT) })
         ListItem(headlineContent = { Text(stringResource(Res.string.sources_open_on_soundcloud)) }, leadingContent = { Icon(AppIcon.OPEN_EXTERNAL.vector, null) },

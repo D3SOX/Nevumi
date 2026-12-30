@@ -634,7 +634,7 @@ class QueuePlaybackTest {
             withTimeout(3_000) { player.state.first { it.playback.trackId == local.id && it.playback.playing } }
             player.togglePlayback().join()
             withTimeout(3_000) { player.state.first { !it.playback.playing } }
-            cache.enforceCacheBudget(0)
+            cache.emptyCache(store)
             withTimeout(3_000) { player.state.first { remote.id !in it.downloads } }
             assertEquals(local.id, player.state.value.playback.trackId)
             player.togglePlayback().join()
@@ -672,7 +672,7 @@ class QueuePlaybackTest {
             withTimeout(3_000) { player.state.first { it.playback.playing && it.playback.trackId == local.id } }
             val downloaded = withTimeout(5_000) { cache.state.first { it[remote.id]?.status == DownloadStatus.COMPLETE } }.getValue(remote.id)
             assertEquals(song.sizeBytes, Files.size(Path.of(downloaded.path!!)))
-            cache.enforceCacheBudget(0)
+            cache.emptyCache(store)
             assertEquals(false, library.findTrack(remote.id)!!.sources.any { it.kind == SourceKind.DOWNLOAD })
         } finally { controller?.closeAndJoin(); offline?.closeAndJoin(); connection.disconnect(); http.close(); store.close(); directory.toFile().deleteRecursively() }
     }

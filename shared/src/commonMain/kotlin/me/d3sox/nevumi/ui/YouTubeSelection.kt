@@ -78,20 +78,19 @@ internal fun YouTubeSelectionHeader(selection: YouTubeSelection, state: AppState
             DropdownMenu(actions, { actions = false }) {
                 AppMenuItem(text = { Text(stringResource(Res.string.play_after)) }, leadingIcon = { Icon(AppIcon.PLAY_AFTER.vector, null) },
                     onClick = { actions = false; enqueue(QueueAction.PLAY_AFTER) })
-                YouTubeSaveMenuItems(state, controller) { destination -> actions = false; download(destination) }
+                YouTubeSaveMenuItems(state) { destination -> actions = false; download(destination) }
             }
         }
     }
 }
 
-/** The menu items that save YouTube songs to this device, or to it and the music server, when this device can. */
+/** The menu items that save YouTube songs to this device, or to it and the music server. */
 @Composable
-internal fun YouTubeSaveMenuItems(state: AppState, controller: MusicController, save: (YouTubeDestination) -> Unit) {
-    if (!controller.youTubeDeviceDownloads) return
+internal fun YouTubeSaveMenuItems(state: AppState, save: (YouTubeDestination) -> Unit) {
     AppMenuItem({ Text(stringResource(Res.string.sources_save_to_this_device)) }, { save(YouTubeDestination.DEVICE) },
         leadingIcon = { Icon(AppIcon.DEVICE.vector, null) })
     val sftp = state.sftp
-    if (controller.youTubeServerUploads && sftp != null) AppMenuItem({
+    if (sftp != null) AppMenuItem({
         Column {
             Text(stringResource(Res.string.sources_youtube_save_to_server))
             Text(sftp.libraryName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -24,7 +24,7 @@ fun playlistDownloadProgress(playlists: List<Playlist>, tracks: List<Track>,
                 // An indexed local file can be gone; synchronization then downloads a replacement.
                 record?.status == DownloadStatus.DOWNLOADING -> remaining += id
                 record?.status == DownloadStatus.COMPLETE || track.sources.any { it.kind == SourceKind.LOCAL && it.available } -> downloaded++
-                id !in excluded && track.sources.any { it.kind == SourceKind.SERVER && it.available && it.id.startsWith("server:$serverId:") } ->
+                id !in excluded && track.sources.any { it.isOnServer(serverId) && it.available } ->
                     remaining += id
             }
         }

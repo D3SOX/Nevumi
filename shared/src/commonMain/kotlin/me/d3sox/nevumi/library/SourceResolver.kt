@@ -39,7 +39,10 @@ data class TrackSource(
     val indexFormat: Int = 0,
     /** When the cover image in a local file's folder last changed as the file was read, or 0 without one, so a new cover is read. */
     val folderCoverModifiedAt: Long = 0,
-)
+) {
+    /** Whether this is the copy on the music server [serverId]. */
+    fun isOnServer(serverId: String?): Boolean = kind == SourceKind.SERVER && id.startsWith("server:$serverId:")
+}
 
 /**
  * Raise this when local scans read more from a file, so the next scan reads every file again. 1 added folder covers and artist
@@ -61,9 +64,6 @@ val Track.isPodcastEpisode: Boolean get() = sources.any { it.kind == SourceKind.
 
 /** The YouTube video the song streams from, if it was ever played from YouTube. */
 val Track.youTubeVideoId: String? get() = sources.firstOrNull { it.kind == SourceKind.YOUTUBE }?.location
-
-/** The SoundCloud page of the track the song streams from, if it was ever played from SoundCloud. */
-val Track.soundCloudUrl: String? get() = sources.firstOrNull { it.kind == SourceKind.SOUNDCLOUD }?.location
 
 object SourceResolver {
     fun resolve(

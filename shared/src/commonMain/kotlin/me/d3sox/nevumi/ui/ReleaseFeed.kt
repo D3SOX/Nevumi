@@ -124,7 +124,7 @@ private fun ArtistRelease.details(): String = "${type.label()} · ${formatReleas
 @Composable
 internal fun ArtistFollowButton(artist: String, state: AppState, controller: MusicController) {
     val releases = controller.releasesController
-    if (!releases.available || artist.isBlank()) return
+    if (artist.isBlank()) return
     val followed = state.followedArtists.firstOrNull { it.libraryName.equals(artist, ignoreCase = true) }
     var matching by remember(artist) { mutableStateOf(false) }
     if (followed != null) {

@@ -205,7 +205,7 @@ class ScrobblingTest {
             recordQualifiedListen(store, library, "two")
             scrobbling.enqueueEligible()
             assertEquals(1, scrobbling.submissions().count { it.state == ScrobbleState.PENDING })
-            scrobbling.discardPending()
+            scrobbling.clearHistory(ListeningHistory(store, library))
             assertTrue(scrobbling.submissions().all { it.state == ScrobbleState.DISCARDED && it.listen == null && it.songId == null })
             scrobbling.enqueueEligible(); scrobbling.runPending()
             assertEquals(0, requests)

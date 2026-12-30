@@ -215,8 +215,7 @@ internal val LocalYouTubePage = compositionLocalOf<YouTubeCollection?> { null }
 private class YouTubeTrackActions(val track: YouTubeTrack, val controller: MusicController, val state: AppState, val libraryArtist: String?,
     val navigate: (LibraryTab, String?) -> Unit, val select: (() -> Unit)?, val page: YouTubeCollection?) {
     fun available(action: TrackAction) = when (action) {
-        TrackAction.PLAY_NEXT, TrackAction.PLAY_AFTER, TrackAction.APPEND -> true
-        TrackAction.DOWNLOAD -> controller.youTubeDeviceDownloads
+        TrackAction.PLAY_NEXT, TrackAction.PLAY_AFTER, TrackAction.APPEND, TrackAction.DOWNLOAD -> true
         TrackAction.GO_ARTIST -> libraryArtist != null
         TrackAction.SELECT -> select != null
         else -> false
@@ -375,11 +374,11 @@ internal fun YouTubeSongMenu(track: YouTubeTrack, state: AppState, controller: M
             AppIcon.ALBUM) { openPage(track.videoId, YouTubeCollectionKind.ALBUM) }
         songRadioOption(YOUTUBE_SOURCE + track.videoId, dismiss)
         if (actions.available(TrackAction.SELECT)) option(TrackAction.SELECT.displayLabel(), TrackAction.SELECT.icon()) { actions.perform(TrackAction.SELECT) }
-        if (controller.youTubeDeviceDownloads) option(stringResource(Res.string.sources_save_to_this_device), AppIcon.DEVICE) {
+        option(stringResource(Res.string.sources_save_to_this_device), AppIcon.DEVICE) {
             controller.downloadFromYouTube(track, YouTubeDestination.DEVICE, reviewTags)
         }
         val sftp = state.sftp
-        if (controller.youTubeDeviceDownloads && controller.youTubeServerUploads && sftp != null)
+        if (sftp != null)
             option(stringResource(Res.string.sources_youtube_save_to_server), AppIcon.SERVER, sftp.libraryName) {
                 controller.downloadFromYouTube(track, YouTubeDestination.SERVER, reviewTags)
             }

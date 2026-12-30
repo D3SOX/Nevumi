@@ -33,13 +33,11 @@ class PlaylistDownloads(private val playlists: Playlists, private val library: M
                 val track = tracks[trackId] ?: continue
                 if (track.sources.any { it.kind != SourceKind.SERVER && it.available && accessible(it) }) continue
                 if (downloads.waitingForSpace(downloads.state(trackId))) continue
-                val remote = track.sources.firstOrNull {
-                    it.kind == SourceKind.SERVER && it.id.startsWith("server:${client.serverId}:")
-                } ?: continue
+                val remote = track.sources.firstOrNull { it.isOnServer(client.serverId) } ?: continue
                 missing[trackId] = remote.location
             }
         }
-        val serverSongs = all.count { track -> track.sources.any { it.kind == SourceKind.SERVER && it.id.startsWith("server:${client.serverId}:") } }
+        val serverSongs = all.count { track -> track.sources.any { it.isOnServer(client.serverId) } }
         val catalogue = if (catalogueCheaper(missing.size, serverSongs)) catalogue() else null
         val releases = mutableMapOf<String, String>()
         var completed = true

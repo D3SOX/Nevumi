@@ -234,7 +234,7 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                         // The title opens where this song was played or added from, which differs from the queue's for a song queued later.
                         val openSongOrigin = {
                             val origin = state.queue.originOf(state.playback.entryId ?: state.queue.currentEntryId)
-                            val videoId = current.youTubeVideoId?.takeIf { controller.youTubeAvailable && state.preferences.youTube }
+                            val videoId = current.youTubeVideoId?.takeIf { state.preferences.youTube }
                             // A YouTube song played from search has no page, and the Songs tab leaves it out, so its album stands in.
                             if ((origin ?: me.d3sox.nevumi.queue.QueueOrigin()) == me.d3sox.nevumi.queue.QueueOrigin() && videoId != null && !current.inLibrary)
                                 openYouTubeLinkedPage(videoId, YouTubeCollectionKind.ALBUM)
@@ -242,7 +242,7 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                         }
                         // A YouTube song whose artist has no library page opens the artist's YouTube Music page instead.
                         // A station's line names what it plays now rather than an artist, so it opens nothing.
-                        val artistVideoId = current.youTubeVideoId?.takeIf { controller.youTubeAvailable && state.preferences.youTube }
+                        val artistVideoId = current.youTubeVideoId?.takeIf { state.preferences.youTube }
                         val openArtist: (() -> Unit)? = when {
                             current.isRadio -> null
                             songActionAvailable(TrackAction.GO_ARTIST) -> ({ performSongAction(TrackAction.GO_ARTIST) })
@@ -285,7 +285,7 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                             val controls: @Composable (Modifier) -> Unit = { modifier -> movableControls {
                                 PlayerControls(state, controller, current, requested, buffering, modifier, motion, controlsVisible, artworkSwipe, onOutput = { choosingOutput = true }, onVisualizer = { showingMilkDrop = true }, onAudioEffects = onAudioEffects, onPlaybackSettings = { showingPlaybackSettings = true }, onRepeatCount = { repeatCount = (state.queue.repeatPlays ?: 2).toString(); showRepeatCount = true }, onQueue = { show(PlayerPanel.QUEUE) }, onTitle = openSongOrigin, onArtist = openArtist)
                             } }
-                            if (!side && coverless && !PlayerLyrics.shown(controller)) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            if (!side && coverless && !PlayerLyrics.visible) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 // The moving artwork shrinks into this empty anchor instead of covering the controls.
                                 Box(Modifier.align(Alignment.TopCenter).size(0.dp).then(motion.anchor(PlayerPanel.PLAYING, PlayerElement.ARTWORK)))
                                 controls(Modifier.fillMaxWidth())
@@ -298,7 +298,7 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                                     .onSizeChanged { if (it.height < minimumCoverPx) coverless = true })
                                 // Lyrics in the cover's place keep about a third of the height, and at least the cover's minimum, so their
                                 // footer and a whole line fit. The controls scroll instead, but always keep half the height to stay reachable.
-                                controls(Modifier.fillMaxWidth().then(if (PlayerLyrics.shown(controller)) Modifier.heightIn(max = minOf(contentHeight * .65f + 48.dp,
+                                controls(Modifier.fillMaxWidth().then(if (PlayerLyrics.visible) Modifier.heightIn(max = minOf(contentHeight * .65f + 48.dp,
                                     contentHeight + 24.dp - minimumCover).coerceAtLeast((contentHeight + 48.dp) / 2)) else Modifier))
                             }
                         }

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.StringResource
 
@@ -38,6 +39,12 @@ internal class ControllerContext {
 
     /** Inline like [MutableStateFlow.update], so a state change may read suspending sources. */
     inline fun update(change: (AppState) -> AppState) = mutableState.update(change)
+
+    /** Reads the songs into the app state right away, because the queue looks them up there and the library's own update follows a moment later. */
+    suspend fun reloadTracks(library: MusicLibrary) = operations.withLock {
+        val tracks = library.tracks()
+        update { it.copy(tracks = tracks) }
+    }
 
     /** Runs [block] on the scope, serialized with the other operations unless told otherwise, and reports a failure as the app error. */
     fun action(serialized: Boolean = true, block: suspend () -> Unit) = scope.launch {
@@ -67,6 +74,9 @@ internal class ControllerContext {
 
     fun dismissError(error: String) { mutableState.update { if (it.error == error) it.copy(error = null) else it } }
 }
+
+/** Runs [block] and returns null when it fails; canceling the caller still cancels it. */
+internal inline fun <T> orNull(block: () -> T): T? = try { block() } catch (error: Exception) { rethrowCancellation(error); null }
 
 /** Rethrows [error] when it cancels the caller; a timeout inside the work is an ordinary failure, not a cancellation. */
 internal fun rethrowCancellation(error: Exception) {

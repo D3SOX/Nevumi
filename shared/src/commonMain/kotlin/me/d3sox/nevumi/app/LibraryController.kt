@@ -1,7 +1,6 @@
 package me.d3sox.nevumi.app
 
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -23,16 +22,14 @@ import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.settings.LibraryPosition
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.settings.MusicSettings
-import me.d3sox.nevumi.settings.forEngine
 import org.jetbrains.compose.resources.getString
 
 /** Keeps the library in the app state: local music scans, linked songs, favorites, ratings, covers and the preferences. */
-@OptIn(FlowPreview::class)
 class LibraryController internal constructor(private val context: ControllerContext, private val loader: AppStateLoader,
     private val playback: PlaybackController, private val fileEditing: FileEditController, private val library: MusicLibrary,
     private val queue: PlaybackQueue, private val engine: PlaybackEngine, private val localSources: LocalSources?,
     private val offline: OfflineMusic?, private val preferences: MusicPreferences?, private val artwork: ArtworkLibrary?,
-    private val serverChanges: NavidromeChanges?, private val fileEdits: MusicFileEdits?, private val listeningHistory: ListeningHistory?) {
+    private val serverChanges: NavidromeChanges, private val fileEdits: MusicFileEdits?, private val listeningHistory: ListeningHistory?) {
     private val imports = Mutex()
 
     init {
@@ -71,9 +68,9 @@ class LibraryController internal constructor(private val context: ControllerCont
         context.update { it.copy(error = null) }
         suspend fun link() {
             val linked = mergeTracks(keepId, otherId)
-            serverChanges?.setFavorite(linked.id, linked.favorite)
-            serverChanges?.setRating(linked.id, linked.rating)
-            if (playback.queueLoaded) engine.updateQueue(playback.playableQueue(queue.snapshot()))
+            serverChanges.setFavorite(linked.id, linked.favorite)
+            serverChanges.setRating(linked.id, linked.rating)
+            playback.syncPlayer()
             loader.refresh()
         }
         if (offline != null) offline.withLibraryChanges { link() } else link()
@@ -111,13 +108,13 @@ class LibraryController internal constructor(private val context: ControllerCont
                 for ((serverId, localId) in batch) {
                     val track = linked[localId] ?: continue
                     val server = servers[serverId] ?: continue
-                    if (track.favorite != server.favorite) serverChanges?.setFavorite(track.id, track.favorite)
-                    if (track.rating != server.rating) serverChanges?.setRating(track.id, track.rating)
+                    if (track.favorite != server.favorite) serverChanges.setFavorite(track.id, track.favorite)
+                    if (track.rating != server.rating) serverChanges.setRating(track.id, track.rating)
                 }
                 val playing = context.state.value.playback.trackId
                 batch.firstOrNull { (serverId, localId) -> localId in linked && (playing == serverId || playing == localId) }
                     ?.let { (_, localId) -> offline?.useTrack(localId) }
-                if (queued) engine.updateQueue(playback.playableQueue(queue.snapshot()))
+                if (queued) playback.syncPlayer()
             }
             if (offline != null) offline.withLibraryChanges { link() } else link()
         }
@@ -134,26 +131,12 @@ class LibraryController internal constructor(private val context: ControllerCont
         if (settings.recordListeningHistory != previous.recordListeningHistory)
             listeningHistory?.record(engine.status.value, enabled = settings.recordListeningHistory)
         context.update { it.copy(preferences = settings) }
-        val playing = settings.forEngine(engine.supportsBitPerfectOutput)
-        val played = previous.forEngine(engine.supportsBitPerfectOutput)
-        // Bit-perfect output starts before the neutral values reach the engine and stops before the listener's return, so a
-        // setting the engine rejects can't keep it on.
-        if (playing.bitPerfectOutput != played.bitPerfectOutput) engine.setBitPerfectOutput(playing.bitPerfectOutput)
-        if (playing.speed != played.speed) engine.setSpeed(playing.speed)
-        if (playing.pitch != played.pitch) engine.setPitch(playing.pitch)
-        if (playing.audioEffects != played.audioEffects) engine.setAudioEffects(playing.audioEffects)
-        if (playing.crossfadeDurationMs != played.crossfadeDurationMs) engine.setCrossfadeDuration(playing.crossfadeDurationMs)
-        if (playing.automix != played.automix) engine.setAutomix(playing.automix)
-        if (settings.gaplessPlayback != previous.gaplessPlayback) engine.setGaplessPlayback(settings.gaplessPlayback)
-        if (playing.replayGain != played.replayGain) engine.setReplayGain(playing.replayGain)
-        if (playing.fadePlayPause != played.fadePlayPause) engine.setPlayPauseFade(playing.fadePlayPause)
-        if (playing.skipSilence != played.skipSilence) engine.setSkipSilence(playing.skipSilence)
+        playback.applyPreferences(previous)
         if (settings.resumeLongSongsMinutes == 0 && previous.resumeLongSongsMinutes != 0) library.forgetSongPositions()
         applyQueueAndUndoSettings(settings, previous)
     }
     private suspend fun applyQueueAndUndoSettings(settings: MusicSettings, previous: MusicSettings) {
-        if (playback.queueLoaded && (settings.sourcePriority != previous.sourcePriority || settings.youTube != previous.youTube))
-            engine.updateQueue(playback.playableQueue(queue.snapshot()))
+        if (settings.sourcePriority != previous.sourcePriority || settings.youTube != previous.youTube) playback.syncPlayer()
         if (settings.undoRetentionDays != previous.undoRetentionDays || settings.undoBackupBytes != previous.undoBackupBytes) {
             fileEditing.trimFileHistory()
             loader.refresh()
@@ -199,23 +182,16 @@ class LibraryController internal constructor(private val context: ControllerCont
             undo = { applyFavorites(before) }, redo = { applyFavorites(before.mapValues { favorite }) })
     }
     private suspend fun applyFavorites(values: Map<String, Boolean>) {
-        if (serverChanges != null) serverChanges.setFavorites(values) else library.setFavorites(values)
+        serverChanges.setFavorites(values)
         context.update { state -> state.copy(tracks = state.tracks.map { track ->
             values[track.id]?.let { track.copy(favorite = it) } ?: track
         }) }
     }
     fun setRating(trackId: String, rating: Int) = context.action {
         val before = requireNotNull(library.findTrack(trackId)) { "Track is missing" }.rating
-        if (serverChanges != null) serverChanges.setRating(trackId, rating) else library.setRating(trackId, rating)
-        updateTrackFeedback(setOf(trackId)) { it.copy(rating = rating) }
+        applyRatings(mapOf(trackId to rating))
         context.confirm(if (rating == 0) Res.string.notice_rating_cleared else if (rating == 1) Res.string.notice_rated_one_star else Res.string.notice_rated_stars,
-            arguments = listOf(rating), undo = {
-            if (serverChanges != null) serverChanges.setRating(trackId, before) else library.setRating(trackId, before)
-            updateTrackFeedback(setOf(trackId)) { it.copy(rating = before) }
-        }, redo = {
-            if (serverChanges != null) serverChanges.setRating(trackId, rating) else library.setRating(trackId, rating)
-            updateTrackFeedback(setOf(trackId)) { it.copy(rating = rating) }
-        })
+            arguments = listOf(rating), undo = { applyRatings(mapOf(trackId to before)) }, redo = { applyRatings(mapOf(trackId to rating)) })
     }
     fun clearRatings() = context.action {
         val before = library.tracks().filter { it.rating != 0 }.associate { it.id to it.rating }
@@ -225,16 +201,12 @@ class LibraryController internal constructor(private val context: ControllerCont
         context.confirm(Res.string.notice_ratings_cleared, undo = { applyRatings(before) }, redo = { applyRatings(cleared) })
     }
     private suspend fun applyRatings(values: Map<String, Int>) {
-        values.forEach { (id, rating) ->
-            if (serverChanges != null) serverChanges.setRating(id, rating) else library.setRating(id, rating)
-        }
+        values.forEach { (id, rating) -> serverChanges.setRating(id, rating) }
         context.update { state -> state.copy(tracks = state.tracks.map { track ->
             values[track.id]?.let { track.copy(rating = it) } ?: track
         }) }
     }
-    private fun updateTrackFeedback(ids: Set<String>, change: (Track) -> Track) {
-        context.update { state -> state.copy(tracks = state.tracks.map { if (it.id in ids) change(it) else it }) }
-    }
+
     fun rescanLocalMusic() = context.action(serialized = false) {
         localSources?.roots()?.forEach { importSource(it).join() }
     }
@@ -247,6 +219,15 @@ class LibraryController internal constructor(private val context: ControllerCont
     }
     fun importSource(location: String) = context.action(serialized = false) { importSources(listOf(location)) }
 
+    /** Changes the folder rules so [folder] joins the library, and returns the new rules, or null when they allowed it already. */
+    internal suspend fun allowFolder(folder: String): LocalFolderRules? {
+        val settings = context.state.value.preferences
+        val rules = LocalFolderRules(settings.includeFolders, settings.excludeFolders)
+        // Lifting an excluded parent would add everything else in it too, so leave that choice to Local music settings.
+        rules.excludedParent(folder)?.let { parent -> error(getString(Res.string.drop_folder_excluded, parent, folder)) }
+        return rules.allowing(folder).takeIf { it != rules }?.also { updateLocalFolders(it.included, it.excluded).join() }
+    }
+
     /**
      * Adds dropped [folders] to the library and indexes the dropped [songs] wherever they are.
      * Returns the ids of the [songs], in their order, so they can be played.
@@ -255,14 +236,9 @@ class LibraryController internal constructor(private val context: ControllerCont
         if (folders.isEmpty() && songs.isEmpty()) error(getString(Res.string.drop_unsupported))
         val sources = requireNotNull(localSources) { "Local music access is unavailable" }
         for (folder in folders) {
-            val settings = context.state.value.preferences
-            val rules = LocalFolderRules(settings.includeFolders, settings.excludeFolders)
-            // Lifting an excluded parent would add everything else in it too, so leave that choice to Local music settings.
-            rules.excludedParent(folder)?.let { parent -> error(getString(Res.string.drop_folder_excluded, parent, folder)) }
-            val allowed = rules.allowing(folder)
-            if (allowed != rules) updateLocalFolders(allowed.included, allowed.excluded).join()
+            val changed = allowFolder(folder)
             // Unchanged rules did not scan anything; a newly added root also needs its own scan.
-            if (allowed == rules || allowed.included.isEmpty() && sources.roots().none { LocalFolderRules(listOf(it)).allows(folder) })
+            if (changed == null || changed.included.isEmpty() && sources.roots().none { LocalFolderRules(listOf(it)).allows(folder) })
                 importSources(listOf(folder))
         }
         if (songs.isEmpty()) return emptyList()

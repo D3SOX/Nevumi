@@ -88,7 +88,6 @@ private val coverHash = Regex("[0-9a-f]{8,64}")
 // slots busy while each waiting request queues behind at most one other. Six made the last ones wait out the queue.
 internal const val CONCURRENT_COVERS = 4
 
-
 /**
  * Requests go to [requestUrl], such as a tunnel relay, while [baseUrl] identifies the server.
  * A request fails once the server sends nothing for [idleTimeoutMillis], before the response starts or within its body, so a
@@ -156,14 +155,11 @@ class NavidromeClient(
     suspend fun ping() { request("ping") }
 
     /**
-     * Asks the server to index new or changed files; a full scan re-reads every file and is rarely needed.
+     * Asks the server to index new or changed files.
      * [folder], a library ID and path, limits the scan to that folder where the server supports it, which is much faster.
      */
-    suspend fun rescan(fullScan: Boolean = false, folder: Pair<Long, String>? = null) {
-        val started = request("startScan", buildList {
-            if (fullScan) add("fullScan" to "true")
-            folder?.let { (library, path) -> add("target" to "$library:$path") }
-        })["scanStatus"]?.jsonObject
+    suspend fun rescan(folder: Pair<Long, String>? = null) {
+        val started = request("startScan", listOfNotNull(folder?.let { (library, path) -> "target" to "$library:$path" }))["scanStatus"]?.jsonObject
         fun JsonObject.scanning() = get("scanning")?.jsonPrimitive?.booleanOrNull == true
         fun JsonObject.lastScan() = get("lastScan")?.jsonPrimitive?.contentOrNull
         // Navidrome starts the scan in the background, so its answer can still say it is not scanning. Until the scan shows up,
@@ -296,11 +292,13 @@ class NavidromeClient(
         catch (missing: NavidromeException) { if (missing.code == 10) request(endpoint, parameters, form = false) else throw missing }
     }
 
+    /** The login and protocol values every Subsonic request carries. */
+    private fun access(salt: String = Uuid.random().toString()) = listOf("u" to credentials.username,
+        "t" to passwordToken(credentials.password, salt), "s" to salt, "v" to "1.13.0", "c" to "Nevumi", "f" to "json")
+
     private suspend fun request(endpoint: String, parameters: List<Pair<String, String>>, form: Boolean): JsonObject = serverRequest { timedRequest {
-        val salt = Uuid.random().toString()
-        val address = "${baseUrl.trimEnd('/')}/rest/$endpoint.view"
-        val access = listOf("u" to credentials.username, "t" to passwordToken(credentials.password, salt), "s" to salt,
-            "v" to "1.13.0", "c" to "Nevumi", "f" to "json")
+        val address = "$baseUrl/rest/$endpoint.view"
+        val access = access()
         // Access stays in the URL, so a server that ignores the form still answers in JSON, with error 10 for the missing fields.
         val http = client()
         val statement = if (form) http.prepareForm(address, Parameters.build { parameters.forEach { (key, value) -> append(key, value) } }) {
@@ -336,14 +334,8 @@ class NavidromeClient(
 
     /** Downloads a cover like [coverArt], along with the ID the server lists that image under; see [versionedCoverId]. */
     internal suspend fun versionedCoverArt(coverId: String, size: Int? = 1024): Pair<ByteArray, String> = retried { serverRequest { timedRequest {
-        val salt = Uuid.random().toString()
-        client().prepareGet("${baseUrl.trimEnd('/')}/rest/getCoverArt.view") {
-            parameter("u", credentials.username)
-            parameter("t", passwordToken(credentials.password, salt))
-            parameter("s", salt)
-            parameter("v", "1.13.0")
-            parameter("c", "Nevumi")
-            parameter("f", "json")
+        client().prepareGet("$baseUrl/rest/getCoverArt.view") {
+            access().forEach { (key, value) -> parameter(key, value) }
             parameter("id", coverId)
             size?.let { parameter("size", it.toString()) }
         }.execute { response ->
@@ -359,14 +351,8 @@ class NavidromeClient(
     private val streamSalt = Uuid.random().toString()
     /** A [maxBitRate] above 0 kbit/s lets the server transcode songs above it to its default format; 0 streams the original file. */
     fun streamUrl(songId: String, maxBitRate: Int = 0): String {
-        val salt = streamSalt
-        return URLBuilder("${baseUrl.trimEnd('/')}/rest/stream.view").apply {
-            parameters.append("u", credentials.username)
-            parameters.append("t", passwordToken(credentials.password, salt))
-            parameters.append("s", salt)
-            parameters.append("v", "1.13.0")
-            parameters.append("c", "Nevumi")
-            parameters.append("f", "json")
+        return URLBuilder("$baseUrl/rest/stream.view").apply {
+            access(streamSalt).forEach { (key, value) -> parameters.append(key, value) }
             parameters.append("id", songId)
             if (maxBitRate > 0) {
                 parameters.append("maxBitRate", maxBitRate.toString())
@@ -475,8 +461,7 @@ class NavidromeClient(
     }
 
     private fun parseMusicFile(song: JsonObject) = NavidromeMusicFile(song.getValue("id").jsonPrimitive.content,
-        song.getValue("path").jsonPrimitive.content, requireNotNull(song["libraryId"]?.jsonPrimitive?.longOrNull),
-        song["libraryName"]?.jsonPrimitive?.content.orEmpty())
+        song.getValue("path").jsonPrimitive.content, requireNotNull(song["libraryId"]?.jsonPrimitive?.longOrNull))
 
     // Signs in again once when the native API session expired.
     private suspend fun nativeGet(nativeHttp: HttpClient, url: String, parameters: HttpRequestBuilder.() -> Unit = {}): HttpResponse {
@@ -555,8 +540,6 @@ class NavidromeClient(
         }
     }
 
-
-
     suspend fun downloadSong(songId: String, offset: Long = 0, ifRange: String? = null,
         onValidator: suspend (String?) -> Unit = {},
         onStart: suspend (Long) -> Unit = {}, onChunk: suspend (ByteArray) -> Unit): Long = serverRequest {
@@ -571,14 +554,8 @@ class NavidromeClient(
     /** Returns null when the server cannot serve the requested byte [offset]. */
     private suspend fun downloadSong(http: HttpClient, songId: String, offset: Long, ifRange: String?,
         onValidator: suspend (String?) -> Unit, onStart: suspend (Long) -> Unit, onChunk: suspend (ByteArray) -> Unit): Long? {
-        val salt = Uuid.random().toString()
-        return http.prepareGet("${baseUrl.trimEnd('/')}/rest/download.view") {
-            parameter("u", credentials.username)
-            parameter("t", passwordToken(credentials.password, salt))
-            parameter("s", salt)
-            parameter("v", "1.13.0")
-            parameter("c", "Nevumi")
-            parameter("f", "json")
+        return http.prepareGet("$baseUrl/rest/download.view") {
+            access().forEach { (key, value) -> parameter(key, value) }
             parameter("id", songId)
             if (offset > 0) {
                 header(HttpHeaders.Range, "bytes=$offset-")

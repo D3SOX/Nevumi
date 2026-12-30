@@ -109,7 +109,7 @@ class ListeningRecapTest {
         try {
             val playlists = Playlists(store)
             val saved = playlists.saveRecap(2026, "Your 2026 in review", "The songs you played most in 2026", ) { listOf("one", "two") }.second
-            playlists.rename(saved.id, "Best of 2026")
+            playlists.edit(saved.id, "Best of 2026", "")
             val (before, after) = playlists.saveRecap(2026, "Your 2026 in review", "The songs you played most in 2026") { listOf("two", "one", "three") }
             assertEquals(listOf(saved.id, saved.id), listOf(before?.id, after.id))
             playlists.saveRecap(2025, "Your 2025 in review", "The songs you played most in 2025") { listOf("one") }

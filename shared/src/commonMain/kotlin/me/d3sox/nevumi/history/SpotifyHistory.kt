@@ -3,7 +3,6 @@ package me.d3sox.nevumi.history
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -34,7 +33,7 @@ internal class SpotifyExportException : Exception()
  * recorded listens, but they come with the time that was really listened.
  */
 class SpotifyHistory internal constructor(private val store: MusicStore) {
-    fun observe(): Flow<SpotifyPlays?> = store.database.records().observe(SUMMARY).distinctUntilChanged()
+    fun observe(): Flow<SpotifyPlays?> = store.database.records().observe(SUMMARY)
         .map { records -> records.firstOrNull()?.let { store.json.decodeFromString<SpotifyPlays>(it.value) } }
 
     /**

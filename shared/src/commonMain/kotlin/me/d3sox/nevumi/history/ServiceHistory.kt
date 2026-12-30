@@ -75,7 +75,7 @@ class ServiceHistory(private val store: MusicStore, private val now: () -> Long,
     /** The account whose plays are being read. */
     private val readingAccount = MutableStateFlow<String?>(null)
 
-    fun observe(): Flow<List<ServiceHistoryStatus>> = combine(store.database.records().observe(INCLUDED).distinctUntilChanged(), errors, readingAccount) { records, errors, current ->
+    fun observe(): Flow<List<ServiceHistoryStatus>> = combine(store.database.records().observe(INCLUDED), errors, readingAccount) { records, errors, current ->
         records.map { store.json.decodeFromString<IncludedAccount>(it.value) }.map { ServiceHistoryStatus(it.profileId, it.plays, it.expected, it.pass != null || it.checkedAt == 0L, it.checkedAt, errors[it.profileId],
             reading = it.profileId == current) }
     }.distinctUntilChanged()

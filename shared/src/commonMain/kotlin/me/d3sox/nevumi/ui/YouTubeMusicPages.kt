@@ -312,23 +312,23 @@ private fun MusicController.collectionActions(collection: YouTubeCollection, sta
 
 /** The options of a page: queue or save its songs when [actions] are given, and open it on YouTube Music. */
 @Composable
-private fun YouTubeCollectionMenuButton(link: YouTubeLink, state: AppState, controller: MusicController, actions: ShelfActions?) {
+private fun YouTubeCollectionMenuButton(link: YouTubeLink, state: AppState, actions: ShelfActions?) {
     var options by remember { mutableStateOf(false) }
     Box {
         AppIconButton(AppIcon.MORE, stringResource(Res.string.library_collection_options)) { options = true }
         DropdownMenu(options, { options = false }) {
-            YouTubeCollectionMenuItems(link, state, controller, actions) { options = false }
+            YouTubeCollectionMenuItems(link, state, actions) { options = false }
         }
     }
 }
 
 @Composable
-private fun YouTubeCollectionMenuItems(link: YouTubeLink, state: AppState, controller: MusicController, actions: ShelfActions?, dismiss: () -> Unit) {
+private fun YouTubeCollectionMenuItems(link: YouTubeLink, state: AppState, actions: ShelfActions?, dismiss: () -> Unit) {
     val browser = LocalUriHandler.current
     if (actions != null) {
         QueueActionMenuItems(enabled = true, dismiss = dismiss, enqueue = actions.enqueue)
         // The same choices as a YouTube song's menu, for all of the page's songs.
-        YouTubeSaveMenuItems(state, controller) { destination -> dismiss(); actions.download(destination) }
+        YouTubeSaveMenuItems(state) { destination -> dismiss(); actions.download(destination) }
     }
     AppMenuItem({ Text(stringResource(Res.string.sources_open_on_youtube_music)) },
         { dismiss(); runCatching { browser.openUri(link.url) } }, leadingIcon = { Icon(AppIcon.OPEN_EXTERNAL.vector, null) })
@@ -356,11 +356,10 @@ private fun YouTubeCollectionMenuHost(collection: YouTubeCollection, state: AppS
                 option(stringResource(Res.string.library_shuffle_collection), AppIcon.SHUFFLE) { actions.play(true) }
                 listOf(TrackAction.PLAY_NEXT to QueueAction.PLAY_NEXT, TrackAction.PLAY_AFTER to QueueAction.PLAY_AFTER, TrackAction.APPEND to QueueAction.APPEND)
                     .forEach { (track, queue) -> option(track.displayLabel(), track.icon()) { actions.enqueue(queue) } }
-                if (controller.youTubeDeviceDownloads) {
-                    option(stringResource(Res.string.sources_save_to_this_device), AppIcon.DEVICE) { actions.download(YouTubeDestination.DEVICE) }
-                    val sftp = state.sftp
-                    if (controller.youTubeServerUploads && sftp != null) option(stringResource(Res.string.sources_youtube_save_to_server), AppIcon.SERVER,
-                        sftp.libraryName) { actions.download(YouTubeDestination.SERVER) }
+                option(stringResource(Res.string.sources_save_to_this_device), AppIcon.DEVICE) { actions.download(YouTubeDestination.DEVICE) }
+                val sftp = state.sftp
+                if (sftp != null) option(stringResource(Res.string.sources_youtube_save_to_server), AppIcon.SERVER, sftp.libraryName) {
+                    actions.download(YouTubeDestination.SERVER)
                 }
             }
             if (collection.kind == YouTubeCollectionKind.PLAYLIST) {
@@ -426,7 +425,7 @@ private fun YouTubePageHeader(collection: YouTubeCollection, page: YouTubeBrowse
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 var shuffle by remember { mutableStateOf(false) }
                 val shuffleDescription = stringResource(Res.string.library_shuffle_collection)
-                YouTubeCollectionMenuButton(collection.link, state, controller, actions)
+                YouTubeCollectionMenuButton(collection.link, state, actions)
                 if (collection.kind == YouTubeCollectionKind.PLAYLIST) YouTubeFollowButton(collection, state, controller)
                 Spacer(Modifier.weight(1f))
                 if (actions != null) IconToggleButton(shuffle, { shuffle = it }, Modifier.semantics { contentDescription = shuffleDescription; selected = shuffle },

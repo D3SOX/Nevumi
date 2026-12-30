@@ -116,7 +116,7 @@ class FileEditingUiTest {
                 setContent { MusicPlayerApp(controller) }
                 waitForStartup(controller)
                 onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Files & recovery").performClick()
+                onNodeWithText("Files & recovery").performScrollTo().performClick()
                 onNodeWithText("Review interrupted edit").performClick()
                 onNodeWithText("Discard prepared edit").performClick()
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.fileEdits.isEmpty() }
@@ -366,7 +366,7 @@ class FileEditingUiTest {
                 setContent { MusicPlayerApp(controller) }
                 waitUntil(timeoutMillis = 5_000) { !controller.state.value.loading && controller.state.value.fileEdits.any { it.needsRecovery } }
                 onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Files & recovery").performClick()
+                onNodeWithText("Files & recovery").performScrollTo().performClick()
                 onNodeWithText("Review interrupted edit").performClick()
                 onNodeWithText("Restore original file").performClick()
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.fileEdits.none { it.needsRecovery } }

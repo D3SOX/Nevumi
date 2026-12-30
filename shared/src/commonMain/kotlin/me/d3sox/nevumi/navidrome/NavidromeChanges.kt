@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.navidrome
 
+import me.d3sox.nevumi.app.orNull
 import me.d3sox.nevumi.artwork.ArtworkLibrary
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.SourceKind
@@ -17,7 +18,6 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.channels.BufferOverflow
@@ -54,20 +54,18 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
         if (started) return
         started = true
         for (kind in listOf("favorite-changes", "rating-changes", "servers", "playlists", "playlist-removals")) scope.launch {
-            store.database.records().observeRevision(kind).distinctUntilChanged().collect { wake.trySend(Unit) }
+            store.database.records().observeRevision(kind).collect { wake.trySend(Unit) }
         }
         scope.launch {
             var pulled: TimeMark? = null
             while (isActive) {
                 withTimeoutOrNull(30_000) { wake.receive() }
-                try { synchronize() }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { /* Retain the journal and retry after reconnection. */ }
+                // Retain the journal and retry after reconnection.
+                orNull { synchronize() }
                 if (pulled == null || pulled.elapsedNow() >= 5.minutes) {
                     pulled = TimeSource.Monotonic.markNow()
-                    try { pullPlaylists() }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { /* Pull again on the next interval. */ }
+                    // Pull again on the next interval.
+                    orNull { pullPlaylists() }
                 }
             }
         }
@@ -86,6 +84,7 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
     }
 
     suspend fun setFavorites(values: Map<String, Boolean>) {
+        // Bound write locks while notifying observers once per batch, rather than once per song.
         for (batch in values.entries.chunked(100)) store.transaction {
             batch.forEach { (id, favorite) -> setFavorite(id, favorite) }
         }
@@ -106,9 +105,7 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
         store.transaction {
             val playlist = requireNotNull(playlists.get(id)) { "Playlist is missing" }
             require(playlist.server == null && playlist.rule == null && playlist.youTube == null) { "Publish a regular app playlist" }
-            require(playlist.trackIds.all { trackId -> library.findTrack(trackId)?.sources?.any {
-                it.kind == SourceKind.SERVER && it.id.startsWith("server:${connection.serverId}:")
-            } == true }) { "Server playlists can only contain tracks from their server" }
+            require(playlist.trackIds.all { trackId -> library.findTrack(trackId)?.sources?.any { it.isOnServer(connection.serverId) } == true }) { "Server playlists can only contain tracks from their server" }
             store.put("playlist:$id", "playlists", playlist.copy(
                 server = PlaylistServer(connection.serverId, null, "Nevumi pending $id", serverSongIds(playlist, connection).filterNotNull(), connection.username),
                 pendingSync = true, revision = Uuid.random().toString()))
@@ -130,17 +127,15 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
                     onProgress(ServerRefreshProgress(ServerRefreshStage.IMPORTING, processed, catalogue.size))
                 }
             }
-            val songs = store.transaction {
+            store.transaction {
                 val present = catalogue.map { "server:${connection.serverId}:${it.id}" }.toSet()
-                val absent = library.tracks().flatMap { track -> track.sources.filter {
-                    it.kind == SourceKind.SERVER && it.id.startsWith("server:${connection.serverId}:") && it.id !in present
-                }.map { it.id } }.toSet()
+                val absent = library.tracks().flatMap { track -> track.sources.filter { it.isOnServer(connection.serverId) && it.id !in present } }
+                    .mapTo(HashSet()) { it.id }
                 library.setSourceAvailability(absent, false)
-                imported
             }
             ensureConnected(connection)
             importPlaylists(connection, onProgress = onProgress, skipped = skipped)
-            songs
+            imported
         }
     }
 
@@ -165,12 +160,12 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
             fileLibraryId = song.fileLibraryId, indexedSize = song.sizeBytes), linkTo = linkTo)
         if (store.read<FavoriteChange>("favorite-change:$sourceId") == null) {
             if ((!known || linkTo != null) && track.favorite && !song.favorite && track.sources.any { it.kind == SourceKind.LOCAL }) setFavorite(track.id, true)
-            else library.setFavorite(track.id, song.favorite)
+            else if (track.favorite != song.favorite) library.setFavorite(track.id, song.favorite)
         }
         if (store.read<RatingChange>("rating-change:$sourceId") == null) {
             if ((!known || linkTo != null) && track.rating > 0 && track.rating != song.rating && track.sources.any { it.kind == SourceKind.LOCAL })
                 setRating(track.id, track.rating)
-            else library.setRating(track.id, song.rating)
+            else if (track.rating != song.rating) library.setRating(track.id, song.rating)
         }
         requireNotNull(library.findTrack(track.id))
     }
@@ -182,21 +177,14 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
      * Imports the server's playlists. With [changedOnly], only playlists whose change time moved are downloaded,
      * and those containing songs missing from the library wait for the next library refresh.
      * A playlist the server fails to send is counted in [skipped] and keeps its saved copy until a later import downloads it.
+     * Returns whether a changed playlist waits for songs the library does not know yet.
      */
     suspend fun importPlaylists(connection: NavidromeClient, changedOnly: Boolean = false,
-        onProgress: (ServerRefreshProgress) -> Unit = {}, skipped: SkippedItems = SkippedItems()) {
-        importPlaylistsWaiting(connection, changedOnly, onProgress, skipped)
-    }
-
-    /** Imports like [importPlaylists]; returns whether a changed playlist waits for songs the library does not know yet. */
-    private suspend fun importPlaylistsWaiting(connection: NavidromeClient, changedOnly: Boolean,
         onProgress: (ServerRefreshProgress) -> Unit = {}, skipped: SkippedItems = SkippedItems()): Boolean {
         var waiting = false
         onProgress(ServerRefreshProgress(ServerRefreshStage.PLAYLISTS))
         val tracks = library.tracks()
-        val mapping = tracks.flatMap { track -> track.sources.filter {
-            it.kind == SourceKind.SERVER && it.id.startsWith("server:${connection.serverId}:")
-        }.map { it.location to track.id } }.toMap()
+        val mapping = tracks.flatMap { track -> track.sources.filter { it.isOnServer(connection.serverId) }.map { it.location to track.id } }.toMap()
         val versions = connection.playlistVersions()
         val wanted = if (!changedOnly) versions.keys else {
             val known = store.list<Playlist>("playlists").mapNotNull { it.server?.takeIf { link -> link.serverId == connection.serverId && link.id != null } }
@@ -288,9 +276,14 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
      * refreshed only when one of them holds songs the library does not know yet. Returns whether the library was refreshed.
      */
     suspend fun refreshPlaylists(connection: NavidromeClient, includeFilePaths: Boolean = false): Boolean {
-        if (!synchronization.withLock { importPlaylistsWaiting(connection, changedOnly = true) }) return false
+        if (!synchronization.withLock { importPlaylists(connection, changedOnly = true) }) return false
         refreshLibrary(connection, includeFilePaths)
         return true
+    }
+
+    /** Drops the change stored under [key] once [sent] reached the server; a newer one that replaced it meanwhile still has to be sent. */
+    private suspend inline fun <reified T> settled(key: String, sent: T) = store.transaction {
+        if (store.read<T>(key) == sent) store.database.records().delete(key)
     }
 
     suspend fun synchronize() = synchronization.withLock {
@@ -303,8 +296,7 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
             catch (cancelled: CancellationException) { throw cancelled }
             catch (request: NavidromeRequestException) {
                 // A failed connection, a rejected account, rate limiting or a server error fails every entry; other failures belong to this entry.
-                val status = request.httpStatus
-                if (request.connectionFailure || status != null && (status in setOf(401, 403, 429) || status >= 500)) throw request
+                if (request.serverUnavailable) throw request
                 if (failure == null) failure = request
             }
             catch (rejected: NavidromeException) { if (rejected.code in setOf(40, 41, 50)) throw rejected; if (failure == null) failure = rejected }
@@ -316,18 +308,12 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
         }
         store.list<RatingChange>("rating-changes").filter { it.sourceId.startsWith("server:${connection.serverId}:") }.forEach { change -> attempt {
             ifPresent { connection.setRating(change.songId, change.rating) }
-            store.transaction {
-                val key = "rating-change:${change.sourceId}"
-                if (store.read<RatingChange>(key) == change) store.database.records().delete(key)
-            }
+            settled("rating-change:${change.sourceId}", change)
         } }
         store.list<FavoriteChange>("favorite-changes")
             .filter { it.sourceId.startsWith("server:${connection.serverId}:") }.forEach { change -> attempt {
                 ifPresent { connection.setFavorite(change.songId, change.favorite) }
-                store.transaction {
-                    val key = "favorite-change:${change.sourceId}"
-                    if (store.read<FavoriteChange>(key) == change) store.database.records().delete(key)
-                }
+                settled("favorite-change:${change.sourceId}", change)
             } }
         for (removal in store.list<PlaylistRemoval>("playlist-removals").filter { it.playlist.server?.serverId == connection.serverId }) attempt {
             val link = requireNotNull(removal.playlist.server)
@@ -351,10 +337,7 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
                 try { connection.deletePlaylist(remote.id) }
                 catch (error: NavidromeException) { if (error.code != 70) throw error }
             }
-            store.transaction {
-                val key = "playlist-removal:${removal.playlist.id}"
-                if (store.read<PlaylistRemoval>(key) == removal) store.database.records().delete(key)
-            }
+            settled("playlist-removal:${removal.playlist.id}", removal)
         }
         fun sendable(playlist: Playlist) = playlist.pendingSync && playlist.conflict == null && playlist.server?.serverId == connection.serverId
         for (pending in playlists.pendingSync().filter(::sendable)) attempt {
@@ -448,9 +431,7 @@ class NavidromeChanges(private val store: MusicStore, private val library: Music
 
     /** The server's ID of each entry, or null for a song that lost its server copy. */
     private suspend fun serverSongIds(playlist: Playlist, connection: NavidromeClient): List<String?> = playlist.trackIds.map { id ->
-        library.findTrack(id)?.sources?.firstOrNull {
-            it.kind == SourceKind.SERVER && it.id.startsWith("server:${connection.serverId}:")
-        }?.location
+        library.findTrack(id)?.sources?.firstOrNull { it.isOnServer(connection.serverId) }?.location
     }
 
     private suspend fun localTracks(remote: ServerPlaylist, connection: NavidromeClient): List<String> {

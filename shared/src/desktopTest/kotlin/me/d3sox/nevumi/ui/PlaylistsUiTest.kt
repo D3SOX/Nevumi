@@ -464,7 +464,7 @@ class PlaylistsUiTest {
             val created = client.savePlaylist("Conflict ${Uuid.random()}", listOf(tracks.first().sources.single().location))
             changes.importPlaylists(client)
             val imported = playlists.all().single { it.server?.id == created.id }
-            playlists.rename(imported.id, "My offline version")
+            playlists.edit(imported.id, "My offline version", "")
             client.savePlaylist("Server version", listOf(tracks.last().sources.single().location), created.id)
             changes.synchronize()
             created

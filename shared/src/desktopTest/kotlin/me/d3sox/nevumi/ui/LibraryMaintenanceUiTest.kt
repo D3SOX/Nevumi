@@ -39,7 +39,7 @@ class LibraryMaintenanceUiTest {
             onNodeWithText("Clear ratings").performScrollTo().performClick()
             onNodeWithText("Cancel").performClick()
             assertEquals(listOf(2, 5), runBlocking { library.tracks().map { it.rating }.filter { it > 0 }.sorted() })
-            onNodeWithText("Clear ratings").performClick()
+            onNodeWithText("Clear ratings").performScrollTo().performClick()
             onNodeWithText("Clear").performClick()
             waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.all { it.rating == 0 } }
             onNodeWithText("Clear ratings").assertIsNotEnabled()
@@ -48,6 +48,8 @@ class LibraryMaintenanceUiTest {
             waitUntil(timeoutMillis = 3_000) { controller.state.value.tracks.count { it.rating > 0 } == 2 }
             assertEquals(listOf(2, 5), runBlocking { library.tracks().map { it.rating }.filter { it > 0 }.sorted() })
             onNodeWithContentDescription("Back").performClick()
+            // From the top of the list, where the notice does not cover the row.
+            onNodeWithText("Appearance").performScrollTo()
             onNodeWithText("Library & gestures").performClick()
             onNodeWithContentDescription("Remember scroll positions").performScrollTo().performClick()
             waitUntil(timeoutMillis = 3_000) { !controller.state.value.preferences.rememberScrollPositions }
@@ -77,12 +79,12 @@ class LibraryMaintenanceUiTest {
                 }
             }
             runBlocking { list.scrollToItem(15); grid.scrollToItem(20) }
-            waitUntil(timeoutMillis = 3_000) { controller.libraryPositions.values.map { it.index }.containsAll(listOf(15, 20)) }
+            waitUntil(timeoutMillis = 3_000) { controller.libraryController.libraryPositions.values.map { it.index }.containsAll(listOf(15, 20)) }
             val saved = runOnIdle { registry.performSave() }
             runOnIdle { mounted = false }
             waitForIdle()
             // Recreation must restore the latest UI state even when persistence is behind.
-            runBlocking { controller.forgetLibraryPositions() }
+            runBlocking { controller.libraryController.forgetLibraryPositions() }
             runOnIdle { registry = SaveableStateRegistry(saved) { true }; mounted = true }
             waitForIdle()
             assertEquals(15, list.firstVisibleItemIndex)
@@ -98,7 +100,7 @@ class LibraryMaintenanceUiTest {
             waitForIdle()
             assertEquals(0, list.firstVisibleItemIndex)
             assertEquals(0, grid.firstVisibleItemIndex)
-            assertTrue(controller.libraryPositions.isEmpty())
+            assertTrue(controller.libraryController.libraryPositions.isEmpty())
             runBlocking { controller.updatePreferences { it.copy(rememberScrollPositions = true) }.join() }
             waitForIdle()
             assertEquals(0, list.firstVisibleItemIndex)
@@ -114,7 +116,7 @@ class LibraryMaintenanceUiTest {
             setContent { MusicPlayerApp(controller) }
             waitForLibrary(controller)
             onNodeWithContentDescription("Settings").performClick()
-            onNodeWithText("Library & gestures").performClick()
+            onNodeWithText("Library & gestures").performScrollTo().performClick()
             onNodeWithText("Library tabs").performScrollTo().performClick()
             onNodeWithText("Reset").performClick()
             onNode(hasScrollToIndexAction()).performScrollToIndex(0)

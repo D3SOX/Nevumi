@@ -27,8 +27,7 @@ import me.d3sox.nevumi.ui.PlaylistDocument
 /** Manages playlists: their songs and order, covers, server publishing, M3U files, smart rules and automatic downloads. */
 class PlaylistController internal constructor(private val context: ControllerContext, private val server: ServerController,
     private val library: MusicLibrary, private val playlists: Playlists?, private val artwork: ArtworkLibrary?,
-    private val navidrome: NavidromeConnection?, private val serverChanges: NavidromeChanges?, private val offline: OfflineMusic?) {
-    val serverPlaylistPublishingAvailable: Boolean get() = serverChanges != null
+    private val navidrome: NavidromeConnection?, private val serverChanges: NavidromeChanges, private val offline: OfflineMusic?) {
     // Edits wait for a cover upload outside the operation lock, so a second edit of the playlist must not overtake the first.
     private val playlistEdits = kotlinx.coroutines.sync.Mutex()
 
@@ -78,12 +77,16 @@ class PlaylistController internal constructor(private val context: ControllerCon
             undo = { collections.delete(saved.id); tryCover { it.remove(key) }; refreshPlaylists() },
             redo = { collections.restore(saved); saveCover(); refreshPlaylists() })
     }
+    private fun change(edit: suspend (Playlists) -> Unit) = context.action {
+        edit(requireNotNull(playlists) { "Playlists are unavailable" })
+        refreshPlaylists()
+    }
     private suspend fun refreshPlaylists() {
         val updated = playlists?.all().orEmpty()
         context.update { it.copy(playlists = updated) }
     }
     fun publishPlaylist(id: String) = context.action {
-        requireNotNull(serverChanges) { "Playlist synchronization is unavailable" }.publishPlaylist(id)
+        serverChanges.publishPlaylist(id)
         refreshPlaylists()
     }
     suspend fun importM3u(document: PlaylistDocument) = withContext(Dispatchers.Default) {
@@ -99,24 +102,8 @@ class PlaylistController internal constructor(private val context: ControllerCon
     suspend fun exportQueueM3u(snapshot: QueueSnapshot, selection: QueueExportScope) = withContext(Dispatchers.Default) {
         context.operations.withLock { M3uPlaylists(library).exportTracks(selection.trackIds(snapshot)) }
     }
-    fun createSmartPlaylist(name: String, rule: LibraryQuery) = context.action {
-        requireNotNull(playlists) { "Playlists are unavailable" }.createSmart(name, rule)
-        refreshPlaylists()
-    }
-    fun updatePlaylistRule(id: String, rule: LibraryQuery) = context.action {
-        requireNotNull(playlists) { "Playlists are unavailable" }.updateRule(id, rule)
-        refreshPlaylists()
-    }
-    fun addToPlaylist(playlistId: String, trackId: String) = addToPlaylist(playlistId, listOf(trackId))
-    fun addToPlaylist(playlistId: String, trackIds: List<String>) = context.action {
-        val collections = requireNotNull(playlists) { "Playlists are unavailable" }
-        val before = requireNotNull(collections.get(playlistId)) { "Playlist is missing" }.trackIds
-        collections.append(playlistId, trackIds)
-        refreshPlaylists()
-        val after = requireNotNull(collections.get(playlistId)).trackIds
-        context.confirm(Res.string.notice_added_to_playlist, ActionDestination.PLAYLISTS, undo = { collections.replaceTracks(playlistId, before); refreshPlaylists() },
-            redo = { collections.replaceTracks(playlistId, after); refreshPlaylists() })
-    }
+    fun createSmartPlaylist(name: String, rule: LibraryQuery) = change { it.createSmart(name, rule) }
+    fun updatePlaylistRule(id: String, rule: LibraryQuery) = change { it.updateRule(id, rule) }
     fun managePlaylistMembership(trackIds: List<String>, choices: Map<String, Boolean>) = context.action {
         val collections = requireNotNull(playlists) { "Playlists are unavailable" }
         val before = choices.keys.associateWith { requireNotNull(collections.get(it)) { "Playlist is missing" }.trackIds }
@@ -129,14 +116,8 @@ class PlaylistController internal constructor(private val context: ControllerCon
             after.forEach { (id, tracks) -> collections.replaceTracks(id, tracks) }; refreshPlaylists()
         })
     }
-    fun setPlaylistShuffle(playlistId: String, enabled: Boolean) = context.action {
-        requireNotNull(playlists) { "Playlists are unavailable" }.setShuffle(playlistId, enabled)
-        refreshPlaylists()
-    }
-    fun setPlaylistSort(playlistId: String, sort: PlaylistSort, descending: Boolean) = context.action {
-        requireNotNull(playlists) { "Playlists are unavailable" }.setSort(playlistId, sort, descending)
-        refreshPlaylists()
-    }
+    fun setPlaylistShuffle(playlistId: String, enabled: Boolean) = change { it.setShuffle(playlistId, enabled) }
+    fun setPlaylistSort(playlistId: String, sort: PlaylistSort, descending: Boolean) = change { it.setSort(playlistId, sort, descending) }
     fun editPlaylist(playlistId: String, name: String, description: String, cover: ByteArray? = null, removeCover: Boolean = false) =
         context.action(serialized = false) { playlistEdits.withLock { editPlaylistNow(playlistId, name, description, cover, removeCover) } }
     private suspend fun editPlaylistNow(playlistId: String, name: String, description: String, cover: ByteArray?, removeCover: Boolean) {
@@ -216,32 +197,16 @@ class PlaylistController internal constructor(private val context: ControllerCon
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { artwork?.remove(key) }
     }
-    fun renamePlaylist(playlistId: String, name: String) = context.action {
-        requireNotNull(playlists) { "Playlists are unavailable" }.rename(playlistId, name)
-        refreshPlaylists()
-    }
-    fun removePlaylistTrack(playlistId: String, index: Int) = context.action {
-        val collections = requireNotNull(playlists) { "Playlists are unavailable" }
+    fun removePlaylistTrack(playlistId: String, index: Int) = change { collections ->
         val collection = requireNotNull(collections.get(playlistId)) { "Playlist is missing" }
         require(index in collection.trackIds.indices) { "Playlist entry is missing" }
         collections.replaceTracks(playlistId, collection.trackIds.filterIndexed { position, _ -> position != index })
-        refreshPlaylists()
     }
-    fun movePlaylistTrack(playlistId: String, from: Int, to: Int) = context.action {
-        requireNotNull(playlists) { "Playlists are unavailable" }.moveTrack(playlistId, from, to)
-        refreshPlaylists()
-    }
-    fun deletePlaylist(playlistId: String) = context.action {
-        requireNotNull(playlists) { "Playlists are unavailable" }.delete(playlistId)
-        refreshPlaylists()
-    }
-    fun resolvePlaylistConflict(playlistId: String, keepLocal: Boolean) = context.action {
-        requireNotNull(playlists) { "Playlists are unavailable" }.resolveConflict(playlistId, keepLocal)
-        refreshPlaylists()
-    }
-    fun setPlaylistDownload(playlistId: String, enabled: Boolean) = context.action {
-        requireNotNull(playlists) { "Playlists are unavailable" }.setAutoDownload(playlistId, enabled)
-        refreshPlaylists()
+    fun movePlaylistTrack(playlistId: String, from: Int, to: Int) = change { it.moveTrack(playlistId, from, to) }
+    fun deletePlaylist(playlistId: String) = change { it.delete(playlistId) }
+    fun resolvePlaylistConflict(playlistId: String, keepLocal: Boolean) = change { it.resolveConflict(playlistId, keepLocal) }
+    fun setPlaylistDownload(playlistId: String, enabled: Boolean) = change {
+        it.setAutoDownload(playlistId, enabled)
         if (enabled) offline?.downloadPlaylists()
     }
 }

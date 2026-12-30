@@ -10,7 +10,6 @@ import me.d3sox.nevumi.history.ScrobblingService
 /** Keeps the listening history and the scrobbling services: sign-in, submissions and clearing the history. */
 class HistoryController internal constructor(private val context: ControllerContext, private val listeningHistory: ListeningHistory?,
     private val scrobbling: Scrobbling?) {
-    val scrobblingAvailable: Boolean get() = scrobbling != null
     val serviceHistory: me.d3sox.nevumi.history.ServiceHistory? get() = scrobbling?.serviceHistory
 
     init {

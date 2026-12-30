@@ -145,8 +145,8 @@ internal fun CollectionActionHost(entry: CollectionItem, tab: LibraryTab, state:
                     }
                 } })
                 val server = state.server
-                if (playlist.server == null && playlist.rule == null && youTube == null && server != null && controller.serverPlaylistPublishingAvailable &&
-                    tracks.all { track -> track.sources.any { it.kind == SourceKind.SERVER && it.id.startsWith("server:${server.serverId}:") } })
+                if (playlist.server == null && playlist.rule == null && youTube == null && server != null &&
+                    tracks.all { track -> track.sources.any { it.isOnServer(server.serverId) } })
                     AppMenuItem(text = { Text(stringResource(Res.string.library_publish_to_server)) }, onClick = { close { publishing = true } })
                 if (playlist.conflict != null) AppMenuItem(text = { Text(stringResource(Res.string.library_resolve_conflict)) }, onClick = { close { resolving = true } })
             }

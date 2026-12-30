@@ -1,6 +1,5 @@
 package me.d3sox.nevumi.app
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.d3sox.nevumi.artwork.ArtworkLibrary
@@ -35,11 +34,7 @@ internal class StreamedSongs(private val context: ControllerContext, private val
             // A song played before keeps its tags, which may be richer, such as after linking it to a local copy.
             (library.trackForSource(song.source.id) ?: library.importTrack(song.metadata, song.source)).id
         }
-        // The queue looks songs up in the app state, which the library's own update reaches only a moment later.
-        context.operations.withLock {
-            val all = library.tracks()
-            context.update { it.copy(tracks = all) }
-        }
+        context.reloadTracks(library)
         return ids
     }
 
@@ -63,10 +58,13 @@ internal class StreamedSongs(private val context: ControllerContext, private val
             }
             state.copy(downloadingArtwork = state.downloadingArtwork + owned.keys)
         }
-        val fetched = mutableMapOf<String, ByteArray?>()
+        // Also holds failures, so the songs of an album do not each ask for a cover that cannot be loaded.
+        val fetched = mutableMapOf<String, Result<ByteArray?>>()
         suspend fun save(id: String) {
             val song = owned[id] ?: return
-            val saved = saveCover(artwork, song, id) { url -> fetched.getOrPut(url) { cover(url) } }
+            val saved = saveCover(artwork, song, id) { url ->
+                fetched.getOrPut(url) { Result.success(orNull { loadArtwork(url) }) }.getOrNull()
+            }
             owned.remove(id)
             // The cover and the end of its download land together, so the song never shows as missing one in between.
             context.update { state -> state.copy(downloadingArtwork = state.downloadingArtwork - id,
@@ -81,18 +79,13 @@ internal class StreamedSongs(private val context: ControllerContext, private val
         }
     }
 
-    private suspend fun cover(url: String): ByteArray? = try { loadArtwork(url) }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { null }
-
     /** The ID [song] has now and where its cover was saved, or null without one; the song then plays without a cover. */
-    private suspend fun saveCover(artwork: ArtworkLibrary, song: StreamedSong, id: String, load: suspend (url: String) -> ByteArray?): Pair<String, String>? = try {
+    private suspend fun saveCover(artwork: ArtworkLibrary, song: StreamedSong, id: String, load: suspend (url: String) -> ByteArray?): Pair<String, String>? = orNull {
         song.artworkUrl?.let { load(it) }?.let { bytes -> handover.withLock {
             // A download that finished meanwhile replaced the song, whose own cover stays when it has one.
             val current = library.trackForSource(song.source.id)?.id ?: id
             artwork.save(current, bytes, replace = current == id)
             artwork.path(current)?.let { current to it }
         } }
-    } catch (cancelled: CancellationException) { throw cancelled }
-    catch (_: Exception) { null }
+    }
 }

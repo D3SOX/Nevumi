@@ -1,10 +1,10 @@
 package me.d3sox.nevumi.history
 
+import me.d3sox.nevumi.app.orNull
 import me.d3sox.nevumi.downloads.DownloadNetwork
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.isPodcastEpisode
 import me.d3sox.nevumi.library.isRadio
-import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.navidrome.NavidromeClient
 import me.d3sox.nevumi.navidrome.NavidromeException
 import me.d3sox.nevumi.navidrome.NavidromeRequestException
@@ -112,7 +112,7 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
         if (worker != null || !supervisor.isActive) return
         scope.launch {
             // Only the revisions matter here; the worker reads what it needs, so the rows are not loaded just to wake it.
-            fun changes(kind: String) = store.database.records().observeRevision(kind).distinctUntilChanged()
+            fun changes(kind: String) = store.database.records().observeRevision(kind)
             combine(changes("listens"), changes("scrobbling-profiles"), changes("servers"), network,
                 changes("settings")) { _, _, _, _, _ -> Unit }
                 .collect { wake.trySend(Unit) }
@@ -139,9 +139,7 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
     }
 
     // A signed-out tunnel or locked server password only holds back Navidrome; the other services still scrobble.
-    private suspend fun reachableNavidrome(): NavidromeClient? = try { navidrome() }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { null }
+    private suspend fun reachableNavidrome(): NavidromeClient? = orNull { navidrome() }
 
     suspend fun connectListenBrainz(token: String, baseUrl: String = "https://api.listenbrainz.org"): ScrobblingProfile {
         val address = Url(baseUrl)
@@ -240,8 +238,8 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
 
     suspend fun profiles(): List<ScrobblingProfile> = store.list("scrobbling-profiles")
     suspend fun submissions(): List<ScrobbleSubmission> = decoding.withLock { journal.read(store, "scrobble-submissions") }
-    fun observe() = combine(store.database.records().observe("scrobbling-profiles").distinctUntilChanged(),
-        store.database.records().observeRevision("scrobble-submissions").distinctUntilChanged(), error, serviceHistory.observe()) { profiles, _, error, history ->
+    fun observe() = combine(store.database.records().observe("scrobbling-profiles"),
+        store.database.records().observeRevision("scrobble-submissions"), error, serviceHistory.observe()) { profiles, _, error, history ->
         ScrobblingStatus(profiles.map { store.json.decodeFromString<ScrobblingProfile>(it.value) }, submissions(), error, history)
     }.distinctUntilChanged()
 
@@ -261,8 +259,7 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
         vault.delete("scrobbling:$id")
         if (profile.service == ScrobblingService.LASTFM) cancelLastFmAuthorization()
         store.transaction {
-            for (entry in submissions().filter { it.profileId == id && it.listen != null })
-                save(entry.copy(state = ScrobbleState.DISCARDED, listen = null, songId = null, error = null, retryAt = 0))
+            for (entry in submissions().filter { it.profileId == id && it.listen != null }) save(entry.discarded())
             store.database.records().delete("scrobbling-profile:$id")
             serviceHistory.remove(id)
         }
@@ -272,21 +269,15 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
     suspend fun discardSubmission(id: String) = sending.withLock {
         val entry = requireNotNull(store.read<ScrobbleSubmission>("scrobble-submission:$id")) { "The submission is missing" }
         require(entry.state != ScrobbleState.CONFIRMED) { "This listen has already been submitted" }
-        save(entry.copy(state = ScrobbleState.DISCARDED, listen = null, songId = null, error = null, retryAt = 0))
+        save(entry.discarded())
     }
-    suspend fun discardPending() = sending.withLock { discardPendingEntries() }
     suspend fun clearHistory(history: ListeningHistory) = sending.withLock {
         // The services also have what Nevumi scrobbled, which would show up again once the recorded listens are gone.
         serviceHistory.remove()
         history.clear()
-        discardPendingEntries()
+        store.transaction { for (entry in submissions().filter { it.listen != null }) save(entry.discarded()) }
     }
-    private suspend fun discardPendingEntries() {
-        store.transaction {
-            for (entry in submissions().filter { it.listen != null })
-                save(entry.copy(state = ScrobbleState.DISCARDED, listen = null, songId = null, error = null, retryAt = 0))
-        }
-    }
+    private fun ScrobbleSubmission.discarded() = copy(state = ScrobbleState.DISCARDED, listen = null, songId = null, error = null, retryAt = 0)
 
     suspend fun retrySubmission(id: String) = sending.withLock {
         val entry = requireNotNull(store.read<ScrobbleSubmission>("scrobble-submission:$id")) { "The submission is missing" }
@@ -331,9 +322,7 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
                 if (profile.service != ScrobblingService.NAVIDROME && (listen.metadata.title.isBlank() || listen.metadata.artist.isBlank())) continue
                 if (profile.service == ScrobblingService.LASTFM && listen.durationMs <= 30_000) continue
                 val songId = if (profile.service == ScrobblingService.NAVIDROME)
-                    (catalogue?.get(listen.trackId) ?: library.findTrack(listen.trackId))?.sources?.firstOrNull {
-                        it.kind == SourceKind.SERVER && it.id.startsWith("server:${profile.serverId}:")
-                    }?.location ?: run { skipped[listen.id] = listen; continue } else null
+                    (catalogue?.get(listen.trackId) ?: library.findTrack(listen.trackId))?.sources?.firstOrNull { it.isOnServer(profile.serverId) }?.location ?: run { skipped[listen.id] = listen; continue } else null
                 val id = "${profile.id}\u0000${listen.playbackId}".encodeUtf8().sha256().hex()
                 if (receipts.add("scrobble-submission:$id"))
                     store.put("scrobble-submission:$id", "scrobble-submissions", ScrobbleSubmission(id, profile.id, listen.playbackId, listen, songId = songId))
@@ -347,11 +336,8 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
 
     private suspend fun reportNowPlaying(): String? = sending.withLock {
         val current = playback.value
-        if (current.ended || !current.playWhenReady || current.error != null) {
-            nowPlayingSent.clear(); nowPlayingRetryAt.clear()
-            return@withLock null
-        }
-        if (!network.value.connected) {
+        val stopped = current.ended || !current.playWhenReady || current.error != null
+        if (stopped || !network.value.connected) {
             nowPlayingSent.clear(); nowPlayingRetryAt.clear()
             return@withLock null
         }
@@ -368,9 +354,7 @@ class Scrobbling(private val store: MusicStore, private val library: MusicLibrar
         for (profile in profiles) {
             if (nowPlayingSent[profile.id] == playbackId || (nowPlayingRetryAt[profile.id] ?: 0) > now()) continue
             val connected = if (profile.service == ScrobblingService.NAVIDROME) reachableNavidrome() else null
-            val songId = if (profile.service == ScrobblingService.NAVIDROME) track.sources.firstOrNull {
-                it.kind == SourceKind.SERVER && it.id.startsWith("server:${profile.serverId}:")
-            }?.location ?: continue else null
+            val songId = if (profile.service == ScrobblingService.NAVIDROME) track.sources.firstOrNull { it.isOnServer(profile.serverId) }?.location ?: continue else null
             if (profile.service == ScrobblingService.NAVIDROME && connected?.serverId != profile.serverId) continue
             if (profile.service != ScrobblingService.NAVIDROME && (listen.metadata.artist.isBlank() || listen.metadata.title.isBlank())) continue
             try {

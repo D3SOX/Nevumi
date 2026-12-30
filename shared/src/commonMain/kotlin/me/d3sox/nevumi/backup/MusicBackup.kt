@@ -71,7 +71,7 @@ import kotlin.time.Clock
  */
 @OptIn(ExperimentalSerializationApi::class)
 class MusicBackup(private val store: MusicStore, private val library: MusicLibrary = MusicLibrary(store),
-    private val serverChanges: NavidromeChanges? = null, private val scrobbling: Scrobbling? = null,
+    private val serverChanges: NavidromeChanges = NavidromeChanges(store, library) { null }, private val scrobbling: Scrobbling? = null,
     private val soundCloud: SoundCloudDownloads? = null, private val equalizer: AutoEqProfiles? = null,
     private val offline: OfflineMusic? = null,
     private val history: ListeningHistory = ListeningHistory(store, library),
@@ -213,8 +213,8 @@ class MusicBackup(private val store: MusicStore, private val library: MusicLibra
             if (track.favorite && !existing.favorite) favorites[id] = true
             if (track.rating in 1..5 && track.rating != existing.rating) ratings[id] = track.rating
         }
-        if (serverChanges != null) serverChanges.setFavorites(favorites) else library.setFavorites(favorites)
-        for ((id, rating) in ratings) if (serverChanges != null) serverChanges.setRating(id, rating) else library.setRating(id, rating)
+        serverChanges.setFavorites(favorites)
+        for ((id, rating) in ratings) serverChanges.setRating(id, rating)
 
         var playlistsAdded = 0
         var playlistsMerged = 0

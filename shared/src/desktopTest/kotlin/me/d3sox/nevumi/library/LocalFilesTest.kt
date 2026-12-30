@@ -159,10 +159,10 @@ class LocalFilesTest {
             val library = MusicLibrary(store)
             val scanner = LocalFiles(library)
             scanner.scan(music.toString())
-            assertEquals(listOf(newest.toString(), oldest.toString()), library.tracks(LibraryQuery(sort = LibrarySort.RECENT)).map { it.sources.single().location })
+            assertEquals(listOf(newest.toString(), oldest.toString()), filterTracks(library.tracks(), LibraryQuery(sort = LibrarySort.RECENT)).map { it.sources.single().location })
             Files.setLastModifiedTime(oldest, java.nio.file.attribute.FileTime.fromMillis(3_000))
             scanner.scan(music.toString())
-            assertEquals(listOf(oldest.toString(), newest.toString()), library.tracks(LibraryQuery(sort = LibrarySort.RECENT)).map { it.sources.single().location })
+            assertEquals(listOf(oldest.toString(), newest.toString()), filterTracks(library.tracks(), LibraryQuery(sort = LibrarySort.RECENT)).map { it.sources.single().location })
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
 

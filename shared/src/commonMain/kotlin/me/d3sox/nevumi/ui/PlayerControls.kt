@@ -62,7 +62,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun PlayerCover(state: AppState, controller: MusicController, track: Track, modifier: Modifier, motion: PlayerMotion) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        if (PlayerLyrics.shown(controller)) LyricsCover(state, controller, motion.anchor(PlayerPanel.PLAYING, PlayerElement.ARTWORK)) else
+        if (PlayerLyrics.visible) LyricsCover(state, controller, motion.anchor(PlayerPanel.PLAYING, PlayerElement.ARTWORK)) else
         Surface(Modifier.size(minOf(maxWidth, maxHeight, 420.dp)).then(motion.anchor(PlayerPanel.PLAYING, PlayerElement.ARTWORK)), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
             MusicArtwork(state, track.id, track.metadata.title, stringResource(Res.string.player_album_artwork, track.metadata.title), maxDimension = 1024)
         }
@@ -167,7 +167,7 @@ internal fun PlayerControls(state: AppState, controller: MusicController, curren
             AppIconButton(AppIcon.NEXT, stringResource(Res.string.next_track), Modifier.size(48.dp).then(motion.anchor(PlayerPanel.PLAYING, PlayerElement.NEXT, visible))) { controller.skip(1) }
             PlayerRepeatControl(state.queue, controller, onRepeatCount, Modifier.size(48.dp))
         }
-        PlayerToolbar(controller, state.playback.audioInfo?.takeIf { state.preferences.showAudioInfo }?.let { audioInfoLabel(it, state.playback) },
+        PlayerToolbar(state.playback.audioInfo?.takeIf { state.preferences.showAudioInfo }?.let { audioInfoLabel(it, state.playback) },
             onOutput, onVisualizer, onAudioEffects, onPlaybackSettings, onQueue)
         AppVolume(controller)
     }
@@ -175,7 +175,7 @@ internal fun PlayerControls(state: AppState, controller: MusicController, curren
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PlayerToolbar(controller: MusicController, audioInfo: String?, onOutput: () -> Unit, onVisualizer: () -> Unit,
+internal fun PlayerToolbar(audioInfo: String?, onOutput: () -> Unit, onVisualizer: () -> Unit,
     onAudioEffects: () -> Unit, onPlaybackSettings: () -> Unit, onQueue: () -> Unit, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelMedium
@@ -187,7 +187,7 @@ internal fun PlayerToolbar(controller: MusicController, audioInfo: String?, onOu
     }
     val rightButtons: @Composable () -> Unit = {
         AppIconButton(AppIcon.SETTINGS, stringResource(Res.string.player_playback_settings), onClick = onPlaybackSettings)
-        LyricsButton(controller)
+        LyricsButton()
         AppIconButton(AppIcon.QUEUE, stringResource(Res.string.queue), onClick = onQueue)
     }
     val info: @Composable (Int, Modifier) -> Unit = { width, textModifier ->

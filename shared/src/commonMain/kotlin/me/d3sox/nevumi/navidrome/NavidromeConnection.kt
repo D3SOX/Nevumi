@@ -51,10 +51,8 @@ data class ImportedLibrary(val version: String, val at: Long)
 class NavidromeConnection(private val store: MusicStore, private val http: HttpClient,
     private val vault: CredentialVault, private val route: suspend (String) -> String = { it }) {
     private val access = Mutex()
-    private var cachedProfile: ServerProfile? = null
-    private var cachedPassword: String? = null
-    private var cachedRequestUrl: String? = null
-    private var cachedClient: NavidromeClient? = null
+    /** The last client, with the profile, password and request address it was made for. */
+    private var cached: Pair<Triple<ServerProfile, String, String>, NavidromeClient>? = null
 
     suspend fun connect(baseUrl: String, credentials: ServerCredentials) = access.withLock {
         val address = normalizeServerAddress(baseUrl)
@@ -76,24 +74,15 @@ class NavidromeConnection(private val store: MusicStore, private val http: HttpC
         val client = NavidromeClient(http, address, credentials, requestUrl, identity = identity)
         vault.save("navidrome", credentials.password)
         store.put("server:navidrome", "servers", profile)
-        cachedProfile = profile
-        cachedPassword = credentials.password
-        cachedRequestUrl = requestUrl
-        cachedClient = client
+        cached = Triple(profile, credentials.password, requestUrl) to client
     }
     suspend fun profile(): ServerProfile? = store.read("server:navidrome")
     suspend fun client(): NavidromeClient? = access.withLock {
         val profile = profile() ?: return@withLock null
         val password = vault.read("navidrome") ?: error("Unlock your credential store or reconnect to your music server")
-        val requestUrl = route(profile.baseUrl)
-        if (cachedProfile != profile || cachedPassword != password || cachedRequestUrl != requestUrl || cachedClient == null) {
-            cachedClient = NavidromeClient(http, profile.baseUrl, ServerCredentials(profile.username, password), requestUrl,
-                identity = profile.identity)
-            cachedProfile = profile
-            cachedPassword = password
-            cachedRequestUrl = requestUrl
-        }
-        cachedClient
+        val key = Triple(profile, password, route(profile.baseUrl))
+        cached?.takeIf { it.first == key }?.second ?: NavidromeClient(http, profile.baseUrl, ServerCredentials(profile.username, password),
+            key.third, identity = profile.identity).also { cached = key to it }
     }
     /**
      * Whether [client] serves the songs imported from [serverId]. Subsonic song IDs stay the same when a server moves, and
@@ -139,9 +128,6 @@ class NavidromeConnection(private val store: MusicStore, private val http: HttpC
         }
         vault.delete("navidrome")
         store.database.records().delete("server:navidrome")
-        cachedClient = null
-        cachedProfile = null
-        cachedPassword = null
-        cachedRequestUrl = null
+        cached = null
     }
 }

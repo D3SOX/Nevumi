@@ -25,7 +25,6 @@ class PlaylistsTest {
             assertEquals(link, followed.youTube)
             assertFailsWith<IllegalArgumentException> { playlists.append(followed.id, listOf("third")) }
             assertFailsWith<IllegalArgumentException> { playlists.moveTrack(followed.id, 0, 1) }
-            assertFailsWith<IllegalArgumentException> { playlists.rename(followed.id, "Mine") }
             assertFailsWith<IllegalArgumentException> { playlists.edit(followed.id, "Mine", "") }
             assertFailsWith<IllegalArgumentException> { playlists.updateMembership(listOf("third"), mapOf(followed.id to true)) }
             // Following again brings the same playlist up to date; nothing new leaves it as it was.
@@ -66,7 +65,7 @@ class PlaylistsTest {
             val song = library.importTrack(TrackMetadata("Northern Light"), TrackSource("local", SourceKind.LOCAL, "/music/song.flac"))
             val playlists = Playlists(store)
             val smart = playlists.createSmart("All songs", LibraryQuery())
-            assertFailsWith<IllegalArgumentException> { playlists.append(smart.id, song.id) }
+            assertFailsWith<IllegalArgumentException> { playlists.append(smart.id, listOf(song.id)) }
             assertFailsWith<IllegalArgumentException> { playlists.replaceTracks(smart.id, emptyList()) }
             assertFailsWith<IllegalArgumentException> { playlists.moveTrack(smart.id, 0, 0) }
             assertEquals(listOf(song.id), playlists.get(smart.id)!!.trackIds)
@@ -93,14 +92,13 @@ class PlaylistsTest {
             val rule = LibraryQuery(notOnServer = true, notInPlaylist = true)
             val smart = playlists.createSmart("Unsorted", rule)
             assertEquals(listOf(unsorted.id), smart.trackIds)
-            assertEquals(listOf(unsorted.id), library.tracks(rule).map { it.id })
             assertEquals(setOf(sorted.id, unsorted.id, deleted.id), playlists.createSmart("Device only", LibraryQuery(notOnServer = true)).trackIds.toSet())
             // Songs that only appear in smart playlists still count as unsorted.
             assertEquals(listOf(unsorted.id), playlists.get(smart.id)!!.trackIds)
             val update = async(start = CoroutineStart.UNDISPATCHED) {
                 withTimeout(3_000) { playlists.observe().first { it.single { p -> p.id == smart.id }.trackIds.isEmpty() } }
             }
-            playlists.append(regular.id, unsorted.id)
+            playlists.append(regular.id, listOf(unsorted.id))
             assertEquals(emptyList(), update.await().single { it.id == smart.id }.trackIds)
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }

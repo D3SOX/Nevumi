@@ -68,9 +68,9 @@ class ListeningQueriesTest {
             play(songs[0], "old")
             started = Clock.System.now().toEpochMilliseconds()
             play(songs[1], "recent-first")
-            assertEquals(listOf(songs[1].id), library.tracks(LibraryQuery(lastPlayedWithinDays = 7)).map { it.id })
-            assertEquals(listOf(songs[0].id, songs[2].id), library.tracks(LibraryQuery(notPlayedWithinDays = 7)).map { it.id })
-            assertEquals(listOf(songs[2].id), library.tracks(LibraryQuery(playCountTo = 0)).map { it.id })
+            assertEquals(listOf(songs[1].id), filterTracks(library.tracks(), LibraryQuery(lastPlayedWithinDays = 7), history.statistics()).map { it.id })
+            assertEquals(listOf(songs[0].id, songs[2].id), filterTracks(library.tracks(), LibraryQuery(notPlayedWithinDays = 7), history.statistics()).map { it.id })
+            assertEquals(listOf(songs[2].id), filterTracks(library.tracks(), LibraryQuery(playCountTo = 0), history.statistics()).map { it.id })
             val playlists = Playlists(store)
             val mostPlayed = playlists.createSmart("Most played", LibraryQuery(playCountFrom = 2, sort = LibrarySort.PLAY_COUNT))
             assertEquals(emptyList(), mostPlayed.trackIds)
@@ -80,9 +80,9 @@ class ListeningQueriesTest {
             play(songs[1], "recent-second")
             assertEquals(listOf(songs[1].id), changed.await().single().trackIds)
             assertEquals(listOf(songs[1].id, songs[0].id, songs[2].id),
-                library.tracks(LibraryQuery(sort = LibrarySort.PLAY_COUNT)).map { it.id })
+                filterTracks(library.tracks(), LibraryQuery(sort = LibrarySort.PLAY_COUNT), history.statistics()).map { it.id })
             assertEquals(listOf(songs[1].id, songs[0].id, songs[2].id),
-                library.tracks(LibraryQuery(sort = LibrarySort.LAST_PLAYED)).map { it.id })
+                filterTracks(library.tracks(), LibraryQuery(sort = LibrarySort.LAST_PLAYED), history.statistics()).map { it.id })
             assertFailsWith<IllegalArgumentException> { LibraryQuery(playCountFrom = -1) }
             assertFailsWith<IllegalArgumentException> { LibraryQuery(playCountFrom = 3, playCountTo = 2) }
             assertFailsWith<IllegalArgumentException> { LibraryQuery(lastPlayedWithinDays = 0) }
@@ -90,7 +90,7 @@ class ListeningQueriesTest {
             assertEquals(listOf(songs[1].id), Playlists(store).get(mostPlayed.id)!!.trackIds)
             ListeningHistory(store, MusicLibrary(store)).clear()
             assertEquals(emptyList(), Playlists(store).get(mostPlayed.id)!!.trackIds)
-            assertEquals(3, MusicLibrary(store).tracks(LibraryQuery(playCountTo = 0)).size)
+            assertEquals(3, filterTracks(MusicLibrary(store).tracks(), LibraryQuery(playCountTo = 0)).size)
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
 }

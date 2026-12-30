@@ -11,7 +11,6 @@
     <string name="notice_rated_one_star">Rated 1 star</string>
     <string name="notice_rated_stars">Rated %1$s stars</string>
     <string name="notice_playlist_created">Playlist created</string>
-    <string name="notice_added_to_playlist">Added to playlist</string>
     <string name="notice_youtube_playlist_saved">Saved “%1$s” to your library</string>
     <string name="notice_youtube_playlist_removed">Removed “%1$s” from your library</string>
     <string name="notice_playlists_updated">Playlists updated</string>
