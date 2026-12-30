@@ -101,7 +101,8 @@ internal fun PlayerMotionElements(motion: PlayerMotion, state: AppState, control
             .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })
         when (element) {
             PlayerElement.ARTWORK -> Box(modifier.then(artworkModifier)) {
-                PulsingArtwork(controller.engine, state.playback.playing && !artworkCovered && expansion > .9f && queueProgress < .1f,
+                PulsingArtwork(controller.engine,
+                    state.preferences.bounceCover && state.playback.playing && !artworkCovered && expansion > .9f && queueProgress < .1f,
                     expansion * (1 - queueProgress)) {
                 PlayingArtwork(state, track, artworkSwipe, expansion, queueProgress)
                 }

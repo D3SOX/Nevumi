@@ -7,6 +7,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.playback.*
 import me.d3sox.nevumi.queue.PlaybackQueue
+import me.d3sox.nevumi.settings.MusicPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlin.test.*
@@ -22,7 +23,7 @@ class ArtworkMotionUiTest {
             override val audioLevel = levels
             override fun setAudioLevelEnabled(enabled: Boolean) = Unit
         }
-        val controller = MusicController(library, PlaybackQueue(store), engine).closing()
+        val controller = MusicController(library, PlaybackQueue(store), engine, preferences = MusicPreferences(store)).closing()
         runComposeUiTest {
             setContent { MusicPlayerApp(controller) }
             waitForStartup(controller)
@@ -48,6 +49,11 @@ class ArtworkMotionUiTest {
             runOnIdle { levels.value = 0f }
             mainClock.advanceTimeBy(160)
             assertTrue(kotlin.math.abs(width() - original) < .5f, "Silence returns to the normal cover size")
+            runBlocking { controller.updatePreferences { it.copy(bounceCover = false) }.join() }
+            mainClock.advanceTimeByFrame()
+            runOnIdle { levels.value = 1f }
+            mainClock.advanceTimeBy(400)
+            assertEquals(original, width(), .5f, "The cover rests when its bounce is turned off")
         }
     }
 }

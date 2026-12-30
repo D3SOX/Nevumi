@@ -72,6 +72,7 @@ data class MusicSettings(
     val colors: ColorMode = ColorMode.SYSTEM,
     val customColor: Long = 0xFF6750A4,
     val marqueeSpeed: Double = 1.0,
+    val bounceCover: Boolean = true,
     val swipeRight: TrackAction = TrackAction.PLAY_NEXT,
     val swipeLeft: TrackAction = TrackAction.APPEND,
     val quickAction: TrackAction = TrackAction.ADD_TO_PLAYLIST,
