@@ -488,8 +488,8 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
         val job = job(id)
         require(job.state == SoundCloudJobState.NEEDS_TAGS) { "This download is not waiting for its tags" }
         client(job).finishTags(requireNotNull(job.remoteId), choice)
-        val written = if (choice.keepFileTags) job.review?.fileTags ?: choice.tags else choice.tags
-        replace(job, job.copy(state = SoundCloudJobState.WORKING, message = "Writing tags", review = null, tags = written))
+        replace(job, job.copy(state = SoundCloudJobState.WORKING, message = "Writing tags", review = null,
+            tags = choice.written(job.review?.fileTags)))
         schedule()
     }
 

@@ -123,6 +123,13 @@ class ScGateTagChoice(val tags: ScGateTags, val keepFileTags: Boolean = false, v
     /** What to send: sc-gate-dl removes an empty tag from the file, and leaves the file's own when it is missing. */
     internal val sent: Map<String, String> = mapOf("title" to tags.title, "artist" to tags.artist, "album" to tags.album, "genre" to tags.genre)
         .filter { (name, value) -> value.isNotBlank() || name in emptied }
+
+    /** The tags the file ends up with when its own are [file], or null when those are unknown. */
+    internal fun written(file: ScGateTags?): ScGateTags = when {
+        file == null -> tags
+        keepFileTags -> file
+        else -> ScGateTags(sent["title"] ?: file.title, sent["artist"] ?: file.artist, sent["album"] ?: file.album, sent["genre"] ?: file.genre)
+    }
 }
 
 /** sc-gate-dl's answer for some tags: the same ones without promo text, and the [fileName] they give as they are. */

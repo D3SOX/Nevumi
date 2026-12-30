@@ -572,7 +572,8 @@ class SoundCloudDownloadsTest {
     }
 
     /**
-     * Saves [track] to a mocked music server of [type], with [title] written after checking the tags when it is given;
+     * Saves [track] to a mocked music server of [type], with [title] written after checking the tags when it is given,
+     * while the file keeps its own artist;
      * returns the imported song and whether Navidrome's own API was used.
      */
     private suspend fun importFromServer(type: String, title: String? = null): Pair<Track, Boolean> = coroutineScope {
@@ -589,7 +590,7 @@ class SoundCloudDownloadsTest {
                 path == "/api/capabilities" -> respond("""{"search":true,"libraryDestination":true}""", headers = json)
                 path == "/api/job" -> respond("""{"jobId":"j1","started":true,"needsGateUrl":false}""", headers = json)
                 path == "/api/job/j1" -> respond(if (tagged) status("ready", 100, libraryFilename = "Artist - ${title ?: "Night Drive"}.mp3")
-                    else status("waiting_metadata", 100), headers = json)
+                    else """{"progress":{"stage":"waiting_metadata","message":"","percent":100},"existingMetadata":{"artist":"Artist"}}""", headers = json)
                 path == "/api/job/j1/metadata" -> { tagged = true; respond("""{"success":true}""", headers = json) }
                 path == "/rest/startScan.view" -> { scanned = true; respond(subsonic(""), headers = json) }
                 path == "/rest/getScanStatus.view" -> respond(subsonic(""","scanStatus":{"scanning":false}"""), headers = json)
@@ -614,7 +615,7 @@ class SoundCloudDownloadsTest {
             val started = downloads.download(track, ScGateDestination.LIBRARY, reviewTags = title != null)
             if (title != null) {
                 withTimeout(10_000) { downloads.jobs.first { it?.singleOrNull()?.state == SoundCloudJobState.NEEDS_TAGS } }
-                downloads.finishTags(started.id, ScGateTagChoice(ScGateTags(title, "Artist")))
+                downloads.finishTags(started.id, ScGateTagChoice(ScGateTags(title)))
             }
             val job = withTimeout(10_000) { completed.await() }
             assertTrue(scanned)
