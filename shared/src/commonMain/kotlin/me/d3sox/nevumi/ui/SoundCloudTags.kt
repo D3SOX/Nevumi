@@ -110,8 +110,8 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
     var cleanup by remember(review.key) { mutableStateOf<Pair<ScGateTags, ScGateTags>?>(null) }
     var artistTitle by remember(review.key) { mutableStateOf(true) }
     var edited by remember(review.key) { mutableStateOf(false) }
-    // Tags the first cleanup left empty. Nobody emptied them, so the file keeps its own until they are filled again.
-    var dropped by remember(review.key) { mutableStateOf(emptySet<TagField>()) }
+    // Only these are removed from the file. It keeps its own for tags that were empty from the start or since the first cleanup.
+    var emptied by remember(review.key) { mutableStateOf(emptySet<TagField>()) }
     var preview by remember(review.key) { mutableStateOf<TagPreview?>(null) }
     // Keeps the space of the file name while there is no current one. Null when sc-gate-dl never sent one.
     var lastFileName by remember(review.key) { mutableStateOf<String?>("") }
@@ -136,11 +136,11 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
     val written = ScGateTags(tags.title.trim(), tags.artist.trim(), tags.album.trim(), tags.genre.trim())
     val fileTags = review.fileTags
     fun edit(changed: ScGateTags) {
+        emptied = TagField.entries.filterTo(mutableSetOf()) { it.of(changed).isBlank() && (it in emptied || it.of(tags).isNotBlank()) }
         edited = true; tags = changed
-        dropped = dropped.filterTo(mutableSetOf()) { it.of(changed).isBlank() }
     }
     fun choice(keepFileTags: Boolean = false) = ScGateTagChoice(written, keepFileTags, artistTitle, cover.takeUnless { keepFileTags },
-        original = dropped.fold(original) { kept, field -> field.set(kept, "") })
+        emptied = emptied.mapTo(mutableSetOf()) { it.name.lowercase() })
     val currentPreview = preview?.takeIf { it.tags == written && it.artistTitle == artistTitle }?.answer
     // A change cancels the request for the tags before it.
     review.preview?.let { ask ->
@@ -148,6 +148,8 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
             if (currentPreview != null || outdated) return@LaunchedEffect
             // The first answers, for the original tags and then for the cleaned ones, should not wait.
             if (edited || preview?.artistTitle == !artistTitle) delay(PREVIEW_PAUSE_MS)
+            // The choice can change before the answer arrives.
+            val asked = artistTitle
             val answer = try { ask(choice()) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 // The tags can be checked and written without the preview.
@@ -156,12 +158,11 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
                     return@LaunchedEffect
                 }
             if (answer == null) { outdated = true; return@LaunchedEffect }
-            preview = TagPreview(written, artistTitle, answer)
+            preview = TagPreview(written, asked, answer)
             lastFileName = answer.fileName
             // Promo text like [FREE DL] is almost never wanted, so an untouched form starts without it, like in sc-gate-dl's web interface.
             if (!edited && cleanup == null && answer.cleaned != written) {
                 cleanup = tags to answer.cleaned
-                dropped = TagField.entries.filterTo(mutableSetOf()) { it.of(answer.cleaned).isBlank() }
                 tags = answer.cleaned
             }
         }
@@ -184,7 +185,7 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
         val copyDescription = stringResource(field.copy)
         OutlinedTextField(value, { edit(field.set(tags, it)) }, modifier, label = { Text(stringResource(field.label)) }, singleLine = true,
             enabled = !busy, trailingIcon = if (value == default) null else ({
-                AppIconButton(AppIcon.RESET, resetDescription, enabled = !busy) { edit(field.set(tags, default)) }
+                AppIconButton(AppIcon.RESET, resetDescription, enabled = !busy) { edit(field.set(tags, default)); emptied -= field }
             }), supportingText = inFile?.let { ({
                 Row(Modifier.clickable(enabled = !busy, onClickLabel = copyDescription, role = Role.Button) { edit(field.set(tags, inFile)) },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

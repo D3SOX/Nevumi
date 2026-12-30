@@ -115,17 +115,14 @@ data class ScGateJobStatus(val stage: String, val message: String, val percent: 
     val browserMode: ScGateBrowser? = null, val fileSize: Long? = null)
 
 /**
- * The tags to finish a job with; [keepFileTags] keeps a downloaded MP3's own tags instead. A tag that is empty here and in
- * [original] was never there to remove, so the file keeps its own.
+ * The tags to finish a job with; [keepFileTags] keeps a downloaded MP3's own tags instead. The file also keeps its own
+ * for an empty tag, unless [emptied] names it, such as "album".
  */
 class ScGateTagChoice(val tags: ScGateTags, val keepFileTags: Boolean = false, val artistTitleName: Boolean = true,
-    val cover: ByteArray? = null, val original: ScGateTags = ScGateTags()) {
+    val cover: ByteArray? = null, val emptied: Set<String> = emptySet()) {
     /** What to send: sc-gate-dl removes an empty tag from the file, and leaves the file's own when it is missing. */
-    internal val sent: Map<String, String> = buildMap {
-        fun add(name: String, value: String, before: String) { if (value.isNotBlank() || before.isNotBlank()) put(name, value) }
-        add("title", tags.title, original.title); add("artist", tags.artist, original.artist)
-        add("album", tags.album, original.album); add("genre", tags.genre, original.genre)
-    }
+    internal val sent: Map<String, String> = mapOf("title" to tags.title, "artist" to tags.artist, "album" to tags.album, "genre" to tags.genre)
+        .filter { (name, value) -> value.isNotBlank() || name in emptied }
 }
 
 /** sc-gate-dl's answer for some tags: the same ones without promo text, and the [fileName] they give as they are. */

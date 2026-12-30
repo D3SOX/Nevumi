@@ -207,7 +207,7 @@ class ScGateClientTest {
     }
 
     @Test
-    fun aTagThatWasNeverThereIsLeftOutOfTheRequests() = runBlocking {
+    fun onlyAnEmptiedTagIsSentEmpty() = runBlocking {
         val bodies = mutableMapOf<String, String>()
         val http = HttpClient(MockEngine { request ->
             bodies[request.url.encodedPath] = request.body.toByteArray().decodeToString()
@@ -215,11 +215,11 @@ class ScGateClientTest {
         })
         try {
             val client = ScGateClient(http, "http://homelan:3000")
-            val original = ScGateTags("Night [FREE DL]", "A", album = "", genre = "House")
-            val preview = client.previewTags("job-1", ScGateTagChoice(original.copy(genre = ""), artistTitleName = false, original = original))
+            val tags = ScGateTags("Night [FREE DL]", "A")
+            val preview = client.previewTags("job-1", ScGateTagChoice(tags, artistTitleName = false, emptied = setOf("genre")))
             assertEquals(ScGateTagPreview(ScGateTags("Night", "A"), "A - Night [FREE DL] (2).mp3"), preview)
             assertEquals("""{"title":"Night [FREE DL]","artist":"A","genre":"","nameAsArtistTitle":false}""", bodies["/api/job/job-1/metadata/preview"])
-            client.finishTags("job-1", ScGateTagChoice(original.copy(genre = ""), cover = byteArrayOf(1), original = original))
+            client.finishTags("job-1", ScGateTagChoice(tags, cover = byteArrayOf(1), emptied = setOf("genre")))
             val form = bodies.getValue("/api/job/job-1/metadata")
             assertTrue("name=\"genre\"" in form && "name=\"album\"" !in form, form)
         } finally { http.close() }

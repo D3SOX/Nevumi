@@ -205,9 +205,15 @@ class SoundCloudTagsUiTest {
             onNode(hasSetTextAction() and hasText("Free Download")).performTextClearance()
             onNodeWithText("Write tags").performClick()
             waitForIdle()
+            // SoundCloud has no album, but clearing one still removes the file's.
+            onNode(hasSetTextAction() and hasText("Album")).performTextReplacement("Swim EP")
+            onNode(hasSetTextAction() and hasText("Swim EP")).performTextClearance()
+            onNodeWithText("Write tags").performClick()
+            waitForIdle()
         }
         assertEquals(mapOf("title" to "Night Swim", "artist" to "Other"), sent[0].sent)
         assertEquals(mapOf("title" to raw.title, "artist" to "Other", "genre" to ""), sent[1].sent)
+        assertEquals(mapOf("title" to raw.title, "artist" to "Other", "album" to "", "genre" to ""), sent[2].sent)
     }
 
     @Test fun withoutAnAnswerTheTagsStayAsTheyAre() = form(preview = { throw ScGateException("Job not found", 404) }) {
