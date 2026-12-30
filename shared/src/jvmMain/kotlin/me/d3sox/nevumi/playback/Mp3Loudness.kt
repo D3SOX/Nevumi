@@ -65,6 +65,8 @@ internal class Mp3Header(val bits: Int) {
     /** Where the side information starts, after the header and its optional checksum. */
     val sideStart get() = if (bits shr 16 and 1 == 0) 6 else 4
     val sideSize get() = if (channels == 1) 17 else 32
+    /** Where encoders write their notes on the song, which they place as if there was no checksum. */
+    val notesStart get() = 4 + sideSize
 
     companion object {
         private val RATES = intArrayOf(44_100, 48_000, 32_000)
@@ -135,11 +137,11 @@ internal class Mp3Input(private val file: InputStream, private val ensureActive:
 
     /** Whether the next frame holds an encoder's notes on the song (Xing, Info or VBRI) instead of sound. */
     fun describesSong(header: Mp3Header): Boolean =
-        peek(header.sideStart + header.sideSize).let { it == 0x58696E67 || it == 0x496E666F } || peek(36) == 0x56425249
+        peek(header.notesStart).let { it == 0x58696E67 || it == 0x496E666F } || peek(36) == 0x56425249
 
     /** How many samples players skip before the song starts, or null if the next frame does not hold the notes of an encoder that tells. */
     fun skippedSamples(header: Mp3Header): Int? {
-        val notes = header.sideStart + header.sideSize
+        val notes = header.notesStart
         if (peek(notes).let { it != 0x58696E67 && it != 0x496E666F }) return null
         // Four parts that can be left out come before the name of the encoder: the number of frames and of bytes, a table and the quality.
         val parts = peek(notes + 4)
