@@ -738,7 +738,10 @@ class CrossfadePlaybackEngine(soundEdges: suspend (PlayableTrack) -> SoundEdges?
         val follower = if (outgoing != null) active else requireNotNull(standby)
         if (follower.status.value.error != null) return cancelFade()
         if (requestedPlaying.value) keepTogether(mix, leader, follower, elapsedMs)
-        val finished = leader.status.value.let { it.ended || it.error != null } || mix.positionMs >= mix.plan.endMs
+        val led = leader.status.value
+        // The current song broke since this tick began. The next tick stops the mix and leaves the error to the queue.
+        if (outgoing == null && led.error != null) return
+        val finished = led.ended || led.error != null || mix.positionMs >= mix.plan.endMs
         val over = finished && !pausePending
         if (outgoing == null && (over || mix.positionMs >= mix.plan.handOverMs)) handOver(mix.next, follower)
         applyGains()

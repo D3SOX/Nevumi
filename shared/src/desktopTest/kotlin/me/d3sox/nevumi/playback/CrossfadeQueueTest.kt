@@ -351,7 +351,12 @@ class CrossfadeQueueTest {
         private val broken = MutableStateFlow(false)
         override val status = combine(real.status, broken) { status, broken -> if (broken) status.copy(error = "Broken", playing = false) else status }
             .stateIn(scope, SharingStarted.Eagerly, real.status.value)
+        /** Breaks the song while the mix reads its position, so after the engine looked at its status. */
+        @Volatile var breaksOnPosition = false
         fun breakDown() { broken.value = true; real.pause() }
+        override suspend fun position() = real.position().also {
+            if (breaksOnPosition) { breaksOnPosition = false; breakDown(); status.first { it.error != null } }
+        }
         override fun load(track: PlayableTrack, positionMs: Long, play: Boolean) { broken.value = false; real.load(track, positionMs, play) }
         override fun loadQueue(tracks: List<PlayableTrack>, startIndex: Int, positionMs: Long, play: Boolean) {
             broken.value = false
@@ -453,7 +458,7 @@ class CrossfadeQueueTest {
         }
         // The queue answers the error of the current song, so the next one does not play on by itself.
         inAMix { _, players ->
-            players.first().breakDown()
+            players.first().breaksOnPosition = true
             withTimeout(3_000) { status.first { it.entryId == "song-0" && it.error != null } }
             withTimeout(3_000) { while (players.any { it.status.value.playing }) delay(25) }
         }
