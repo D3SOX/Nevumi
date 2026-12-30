@@ -298,6 +298,14 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
             val active = working.firstOrNull { it.entryId == currentEntry && it.entryId == updated.entryId }
             if (active != null) updated.copy(location = active.location, sourceId = active.sourceId) else updated
         }
+        playPastEndOf(currentEntry)
+    }
+    /** mpv pauses at the end of its last song and stays paused when it goes on to one added just then, before the end was reported. */
+    private fun playPastEndOf(entryId: String?) {
+        val stopped = !playWhenReady || mutableStatus.value.ended
+        if (stopped || pendingLoad != null || failedLoad != null) return
+        val last = tracks.lastOrNull()?.entryId
+        if (entryId != null && last != null && last != entryId) checked(native.mpv_set_property_string(handle, "pause", "no"))
     }
     override fun pause() = synchronized(lock) {
         check(!closed)

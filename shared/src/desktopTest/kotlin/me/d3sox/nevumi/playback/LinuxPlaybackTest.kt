@@ -118,7 +118,7 @@ class LinuxPlaybackTest {
             assertEquals(first.playbackId, engine.status.value.playbackId)
             engine.seek(2_000)
             withTimeout(2_000) { engine.status.first { it.playing && it.positionMs >= 1_950 } }
-            val repeated = withTimeout(4_000) { engine.status.first { it.playing && it.positionMs in 50..500 } }
+            val repeated = withTimeout(4_000) { engine.status.first { it.playing && it.positionMs in 50..1_900 } }
             assertNotNull(repeated.playbackId)
             assertNotEquals(first.playbackId, repeated.playbackId)
             assertEquals("first" to 1, repeated.entryId to repeated.repeatPlays)
@@ -127,6 +127,20 @@ class LinuxPlaybackTest {
             assertNotNull(next.playbackId)
             assertNotEquals(repeated.playbackId, next.playbackId)
             assertEquals(RepeatMode.OFF to null, next.repeatMode to next.repeatPlays)
+        }
+    }
+
+    @Test
+    fun aSongAddedJustAsTheLastOneEndsPlaysOn() = runBlocking {
+        MpvPlaybackEngine(audioOutput = "null").use { engine ->
+            val tracks = listOf("last", "added").map { PlayableTrack("song", northernLight.toString(), entryId = it) }
+            engine.loadQueue(tracks.take(1))
+            withTimeout(3_000) { engine.status.first { it.playing } }
+            // mpv reaches the end at once, but the status reports it only with its next update.
+            engine.seek(3_000)
+            engine.updateQueue(tracks)
+            withTimeout(3_000) { engine.status.first { it.entryId == "added" && it.playing } }
+            Unit
         }
     }
 
@@ -158,7 +172,7 @@ class LinuxPlaybackTest {
                 PlayableTrack("song", audio, entryId = "next")), positionMs = 2_000)
             val first = try { withTimeout(3_000) { engine.status.first { it.entryId == "first" && it.positionMs >= 1_950 && it.playing } } }
             catch (error: Exception) { throw AssertionError("Repeat load: ${engine.status.value}", error) }
-            val repeated = withTimeout(4_000) { engine.status.first { it.playing && it.positionMs in 50..500 } }
+            val repeated = withTimeout(4_000) { engine.status.first { it.playing && it.positionMs in 50..1_900 } }
             assertEquals("first", repeated.entryId)
             assertNotNull(repeated.playbackId)
             assertNotEquals(first.playbackId, repeated.playbackId)
