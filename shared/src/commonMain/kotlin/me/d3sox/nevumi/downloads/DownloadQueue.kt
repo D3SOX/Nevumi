@@ -39,7 +39,7 @@ internal class DownloadQueue(private val store: MusicStore, private val download
                     val pause = lock.withLock {
                         if (retryable) {
                             if (failed.add(next.key)) waiting.addLast(next)
-                            if (++failuresInARow == FAILURES_IN_A_ROW) waiting.clear()
+                            if (++failuresInARow >= FAILURES_IN_A_ROW) waiting.clear()
                         } else {
                             failed -= next.key
                             failuresInARow = 0

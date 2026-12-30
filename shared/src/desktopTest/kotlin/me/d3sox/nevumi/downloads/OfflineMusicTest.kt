@@ -13,6 +13,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
@@ -26,6 +27,7 @@ import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.delay
 import me.d3sox.nevumi.queue.PlaybackQueue
@@ -542,14 +544,15 @@ class OfflineMusicTest {
         val available = AtomicBoolean(false)
         val transfers = AtomicInteger()
         val parallel = AtomicInteger()
+        val three = CompletableDeferred<Unit>()
         val http = HttpClient(MockEngine { request ->
             val id = request.url.parameters["id"].orEmpty()
             when {
                 !available.get() || id == "broken" -> respond("Unavailable", HttpStatusCode.ServiceUnavailable)
                 request.url.encodedPath.endsWith("getSong.view") -> respondSong(id, id)
                 else -> {
-                    parallel.accumulateAndGet(transfers.incrementAndGet(), ::maxOf)
-                    delay(50)
+                    if (parallel.accumulateAndGet(transfers.incrementAndGet(), ::maxOf) == 3) three.complete(Unit)
+                    withTimeoutOrNull(5_000) { three.await() }
                     transfers.decrementAndGet()
                     respond(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), headers = headersOf(HttpHeaders.ContentType, "audio/flac"))
                 }
@@ -563,8 +566,8 @@ class OfflineMusicTest {
         fun count(status: DownloadStatus) = worker.state.value.values.count { it.status == status }
         worker.request(listOf(broken.id) + songs.map { it.id })
         worker.runPending()
-        // The pass gave up after a few failures in a row, which says nothing about the songs it never tried.
-        assertEquals(true, count(DownloadStatus.FAILED) in 1..6)
+        // The pass gave up after six failures in a row, which says nothing about the songs it never tried. Two more may have been under way.
+        assertEquals(true, count(DownloadStatus.FAILED) in 6..8)
         assertEquals(13, count(DownloadStatus.FAILED) + count(DownloadStatus.PENDING))
         assertEquals(true, worker.awaitingRetry)
 
