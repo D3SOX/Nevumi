@@ -43,14 +43,14 @@ class BeatLockTest {
     }
 
     @Test fun correctsAStutterInAudibleMusicGently() {
-        val (errors, tempos) = play(0.0, 250.0, seconds = 12, audibleAfterMs = 1_000.0) { tick -> if (tick == 160) -60.0 else 0.0 }
-        assertTrue(tempos.drop(160).all { abs(it - 1) <= 0.0401 }, "The correction would be heard: ${tempos.maxBy { abs(it - 1) }}")
+        val (errors, tempos) = play(0.0, 250.0, seconds = 12, audibleAfterMs = 1_000.0) { tick -> if (tick == 160) -20.0 else 0.0 }
+        assertTrue(tempos.drop(160).all { abs(it - 1) <= 0.0051 }, "The correction would be heard: ${tempos.maxBy { abs(it - 1) }}")
         assertTrue(errors.drop(9 * 40).all { abs(it) <= 5 }, "The songs stayed apart: ${errors.last()} ms")
     }
 
     @Test fun slowsAFastCorrectionDownOnceTheSongIsHeard() {
-        val (errors, tempos) = play(-200.0, 250.0, seconds = 12, audibleAfterMs = 700.0)
-        assertTrue(tempos.take(28).any { it > 1.2 } && tempos.drop(28).all { abs(it - 1) <= 0.0401 }, "The correction would be heard: ${tempos.drop(28).max()}")
-        assertTrue(errors.drop(10 * 40).all { abs(it) <= 5 }, "The songs stayed apart: ${errors.last()} ms")
+        val (errors, tempos) = play(-200.0, 250.0, seconds = 40, audibleAfterMs = 700.0)
+        assertTrue(tempos.take(28).any { it > 1.2 } && tempos.drop(28).all { abs(it - 1) <= 0.0051 }, "The correction would be heard: ${tempos.drop(28).max()}")
+        assertTrue(errors.drop(35 * 40).all { abs(it) <= 5 }, "The songs stayed apart: ${errors.last()} ms")
     }
 }

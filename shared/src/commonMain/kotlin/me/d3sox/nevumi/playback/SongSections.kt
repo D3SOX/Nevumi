@@ -5,6 +5,8 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.log2
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -132,15 +134,16 @@ internal class SongSections(private val energies: List<DoubleArray>, private val
         val end = bar.first + 4 * ceil((last - bar.first) / 4.0).toInt()
         if (end - firstSound < 64) return null
         val calm = calm(beats, firstBar, end)
+        val phrases = Phrases(beats, intro, end, usual)
         val pickup = firstBar - intro
         val introShift = shift(parts, beatFrames, frameRange(firstBeatFrame, beatFrames, firstSound, firstSound + 64)) ?: return null
         val outroShift = shift(parts, beatFrames, frameRange(firstBeatFrame, beatFrames, end - 64, end)) ?: return null
         fun time(beat: Int, shift: Double) = (firstBeatFrame + beat * beatFrames + shift) * frameMs + frameOffsetMs
         val edge = 0.1 * usual
-        return BeatGrid(beatMs, time(intro, introShift), time(end, outroShift), calm.intro + pickup, calm.outro,
+        return BeatGrid(beatMs, time(intro, introShift), time(end, outroShift), max(calm.intro + pickup, phrases.thinIntro), max(calm.outro, phrases.thinOutro),
             calm.bassIn + pickup, calm.bassOut, outroPhraseBeats = (end - bar.phrase).mod(PHRASE),
             opensLoud = (0 until minOf(10, blocks)).sumOf { total[it] } / 10 > edge,
-            endsLoud = (maxOf(0, blocks - 10) until blocks).sumOf { total[it] } / 10 > edge).takeIf { it.valid() }
+            endsLoud = (maxOf(0, blocks - 10) until blocks).sumOf { total[it] } / 10 > edge, bareBeats = phrases.bare).takeIf { it.valid() }
     }
 
     private fun frameRange(firstBeatFrame: Double, beatFrames: Double, from: Int, to: Int) =
@@ -188,6 +191,42 @@ internal class SongSections(private val energies: List<DoubleArray>, private val
         return Calm(intro, outro, bassIn, bassOut)
     }
 
+    /**
+     * Compares the phrases from beat [from], on which one starts, to [to]. Extended mixes begin and end with parts for DJs, which
+     * keep the bass and the drums but leave out a little of everything else, too little to tell from a single bar.
+     */
+    private class Phrases(beats: List<DoubleArray>, from: Int, to: Int, usual: Double) {
+        /** Where each phrase starts; a rest of at least half a phrase at the end counts as one. */
+        private val starts = (from..to - PHRASE / 2 step PHRASE).toList()
+        private val bands = beats.map { band -> DoubleArray(starts.size) { phrase ->
+            val range = starts[phrase].coerceAtLeast(0) until min(starts[phrase] + PHRASE, to)
+            10 * log10(range.sumOf { band.getOrElse(it) { 0.0 } } / range.count().coerceAtLeast(1) + 1e-5 * usual + 1e-12)
+        } }
+        private val hasBass = bands[0].let { bass -> bass.sortedArray()[(0.7 * bass.lastIndex).toInt()].let { usual -> BooleanArray(bass.size) { bass[it] > usual - 6 } } }
+        /** The mean level of everything above the bass. */
+        private val rest = DoubleArray(starts.size) { phrase -> bands.drop(1).sumOf { it[phrase] } / (bands.size - 1) }
+
+        val thinIntro = thin(1..starts.lastIndex, step = 1) { starts[it] - from }
+        val thinOutro = thin(starts.lastIndex downTo 1, step = -1) { to - starts[it] }
+        /** How many beats pass before the first phrase that is less than 6 dB below the usual level, bass or not. */
+        val bare = starts.indices.firstOrNull { hasBass[it] || rest[it] > rest.sortedArray()[(0.7 * rest.lastIndex).toInt()] - 6 }?.let { it * PHRASE } ?: 0
+
+        /**
+         * The longest stretch at one end of the song in which the music never gets as full as next to it. The phrases just inside have
+         * to keep the bass, or what follows a break would count as well.
+         */
+        private fun thin(borders: IntProgression, step: Int, length: (Int) -> Int): Int = borders.filter { length(it) <= LONGEST_THIN }.lastOrNull { border ->
+            val inside = if (step > 0) border else border - 1
+            val main = generateSequence(inside) { it + step }.take(4).takeWhile { it in starts.indices && hasBass[it] }.map { rest[it] }.sorted().toList()
+            val outside = if (step > 0) 0 until border else border..starts.lastIndex
+            main.size >= 2 && (main[main.size / 2] + main[(main.size - 1) / 2]) / 2 - outside.maxOf { rest[it] } >= if (length(border) <= LONGEST_THIN / 2) 1.5 else 2.0
+        }?.let(length) ?: 0
+
+        private companion object {
+            const val LONGEST_THIN = 128
+        }
+    }
+
     /** Finds the first beat of the bars and of the phrases of four bars, counted from beat 0. */
     private inner class Bars(beats: List<DoubleArray>, loudness: DoubleArray, firstBlock: Double, firstSound: Int) {
         val first: Int
@@ -229,7 +268,6 @@ internal class SongSections(private val energies: List<DoubleArray>, private val
     }
 
     private companion object {
-        const val PHRASE = 16
         /** Nearly every song starts on the first beat of a bar and of a phrase, so other evidence has to be this much stronger. */
         const val STARTS_ON_BAR = 0.25
         const val BLOCK_MS = 10.0

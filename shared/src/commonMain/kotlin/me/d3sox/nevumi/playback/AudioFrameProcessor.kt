@@ -33,7 +33,12 @@ internal data class MixGains(private val level: Double, private val bass: Double
     val volume: Double get() = maxOf(level, bass)
     val bassDb: Double get() = shelfDb(bass)
     val restDb: Double get() = shelfDb(level)
-    private fun shelfDb(part: Double) = if (volume <= 0) 0.0 else 20 * log10((part / volume).coerceAtLeast(0.003))
+    // Deeper shelves would reach far beyond the bass and thin out voices as well.
+    private fun shelfDb(part: Double) = if (volume <= 0) 0.0 else 20 * log10((part / volume).coerceAtLeast(DEEPEST_SHELF))
+    private companion object {
+        /** −24 dB. */
+        const val DEEPEST_SHELF = 0.063
+    }
 }
 
 /** Sets the levels of a song and its bass in steps too small to hear. */

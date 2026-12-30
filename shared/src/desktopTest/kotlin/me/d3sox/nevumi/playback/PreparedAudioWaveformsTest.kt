@@ -176,6 +176,11 @@ class PreparedAudioWaveformsTest {
             assertEquals(128, player.cached(source)?.size)
             assertEquals(rhythm, reader().rhythm(source, 120_000))
             assertEquals(listOf(false, true), requests, "The song was decoded more often than needed")
+            // An older version may have missed parts of the rhythm that the current one finds.
+            val saved = Files.list(directory).use { files -> files.toList().single() }
+            Files.writeString(saved, Files.readString(saved).replace(Regex(",\"rhythmVersion\":\\d+"), "").also { assertTrue("beats" in it) })
+            assertNull(reader().rhythm(source))
+            assertEquals(128, reader().cached(source)?.size, "The waveform is still good")
         } finally { directory.toFile().deleteRecursively() }
     }
 
