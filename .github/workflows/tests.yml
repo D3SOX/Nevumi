@@ -1,10 +1,20 @@
 name: Tests
+# Pull requests run the Linux jobs. The emulator, Windows and macOS jobs would occupy every hosted runner of the account
+# for each push, so they run after merging, and before each nightly and release.
 on:
   pull_request:
+  push:
+    branches: [master]
+    # The changes job cannot skip these: their run would replace a waiting one that still has to test an earlier merge.
+    paths-ignore: ['**.md', LICENSE, .github/dependabot.yml, .github/workflows/codeql.yml, .github/workflows/dependencies.yml,
+                   .github/workflows/development.yml, .github/workflows/pins.yml, .github/workflows/release.yml,
+                   .github/workflows/website.yml, 'website/**', 'packaging/screenshots/**', 'packaging/fdroid-qr*.png']
   workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
+# A newer push to a pull request cancels the older run. Runs on master finish, and only the latest waiting one starts next,
+# so one run can cover several merges.
 concurrency:
   group: tests-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -54,7 +64,7 @@ jobs:
           PY
   android-shards:
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -202,8 +212,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/android-setup
       # Development and release builds run these through this workflow before they build. Compiling the baseline profile
-      # generator catches dependency updates that break it, which nothing else builds.
-      - run: ./gradlew :androidApp:lintDevelopment :androidApp:lintRelease :baselineprofile:compileNonMinifiedReleaseKotlin --console=plain
+      # generator catches dependency updates that break it, which nothing else builds. Pull requests compile the
+      # instrumentation tests only here.
+      - run: ./gradlew :androidApp:lintDevelopment :androidApp:lintRelease :androidApp:compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin --console=plain
   detekt:
     needs: changes
     if: needs.changes.outputs.run == 'true'
@@ -227,7 +238,7 @@ jobs:
           path: build/reports/detekt
   packages:
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/packages.yml
   tests:
     name: Tests
