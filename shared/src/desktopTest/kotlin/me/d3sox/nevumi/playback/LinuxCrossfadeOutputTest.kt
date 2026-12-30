@@ -184,8 +184,8 @@ class LinuxCrossfadeOutputTest {
         val start = bass.indexOfFirst { it > 0.9 }
         // A busy machine may interrupt the sound for a moment, which spoils a few of these tenths of a second, but not many of them.
         fun spoiled(tenths: Int, wrong: (Int) -> Boolean) = (start until start + tenths).count(wrong)
-        // Shortly before the bass leaves, the rest of the song has lost a quarter of its level.
-        assertTrue(spoiled(50) { bass[it] < 0.9 } < 5, "The bass faded with the rest of the song: $bass")
+        // Shortly before the bass leaves, the rest of the song has lost a third of its level.
+        assertTrue(spoiled(50) { bass[it] < 0.75 } < 5, "The bass faded with the rest of the song: $bass")
         assertTrue(spoiled(50) { amplitude(output, it * 4_800, 180) > 0.003 } < 5, "The bass was cut off at its peaks")
         assertTrue(spoiled(15) { amplitude(output, it * 4_800, 1_000) > 0.0004 } < 5, "The incoming song was heard before its turn")
         // The bass leaves between five and seven seconds in. A volume that changes in steps clicks at about ten of them.

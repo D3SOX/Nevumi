@@ -1,25 +1,22 @@
 package me.d3sox.nevumi.playback
 
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.round
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
  * How Automix blends one song into the next. [joinMs], [bassSwapMs] and [endMs] are positions in the outgoing song: where the
- * incoming song becomes audible, where it takes over the bass, and where the outgoing song has faded out. At [anchorMs]
+ * incoming song becomes audible, where it has taken over the bass, and where the outgoing song has faded out. At [anchorMs]
  * of the outgoing song the incoming one is at [incomingAnchorMs], and [stretch] of its milliseconds pass for each one of
- * the outgoing song, so their beats fall together.
+ * the outgoing song, so their beats fall together. With [bassEnters] the incoming song has no bass of its own before the swap.
  */
 internal data class MixPlan(val joinMs: Double, val bassSwapMs: Double, val endMs: Double, val anchorMs: Double, val incomingAnchorMs: Double,
-    val stretch: Double, private val beatMs: Double) {
+    val stretch: Double, private val beatMs: Double, private val bassEnters: Boolean = false) {
     /** Where the incoming song belongs while the outgoing one is at [positionMs]. */
     fun incomingAt(positionMs: Double) = incomingAnchorMs + (positionMs - anchorMs) * stretch
 
@@ -27,8 +24,8 @@ internal data class MixPlan(val joinMs: Double, val bassSwapMs: Double, val endM
     val outgoingTempo get() = 1 / sqrt(stretch)
 
     /**
-     * Where the incoming song starts from its very beginning. Its sound before the first phrase stays silent, which gives it
-     * time to settle on the beat.
+     * Where the incoming song starts from its very beginning. What comes before the mix stays silent, which gives it time to
+     * settle on the beat.
      */
     val startMs: Double get() = anchorMs - incomingAnchorMs / stretch
 
@@ -38,19 +35,31 @@ internal data class MixPlan(val joinMs: Double, val bassSwapMs: Double, val endM
     /** Where the incoming song becomes the one that plays, halfway through the mix. */
     val handOverMs: Double get() = (joinMs + endMs) / 2
 
-    /** The levels at [positionMs], when the incoming song could first be heard at [openedAtMs]. */
+    /**
+     * The levels at [positionMs], when the incoming song could first be heard at [openedAtMs]. As with the faders of a DJ, the
+     * incoming song comes up under the outgoing one, which keeps its sound until the bass changes hands and only then goes. The
+     * two never add up to much more than one song, as nothing keeps the output from overloading.
+     */
     fun levels(positionMs: Double, openedAtMs: Double? = joinMs): MixLevels {
-        val progress = ((positionMs - joinMs) / (endMs - joinMs)).coerceIn(0.0, 1.0)
-        // Slightly quieter in the middle than a plain crossfade: drums that fall together add up and would overload the output.
-        val outgoing = cos(progress * PI / 2).coerceAtLeast(0.0).pow(1.5)
-        if (openedAtMs == null) return MixLevels(outgoing, 0.0, 1.0, 0.0)
-        val incoming = sin(progress * PI / 2).pow(1.5) * smooth((positionMs - openedAtMs) / (2 * beatMs))
-        // Two basses at once sound muddy and overload the output, so one song has it at a time. It keeps its full strength while
-        // the rest of the song fades, or the music would lose its drive. The change takes two beats within the mix, and as kick
-        // drums that fall together add up, the two shares do as well.
-        val changeMs = min(bassSwapMs - beatMs, endMs - 2 * beatMs).coerceAtLeast(openedAtMs)
-        val swapped = smooth((positionMs - changeMs) / (2 * beatMs))
-        return MixLevels(outgoing, incoming, 1 - swapped, swapped)
+        val riseMs = min(16 * beatMs, (endMs - joinMs) / 4)
+        val changeMs = 2 * beatMs
+        // Two basses at once sound muddy and overload the output, so one song has it at a time.
+        val swapMs = max(bassSwapMs, (openedAtMs ?: joinMs) + changeMs).coerceAtMost(endMs)
+        val swapped = smooth((positionMs - swapMs + changeMs) / changeMs)
+        val leaveMs = min(swapMs - changeMs, endMs - 2 * changeMs)
+        val left = smooth((positionMs - leaveMs) / (endMs - leaveMs))
+        if (openedAtMs == null) return MixLevels(1 - left, 0.0, 1 - left, 0.0)
+        val risen = smooth((positionMs - openedAtMs) / riseMs)
+        // The songs approach each other before the swap, or the incoming one would suddenly be much louder.
+        val halfwayMs = (joinMs + swapMs - changeMs) / 2
+        val shared = risen * (smooth((positionMs - halfwayMs) / (swapMs - changeMs - halfwayMs).coerceAtLeast(changeMs)) + 2 * swapped) / 3
+        val outgoing = 1 - 0.2 * risen - 0.4 * shared - 0.4 * left
+        val incoming = 0.45 * risen + 0.4 * shared + 0.15 * risen * left
+        // A bass much louder than the rest of its song would turn its kick drum into a dull thump, so it stays close to it.
+        val outgoingBass = (1 - 0.1 * risen) * min(1 - swapped * risen, outgoing / 0.75)
+        // There is no bass to hold back before it enters, and what else lies low, such as voices, would sound thin without it.
+        val waiting = if (bassEnters) incoming else 0.0
+        return MixLevels(outgoing, incoming, outgoingBass, waiting + (0.9 + 0.1 * left - waiting) * swapped * risen)
     }
 
     private fun smooth(share: Double) = share.coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it) }
@@ -68,18 +77,17 @@ internal fun planMix(outgoing: SongRhythm, incoming: SongRhythm, fromMs: Double 
     val next = incoming.beats ?: return null
     val stretch = out.beatMs.tempoRatio(next.beatMs)
     if (abs(ln(stretch)) > ln(MAX_STRETCH)) return null
-    val beat = out.beatMs
     // A beat of a song at half the tempo spans two of the other.
-    val nextBeats = next.beatMs / stretch / beat
-    val longest = min(MAX_MIX_MS, min(out.outroMs, next.outroMs / stretch) / 3) / beat
+    val nextBeats = next.beatMs / stretch / out.beatMs
+    val longest = min(MAX_MIX_MS, min(out.outroMs, next.outroMs / stretch) / 3) / out.beatMs
     val keys = outgoing.keyDistance(incoming, 12 * log2(stretch))
     val clashes = keys != null && keys > 2
     val wanted = wantedBeats(next.introBeats * nextBeats, out.outroBeats.toDouble(), fits = keys != null && keys <= 1, clashes)
-    // Best is a mix in which the bass of the incoming song enters just before the outgoing one is gone. Clashing melodies are not worth a long wait.
-    val drop = (next.bassInBeats * nextBeats).takeIf { it >= SHORT_MIX && it <= if (clashes) MEDIUM_MIX.toDouble() else longest }
+    // Best is a mix in which the bass of the incoming song enters just as the outgoing one is gone. Clashing melodies are not worth a long wait.
+    val drop = (next.bassInBeats * nextBeats).takeIf { it >= wanted && it <= if (clashes) MEDIUM_MIX.toDouble() else longest }
     val lengths = listOfNotNull(drop, wanted.toDouble(), MEDIUM_MIX.toDouble().takeIf { it < wanted }, SHORT_MIX.toDouble()).distinct()
     return lengths.filter { it <= longest }.firstNotNullOfOrNull { length ->
-        plan(out, next, stretch, length, next.bassInBeats * nextBeats)?.takeIf { it.startMs >= fromMs && it.endMs - it.joinMs <= MAX_MIX_MS * 1.3 }
+        plans(out, next, stretch, length, nextBeats).firstOrNull { it.startMs >= fromMs && it.endMs - it.joinMs <= MAX_MIX_MS * 1.3 }
     }
 }
 
@@ -88,34 +96,54 @@ internal fun planMix(outgoing: SongRhythm, incoming: SongRhythm, fromMs: Double 
  * is quick.
  */
 private fun wantedBeats(calmIntro: Double, calmOutro: Double, fits: Boolean, clashes: Boolean) = when {
+    clashes -> if (calmOutro >= MEDIUM_MIX) MEDIUM_MIX else SHORT_MIX
     min(calmIntro, calmOutro) >= LONG_MIX -> LONG_MIX
     max(calmIntro, calmOutro) < SHORT_MIX && !fits -> SHORT_MIX
-    clashes && min(calmIntro, calmOutro) < MEDIUM_MIX -> SHORT_MIX
     else -> MEDIUM_MIX
 }
 
-/** A mix of at least [length] beats, give or take one bar, that starts with a phrase of both songs. */
-private fun plan(out: BeatGrid, next: BeatGrid, stretch: Double, length: Double, bassIn: Double): MixPlan? {
+/**
+ * The mixes of [length] beats that start with a phrase of both songs, from the one that starts with the outro to the one that
+ * ends with the song. A long outro is made for mixing, so nobody has to hear all of it.
+ */
+private fun plans(out: BeatGrid, next: BeatGrid, stretch: Double, length: Double, nextBeats: Double): Sequence<MixPlan> {
     val beat = out.beatMs
-    val end = out.outroMs
+    // An opening with next to nothing in it is left out as far as the bass would come long after the mix.
+    val cue = min(next.bareBeats * nextBeats, next.bassInBeats * nextBeats - length).coerceIn(0.0, MAX_CUE.toDouble()).let { floor(it / PHRASE) * PHRASE }
+    val cueMs = next.introMs + cue * beat * stretch
     // A song that starts in the middle of a phrase joins that much later, so the phrases still line up.
-    val late = max(0.0, -next.introMs / stretch)
-    var anchor = end - out.outroPhraseBeats * beat
-    while (end - anchor - late < (length - 4) * beat) anchor -= PHRASE * beat
-    val join = anchor + late
-    if (join < out.introMs) return null
-    // The bass changes hands in the middle, or where one song has none if that is earlier or later.
-    val entry = anchor + bassIn * beat
-    val exit = end - out.bassOutBeats * beat
-    val swap = ((join + end) / 2).coerceIn(min(entry, exit), max(entry, exit)).coerceIn(join, end)
-    return MixPlan(join, anchor + round((swap - anchor) / (4 * beat)) * 4 * beat, end, anchor, next.introMs, stretch, beat)
+    val late = max(0.0, -cueMs / stretch) / beat
+    // From here on, places are beats before the end of the outgoing song. At its end, a mix may be a bar shorter or some longer.
+    var last = out.outroPhraseBeats
+    while (last - late < length - 4) last += PHRASE
+    // No more is left out than the outro has beats with a bass, so a quiet ending plays to its end.
+    val spare = (out.outroBeats - max(length, out.bassOutBeats.toDouble())).coerceAtMost(min(MAX_SKIPPED, MAX_SKIPPED_SHARE * (out.outroMs - out.introMs) / beat))
+    val first = last + PHRASE * floor((spare + length - last).coerceAtLeast(0.0) / PHRASE).toInt()
+    return (first downTo last step PHRASE).asSequence().map { anchor ->
+        val whole = if (anchor == last) anchor.toDouble() else late + length
+        val anchorMs = out.outroMs - anchor * beat
+        // A bass that enters before the incoming song is heard well waits for the swap like one that was there from the start.
+        val entry = (next.bassInBeats * nextBeats - cue).takeIf { it - late >= (whole - late) / 4 }
+        val swap = if (entry != null) min(entry, whole) else swapBeats(exit = anchor - out.bassOutBeats, late, whole)
+        MixPlan(anchorMs + late * beat, anchorMs + swap * beat, anchorMs + whole * beat, anchorMs, cueMs, stretch, beat, bassEnters = entry != null)
+    }.filter { it.joinMs >= out.introMs }
 }
 
-private const val PHRASE = 16
+/** After how many beats of a mix from [join] to [end] the bass changes hands: on a phrase in the middle, or earlier where the outgoing song's bass ends. */
+private fun swapBeats(exit: Int, join: Double, end: Double): Double {
+    val unit = if (end - join >= MEDIUM_MIX - 4) PHRASE else 4
+    return min(round((join + end) / 2 / unit) * unit, exit.toDouble()).coerceIn(join, end)
+}
+
+internal const val PHRASE = 16
 private const val SHORT_MIX = 16
 private const val MEDIUM_MIX = 32
 private const val LONG_MIX = 64
 private const val MAX_MIX_MS = 32_000.0
+/** How many beats of an outro and of an empty opening a mix leaves out at most. */
+private const val MAX_SKIPPED = 64.0
+private const val MAX_SKIPPED_SHARE = 0.08
+private const val MAX_CUE = 32
 
 /** The largest difference in tempo that is matched; each song then plays 4 % faster or slower, two thirds of a semitone. */
 internal const val MAX_STRETCH = 1.08

@@ -45,7 +45,8 @@ class CachedAudioWaveforms(private val directory: String, private val decode: su
         remembered(key)?.takeIf { !rhythm || it.rhythm != null }?.let { return it }
         val path = directory.toPath() / "$key.json"
         val saved = runCatching { Json.decodeFromString<AudioAnalysis>(FileSystem.SYSTEM.read(path) { readUtf8() }) }.getOrNull()
-        return saved?.takeIf { it.valid() }?.also { analysis -> remember(key, analysis) }
+        val current = if (saved?.rhythmVersion == RHYTHM_VERSION) saved else saved?.copy(rhythm = null)
+        return current?.takeIf { it.valid() }?.also { analysis -> remember(key, analysis) }
     }
     override suspend fun load(source: TrackSource, durationMs: Long): List<Float> = analyze(source, durationMs, rhythm = false)?.peaks.orEmpty()
 
@@ -61,7 +62,7 @@ class CachedAudioWaveforms(private val directory: String, private val decode: su
             val path = root / "$key.json"
             orNull {
                 readCached(key, rhythm)?.takeIf { !rhythm || it.rhythm != null }?.let { return@withContext it }
-                val analysis = decode(source.location, durationMs, rhythm)
+                val analysis = decode(source.location, durationMs, rhythm).copy(rhythmVersion = RHYTHM_VERSION)
                 require(analysis.valid())
                 fs.createDirectories(root)
                 val temporary = root / "${Uuid.random()}.part"
@@ -77,6 +78,9 @@ class CachedAudioWaveforms(private val directory: String, private val decode: su
         } } } finally { withContext(NonCancellable) { SourceLocks.leave("$directory/$key") } }
     }
 }
+
+/** Raised whenever the analysis finds something else in the same song. Version 1 also finds outros and intros that are only a little calmer. */
+private const val RHYTHM_VERSION = 1
 
 private fun AudioAnalysis.valid(): Boolean {
     val validEdges = edges == null || edges.startMs in 0 until edges.endMs

@@ -9,9 +9,12 @@ import kotlin.math.sqrt
 @Serializable
 data class SoundEdges(val startMs: Long, val endMs: Long)
 
-/** What one decoding pass learns about a song: its waveform, where its sound starts and ends, and its rhythm once Automix asked for it. */
+/**
+ * What one decoding pass learns about a song: its waveform, where its sound starts and ends, and its rhythm once Automix asked for it.
+ * A saved rhythm of an older [rhythmVersion] than the current one is analyzed again.
+ */
 @Serializable
-data class AudioAnalysis(val peaks: List<Float>, val edges: SoundEdges? = null, val rhythm: SongRhythm? = null)
+data class AudioAnalysis(val peaks: List<Float>, val edges: SoundEdges? = null, val rhythm: SongRhythm? = null, val rhythmVersion: Int = 0)
 
 /** Collects the energy of short windows while a decoder reads a song, to find where its sound starts and ends. */
 internal class SoundEnvelope {

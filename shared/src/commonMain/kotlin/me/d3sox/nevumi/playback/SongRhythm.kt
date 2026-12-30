@@ -29,15 +29,16 @@ data class SongRhythm(val key: MusicalKey? = null, val beats: BeatGrid? = null) 
 /**
  * A steady beat, in milliseconds of the song's own time. [introMs] is the phrase start the song begins on, which can lie
  * before its first sound, and [outroMs] the end of its last bar, which lies [outroPhraseBeats] after a phrase start. The first
- * [introBeats] and the last [outroBeats] are calm: they lack the bass or the melody of the main part. The bass itself enters
- * after [bassInBeats] and is gone for the last [bassOutBeats]. [opensLoud] and [endsLoud] tell a song that is cut from a longer
+ * [introBeats] and the last [outroBeats] are calm: they lack the bass or some of the melody of the main part. The bass itself
+ * enters after [bassInBeats] and is gone for the last [bassOutBeats]. The first [bareBeats] hold next to nothing. [opensLoud] and [endsLoud] tell a song that is cut from a longer
  * recording, such as a live album or a DJ mix, from one that begins and ends by itself.
  */
 @Serializable
 data class BeatGrid(val beatMs: Double, val introMs: Double, val outroMs: Double, val introBeats: Int = 0, val outroBeats: Int = 0,
-    val bassInBeats: Int = 0, val bassOutBeats: Int = 0, val outroPhraseBeats: Int = 0, val opensLoud: Boolean = false, val endsLoud: Boolean = false) {
+    val bassInBeats: Int = 0, val bassOutBeats: Int = 0, val outroPhraseBeats: Int = 0, val opensLoud: Boolean = false, val endsLoud: Boolean = false,
+    val bareBeats: Int = 0) {
     fun valid() = beatMs in 250.0..1_200.0 && introMs.isFinite() && outroMs.isFinite() && introMs < outroMs && introBeats >= 0 && outroBeats >= 0 &&
-        bassInBeats >= 0 && bassOutBeats >= 0 && outroPhraseBeats in 0..15
+        bassInBeats >= 0 && bassOutBeats >= 0 && outroPhraseBeats in 0..15 && bareBeats >= 0
 }
 
 /** One of the 24 major and minor keys; [tonic] counts semitones up from C. */

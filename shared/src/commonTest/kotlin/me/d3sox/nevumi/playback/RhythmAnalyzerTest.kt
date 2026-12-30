@@ -12,8 +12,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class RhythmAnalyzerTest {
-    /** A dance track: a kick on each beat, claps on the second and fourth, loud off-beat hi-hats, and a bass line and chords between intro and outro. */
-    private fun danceTrack(bpm: (Double) -> Double, bars: Int = 40, rate: Int = 8_000, startMs: Int = 0, calmBars: Int = 8,
+    /** A dance track: a kick on each beat, claps on the second and fourth, loud off-beat hi-hats, and a bass line and chords between intro and outro.
+     * With a [calmShare], these keep the bass line and that share of everything else. */
+    private fun danceTrack(bpm: (Double) -> Double, bars: Int = 40, rate: Int = 8_000, startMs: Int = 0, calmBars: Int = 8, calmShare: Double? = null,
         chord: List<Double> = listOf(220.0, 261.63, 329.63)): FloatArray {
         val beats = ArrayList<Double>()
         var time = startMs / 1_000.0
@@ -26,12 +27,14 @@ class RhythmAnalyzerTest {
         }
         beats.forEachIndexed { beat, at ->
             val length = 60 / bpm(at)
+            val main = beat / 4 in calmBars until bars - calmBars
+            val share = if (main) 1.0 else calmShare ?: 1.0
             add(at, 0.2) { 0.5 * sin(2 * PI * (50 * it + 3.3 * (1 - exp(-30 * it)))) * exp(-12 * it) + 0.3 * (noise.nextDouble() - 0.5) * exp(-300 * it) }
-            if (beat % 2 == 1) add(at, 0.1) { 0.4 * (noise.nextDouble() - 0.5) * exp(-35 * it) }
-            add(at + length / 2, 0.05) { 0.35 * (noise.nextDouble() - 0.5) * exp(-80 * it) }
-            if (beat / 4 in calmBars until bars - calmBars) {
+            if (beat % 2 == 1) add(at, 0.1) { share * 0.4 * (noise.nextDouble() - 0.5) * exp(-35 * it) }
+            add(at + length / 2, 0.05) { share * 0.35 * (noise.nextDouble() - 0.5) * exp(-80 * it) }
+            if (main || calmShare != null) {
                 add(at + length / 2, length * 0.45) { 0.25 * sin(2 * PI * chord[0] / 4 * it) }
-                chord.forEach { note -> add(at, length * 0.95) { 0.08 * sin(2 * PI * note * it) } }
+                chord.forEach { note -> add(at, length * 0.95) { share * 0.08 * sin(2 * PI * note * it) } }
             }
         }
         return samples
@@ -49,6 +52,13 @@ class RhythmAnalyzerTest {
         assertEquals(350 + 160 * 60_000 / 126.0, beats.outroMs, 12.0)
         assertEquals(32 to 32, beats.introBeats to beats.outroBeats)
         assertEquals(0, beats.outroPhraseBeats)
+    }
+
+    @Test fun findsPartsForDjsThatOnlyLackALittle() {
+        val beats = assertNotNull(analyze(danceTrack({ 126.0 }, bars = 56, calmBars = 16, calmShare = 0.75)).beats)
+        assertEquals(64 to 64, beats.introBeats to beats.outroBeats, "$beats")
+        assertEquals(0 to 0, beats.bassInBeats to beats.bassOutBeats, "$beats")
+        assertEquals(0, assertNotNull(analyze(danceTrack({ 126.0 }, bars = 56, calmBars = 0)).beats).outroBeats, "A song that stays full has no outro")
     }
 
     @Test fun endsAfterALongQuietEndingButNotAfterAnEcho() {
