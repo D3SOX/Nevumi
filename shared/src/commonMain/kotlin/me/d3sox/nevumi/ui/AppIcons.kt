@@ -71,6 +71,7 @@ import androidx.compose.material.icons.rounded.Tab
 import androidx.compose.material.icons.rounded.TextRotationNone
 import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.ImportExport
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.RestorePage
@@ -184,6 +185,7 @@ internal enum class AppIcon(val vector: ImageVector) {
     FOLDER(Icons.Rounded.Folder),
     CLOUD(Icons.Rounded.Cloud),
     DOWNLOAD(Icons.Rounded.Download),
+    TRANSFERS(Icons.Rounded.ImportExport),
     AVAILABLE_OFFLINE(Icons.Rounded.CloudDone),
     CHECK(Icons.Rounded.Check),
     PLUS(Icons.Rounded.Add),

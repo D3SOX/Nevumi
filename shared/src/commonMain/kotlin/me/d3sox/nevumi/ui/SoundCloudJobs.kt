@@ -23,7 +23,7 @@ import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * One SoundCloud download in the Downloads page, with the choices sc-gate-dl waits for; [viewer] is sc-gate-dl's browser viewer.
+ * One SoundCloud download in the Transfers page, with the choices sc-gate-dl waits for; [viewer] is sc-gate-dl's browser viewer.
  * [librarySong] is the downloaded song while it is in the library. A failed download can retry in [retryModes], best first.
  */
 @Composable
@@ -138,7 +138,7 @@ internal fun SoundCloudJobItem(job: SoundCloudJob, controller: MusicController, 
         confirmButton = { TextButton(onClick = { choosingTrack = false }) { Text(stringResource(Res.string.cancel)) } })
 }
 
-/** A button of a download in the Downloads page, whose description also names the song's [title]. */
+/** A button of a download in the Transfers page, whose description also names the song's [title]. */
 @Composable
 internal fun JobButton(label: String, title: String, icon: AppIcon, style: ActionStyle = ActionStyle.OUTLINED, onClick: () -> Unit) {
     val description = stringResource(Res.string.sources_action_for_item, label, title)

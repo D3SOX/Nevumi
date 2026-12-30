@@ -28,11 +28,6 @@ class SftpConnection(private val store: MusicStore, private val library: MusicLi
     private val artwork: ArtworkLibrary? = null, private val tailscale: suspend () -> Tailscale? = { null }) : ServerFiles {
     private val work = Mutex()
     override suspend fun pendingUploads(): List<PendingServerUpload> = store.list("server-uploads")
-    override suspend fun retryUpload(id: String): Track = work.withLock {
-        val pending = requireNotNull(store.read<PendingServerUpload>("server-upload:$id")) { "The upload is no longer pending" }
-        check(configuration()?.id == pending.configurationId) { "Reconnect to the original SFTP directory before retrying this upload" }
-        performUpload(pending.trackId, pending.relativePath)
-    }
     override suspend fun discardUpload(id: String) = work.withLock { withContext(Dispatchers.IO) {
         val pending = store.read<PendingServerUpload>("server-upload:$id") ?: return@withContext
         Files.deleteIfExists(File(pending.stagedPath).toPath())
@@ -75,28 +70,28 @@ class SftpConnection(private val store: MusicStore, private val library: MusicLi
         remote?.second?.close()
         remote = null
     }
-    override suspend fun upload(trackId: String, relativePath: String): Track = work.withLock { performUpload(trackId, relativePath) }
-    private suspend fun performUpload(trackId: String, relativePath: String): Track = withContext(Dispatchers.IO) {
+    override suspend fun upload(trackId: String, relativePath: String): Track = work.withLock { withContext(Dispatchers.IO) {
         val configuration = checkNotNull(configuration()) { "Connect to SFTP first" }
         val server = requireNotNull(client()) { "Connect to Navidrome first" }
         check(configuration.serverId == server.serverId) { "Reconnect to the original Navidrome server" }
         val secret = checkNotNull(vault.read(configuration.id)) { "Unlock your credential store or reconnect to SFTP" }
-        val authentication = store.json.decodeFromString<SftpAuthentication>(secret)
         requireNotNull(library.findTrack(trackId)) { "Track is missing" }
         val previous = store.list<PendingServerUpload>("server-uploads").singleOrNull {
             it.configurationId == configuration.id && it.trackId == trackId && it.relativePath == relativePath
         }
         val record = previous ?: prepareUpload(configuration, trackId, relativePath)
-        val files = SftpFiles(configuration.connection, authentication, tailscale())
+        val files = files(configuration, secret)
         try {
-            if (previous != null && files.exists(relativePath)) {
-                if (files.hash(relativePath) != record.sha256) throw SftpFailure(SftpFailure.Kind.CONFLICT)
-            } else {
-                val staged = File(record.stagedPath)
-                check(staged.isFile && staged.inputStream().use(::contentHash) == record.sha256) {
-                    "The staged upload is unavailable or damaged. Discard it and upload the song again."
+            files.session {
+                if (previous != null && files.exists(relativePath)) {
+                    if (files.hash(relativePath) != record.sha256) throw SftpFailure(SftpFailure.Kind.CONFLICT)
+                } else {
+                    val staged = File(record.stagedPath)
+                    check(staged.isFile && staged.inputStream().use(::contentHash) == record.sha256) {
+                        "The staged upload is unavailable or damaged. Discard it and upload the song again."
+                    }
+                    files.upload(relativePath, staged, record.id)
                 }
-                files.upload(relativePath, staged, record.id)
             }
             server.rescan()
             // Looking up the one file avoids a full library refresh per upload; a server without the lookup gets the refresh.
@@ -116,7 +111,7 @@ class SftpConnection(private val store: MusicStore, private val library: MusicLi
             }
             throw failure
         }
-    }
+    } }
 
     private suspend fun prepareUpload(configuration: SftpConfiguration, trackId: String, relativePath: String): PendingServerUpload {
         val track = requireNotNull(library.findTrack(trackId)) { "Track is missing" }
@@ -140,13 +135,15 @@ class SftpConnection(private val store: MusicStore, private val library: MusicLi
         check(server.serverId == configuration.serverId) { "Reconnect to the original Navidrome server" }
         val secret = vault.read(configuration.id)
         check(secret != null || !credentialsRequired) { "Unlock your credential store or reconnect to the original SFTP directory" }
-        val authentication = secret?.let { store.json.decodeFromString<SftpAuthentication>(it) } ?: SftpAuthentication()
-        val key = Triple(configuration.connection, secret, tailscale())
-        val files = remote?.takeIf { it.first == key }?.second ?: SftpFiles(key.first, authentication, key.third).also { remote?.second?.close(); remote = key to it }
-        return SftpMusicFileEdits(store, library, server, files, configuration,
+        return SftpMusicFileEdits(store, library, server, files(configuration, secret), configuration,
             File(backupDirectory, configuration.id.substringAfter(':')).path, changes, artwork)
     }
-    // Kept across editors, so saving reuses the connection the tag editor just opened.
+    private suspend fun files(configuration: SftpConfiguration, secret: String?): SftpFiles {
+        val authentication = secret?.let { store.json.decodeFromString<SftpAuthentication>(it) } ?: SftpAuthentication()
+        val key = Triple(configuration.connection, secret, tailscale())
+        return remote?.takeIf { it.first == key }?.second ?: SftpFiles(key.first, authentication, key.third).also { remote?.second?.close(); remote = key to it }
+    }
+    // Kept across editors and uploads, so saving reuses the connection the tag editor just opened and a batch of uploads shares one.
     private var remote: Pair<Triple<SftpProfile, String?, Tailscale?>, SftpFiles>? = null
 
     private suspend fun currentEditor(): SftpMusicFileEdits = editor(checkNotNull(configuration()) { "Connect to SFTP first" })

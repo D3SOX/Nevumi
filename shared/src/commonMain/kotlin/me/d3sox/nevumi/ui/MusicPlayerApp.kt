@@ -32,6 +32,7 @@ import me.d3sox.nevumi.settings.ColorMode
 import me.d3sox.nevumi.playback.PlaybackStatus
 import me.d3sox.nevumi.queue.QueueSnapshot
 import me.d3sox.nevumi.app.AppState
+import me.d3sox.nevumi.app.NoticeDuration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +45,7 @@ internal val LocalSteadyState = staticCompositionLocalOf<StateFlow<AppState>?> {
 private fun AppState.withoutProgress() = copy(queue = queue.copy(positionMs = 0), playback = playback.copy(positionMs = 0))
 
 /** Pages above the library. Settings shows its own pages; the others here also open from outside Settings, such as from the player. */
-private enum class AppPage { LIBRARY, SETTINGS, DOWNLOADS, SAVED_QUEUES, AUDIO_EFFECTS, PAIRED_DEVICES, SEARCH }
+private enum class AppPage { LIBRARY, SETTINGS, TRANSFERS, SAVED_QUEUES, AUDIO_EFFECTS, PAIRED_DEVICES, SEARCH }
 
 @Composable
 fun MusicPlayerApp(controller: MusicController, onAddMusic: (() -> Unit)? = null, artworkPicker: ArtworkPicker? = null,
@@ -135,7 +136,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
     // Navigation that leaves Settings, such as the search shortcut or a notice, waits while a Settings page is busy.
     val settingsLock = remember { SettingsNavigationLock() }
     var page by guardedPage(rememberSaveable { mutableStateOf(AppPage.LIBRARY) }, settingsLock)
-    var downloadsFocus by remember { mutableStateOf<DownloadsFocus?>(null) }
+    var transfersFocus by remember { mutableStateOf<TransfersFocus?>(null) }
     // Saved so a request after the activity is recreated does not reuse a revision the restored page already applied.
     var requestRevision by rememberSaveable { mutableIntStateOf(0) }
     fun openLibrary(tab: me.d3sox.nevumi.library.LibraryTab, collectionId: String?, trackId: String? = null) {
@@ -188,14 +189,15 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                 }
                 ActionDestination.FAVORITES -> openLibrary(me.d3sox.nevumi.library.LibraryTab.FAVORITES, null)
                 ActionDestination.PLAYLISTS -> openLibrary(me.d3sox.nevumi.library.LibraryTab.PLAYLISTS, null)
-                ActionDestination.DOWNLOADS, ActionDestination.SOUNDCLOUD_DOWNLOADS, ActionDestination.YOUTUBE_DOWNLOADS -> {
+                ActionDestination.DOWNLOADS, ActionDestination.SOUNDCLOUD_DOWNLOADS, ActionDestination.YOUTUBE_DOWNLOADS, ActionDestination.UPLOADS -> {
                     val group = when (destination) {
-                        ActionDestination.SOUNDCLOUD_DOWNLOADS -> DownloadGroup.SOUNDCLOUD
-                        ActionDestination.YOUTUBE_DOWNLOADS -> DownloadGroup.YOUTUBE
-                        else -> DownloadGroup.SONGS
+                        ActionDestination.SOUNDCLOUD_DOWNLOADS -> TransferGroup.SOUNDCLOUD
+                        ActionDestination.YOUTUBE_DOWNLOADS -> TransferGroup.YOUTUBE
+                        ActionDestination.UPLOADS -> TransferGroup.UPLOADS
+                        else -> TransferGroup.SONGS
                     }
-                    downloadsFocus = DownloadsFocus(group, ++requestRevision)
-                    page = AppPage.DOWNLOADS
+                    transfersFocus = TransfersFocus(group, ++requestRevision)
+                    page = AppPage.TRANSFERS
                 }
             }
         }
@@ -212,7 +214,9 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         LaunchedEffect(controller) {
             controller.notices.collectLatest { notice ->
                 messages.currentSnackbarData?.dismiss()
-                if (messages.showSnackbar(ActionSnackbarVisuals(notice)) == SnackbarResult.ActionPerformed) {
+                // The transfers page lists what a lasting notice is about, so there it only passes by instead of covering the list.
+                val shown = if (page == AppPage.TRANSFERS && notice.duration == NoticeDuration.UNTIL_DISMISSED) notice.copy(duration = NoticeDuration.SHORT) else notice
+                if (messages.showSnackbar(ActionSnackbarVisuals(shown)) == SnackbarResult.ActionPerformed) {
                     if (notice.undo != null) notice.undo.invoke()
                     else if (notice.play != null) notice.play.invoke()
                     else notice.destination?.let(currentOpenNotice)
@@ -242,7 +246,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                                 youTubePage = youTubePage, onYouTubePageShown = { youTubePage = null })
                         }
                     }
-                    AppPage.DOWNLOADS -> DownloadsScreen(state, controller, downloadsFocus,
+                    AppPage.TRANSFERS -> TransfersScreen(state, controller, transfersFocus,
                         showInSongs = { openLibrary(me.d3sox.nevumi.library.LibraryTab.SONGS, null, it) }, dismiss = ::closePage)
                     AppPage.SAVED_QUEUES -> SavedQueuesScreen(state, controller, ::closePage, savedQueue, savedQueueRequest)
                     AppPage.AUDIO_EFFECTS -> AudioEffectsScreen(state, controller, ::closePage)

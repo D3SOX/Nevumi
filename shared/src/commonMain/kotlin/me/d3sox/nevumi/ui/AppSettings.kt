@@ -108,8 +108,8 @@ private fun SettingsPageContent(page: SettingsPage, state: AppState, controller:
         SettingsPage.PLAYBACK -> PlaybackSettings(settings, controller, open, back)
         SettingsPage.SONG_ANALYSIS -> SettingsCategory(page, back) { SongAnalysisSettings(state, controller) }
         SettingsPage.AUDIO_EFFECTS -> AudioEffectsScreen(state, controller, back)
-        SettingsPage.DOWNLOADS -> DownloadSettings(settings, controller, open, back)
-        SettingsPage.MANAGE_DOWNLOADS -> DownloadsScreen(state, controller, showInSongs = showInSongs, dismiss = back)
+        SettingsPage.DOWNLOADS -> DownloadSettings(settings, controller, back)
+        SettingsPage.TRANSFERS -> TransfersScreen(state, controller, showInSongs = showInSongs, dismiss = back)
         SettingsPage.MUSIC_SERVER -> ServerSettings(state, controller, back)
         SettingsPage.TUNNEL -> TunnelSettings(controller, back)
         SettingsPage.SOUNDCLOUD -> SoundCloudSettings(state, controller, back)
@@ -154,6 +154,7 @@ private fun SettingsOverview(state: AppState, controller: MusicController, selec
             }
             SettingsSection(stringResource(Res.string.settings_section_sources), SettingsTint.BLUE) {
                 entry(SettingsPage.DOWNLOADS, AppIcon.DOWNLOAD, stringResource(Res.string.settings_downloads_cache_description))
+                entry(SettingsPage.TRANSFERS, AppIcon.TRANSFERS, stringResource(Res.string.settings_transfers_description))
                 entry(SettingsPage.MUSIC_SERVER, AppIcon.SERVER, stringResource(Res.string.settings_music_server_description),
                     state.server?.let { stringResource(Res.string.sources_user_on_server, it.username, it.baseUrl.substringAfter("://")) })
                 if (controller.tunnel != null) entry(SettingsPage.TUNNEL, AppIcon.TAILSCALE, stringResource(Res.string.settings_tunnel_description))

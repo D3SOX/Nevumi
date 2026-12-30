@@ -15,7 +15,7 @@ import me.d3sox.nevumi.youtube.YouTubeJobState
 import me.d3sox.nevumi.youtube.youTubeFileName
 import org.jetbrains.compose.resources.stringResource
 
-/** One YouTube download in the Downloads page, with its progress and the choices it waits for; [librarySong] is the saved song while it is in the library. */
+/** One YouTube download in the Transfers page, with its progress and the choices it waits for; [librarySong] is the saved song while it is in the library. */
 @Composable
 internal fun YouTubeJobItem(job: YouTubeJob, controller: MusicController, librarySong: String? = null, showInSongs: (String) -> Unit = {}, checkTags: () -> Unit) {
     val title = job.tags.title.ifBlank { job.track.title }

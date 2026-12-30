@@ -28,6 +28,16 @@ data class ServerMusicDirectory(val id: Long, val name: String)
 data class PendingServerUpload(val id: String, val configurationId: String, val trackId: String,
     val relativePath: String, val stagedPath: String, val sha256: String)
 
+/**
+ * A song that is being uploaded to the server's files, waits for that, or failed with [failure].
+ * One without a [path] yet gets the default one. One that an earlier run left unfinished has a blank [failure] and the
+ * [configurationId] of its SFTP directory.
+ */
+data class ServerUpload(val id: String, val trackId: String, val title: String, val path: String? = null, val running: Boolean = false,
+    val failure: String? = null, val configurationId: String? = null) {
+    val waiting: Boolean get() = !running && failure == null
+}
+
 /** Where an upload goes in the server's music directory: into [folder], the listener's [me.d3sox.nevumi.settings.MusicSettings.uploadFolder]. */
 internal fun serverUploadPath(folder: String, artist: String, album: String, fileName: String) =
     (listOf(folder, fileNamePart(artist), fileNamePart(album)).filter { it.isNotEmpty() } + fileName).joinToString("/")
@@ -50,9 +60,9 @@ interface ServerFiles : MusicFileEdits {
     suspend fun libraries(): List<ServerMusicDirectory>
     suspend fun connect(profile: SftpProfile, libraryId: Long, authentication: SftpAuthentication)
     suspend fun disconnect()
+    /** Uploads a local song, or continues its unfinished upload to the same path. */
     suspend fun upload(trackId: String, relativePath: String): Track
     suspend fun pendingUploads(): List<PendingServerUpload>
-    suspend fun retryUpload(id: String): Track
     suspend fun discardUpload(id: String)
     /** Prepares the network path to the server ahead of the first file operation, where that takes long. */
     suspend fun warmUp() {}

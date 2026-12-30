@@ -57,7 +57,6 @@
     <ID>ComplexCondition:ServerMediaController.kt$ServerMediaController$!changed &amp;&amp; !paused &amp;&amp; !periodic &amp;&amp; !current.ended</ID>
     <ID>ComplexCondition:ServerQueueController.kt$ServerQueueController$local != null &amp;&amp; local.songIds == remote.songIds &amp;&amp; local.currentId == remote.currentId &amp;&amp; abs(local.positionMs - remote.positionMs) &lt; SAME_POSITION_MS</ID>
     <ID>ComplexCondition:SongActionHost.kt$action != hiddenAction &amp;&amp; available(action) &amp;&amp; !(youTubeOnly &amp;&amp; action == TrackAction.DOWNLOAD)</ID>
-    <ID>ComplexCondition:SongActionHost.kt$state.sftp != null &amp;&amp; state.sftp?.serverId == state.server?.serverId &amp;&amp; track.sources.any { it.kind == SourceKind.LOCAL &amp;&amp; it.available }</ID>
     <ID>ComplexCondition:SoundCloudSearch.kt$!loading &amp;&amp; error == null &amp;&amp; results.isEmpty() &amp;&amp; nextOffset == null</ID>
     <ID>ComplexCondition:TrackRow.kt$state.downloads[track.id]?.status == DownloadStatus.COMPLETE &amp;&amp; (selectionMode || state.preferences.quickAction != TrackAction.DOWNLOAD || !availableOffline)</ID>
     <ID>ComplexCondition:TunnelSettings.kt$(current.musicServer || current.serverFiles || current.scGate) &amp;&amp; status?.state == "Stopped"</ID>
@@ -89,7 +88,7 @@
     <ID>CyclomaticComplexMethod:CollectionViews.kt$@Composable internal fun CollectionBrowser(entries: List&lt;CollectionItem&gt;, tab: LibraryTab, state: AppState, controller: MusicController, modifier: Modifier = Modifier, total: Int = entries.size, rearranging: Boolean = false, finishRearranging: () -&gt; Unit = {}, open: (String) -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:CrossfadePlaybackEngine.kt$CrossfadePlaybackEngine$private suspend fun tick()</ID>
     <ID>CyclomaticComplexMethod:DerivedResults.kt$@Composable @Suppress("UNCHECKED_CAST") internal fun &lt;T&gt; rememberDerived(id: String?, keys: List&lt;Any?&gt;, refreshKeys: List&lt;Any?&gt; = emptyList(), initial: (() -&gt; T)? = null, compute: () -&gt; T): T</ID>
-    <ID>CyclomaticComplexMethod:DownloadsScreen.kt$@Composable internal fun DownloadsScreen(state: AppState, controller: MusicController, focus: DownloadsFocus? = null, showInSongs: (String) -&gt; Unit = {}, dismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:TransfersScreen.kt$@Composable internal fun TransfersScreen(state: AppState, controller: MusicController, focus: TransfersFocus? = null, showInSongs: (String) -&gt; Unit = {}, dismiss: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:FileDelete.kt$@Composable internal fun FileDelete(track: Track, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:FileRename.kt$@Composable internal fun FileRename(track: Track, controller: MusicController, target: FileEditTarget = FileEditTarget.LOCAL, dismiss: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:HomeScreen.kt$@Composable internal fun HomeScreen(state: AppState, controller: MusicController, tracks: List&lt;Track&gt;, destination: LibraryDestination?, backEnabled: Boolean, settings: () -&gt; Unit)</ID>
@@ -166,7 +165,6 @@
     <ID>CyclomaticComplexMethod:ServerMediaPages.kt$@Composable private fun EpisodeRow(episode: PodcastEpisode, media: ServerMedia, controller: MusicController, showChannel: Boolean)</ID>
     <ID>CyclomaticComplexMethod:ServerQueueController.kt$ServerQueueController$private suspend fun check(force: Boolean = false)</ID>
     <ID>CyclomaticComplexMethod:ServerRefreshStatus.kt$@Composable internal fun ServerRefreshStatus(progress: ServerRefreshProgress, cancel: () -&gt; Unit, dismiss: () -&gt; Unit, modifier: Modifier = Modifier)</ID>
-    <ID>CyclomaticComplexMethod:ServerUploadDialog.kt$@Composable internal fun ServerUploadDialog(track: Track, controller: MusicController, dismiss: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:SettingsCards.kt$private fun defaultChoiceIcon(value: Any?): AppIcon?</ID>
     <ID>CyclomaticComplexMethod:SettingsPages.kt$@Composable internal fun LocalMusicSettings(state: AppState, controller: MusicController, onAddMusic: (() -&gt; Unit)?, folderPicker: FolderPicker, back: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:SftpFiles.kt$SftpFiles$fun replaceTags(relativePath: String, edited: File, originalFingerprint: String)</ID>
@@ -224,7 +222,7 @@
     <ID>LongMethod:AutoEqScreen.kt$@Composable internal fun AutoEqScreen(profiles: AutoEqProfiles, controller: MusicController, dismiss: () -&gt; Unit)</ID>
     <ID>LongMethod:CollectionActionHost.kt$@Composable internal fun CollectionActionHost(entry: CollectionItem, tab: LibraryTab, state: AppState, controller: MusicController, open: () -&gt; Unit, content: @Composable (openMenu: () -&gt; Unit) -&gt; Unit)</ID>
     <ID>LongMethod:CollectionViews.kt$@Composable internal fun CollectionBrowser(entries: List&lt;CollectionItem&gt;, tab: LibraryTab, state: AppState, controller: MusicController, modifier: Modifier = Modifier, total: Int = entries.size, rearranging: Boolean = false, finishRearranging: () -&gt; Unit = {}, open: (String) -&gt; Unit)</ID>
-    <ID>LongMethod:DownloadsScreen.kt$@Composable internal fun DownloadsScreen(state: AppState, controller: MusicController, focus: DownloadsFocus? = null, showInSongs: (String) -&gt; Unit = {}, dismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:TransfersScreen.kt$@Composable internal fun TransfersScreen(state: AppState, controller: MusicController, focus: TransfersFocus? = null, showInSongs: (String) -&gt; Unit = {}, dismiss: () -&gt; Unit)</ID>
     <ID>LongMethod:HomeScreen.kt$@Composable internal fun HomeScreen(state: AppState, controller: MusicController, tracks: List&lt;Track&gt;, destination: LibraryDestination?, backEnabled: Boolean, settings: () -&gt; Unit)</ID>
     <ID>LongMethod:LibraryFilters.kt$@Composable internal fun LibraryQueryFields(initial: LibraryQuery, includeSearchAndOrder: Boolean = true, change: (LibraryQuery?) -&gt; Unit)</ID>
     <ID>LongMethod:LibraryScreens.kt$@Composable internal fun LibraryScreens(state: AppState, controller: MusicController, modifier: Modifier = Modifier, destination: LibraryDestination? = null, backEnabled: Boolean = true, miniPlayerSpace: androidx.compose.ui.unit.Dp = 0.dp, onNavigationHeight: (Int) -&gt; Unit = {}, initialTab: LibraryTab? = null, onTabSelected: (LibraryTab) -&gt; Unit = {}, onSettings: () -&gt; Unit = {}, onSearch: () -&gt; Unit = {})</ID>

@@ -30,6 +30,7 @@ import me.d3sox.nevumi.library.inLibrary
 import me.d3sox.nevumi.playlists.folder
 import me.d3sox.nevumi.playlists.title
 import me.d3sox.nevumi.settings.TrackAction
+import me.d3sox.nevumi.sftp.ServerUpload
 import me.d3sox.nevumi.downloads.DownloadProblem
 import me.d3sox.nevumi.soundcloud.ScGateBrowser
 import me.d3sox.nevumi.soundcloud.SoundCloudJobState
@@ -39,22 +40,24 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun DownloadsScreen(state: AppState, controller: MusicController, focus: DownloadsFocus? = null,
+internal fun TransfersScreen(state: AppState, controller: MusicController, focus: TransfersFocus? = null,
     showInSongs: (String) -> Unit = {}, dismiss: () -> Unit) {
-    fun count(group: DownloadGroup) = when (group) {
-        DownloadGroup.PLAYLISTS -> state.playlistDownloads.size
-        DownloadGroup.SOUNDCLOUD -> state.soundCloudJobs.size
-        DownloadGroup.YOUTUBE -> state.youTubeJobs.size
-        DownloadGroup.SONGS -> state.downloads.size
+    fun count(group: TransferGroup) = when (group) {
+        TransferGroup.PLAYLISTS -> state.playlistDownloads.size
+        TransferGroup.SOUNDCLOUD -> state.soundCloudJobs.size
+        TransferGroup.YOUTUBE -> state.youTubeJobs.size
+        TransferGroup.UPLOADS -> state.allUploads.size
+        TransferGroup.SONGS -> state.downloads.size
     }
-    val groups = DownloadGroup.entries.filter { count(it) > 0 }
+    val groups = TransferGroup.entries.filter { count(it) > 0 }
     // Open where something needs the user; the choice stays put while downloads finish so the page does not jump.
     // It is kept above the tag editors so returning from one stays on its group. A notice's action picks its group instead.
     var selected by rememberSaveable {
         mutableStateOf(focus?.group ?: when {
-            state.soundCloudJobs.any { it.attention || it.state in SOUNDCLOUD_NEEDS_USER } -> DownloadGroup.SOUNDCLOUD
-            state.youTubeJobs.any { it.state == YouTubeJobState.NEEDS_TAGS || it.state == YouTubeJobState.FAILED } -> DownloadGroup.YOUTUBE
-            state.downloads.values.any { it.status == DownloadStatus.FAILED } -> DownloadGroup.SONGS
+            state.soundCloudJobs.any { it.attention || it.state in SOUNDCLOUD_NEEDS_USER } -> TransferGroup.SOUNDCLOUD
+            state.youTubeJobs.any { it.state == YouTubeJobState.NEEDS_TAGS || it.state == YouTubeJobState.FAILED } -> TransferGroup.YOUTUBE
+            state.allUploads.any { it.failure != null } -> TransferGroup.UPLOADS
+            state.downloads.values.any { it.status == DownloadStatus.FAILED } -> TransferGroup.SONGS
             else -> groups.firstOrNull()
         })
     }
@@ -67,9 +70,7 @@ internal fun DownloadsScreen(state: AppState, controller: MusicController, focus
     val editing = tagging?.takeIf { taggedJob != null || taggedVideo != null }
     // The tags were written or the download was canceled elsewhere, so a later wait for tags does not open the editor by itself.
     if (tagging != null && editing == null) SideEffect { tagging = null }
-    val paused = state.preferences.downloadsPaused
     val playlists = state.playlistDownloads
-    val batch = state.downloadBatch
     // Progress updates arrive several times a second, so avoid scanning the library for each song.
     val metadata = remember(state.tracks) { state.tracks.associate { it.id to it.metadata } }
     // A finished download's song may since have been deleted, and only songs still in the library can be shown or added to playlists.
@@ -87,35 +88,17 @@ internal fun DownloadsScreen(state: AppState, controller: MusicController, focus
     val group = selected?.takeIf { it in groups } ?: groups.firstOrNull()
     // Remember the group on screen, so groups that appear later do not take over the page.
     if (group != selected) SideEffect { selected = group }
-    val waiting = state.downloads.values.any { it.status != DownloadStatus.COMPLETE } || batch.total > 0
     AnimatedNavigation(editing, null, canGoBack = editing != null, onBack = { tagging = null }, depth = { if (it == null) 0 else 1 }) { editedId ->
     // An editor that slides away after its tags were written still shows the job it edited.
     val editedJob = editedId?.let { id -> state.soundCloudJobs.firstOrNull { it.id == id } }
     val editedVideo = editedId?.let { id -> state.youTubeJobs.firstOrNull { it.id == id } }
     if (editedJob != null) SoundCloudTagEditor(editedJob, controller) { tagging = null }
     else if (editedVideo != null) YouTubeTagEditor(editedVideo, controller) { tagging = null }
-    else if (editedId == null) SettingsScreen(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.downloads)) }, text = {
+    else if (editedId == null) SettingsScreen(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.settings_transfers)) }, text = {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(when {
-                paused -> stringResource(Res.string.sources_downloads_paused)
-                waiting && !state.downloadNetwork.connected -> stringResource(Res.string.sources_waiting_for_network)
-                waiting && state.downloadNetwork.metered && !state.preferences.downloadOnMetered -> stringResource(Res.string.sources_waiting_for_unmetered_network)
-                else -> stringResource(Res.string.sources_count_downloaded, countLabel(state.downloads.count { it.value.status == DownloadStatus.COMPLETE }, Res.plurals.songs))
-            })
-            if (batch.total > 0) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(Res.string.sources_progress_downloaded, batch.downloaded, countLabel(batch.total, Res.plurals.songs)),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val progressDescription = stringResource(Res.string.sources_download_progress)
-                LinearProgressIndicator(progress = { batch.fraction },
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = progressDescription })
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionButton(if (paused) stringResource(Res.string.sources_resume_downloads) else stringResource(Res.string.sources_pause_downloads), if (paused) AppIcon.PLAY else AppIcon.PAUSE) {
-                    controller.setDownloadsPaused(!paused)
-                }
-                if (state.downloads.values.any { it.status == DownloadStatus.FAILED })
-                    ActionButton(stringResource(Res.string.sources_retry_failed_downloads), AppIcon.REFRESH, style = ActionStyle.OUTLINED, onClick = controller::retryDownloads)
-            }
+            if (group == TransferGroup.UPLOADS) ServerUploadActions(state.allUploads.filter { it.failure != null && it.connected(state) },
+                state.uploads.filter { it.waiting }, controller)
+            else DownloadsStatus(state, controller)
             if (groups.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 groups.forEach { item ->
                     val label = stringResource(item.label)
@@ -123,13 +106,13 @@ internal fun DownloadsScreen(state: AppState, controller: MusicController, focus
                         modifier = Modifier.semantics { contentDescription = label })
                 }
             }
-            if (group == DownloadGroup.SONGS && (downloads.size > SONG_SEARCH_THRESHOLD || query.isNotEmpty()))
+            if (group == TransferGroup.SONGS && (downloads.size > SONG_SEARCH_THRESHOLD || query.isNotEmpty()))
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.player_search_songs)) },
                     leadingIcon = { Icon(AppIcon.SEARCH.vector, null) }, singleLine = true)
             LazyColumn(Modifier.fillMaxWidth().weight(1f), state = key(group) { rememberLazyListState() }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 when (group) {
-                    DownloadGroup.PLAYLISTS -> items(playlists, key = { "playlist:${it.playlist.id}" }) { PlaylistDownloadItem(it) }
-                    DownloadGroup.SOUNDCLOUD -> items(state.soundCloudJobs, key = { "soundcloud:${it.id}" }) { job ->
+                    TransferGroup.PLAYLISTS -> items(playlists, key = { "playlist:${it.playlist.id}" }) { PlaylistDownloadItem(it) }
+                    TransferGroup.SOUNDCLOUD -> items(state.soundCloudJobs, key = { "soundcloud:${it.id}" }) { job ->
                         // Settings only know the viewer of the server they use now, which may not be the one running this job.
                         val server = state.soundCloud?.takeIf { it.baseUrl == job.baseUrl }
                         // A mode the job did not just fail in, from the one most likely to get past a gate, like sc-gate-dl's web interface.
@@ -137,10 +120,11 @@ internal fun DownloadsScreen(state: AppState, controller: MusicController, focus
                         SoundCloudJobItem(job, controller, server?.browserViewer == true, job.trackId?.takeIf { it in libraryIds }, showInSongs,
                             retryModes) { tagging = job.id }
                     }
-                    DownloadGroup.YOUTUBE -> items(state.youTubeJobs, key = { "youtube:${it.id}" }) { job ->
+                    TransferGroup.YOUTUBE -> items(state.youTubeJobs, key = { "youtube:${it.id}" }) { job ->
                         YouTubeJobItem(job, controller, job.trackId?.takeIf { job.state == YouTubeJobState.COMPLETE && it in libraryIds }, showInSongs) { tagging = job.id }
                     }
-                    DownloadGroup.SONGS -> items(shownSongs, key = { it.trackId }) { record ->
+                    TransferGroup.UPLOADS -> items(state.allUploads, key = { "upload:${it.id}" }) { ServerUploadItem(it, it.connected(state), controller) }
+                    TransferGroup.SONGS -> items(shownSongs, key = { it.trackId }) { record ->
                         SongDownloadItem(record, metadata[record.trackId], controller)
                     }
                     null -> item { Text(stringResource(Res.string.sources_downloads_empty)) }
@@ -151,12 +135,43 @@ internal fun DownloadsScreen(state: AppState, controller: MusicController, focus
     }
 }
 
-internal enum class DownloadGroup(val label: StringResource) {
-    PLAYLISTS(Res.string.playlists), SOUNDCLOUD(Res.string.soundcloud), YOUTUBE(Res.string.youtube), SONGS(Res.string.songs),
+/** How far the offline downloads are, with the actions for all of them. */
+@Composable
+private fun DownloadsStatus(state: AppState, controller: MusicController) {
+    val paused = state.preferences.downloadsPaused
+    val batch = state.downloadBatch
+    val waiting = state.downloads.values.any { it.status != DownloadStatus.COMPLETE } || batch.total > 0
+    Text(when {
+        paused -> stringResource(Res.string.sources_downloads_paused)
+        waiting && !state.downloadNetwork.connected -> stringResource(Res.string.sources_waiting_for_network)
+        waiting && state.downloadNetwork.metered && !state.preferences.downloadOnMetered -> stringResource(Res.string.sources_waiting_for_unmetered_network)
+        else -> stringResource(Res.string.sources_count_downloaded, countLabel(state.downloads.count { it.value.status == DownloadStatus.COMPLETE }, Res.plurals.songs))
+    })
+    if (batch.total > 0) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(Res.string.sources_progress_downloaded, batch.downloaded, countLabel(batch.total, Res.plurals.songs)),
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val progressDescription = stringResource(Res.string.sources_download_progress)
+        LinearProgressIndicator(progress = { batch.fraction },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = progressDescription })
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActionButton(if (paused) stringResource(Res.string.sources_resume_downloads) else stringResource(Res.string.sources_pause_downloads), if (paused) AppIcon.PLAY else AppIcon.PAUSE) {
+            controller.setDownloadsPaused(!paused)
+        }
+        if (state.downloads.values.any { it.status == DownloadStatus.FAILED })
+            ActionButton(stringResource(Res.string.sources_retry_failed_downloads), AppIcon.REFRESH, style = ActionStyle.OUTLINED, onClick = controller::retryDownloads)
+    }
 }
 
-/** Asks the downloads page to show [group]; a new [revision] repeats the request while the page is open. */
-internal data class DownloadsFocus(val group: DownloadGroup, val revision: Int)
+internal enum class TransferGroup(val label: StringResource) {
+    PLAYLISTS(Res.string.playlists), SOUNDCLOUD(Res.string.soundcloud), YOUTUBE(Res.string.youtube), UPLOADS(Res.string.sources_uploads), SONGS(Res.string.songs),
+}
+
+/** An unfinished upload can only continue in the SFTP directory it was started for. */
+private fun ServerUpload.connected(state: AppState) = configurationId == null || configurationId == state.sftp?.id
+
+/** Asks the transfers page to show [group]; a new [revision] repeats the request while the page is open. */
+internal data class TransfersFocus(val group: TransferGroup, val revision: Int)
 
 /**
  * The title of a SoundCloud or YouTube download. Once it added [librarySong] to the library, a menu beside the title shows the song

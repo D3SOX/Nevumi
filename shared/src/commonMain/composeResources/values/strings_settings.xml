@@ -9,7 +9,7 @@
     <string name="settings_downloads_cache">Downloads &amp; cache</string>
     <string name="settings_listening_scrobbling">Listening &amp; scrobbling</string>
     <string name="settings_files_recovery">Files &amp; recovery</string>
-    <string name="settings_manage_downloads">Manage downloads</string>
+    <string name="settings_transfers">Transfers</string>
     <string name="settings_search_settings">Search settings</string>
 
     <!-- Settings overview sections -->
@@ -213,7 +213,7 @@
     <string name="settings_stream_quality_metered">Streaming quality on metered networks</string>
     <string name="settings_stream_quality_original">Original</string>
     <string name="settings_stream_quality_bit_rate">Up to %1$d kbit/s</string>
-    <string name="settings_manage_downloads_description">Downloads, progress and offline music</string>
+    <string name="settings_transfers_description">Progress of downloads and uploads</string>
     <string name="settings_section_streaming">Streaming</string>
     <string name="settings_download_on_metered">Download on metered networks</string>
     <string name="settings_download_on_metered_description">Otherwise downloads wait for Wi-Fi or another unmetered network</string>
@@ -333,7 +333,7 @@
     <string name="settings_keywords_download_network">metered wifi unmetered</string>
     <string name="settings_keywords_stream_quality">bitrate transcode kbps wifi unmetered server</string>
     <string name="settings_keywords_stream_quality_metered">bitrate transcode kbps mobile data cellular server</string>
-    <string name="settings_keywords_manage_downloads">offline progress auto playlist</string>
+    <string name="settings_keywords_transfers">manage downloads uploads offline progress auto playlist pause unfinished failed retry</string>
     <string name="settings_keywords_music_server">navidrome subsonic address url username password connect refresh disconnect share links</string>
     <string name="settings_keywords_sync_play_queue">play queue resume continue other devices subsonic apps</string>
     <string name="settings_keywords_record_listening_history">statistics recommendations</string>

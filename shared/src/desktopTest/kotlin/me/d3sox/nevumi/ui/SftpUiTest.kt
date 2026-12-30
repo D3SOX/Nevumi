@@ -128,9 +128,9 @@ class SftpUiTest {
                 setContent { MusicPlayerApp(controller) }
                 waitForStartup(controller)
                 onNodeWithContentDescription("Settings").performClick()
-                onNodeWithText("Files & recovery").performScrollTo().performClick()
-                onNodeWithText("Server files (SFTP)").performScrollTo().performClick()
-                onNodeWithText("Retry upload").performScrollTo().performClick()
+                onNodeWithText("Transfers").performScrollTo().performClick()
+                onNodeWithText("This upload did not finish.").assertIsDisplayed()
+                onNodeWithText("Retry upload").performClick()
                 waitUntil(timeoutMillis = 8_000) { runBlocking { files.pendingUploads().isEmpty() } }
                 val restored = runBlocking { library.findTrack(track.id) }!!
                 assertEquals(relative, restored.sources.single { it.kind == me.d3sox.nevumi.library.SourceKind.SERVER }.filePath)
@@ -282,13 +282,12 @@ class SftpUiTest {
                 onNode(hasText("Server filename") and hasSetTextAction()).assertTextContains("Test uploads/Uploaded Artist/Uploaded Album/local.mp3")
                 captureUiSnapshot("upload-dialog", onAllNodes(isRoot()).onLast())
                 onNodeWithText("Upload", substring = false).performClick()
+                onNodeWithText("Upload to server", substring = false).assertDoesNotExist()
                 waitUntil(timeoutMillis = 8_000) {
                     controller.state.value.tracks.first { it.id == track.id }.sources.any { it.kind == me.d3sox.nevumi.library.SourceKind.SERVER }
                 }
                 assertEquals(-1L, Files.mismatch(local, destination))
                 assertEquals(4, controller.state.value.tracks.size)
-                // The dialog closes once the upload's refresh finishes, a moment after the library shows the server copy.
-                waitUntil(timeoutMillis = 8_000) { onAllNodesWithText("Upload to server", substring = false).fetchSemanticsNodes().isEmpty() }
             }
         } finally {
             runBlocking { controller.closeAndJoin() }
