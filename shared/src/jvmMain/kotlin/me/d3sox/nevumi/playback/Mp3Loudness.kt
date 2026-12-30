@@ -41,6 +41,8 @@ internal suspend fun mp3Loudness(file: InputStream, durationMs: Long): AudioAnal
 }
 
 internal const val FRAME_SAMPLES = 1_152
+/** How many samples late sound comes out of a decoder. */
+internal const val DECODER_DELAY = 529
 /** How many frames tell how loud one of the 128 bars of the waveform is. */
 private const val FRAMES_PER_BAR = 32
 /** Shorter songs have only a few frames for each bar, or none, and take a decoder no time. */
@@ -134,6 +136,18 @@ internal class Mp3Input(private val file: InputStream, private val ensureActive:
     /** Whether the next frame holds an encoder's notes on the song (Xing, Info or VBRI) instead of sound. */
     fun describesSong(header: Mp3Header): Boolean =
         peek(header.sideStart + header.sideSize).let { it == 0x58696E67 || it == 0x496E666F } || peek(36) == 0x56425249
+
+    /** How many samples players skip before the song starts, or null if the next frame does not hold the notes of an encoder that tells. */
+    fun skippedSamples(header: Mp3Header): Int? {
+        val notes = header.sideStart + header.sideSize
+        if (peek(notes).let { it != 0x58696E67 && it != 0x496E666F }) return null
+        // Four parts that can be left out come before the name of the encoder: the number of frames and of bytes, a table and the quality.
+        val parts = peek(notes + 4)
+        val encoder = notes + 8 + listOf(4, 4, 100, 4).withIndex().sumOf { (part, size) -> if (parts shr part and 1 == 1) size else 0 }
+        // LAME, Lavf and Lavc
+        if (peek(encoder).let { it != 0x4C414D45 && it != 0x4C617666 && it != 0x4C617663 }) return null
+        return DECODER_DELAY + (peek(encoder + 21) ushr 20)
+    }
 
     /** Looks for the next two frames in a row after damaged or foreign bytes. */
     private fun findFrame(rate: Int): Mp3Header? {

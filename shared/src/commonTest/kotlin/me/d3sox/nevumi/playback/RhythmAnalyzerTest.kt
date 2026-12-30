@@ -40,7 +40,7 @@ class RhythmAnalyzerTest {
         return samples
     }
 
-    private fun analyze(samples: FloatArray, rate: Int = 8_000) = RhythmAnalyzer(rate).apply {
+    private fun analyze(samples: FloatArray, rate: Int = 8_000) = RhythmAnalyzer(rate.toDouble()).apply {
         // Decoders deliver chunks of any size.
         samples.toList().chunked(5_003).forEach { add(it.toFloatArray()) }
     }.finish()

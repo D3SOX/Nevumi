@@ -50,55 +50,19 @@ internal class SoundListener(sourceRate: Int) {
     private val decimator = Decimator((sourceRate / 8_000.0).roundToInt().coerceAtLeast(1))
     private val rate = sourceRate.toDouble() / decimator.factor
     private val hop = (rate * HOP_SECONDS).roundToInt()
-    private val window = DoubleArray(WINDOW) { 0.5 - 0.5 * cos(2 * PI * it / (WINDOW - 1)) }
-    private val fourier = Fourier(WINDOW)
-    private val recent = FloatArray(WINDOW)
-    private val real = DoubleArray(WINDOW)
-    private val imaginary = DoubleArray(WINDOW)
-    /** Whether [real] holds a frame that still needs a second one next to it. */
-    private var waiting = false
-    private val powers = DoubleArray(WINDOW / 2)
-    private val levels = DoubleArray(WINDOW / 2)
-    private var received = 0L
+    private val spectra = Spectra(softWindow(WINDOW), hop, ::measure)
     private var frames = 0
     private val toneSums = DoubleArray(TONE_BANDS)
     private val toneStarts = IntArray(TONE_BANDS)
     private val toneWeights = toneBands()
-    private val edges = IntArray(4) { (ONSET_EDGES_HZ[it] * WINDOW / rate).roundToInt().coerceAtMost(WINDOW / 2) }
-    private val onsets = Array(3) { GrowingFloats() }
+    private val onsets = Onsets(ONSET_EDGES_HZ.map { (it * WINDOW / rate).roundToInt().coerceAtMost(WINDOW / 2) }, LOUDNESS, distance = 1)
 
     fun add(samples: FloatArray, count: Int = samples.size) {
-        for (index in 0 until count) if (decimator.add(samples[index])) {
-            recent[received++.toInt() and WINDOW - 1] = decimator.value
-            if (received >= WINDOW && (received - WINDOW) % hop == 0L) frame()
-        }
+        for (index in 0 until count) if (decimator.add(samples[index])) spectra.add(decimator.value)
     }
-
-    /** Two frames share one transform, as each on its own would leave half of it empty. */
-    private fun frame() {
-        val oldest = received.toInt() and WINDOW - 1
-        val real = real
-        val imaginary = imaginary
-        val powers = powers
-        val recent = recent
-        val window = window
-        val target = if (waiting) imaginary else real
-        for (index in 0 until WINDOW) target[index] = recent[oldest + index and WINDOW - 1] * window[index]
-        waiting = !waiting
-        if (waiting) return
-        fourier.transform(real, imaginary)
-        for (bin in 0 until WINDOW / 2) powers[bin] = power(real[bin] + real[-bin and WINDOW - 1], imaginary[bin] - imaginary[-bin and WINDOW - 1])
-        measure()
-        for (bin in 0 until WINDOW / 2) powers[bin] = power(imaginary[bin] + imaginary[-bin and WINDOW - 1], real[bin] - real[-bin and WINDOW - 1])
-        measure()
-    }
-
-    private fun power(real: Double, imaginary: Double) = (real * real + imaginary * imaginary) / 4
 
     /** Takes in the [powers] of one frame. */
-    private fun measure() {
-        val powers = powers
-        val levels = levels
+    private fun measure(powers: DoubleArray) {
         for (band in 0 until TONE_BANDS) {
             val weights = toneWeights[band]
             val first = toneStarts[band]
@@ -106,31 +70,13 @@ internal class SoundListener(sourceRate: Int) {
             for (index in weights.indices) energy += weights[index] * powers[first + index]
             toneSums[band] += quickLn(energy + SILENCE)
         }
-        for (band in 0..2) {
-            var rise = 0.0
-            for (bin in edges[band] until edges[band + 1]) {
-                val level = quickLn(1 + LOUDNESS * sqrt(powers[bin]))
-                val more = level - levels[bin]
-                if (more > 0) rise += more
-                levels[bin] = level
-            }
-            // Before the first frame there was nothing to compare it with.
-            if (frames == 0) rise = 0.0
-            onsets[band].add((rise / (edges[band + 1] - edges[band]).coerceAtLeast(1)).toFloat())
-        }
+        onsets.add(powers)
         frames++
     }
 
     /** Null for sounds too short to repeat anything. */
     fun finish(): SoundProfile? {
-        if (waiting) {
-            // The last frame found no partner, so it is transformed with silence, which is not a frame of the song.
-            imaginary.fill(0.0)
-            waiting = false
-            fourier.transform(real, imaginary)
-            for (bin in 0 until WINDOW / 2) powers[bin] = real[bin] * real[bin] + imaginary[bin] * imaginary[bin]
-            measure()
-        }
+        spectra.finish()
         if (frames * hop / rate < MIN_SECONDS) return null
         // The cosine transform keeps the coarse shape of the spectrum; its first value, the loudness, says nothing about the style.
         val tone = FloatArray(SoundProfile.TONES) { order ->
@@ -144,7 +90,7 @@ internal class SoundListener(sourceRate: Int) {
         val step = (LONGEST_SECONDS / SHORTEST_SECONDS).pow(1.0 / SoundProfile.RHYTHM_STEPS)
         val lags = IntArray(SoundProfile.RHYTHM_STEPS + 1) { (SHORTEST_SECONDS * step.pow(it) * rate / hop).toInt() }
         for (band in 0..2) {
-            val values = onsets[band].toDoubles()
+            val values = onsets.bands[band].toDoubles()
             val mean = movingMean(values, (0.25 * rate / hop).roundToInt())
             for (index in values.indices) values[index] -= mean[index]
             val energy = values.sumOf { it * it } + 1e-9
