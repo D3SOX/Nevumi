@@ -59,7 +59,7 @@ internal data class MixPlan(val joinMs: Double, val bassSwapMs: Double, val endM
         // A bass much louder than the rest of its song would turn its kick drum into a dull thump, so it stays close to it.
         val outgoingBass = (1 - 0.1 * risen) * min(1 - swapped * risen, outgoing / 0.75)
         // There is no bass to hold back before it enters, and what else lies low, such as voices, would sound thin without it.
-        val waiting = if (bassEnters) incoming else 0.0
+        val waiting = if (bassEnters && swapMs <= bassSwapMs) incoming else 0.0
         return MixLevels(outgoing, incoming, outgoingBass, waiting + (0.9 + 0.1 * left - waiting) * swapped * risen)
     }
 

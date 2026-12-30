@@ -122,6 +122,9 @@ class MixPlanTest {
                 for (part in listOf(MixLevels::outgoing, MixLevels::incoming, MixLevels::outgoingBass, MixLevels::incomingBass))
                     assertTrue(levels.map(part).zipWithNext().all { (a, b) -> abs(b - a) < 0.05 }, "${part.name} jumps in $plan")
             }
+            // A song that is heard this late already has its bass.
+            if (plan != drop) for (position in generateSequence(plan.latestOpeningMs) { it + 10 }.takeWhile { it <= plan.endMs })
+                assertTrue(plan.levels(position, plan.latestOpeningMs).let { it.outgoingBass + it.incomingBass } <= 1 + 1e-6, "Two basses at once in $plan")
             // A song whose beat has not been matched yet stays silent and leaves the bass to the other one.
             assertEquals(0.0 to 0.0, plan.levels(plan.handOverMs, openedAtMs = null).let { it.incoming to it.incomingBass })
         }
