@@ -6,9 +6,27 @@ import me.d3sox.nevumi.storage.openMusicStore
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.*
 
 class PreparedAudioWaveformsTest {
+    @Test fun preparingALibraryDecodesSeveralSongsAtOnceWithinItsLimit() = runBlocking {
+        val directory = Files.createTempDirectory("waveform-parallel-preparation")
+        val active = AtomicInteger()
+        val maximum = AtomicInteger()
+        val sources = (0 until 12).map { TrackSource("song:$it", SourceKind.LOCAL, "/song-$it.flac") to 240_000L }
+        val reader = CachedAudioWaveforms(directory.toString()) { _, _, _ ->
+            maximum.accumulateAndGet(active.incrementAndGet(), ::maxOf)
+            try { Thread.sleep(80); AudioAnalysis(List(128) { .5f }) } finally { active.decrementAndGet() }
+        }
+        val prepared = PreparedAudioWaveforms(reader, idleDelayMs = 0, parallelism = 3)
+        try {
+            prepared.prepare(sources, allowed = false); prepared.prepareAll()
+            withTimeout(5_000) { prepared.preparation.first { it.prepared == sources.size && !it.running } }
+            assertTrue(maximum.get() in 2..3, "Simultaneous decoders: ${maximum.get()}")
+        } finally { prepared.close(); directory.toFile().deleteRecursively() }
+    }
+
     @Test fun aSongWhoseRhythmCannotBeFoundStillGetsItsWaveform() = runBlocking {
         val directory = Files.createTempDirectory("waveform-without-rhythm")
         val source = TrackSource("song", SourceKind.LOCAL, "/song.flac")

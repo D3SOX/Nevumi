@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.history
 
+import me.d3sox.nevumi.testing.*
 import me.d3sox.nevumi.navidrome.*
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -16,8 +17,7 @@ class NavidromeScrobblingTest {
     fun reportingNowPlayingDoesNotIncrementTheRealServersPlayCountButASubmissionDoes() = runBlocking {
         val http = HttpClient(OkHttp)
         try {
-            val client = NavidromeClient(http, System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-                ServerCredentials("fixture", "fixture-password"))
+            val client = fixtureNavidrome(http)
             val song = client.songs().first()
             suspend fun playCount(): Int = Json.parseToJsonElement(http.get(client.streamUrl(song.id)
                 .replace("/stream.view", "/getSong.view")).bodyAsText()).jsonObject.getValue("subsonic-response")

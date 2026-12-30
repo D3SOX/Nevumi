@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.navidrome
 
+import me.d3sox.nevumi.testing.*
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.storage.openMusicStore
 import io.ktor.client.HttpClient
@@ -105,16 +106,10 @@ class NavidromeChangesTest {
     }
 
     @Test
-    fun pullingPlaylistsImportsServerEditsAndDownloadsCoversOnlyWhenAPlaylistChanged() = runBlocking {
-        val directory = Files.createTempDirectory("nevumi-pull-playlists")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        fun png(rgb: Int) = java.io.ByteArrayOutputStream().also { output ->
-            javax.imageio.ImageIO.write(java.awt.image.BufferedImage(8, 8, java.awt.image.BufferedImage.TYPE_INT_RGB).apply {
-                for (x in 0..7) for (y in 0..7) setRGB(x, y, rgb) }, "png", output)
-        }.toByteArray()
+    fun pullingPlaylistsImportsServerEditsAndDownloadsCoversOnlyWhenAPlaylistChanged() = withLibrary {
         var name = "Mix"
         var changed = "t1"
-        var cover = png(0x00FF00)
+        var cover = coverPng(0x00FF00, size = 8)
         var playlistRequests = 0
         var coverRequests = 0
         var coverFails = false
@@ -126,37 +121,32 @@ class NavidromeChangesTest {
                 "/rest/getCoverArt.view" -> if (coverFails) respond("broken", io.ktor.http.HttpStatusCode.InternalServerError) else { coverRequests++; respond(cover, headers = io.ktor.http.headersOf(io.ktor.http.HttpHeaders.ContentType, "image/png")) }
                 else -> error("Unexpected request: ${request.url.encodedPath}")
             }
-        })
-        try {
-            val library = MusicLibrary(store)
-            val artwork = me.d3sox.nevumi.artwork.ArtworkLibrary(directory.resolve("artwork").toString())
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
-            val changes = NavidromeChanges(store, library, artwork) { client }
-            val track = changes.importSong(client, ServerSong("song", TrackMetadata("Server song")))
-            changes.pullPlaylists()
-            val playlist = Playlists(store).all().single()
-            val key = "server-playlist-cover:${playlist.id}"
-            assertEquals(listOf(track.id), playlist.trackIds)
-            assertContentEquals(me.d3sox.nevumi.artwork.artworkPreview(cover), artwork.read(key))
-            changes.pullPlaylists()
-            assertEquals(1, playlistRequests, "An unchanged playlist must not be downloaded again")
-            assertEquals(1, coverRequests, "An unchanged playlist cover must not be downloaded again")
-            name = "Evening mix"
-            changed = "t2"
-            cover = png(0xFF0000)
-            coverFails = true
-            changes.pullPlaylists()
-            assertEquals("Evening mix", Playlists(store).get(playlist.id)!!.name)
-            coverFails = false
-            changes.pullPlaylists()
-            assertContentEquals(me.d3sox.nevumi.artwork.artworkPreview(cover), artwork.read(key), "A failed cover download must be retried")
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        }).closing()
+        val artwork = me.d3sox.nevumi.artwork.ArtworkLibrary(directory.resolve("artwork").toString())
+        val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
+        val changes = NavidromeChanges(store, library, artwork) { client }
+        val track = changes.importSong(client, ServerSong("song", TrackMetadata("Server song")))
+        changes.pullPlaylists()
+        val playlist = Playlists(store).all().single()
+        val key = "server-playlist-cover:${playlist.id}"
+        assertEquals(listOf(track.id), playlist.trackIds)
+        assertContentEquals(me.d3sox.nevumi.artwork.artworkPreview(cover), artwork.read(key))
+        changes.pullPlaylists()
+        assertEquals(1, playlistRequests, "An unchanged playlist must not be downloaded again")
+        assertEquals(1, coverRequests, "An unchanged playlist cover must not be downloaded again")
+        name = "Evening mix"
+        changed = "t2"
+        cover = coverPng(0xFF0000, size = 8)
+        coverFails = true
+        changes.pullPlaylists()
+        assertEquals("Evening mix", Playlists(store).get(playlist.id)!!.name)
+        coverFails = false
+        changes.pullPlaylists()
+        assertContentEquals(me.d3sox.nevumi.artwork.artworkPreview(cover), artwork.read(key), "A failed cover download must be retried")
     }
 
     @Test
-    fun aRefreshSkipsAPlaylistTheServerFailsToSendKeepsItsSavedCopyAndImportsItLater() = runBlocking {
-        val directory = Files.createTempDirectory("nevumi-skipped-playlist")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun aRefreshSkipsAPlaylistTheServerFailsToSendKeepsItsSavedCopyAndImportsItLater() = withLibrary {
         val stalled = java.util.concurrent.atomic.AtomicBoolean(false)
         val favsRequests = java.util.concurrent.atomic.AtomicInteger()
         var version = 1
@@ -181,35 +171,30 @@ class NavidromeChangesTest {
                 }
                 else -> error("Unexpected request: ${request.url.encodedPath}")
             }
-        })
-        try {
-            val library = MusicLibrary(store)
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"), retryDelaysMillis = listOf(1, 1))
-            val changes = NavidromeChanges(store, library) { client }
-            changes.refreshLibrary(client)
-            val playlists = Playlists(store)
-            val favs = playlists.all().single { it.server?.id == "favs" }
-            // The server changes both playlists, then stalls on one of them during every attempt of the next refresh.
-            version = 2
-            stalled.set(true)
-            favsRequests.set(0)
-            val skipped = SkippedItems()
-            assertEquals(3, changes.refreshLibrary(client, skipped = skipped).size)
-            assertEquals(3, favsRequests.get(), "The stalled playlist is retried before it is skipped")
-            assertEquals(1, skipped.playlists)
-            assertEquals("Liked 2", playlists.all().single { it.server?.id == "liked" }.name, "The other playlists still import")
-            assertEquals(favs, playlists.get(favs.id), "A skipped playlist keeps its saved copy instead of being treated as deleted")
-            stalled.set(false)
-            changes.pullPlaylists()
-            assertEquals("Favs 2", playlists.get(favs.id)!!.name, "The next import downloads the skipped playlist")
-            assertEquals(listOf(library.trackForSource("server:${client.serverId}:c")!!.id), playlists.get(favs.id)!!.trackIds)
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        }).closing()
+        val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"), retryDelaysMillis = listOf(1, 1))
+        val changes = NavidromeChanges(store, library) { client }
+        changes.refreshLibrary(client)
+        val playlists = Playlists(store)
+        val favs = playlists.all().single { it.server?.id == "favs" }
+        // The server changes both playlists, then stalls on one of them during every attempt of the next refresh.
+        version = 2
+        stalled.set(true)
+        favsRequests.set(0)
+        val skipped = SkippedItems()
+        assertEquals(3, changes.refreshLibrary(client, skipped = skipped).size)
+        assertEquals(3, favsRequests.get(), "The stalled playlist is retried before it is skipped")
+        assertEquals(1, skipped.playlists)
+        assertEquals("Liked 2", playlists.all().single { it.server?.id == "liked" }.name, "The other playlists still import")
+        assertEquals(favs, playlists.get(favs.id), "A skipped playlist keeps its saved copy instead of being treated as deleted")
+        stalled.set(false)
+        changes.pullPlaylists()
+        assertEquals("Favs 2", playlists.get(favs.id)!!.name, "The next import downloads the skipped playlist")
+        assertEquals(listOf(library.trackForSource("server:${client.serverId}:c")!!.id), playlists.get(favs.id)!!.trackIds)
     }
 
     @Test
-    fun aRefreshSkipsAPlaylistWithSongsTheCatalogueDoesNotKnowYetAndImportsTheRest() = runBlocking {
-        val directory = Files.createTempDirectory("nevumi-unknown-playlist-song")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun aRefreshSkipsAPlaylistWithSongsTheCatalogueDoesNotKnowYetAndImportsTheRest() = withLibrary {
         fun playlist(id: String, songs: List<String>) = """{"subsonic-response":{"status":"ok","playlist":{"id":"$id","name":"$id",""" +
             """"owner":"fixture","changed":"t1","entry":[${songs.joinToString(",") { """{"id":"$it"}""" }}]}}}"""
         val http = HttpClient(MockEngine { request ->
@@ -224,15 +209,13 @@ class NavidromeChangesTest {
                 "/rest/getPlaylist.view" -> respond(if (parameters["id"] == "scanned") playlist("scanned", listOf("a", "new")) else playlist("known", listOf("a")))
                 else -> error("Unexpected request: ${request.url.encodedPath}")
             }
-        })
-        try {
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"), retryDelaysMillis = listOf(1, 1))
-            val changes = NavidromeChanges(store, MusicLibrary(store)) { client }
-            val skipped = SkippedItems()
-            assertEquals(1, changes.refreshLibrary(client, skipped = skipped).size)
-            assertEquals(1, skipped.playlists)
-            assertEquals(listOf("known"), Playlists(store).all().mapNotNull { it.server?.id })
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        }).closing()
+        val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"), retryDelaysMillis = listOf(1, 1))
+        val changes = NavidromeChanges(store, library) { client }
+        val skipped = SkippedItems()
+        assertEquals(1, changes.refreshLibrary(client, skipped = skipped).size)
+        assertEquals(1, skipped.playlists)
+        assertEquals(listOf("known"), Playlists(store).all().mapNotNull { it.server?.id })
     }
 
     @Test
@@ -276,9 +259,7 @@ class NavidromeChangesTest {
     }
 
     @Test
-    fun playlistsDeletedOnTheServerLeaveTheAppAndAnEditedOneIsPublishedAgain() = runBlocking {
-        val directory = Files.createTempDirectory("nevumi-deleted-server-playlists")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun playlistsDeletedOnTheServerLeaveTheAppAndAnEditedOneIsPublishedAgain() = withLibrary {
         val names = mutableMapOf("kept" to "Kept", "gone" to "Gone", "edited" to "Edited")
         val ok = """{"subsonic-response":{"status":"ok"}}"""
         fun playlist(id: String) = """{"id":"$id","name":"${names.getValue(id)}","owner":"fixture","entry":[{"id":"song"}]}"""
@@ -293,33 +274,28 @@ class NavidromeChangesTest {
                 "/rest/updatePlaylist.view" -> { names[parameters["playlistId"]!!] = parameters["name"]!!; respond(ok) }
                 else -> error("Unexpected request: ${request.url.encodedPath}")
             }
-        })
-        try {
-            val library = MusicLibrary(store)
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
-            val changes = NavidromeChanges(store, library) { client }
-            val song = changes.importSong(client, ServerSong("song", TrackMetadata("Server song")))
-            changes.importPlaylists(client)
-            val playlists = Playlists(store)
-            playlists.create("App playlist", listOf(song.id))
-            val edited = playlists.all().single { it.server?.id == "edited" }
-            playlists.edit(edited.id, "Edited offline", "")
-            names.remove("gone"); names.remove("edited")
-            changes.importPlaylists(client)
-            assertEquals(setOf("Kept", "Edited offline", "App playlist"), playlists.all().map { it.name }.toSet(),
-                "A refresh removes deleted server playlists but keeps app playlists and unsynced edits")
-            changes.synchronize()
-            changes.synchronize()
-            assertEquals("Edited offline", names["recreated"])
-            assertEquals("recreated", playlists.get(edited.id)!!.server!!.id)
-            assertEquals(false, playlists.get(edited.id)!!.pendingSync)
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        }).closing()
+        val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
+        val changes = NavidromeChanges(store, library) { client }
+        val song = changes.importSong(client, ServerSong("song", TrackMetadata("Server song")))
+        changes.importPlaylists(client)
+        val playlists = Playlists(store)
+        playlists.create("App playlist", listOf(song.id))
+        val edited = playlists.all().single { it.server?.id == "edited" }
+        playlists.edit(edited.id, "Edited offline", "")
+        names.remove("gone"); names.remove("edited")
+        changes.importPlaylists(client)
+        assertEquals(setOf("Kept", "Edited offline", "App playlist"), playlists.all().map { it.name }.toSet(),
+            "A refresh removes deleted server playlists but keeps app playlists and unsynced edits")
+        changes.synchronize()
+        changes.synchronize()
+        assertEquals("Edited offline", names["recreated"])
+        assertEquals("recreated", playlists.get(edited.id)!!.server!!.id)
+        assertEquals(false, playlists.get(edited.id)!!.pendingSync)
     }
 
     @Test
-    fun refreshingADeletedServerSongKeepsItsLocalCopyAndReferencesAndRestoresItWhenItReturns() = runBlocking {
-        val directory = Files.createTempDirectory("nevumi-deleted-server-song")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun refreshingADeletedServerSongKeepsItsLocalCopyAndReferencesAndRestoresItWhenItReturns() = withLibrary {
         var present = false
         val http = HttpClient(MockEngine { request ->
             val body = when {
@@ -337,74 +313,61 @@ class NavidromeChangesTest {
                 else -> error("Unexpected catalogue request: ${request.url.encodedPath}")
             }
             respond(body)
-        })
-        try {
-            val library = MusicLibrary(store)
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
-            val changes = NavidromeChanges(store, library) { client }
-            val track = changes.importSong(client, ServerSong("song", TrackMetadata("Retained song")))
-            library.importTrack(track.metadata, TrackSource("local:copy", SourceKind.LOCAL, "/music/song.flac"), linkTo = track.id)
-            library.setFavorite(track.id, true)
-            val playlists = Playlists(store)
-            val playlist = playlists.create("Keep my music", listOf(track.id))
-            val queue = PlaybackQueue(store)
-            queue.replace(listOf(track.id))
-            changes.refreshLibrary(client)
-            val missing = requireNotNull(library.findTrack(track.id))
-            assertFalse(missing.sources.single { it.kind == SourceKind.SERVER }.available)
-            assertTrue(missing.sources.single { it.kind == SourceKind.LOCAL }.available)
-            assertTrue(missing.favorite)
-            assertEquals(listOf(track.id), playlists.get(playlist.id)!!.trackIds)
-            assertEquals(listOf(track.id), queue.snapshot().entries.map { it.trackId })
-            present = true
-            changes.refreshLibrary(client)
-            assertTrue(library.findTrack(track.id)!!.sources.single { it.kind == SourceKind.SERVER }.available)
-            assertEquals(1, library.tracks().size)
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        }).closing()
+        val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
+        val changes = NavidromeChanges(store, library) { client }
+        val track = changes.importSong(client, ServerSong("song", TrackMetadata("Retained song")))
+        library.importTrack(track.metadata, TrackSource("local:copy", SourceKind.LOCAL, "/music/song.flac"), linkTo = track.id)
+        library.setFavorite(track.id, true)
+        val playlists = Playlists(store)
+        val playlist = playlists.create("Keep my music", listOf(track.id))
+        val queue = PlaybackQueue(store)
+        queue.replace(listOf(track.id))
+        changes.refreshLibrary(client)
+        val missing = requireNotNull(library.findTrack(track.id))
+        assertFalse(missing.sources.single { it.kind == SourceKind.SERVER }.available)
+        assertTrue(missing.sources.single { it.kind == SourceKind.LOCAL }.available)
+        assertTrue(missing.favorite)
+        assertEquals(listOf(track.id), playlists.get(playlist.id)!!.trackIds)
+        assertEquals(listOf(track.id), queue.snapshot().entries.map { it.trackId })
+        present = true
+        changes.refreshLibrary(client)
+        assertTrue(library.findTrack(track.id)!!.sources.single { it.kind == SourceKind.SERVER }.available)
+        assertEquals(1, library.tracks().size)
     }
 
     @Test
-    fun explicitlyLinkingAnAlreadyIndexedUploadMergesItsReferencesAndKeepsLocalFavoritesAndRatings() = runBlocking {
-        val directory = Files.createTempDirectory("nevumi-indexed-upload-link")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val http = HttpClient(OkHttp)
-        try {
-            val library = MusicLibrary(store)
-            val local = library.importTrack(TrackMetadata("Local song"), TrackSource("local:upload", SourceKind.LOCAL, "/music/upload.mp3"))
-            library.setFavorite(local.id, true)
-            library.setRating(local.id, 4)
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "fixture-password"))
-            val changes = NavidromeChanges(store, library) { client }
-            val song = ServerSong("uploaded", TrackMetadata("Local song"))
-            val discovered = changes.importSong(client, song)
-            val queue = PlaybackQueue(store)
-            queue.replace(listOf(local.id, discovered.id))
-            val playlists = Playlists(store)
-            val playlist = playlists.create("Discovered copy", listOf(discovered.id))
-            val linked = changes.importSong(client, song, linkTo = local.id)
-            assertEquals(1, library.tracks().size)
-            assertEquals(local.id, linked.id)
-            assertEquals(true, linked.favorite)
-            assertEquals(4, linked.rating)
-            assertEquals(listOf(local.id, local.id), queue.snapshot().entries.map { it.trackId })
-            assertEquals(listOf(local.id), playlists.get(playlist.id)!!.trackIds)
-            assertEquals(2, changes.pendingCount())
-            Unit
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+    fun explicitlyLinkingAnAlreadyIndexedUploadMergesItsReferencesAndKeepsLocalFavoritesAndRatings() = withLibrary {
+        val http = HttpClient(OkHttp).closing()
+        val local = library.importTrack(TrackMetadata("Local song"), TrackSource("local:upload", SourceKind.LOCAL, "/music/upload.mp3"))
+        library.setFavorite(local.id, true)
+        library.setRating(local.id, 4)
+        val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "fixture-password"))
+        val changes = NavidromeChanges(store, library) { client }
+        val song = ServerSong("uploaded", TrackMetadata("Local song"))
+        val discovered = changes.importSong(client, song)
+        val queue = PlaybackQueue(store)
+        queue.replace(listOf(local.id, discovered.id))
+        val playlists = Playlists(store)
+        val playlist = playlists.create("Discovered copy", listOf(discovered.id))
+        val linked = changes.importSong(client, song, linkTo = local.id)
+        assertEquals(1, library.tracks().size)
+        assertEquals(local.id, linked.id)
+        assertEquals(true, linked.favorite)
+        assertEquals(4, linked.rating)
+        assertEquals(listOf(local.id, local.id), queue.snapshot().entries.map { it.trackId })
+        assertEquals(listOf(local.id), playlists.get(playlist.id)!!.trackIds)
+        assertEquals(2, changes.pendingCount())
     }
 
     @Test
-    fun manuallyLinkingARatedLocalCopyPublishesItsMergedRatingToNavidrome() = runBlocking {
-        val directory = Files.createTempDirectory("manual-link-rating-sync")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val http = HttpClient(OkHttp)
-        val client = NavidromeClient(http, System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-            ServerCredentials("fixture", "fixture-password"))
+    fun manuallyLinkingARatedLocalCopyPublishesItsMergedRatingToNavidrome() = withLibrary {
+        val http = HttpClient(OkHttp).closing()
+        val client = fixtureNavidrome(http)
         val original = client.songs().first { it.metadata.title == "Northern Light" }
         var controller: MusicController? = null
         try {
             client.setRating(original.id, 0)
-            val library = MusicLibrary(store)
             val local = library.importTrack(original.metadata.copy(recordingId = "", releaseId = ""),
                 TrackSource("local:song", SourceKind.LOCAL, "/music/song.flac"))
             library.setRating(local.id, 5)
@@ -414,7 +377,7 @@ class NavidromeChangesTest {
             controller = player
             // The player only starts the sync itself with a saved server connection.
             changes.start()
-            withTimeout(3_000) { player.state.first { !it.loading } }
+            player.awaitStartup()
             player.linkTracks(local.id, server.id).join()
             withTimeout(3_000) {
                 while (client.songs().first { it.id == original.id }.rating != 5) delay(25)
@@ -423,43 +386,33 @@ class NavidromeChangesTest {
         } finally {
             controller?.closeAndJoin()
             client.setRating(original.id, original.rating)
-            http.close(); store.close(); directory.toFile().deleteRecursively()
         }
     }
 
     @Test
-    fun importingANewServerCopyPreservesAnExistingLocalRatingAndQueuesItsServerUpdate() = runBlocking {
-        val directory = Files.createTempDirectory("linked-rating-import")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val http = HttpClient(OkHttp)
-        try {
-            val library = MusicLibrary(store)
-            val metadata = TrackMetadata("Northern Light", durationMs = 180_000, trackNumber = 1,
-                recordingId = "189002e7-3285-4e2e-92a3-7f6c30d407a2", releaseId = "6e1d48f7-717c-416e-af35-5d2454a13af2")
-            val local = library.importTrack(metadata, TrackSource("local:song", SourceKind.LOCAL, "/music/song.flac"))
-            library.setRating(local.id, 5)
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("test", "test"))
-            val changes = NavidromeChanges(store, library) { client }
-            val song = ServerSong("song", metadata, rating = 3)
-            val linked = changes.importSong(client, song)
-            assertEquals(local.id, linked.id)
-            assertEquals(5, linked.rating)
-            assertEquals(1, changes.pendingCount())
-            assertEquals(5, changes.importSong(client, song).rating)
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+    fun importingANewServerCopyKeepsTheLocalFavoriteAndRatingAndQueuesBothForTheServer() = withLibrary {
+        val http = HttpClient(OkHttp).closing()
+        val metadata = TrackMetadata("Northern Light", durationMs = 180_000, trackNumber = 1,
+            recordingId = "189002e7-3285-4e2e-92a3-7f6c30d407a2", releaseId = "6e1d48f7-717c-416e-af35-5d2454a13af2")
+        val local = library.importTrack(metadata, TrackSource("local:song", SourceKind.LOCAL, "/music/song.flac"))
+        library.setFavorite(local.id, true)
+        library.setRating(local.id, 5)
+        val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("test", "test"))
+        val changes = NavidromeChanges(store, library) { client }
+        val song = ServerSong("song", metadata, favorite = false, rating = 3)
+        val linked = changes.importSong(client, song)
+        assertEquals(local.id, linked.id)
+        assertEquals(true to 5, linked.favorite to linked.rating)
+        assertEquals(2, changes.pendingCount())
+        assertEquals(true to 5, changes.importSong(client, song).let { it.favorite to it.rating })
     }
 
     @Test
-    fun offlineRatingsSurviveRefreshAndRestartThenSetAndClearTheRatingOnNavidrome() = runBlocking {
-        val directory = Files.createTempDirectory("offline-ratings")
-        val database = directory.resolve("library.db").toString()
-        var store = openMusicStore(database)
-        val http = HttpClient(OkHttp)
-        val client = NavidromeClient(http, System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-            ServerCredentials("fixture", "fixture-password"))
+    fun offlineRatingsSurviveRefreshAndRestartThenSetAndClearTheRatingOnNavidrome() = withLibrary {
+        val http = HttpClient(OkHttp).closing()
+        val client = fixtureNavidrome(http)
         val original = client.songs().first { it.metadata.title == "Northern Light" }
         try {
-            val library = MusicLibrary(store)
             val offline = NavidromeChanges(store, library) { null }
             val track = offline.importSong(client, original)
             offline.setRating(track.id, 5)
@@ -467,24 +420,22 @@ class NavidromeChangesTest {
             assertEquals(1, offline.pendingCount())
             offline.importSong(client, original)
             assertEquals(5, library.findTrack(track.id)!!.rating)
-            store.close(); store = openMusicStore(database)
-            val restored = NavidromeChanges(store, MusicLibrary(store)) { client }
+            reopen()
+            val restored = NavidromeChanges(store, library) { client }
             restored.synchronize()
             assertEquals(5, client.songs().first { it.id == original.id }.rating)
-            assertEquals(5, MusicLibrary(store).findTrack(track.id)!!.rating)
+            assertEquals(5, library.findTrack(track.id)!!.rating)
             assertEquals(0, restored.pendingCount())
             restored.setRating(track.id, 0)
             restored.synchronize()
             assertEquals(0, client.songs().first { it.id == original.id }.rating)
-            assertEquals(0, MusicLibrary(store).findTrack(track.id)!!.rating)
-        } finally { client.setRating(original.id, original.rating); http.close(); store.close(); directory.toFile().deleteRecursively() }
+            assertEquals(0, library.findTrack(track.id)!!.rating)
+            assertFailsWith<IllegalArgumentException> { client.setRating(original.id, 6) }
+        } finally { client.setRating(original.id, original.rating) }
     }
 
     @Test
-    fun deletingAPlaylistWhileItsPublishIsInFlightDoesNotLeaveAnOrphanOnTheServer() = runBlocking {
-        val directory = Files.createTempDirectory("delete-during-publish")
-        val database = directory.resolve("library.db").toString()
-        var store = openMusicStore(database)
+    fun deletingAPlaylistWhileItsPublishIsInFlightDoesNotLeaveAnOrphanOnTheServer() = withLibrary {
         val transport = HttpClient(OkHttp)
         var deleteOnCreation = false
         var playlistId: String? = null
@@ -497,13 +448,12 @@ class NavidromeChangesTest {
             }
             respond(body, response.status, response.headers)
         })
-        val url = System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533"
+        val url = FIXTURE_NAVIDROME_URL
         val credentials = ServerCredentials("fixture", "fixture-password")
         val ordinary = NavidromeClient(transport, url, credentials)
         val unreliable = NavidromeClient(interrupted, url, credentials)
         val before = ordinary.playlists().map { it.id }.toSet()
         try {
-            val library = MusicLibrary(store)
             val changes = NavidromeChanges(store, library) { unreliable }
             val tracks = ordinary.songs().map { changes.importSong(ordinary, it) }
             val playlist = Playlists(store).create("Delete publish ${Uuid.random()}", tracks.map { it.id })
@@ -511,22 +461,20 @@ class NavidromeChangesTest {
             changes.publishPlaylist(playlist.id)
             deleteOnCreation = true
             changes.synchronize()
-            store.close(); store = openMusicStore(database)
-            val restarted = NavidromeChanges(store, MusicLibrary(store)) { ordinary }
+            reopen()
+            val restarted = NavidromeChanges(store, library) { ordinary }
             restarted.synchronize()
             restarted.importPlaylists(ordinary)
             assertEquals(emptyList(), ordinary.playlists().filter { it.id !in before })
             assertEquals(null, Playlists(store).get(playlist.id))
         } finally {
             ordinary.playlists().filter { it.id !in before }.forEach { ordinary.deletePlaylist(it.id) }
-            interrupted.close(); transport.close(); store.close(); directory.toFile().deleteRecursively()
+            interrupted.close(); transport.close()
         }
     }
 
     @Test
-    fun aPublicPlaylistOwnedByAnotherUserCanBePlayedAndDownloadedButCannotBeChanged() = runBlocking {
-        val directory = Files.createTempDirectory("read-only-server-playlist")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun aPublicPlaylistOwnedByAnotherUserCanBePlayedAndDownloadedButCannotBeChanged() = withLibrary {
         val http = HttpClient(MockEngine { request ->
             val body = when {
                 request.url.encodedPath.endsWith("/getPlaylists.view") ->
@@ -536,34 +484,28 @@ class NavidromeChangesTest {
                 else -> error("Unexpected playlist request: ${request.url.encodedPath}")
             }
             respond(body)
-        })
-        try {
-            val library = MusicLibrary(store)
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
-            val changes = NavidromeChanges(store, library) { client }
-            val track = changes.importSong(client, ServerSong("song", TrackMetadata("Shared song")))
-            changes.importPlaylists(client)
-            val playlists = Playlists(store)
-            val playlist = playlists.all().single()
-            assertEquals(listOf(track.id, track.id), playlist.trackIds)
-            assertEquals("pl-public_1", playlist.server?.coverArt)
-            assertFailsWith<IllegalArgumentException> { playlists.append(playlist.id, listOf(track.id)) }
-            assertFailsWith<IllegalArgumentException> { playlists.replaceTracks(playlist.id, emptyList()) }
-            assertFailsWith<IllegalArgumentException> { playlists.moveTrack(playlist.id, 0, 1) }
-            assertFailsWith<IllegalArgumentException> { playlists.edit(playlist.id, "Changed", "") }
-            assertFailsWith<IllegalArgumentException> { playlists.delete(playlist.id) }
-            playlists.setAutoDownload(playlist.id, true)
-            assertEquals(true, playlists.get(playlist.id)!!.autoDownload)
-            assertEquals(playlist.trackIds, playlists.get(playlist.id)!!.trackIds)
-            changes.synchronize()
-            Unit
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        }).closing()
+        val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
+        val changes = NavidromeChanges(store, library) { client }
+        val track = changes.importSong(client, ServerSong("song", TrackMetadata("Shared song")))
+        changes.importPlaylists(client)
+        val playlists = Playlists(store)
+        val playlist = playlists.all().single()
+        assertEquals(listOf(track.id, track.id), playlist.trackIds)
+        assertEquals("pl-public_1", playlist.server?.coverArt)
+        assertFailsWith<IllegalArgumentException> { playlists.append(playlist.id, listOf(track.id)) }
+        assertFailsWith<IllegalArgumentException> { playlists.replaceTracks(playlist.id, emptyList()) }
+        assertFailsWith<IllegalArgumentException> { playlists.moveTrack(playlist.id, 0, 1) }
+        assertFailsWith<IllegalArgumentException> { playlists.edit(playlist.id, "Changed", "") }
+        assertFailsWith<IllegalArgumentException> { playlists.delete(playlist.id) }
+        playlists.setAutoDownload(playlist.id, true)
+        assertEquals(true, playlists.get(playlist.id)!!.autoDownload)
+        assertEquals(playlist.trackIds, playlists.get(playlist.id)!!.trackIds)
+        changes.synchronize()
     }
 
     @Test
-    fun anEditToAPlaylistTheServerMadeReadOnlyIsReplacedByTheServerVersion() = runBlocking {
-        val directory = Files.createTempDirectory("read-only-playlist-edit")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun anEditToAPlaylistTheServerMadeReadOnlyIsReplacedByTheServerVersion() = withLibrary {
         var synced = false
         val edits = mutableListOf<String>()
         var downloads = 0
@@ -578,40 +520,34 @@ class NavidromeChangesTest {
                 else -> { edits += request.url.encodedPath; """{"subsonic-response":{"status":"failed","error":{"code":50,"message":"User is not authorized for the given operation"}}}""" }
             }
             respond(body)
-        })
-        try {
-            val library = MusicLibrary(store)
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
-            val changes = NavidromeChanges(store, library) { client }
-            val first = changes.importSong(client, ServerSong("first", TrackMetadata("First")))
-            val second = changes.importSong(client, ServerSong("second", TrackMetadata("Second")))
-            changes.importPlaylists(client)
-            val playlists = Playlists(store)
-            val playlist = playlists.all().single()
-            playlists.replaceTracks(playlist.id, emptyList())
-            // Navidrome now syncs the playlist from an M3U file, which also changed its songs.
-            synced = true
-            val discarded = async(start = CoroutineStart.UNDISPATCHED) { changes.discardedEdits.first() }
-            changes.synchronize()
-            assertEquals("From a file", withTimeout(1_000) { discarded.await() })
-            val restored = playlists.get(playlist.id)!!
-            assertEquals(listOf(first.id, second.id), restored.trackIds)
-            assertFalse(restored.pendingSync)
-            assertEquals(true, restored.server?.readOnly)
-            assertEquals(emptyList(), edits, "A read-only playlist must not receive the edit")
-            val before = downloads
-            changes.pullPlaylists()
-            assertEquals(before + 1, downloads, "The next pull must still import the new version, such as its cover")
-            changes.importPlaylists(client)
-            assertEquals(true, playlists.get(playlist.id)?.server?.readOnly, "The owner cannot edit a playlist the server keeps read-only")
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        }).closing()
+        val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
+        val changes = NavidromeChanges(store, library) { client }
+        val first = changes.importSong(client, ServerSong("first", TrackMetadata("First")))
+        val second = changes.importSong(client, ServerSong("second", TrackMetadata("Second")))
+        changes.importPlaylists(client)
+        val playlists = Playlists(store)
+        val playlist = playlists.all().single()
+        playlists.replaceTracks(playlist.id, emptyList())
+        // Navidrome now syncs the playlist from an M3U file, which also changed its songs.
+        synced = true
+        val discarded = async(start = CoroutineStart.UNDISPATCHED) { changes.discardedEdits.first() }
+        changes.synchronize()
+        assertEquals("From a file", withTimeout(1_000) { discarded.await() })
+        val restored = playlists.get(playlist.id)!!
+        assertEquals(listOf(first.id, second.id), restored.trackIds)
+        assertFalse(restored.pendingSync)
+        assertEquals(true, restored.server?.readOnly)
+        assertEquals(emptyList(), edits, "A read-only playlist must not receive the edit")
+        val before = downloads
+        changes.pullPlaylists()
+        assertEquals(before + 1, downloads, "The next pull must still import the new version, such as its cover")
+        changes.importPlaylists(client)
+        assertEquals(true, playlists.get(playlist.id)?.server?.readOnly, "The owner cannot edit a playlist the server keeps read-only")
     }
 
     @Test
-    fun retryingAPublishAfterALostCreationResponseDoesNotCreateASecondServerPlaylist() = runBlocking {
-        val directory = Files.createTempDirectory("lost-playlist-publish")
-        val database = directory.resolve("library.db").toString()
-        var store = openMusicStore(database)
+    fun retryingAPublishAfterALostCreationResponseDoesNotCreateASecondServerPlaylist() = withLibrary {
         val transport = HttpClient(OkHttp)
         var loseResponse = true
         val interrupted = HttpClient(MockEngine { request ->
@@ -623,21 +559,20 @@ class NavidromeChangesTest {
             }
             respond(body, response.status, response.headers)
         })
-        val url = System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533"
+        val url = FIXTURE_NAVIDROME_URL
         val credentials = ServerCredentials("fixture", "fixture-password")
         val ordinary = NavidromeClient(transport, url, credentials)
         val unreliable = NavidromeClient(interrupted, url, credentials)
         val name = "Retry ${Uuid.random()}"
         val before = ordinary.playlists().map { it.id }.toSet()
         try {
-            val library = MusicLibrary(store)
             val changes = NavidromeChanges(store, library) { unreliable }
             val tracks = ordinary.songs().map { changes.importSong(ordinary, it) }
             val playlist = Playlists(store).create(name, tracks.map { it.id })
             changes.publishPlaylist(playlist.id)
             assertFailsWith<NavidromeRequestException> { changes.synchronize() }
-            store.close(); store = openMusicStore(database)
-            val restarted = NavidromeChanges(store, MusicLibrary(store)) { ordinary }
+            reopen()
+            val restarted = NavidromeChanges(store, library) { ordinary }
             restarted.importPlaylists(ordinary)
             assertEquals(1, Playlists(store).all().size)
             restarted.synchronize()
@@ -649,22 +584,17 @@ class NavidromeChangesTest {
             assertEquals(playlist.id, Playlists(store).all().single { it.server?.id == created.single().id }.id)
         } finally {
             ordinary.playlists().filter { it.id !in before }.forEach { ordinary.deletePlaylist(it.id) }
-            interrupted.close(); transport.close(); store.close(); directory.toFile().deleteRecursively()
+            interrupted.close(); transport.close()
         }
     }
 
     @Test
-    fun publishingAServerOnlyPlaylistSurvivesRestartAndDoesNotCreateADuplicateOnRefresh() = runBlocking {
-        val directory = Files.createTempDirectory("publish-server-playlist")
-        val database = directory.resolve("library.db").toString()
-        var store = openMusicStore(database)
-        val http = HttpClient(OkHttp)
-        val client = NavidromeClient(http, System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-            ServerCredentials("fixture", "fixture-password"))
-        val name = "Published ${Uuid.random()}"
+    fun publishingAServerOnlyPlaylistSurvivesRestartAndDoesNotCreateADuplicateOnRefresh() = withLibrary {
+        val http = HttpClient(OkHttp).closing()
+        val client = fixtureNavidrome(http)
+        val name = "Published & shared ${Uuid.random()}"
         var playlistId: String? = null
         try {
-            val library = MusicLibrary(store)
             val changes = NavidromeChanges(store, library) { client }
             val songs = client.songs()
             val tracks = songs.map { changes.importSong(client, it) }
@@ -672,8 +602,8 @@ class NavidromeChangesTest {
             playlistId = playlist.id
             changes.publishPlaylist(playlist.id)
             assertEquals(true, Playlists(store).get(playlist.id)!!.pendingSync)
-            store.close(); store = openMusicStore(database)
-            val restored = NavidromeChanges(store, MusicLibrary(store)) { client }
+            reopen()
+            val restored = NavidromeChanges(store, library) { client }
             restored.synchronize()
             val saved = Playlists(store).get(playlist.id)!!
             assertEquals(false, saved.pendingSync)
@@ -685,43 +615,16 @@ class NavidromeChangesTest {
             assertEquals(playlist.id, Playlists(store).all().single { it.server?.id == remote.id }.id)
         } finally {
             client.playlists().filter { it.name == name || it.name == "Nevumi pending $playlistId" }.forEach { client.deletePlaylist(it.id) }
-            http.close(); store.close(); directory.toFile().deleteRecursively()
         }
     }
 
     @Test
-    fun importingANewServerCopyPreservesALocalFavoriteAndQueuesItsServerUpdate() = runBlocking {
-        val directory = Files.createTempDirectory("linked-favorite-import")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val http = HttpClient(OkHttp)
-        try {
-            val library = MusicLibrary(store)
-            val metadata = TrackMetadata("Northern Light", durationMs = 180_000, trackNumber = 1,
-                recordingId = "189002e7-3285-4e2e-92a3-7f6c30d407a2", releaseId = "6e1d48f7-717c-416e-af35-5d2454a13af2")
-            val local = library.importTrack(metadata, TrackSource("local:song", SourceKind.LOCAL, "/music/song.flac"))
-            library.setFavorite(local.id, true)
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("test", "test"))
-            val changes = NavidromeChanges(store, library) { client }
-            val song = ServerSong("song", metadata, favorite = false)
-            val linked = changes.importSong(client, song)
-            assertEquals(local.id, linked.id)
-            assertEquals(true, linked.favorite)
-            assertEquals(1, changes.pendingCount())
-            assertEquals(true, changes.importSong(client, song).favorite)
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun anOfflineDeletionDoesNotEraseAPlaylistThatChangedOnTheServer() = runBlocking {
-        val directory = Files.createTempDirectory("playlist-deletion-conflict")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val http = HttpClient(OkHttp)
-        val client = NavidromeClient(http,
-            System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-            ServerCredentials("fixture", "fixture-password"))
+    fun anOfflineDeletionDoesNotEraseAPlaylistThatChangedOnTheServer() = withLibrary {
+        val http = HttpClient(OkHttp).closing()
+        val client = fixtureNavidrome(http)
         var remoteId: String? = null
         try {
-            val changes = NavidromeChanges(store, MusicLibrary(store)) { client }
+            val changes = NavidromeChanges(store, library) { client }
             client.songs().forEach { changes.importSong(client, it) }
             val remote = client.savePlaylist("Delete ${Uuid.random()}", listOf(client.songs().first().id))
             remoteId = remote.id
@@ -746,7 +649,6 @@ class NavidromeChangesTest {
             remoteId = null
         } finally {
             remoteId?.let { id -> if (client.playlists().any { it.id == id }) client.deletePlaylist(id) }
-            store.close(); http.close(); directory.toFile().deleteRecursively()
         }
     }
 
@@ -756,9 +658,7 @@ class NavidromeChangesTest {
         val path = directory.resolve("music.db").toString()
         var store = openMusicStore(path)
         val http = HttpClient(OkHttp)
-        val client = NavidromeClient(http,
-            System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-            ServerCredentials("fixture", "fixture-password"))
+        val client = fixtureNavidrome(http)
         var remoteId: String? = null
         try {
             val changes = NavidromeChanges(store, MusicLibrary(store)) { null }
@@ -784,38 +684,7 @@ class NavidromeChangesTest {
     }
 
     @Test
-    fun aLocalOnlySongCanJoinAMixedPlaylistButCannotBeAddedToAServerPlaylist() = runBlocking {
-        val directory = Files.createTempDirectory("playlist-sources")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val http = HttpClient(OkHttp)
-        val client = NavidromeClient(http,
-            System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-            ServerCredentials("fixture", "fixture-password"))
-        var remoteId: String? = null
-        try {
-            val library = MusicLibrary(store)
-            val changes = NavidromeChanges(store, library) { client }
-            client.songs().forEach { changes.importSong(client, it) }
-            val remote = client.savePlaylist("Sources ${Uuid.random()}", listOf(client.songs().first().id))
-            remoteId = remote.id
-            changes.importPlaylists(client)
-            val playlists = Playlists(store)
-            val imported = playlists.all().single { it.server?.id == remote.id }
-            val local = library.importTrack(TrackMetadata("Local only"), TrackSource("local-only", SourceKind.LOCAL, "/music/local.flac"))
-            assertFailsWith<IllegalArgumentException> { playlists.append(imported.id, listOf(local.id)) }
-            val mixed = playlists.create("Mixed", imported.trackIds + local.id)
-            assertEquals(imported.trackIds + local.id, mixed.trackIds)
-            assertEquals(imported.trackIds, playlists.get(imported.id)?.trackIds)
-        } finally {
-            remoteId?.let { client.deletePlaylist(it) }
-            store.close(); http.close(); directory.toFile().deleteRecursively()
-        }
-    }
-
-    @Test
-    fun aServerPlaylistStaysEditableAndSyncsAfterOneOfItsSongsLosesItsServerCopy() = runBlocking {
-        val directory = Files.createTempDirectory("playlist-lost-server-copy")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun aServerPlaylistStaysEditableAndSyncsAfterOneOfItsSongsLosesItsServerCopy() = withLibrary {
         var songs = listOf("first", "lost", "last")
         val http = HttpClient(MockEngine { request ->
             when (val endpoint = request.url.encodedPath.substringAfterLast('/')) {
@@ -828,38 +697,33 @@ class NavidromeChangesTest {
                 "updatePlaylist.view" -> respond("""{"subsonic-response":{"status":"ok"}}""")
                 else -> error("Unexpected request: $endpoint")
             }
-        })
-        try {
-            val library = MusicLibrary(store)
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
-            val changes = NavidromeChanges(store, library) { client }
-            val (first, lost, last) = songs.map { changes.importSong(client, ServerSong(it, TrackMetadata(it))).id }
-            val added = changes.importSong(client, ServerSong("added", TrackMetadata("added"))).id
-            changes.importPlaylists(client)
-            val playlists = Playlists(store)
-            val playlist = playlists.all().single()
-            library.removeSource(lost, "server:${client.serverId}:lost")
-            songs = listOf("first", "last")
+        }).closing()
+        val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
+        val changes = NavidromeChanges(store, library) { client }
+        val (first, lost, last) = songs.map { changes.importSong(client, ServerSong(it, TrackMetadata(it))).id }
+        val added = changes.importSong(client, ServerSong("added", TrackMetadata("added"))).id
+        changes.importPlaylists(client)
+        val playlists = Playlists(store)
+        val playlist = playlists.all().single()
+        library.removeSource(lost, "server:${client.serverId}:lost")
+        songs = listOf("first", "last")
 
-            playlists.updateMembership(listOf(added), mapOf(playlist.id to true))
-            playlists.moveTrack(playlist.id, 0, 2)
-            assertEquals(listOf(lost, last, first, added), playlists.get(playlist.id)!!.trackIds)
-            val local = library.importTrack(TrackMetadata("Local only"), TrackSource("local-only", SourceKind.LOCAL, "/music/local.flac"))
-            assertFailsWith<IllegalArgumentException> { playlists.updateMembership(listOf(local.id), mapOf(playlist.id to true)) }
+        playlists.updateMembership(listOf(added), mapOf(playlist.id to true))
+        playlists.moveTrack(playlist.id, 0, 2)
+        assertEquals(listOf(lost, last, first, added), playlists.get(playlist.id)!!.trackIds)
+        val local = library.importTrack(TrackMetadata("Local only"), TrackSource("local-only", SourceKind.LOCAL, "/music/local.flac"))
+        assertFailsWith<IllegalArgumentException> { playlists.updateMembership(listOf(local.id), mapOf(playlist.id to true)) }
 
-            changes.synchronize()
-            assertNotNull(playlists.get(playlist.id)!!.conflict)
-            playlists.resolveConflict(playlist.id, keepLocal = true)
-            changes.synchronize()
-            assertEquals(listOf("last", "first", "added"), songs)
-            assertFalse(playlists.get(playlist.id)!!.pendingSync)
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        changes.synchronize()
+        assertNotNull(playlists.get(playlist.id)!!.conflict)
+        playlists.resolveConflict(playlist.id, keepLocal = true)
+        changes.synchronize()
+        assertEquals(listOf("last", "first", "added"), songs)
+        assertFalse(playlists.get(playlist.id)!!.pendingSync)
     }
 
     @Test
-    fun renamingALockedPlaylistReachesTheServerAfterOneOfItsSongsLosesItsServerCopy() = runBlocking {
-        val directory = Files.createTempDirectory("locked-playlist-lost-server-copy")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun renamingALockedPlaylistReachesTheServerAfterOneOfItsSongsLosesItsServerCopy() = withLibrary {
         var name = "Mix"
         var songs = listOf("kept", "lost")
         val http = HttpClient(MockEngine { request ->
@@ -872,37 +736,32 @@ class NavidromeChangesTest {
                 }
                 else -> error("Unexpected request: $endpoint")
             }
-        })
-        try {
-            val library = MusicLibrary(store)
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
-            store.put("server:navidrome", "servers", ServerProfile("https://music.example.test", client.username))
-            val changes = NavidromeChanges(store, library) { client }
-            val lost = songs.map { changes.importSong(client, ServerSong(it, TrackMetadata(it))).id }.last()
-            changes.importPlaylists(client)
-            val playlists = Playlists(store)
-            val id = playlists.all().single().id
-            library.removeSource(lost, "server:${client.serverId}:lost")
+        }).closing()
+        val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
+        store.put("server:navidrome", "servers", ServerProfile("https://music.example.test", client.username))
+        val changes = NavidromeChanges(store, library) { client }
+        val lost = songs.map { changes.importSong(client, ServerSong(it, TrackMetadata(it))).id }.last()
+        changes.importPlaylists(client)
+        val playlists = Playlists(store)
+        val id = playlists.all().single().id
+        library.removeSource(lost, "server:${client.serverId}:lost")
 
-            playlists.edit(id, "Evening", "")
-            changes.synchronize()
-            assertEquals("Evening", name)
+        playlists.edit(id, "Evening", "")
+        changes.synchronize()
+        assertEquals("Evening", name)
 
-            playlists.edit(id, "Night", "")
-            songs = listOf("kept")
-            changes.synchronize()
-            assertEquals("Night", playlists.get(id)!!.name)
-            playlists.resolveConflict(id, keepLocal = true)
-            changes.synchronize()
-            assertEquals("Night", name)
-            assertFalse(playlists.get(id)!!.pendingSync)
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        playlists.edit(id, "Night", "")
+        songs = listOf("kept")
+        changes.synchronize()
+        assertEquals("Night", playlists.get(id)!!.name)
+        playlists.resolveConflict(id, keepLocal = true)
+        changes.synchronize()
+        assertEquals("Night", name)
+        assertFalse(playlists.get(id)!!.pendingSync)
     }
 
     @Test
-    fun songsLinkedDuringASyncStayInTheServerPlaylistsSentAfterwards() = runBlocking {
-        val directory = Files.createTempDirectory("playlist-link-during-sync")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun songsLinkedDuringASyncStayInTheServerPlaylistsSentAfterwards() = withLibrary {
         val saved = mutableMapOf("one" to listOf("first", "second"), "two" to listOf("first", "second"))
         val sent = mutableListOf<List<String>>()
         var beforeFirstSave: (suspend () -> Unit)? = null
@@ -922,36 +781,28 @@ class NavidromeChangesTest {
                 "updatePlaylist.view" -> respond("""{"subsonic-response":{"status":"ok"}}""")
                 else -> error("Unexpected request: $endpoint")
             }
-        })
-        try {
-            val library = MusicLibrary(store)
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
-            val changes = NavidromeChanges(store, library) { client }
-            val second = listOf("first", "second").map { changes.importSong(client, ServerSong(it, TrackMetadata(it))).id }.last()
-            val local = library.importTrack(TrackMetadata("second"), TrackSource("local-second", SourceKind.LOCAL, "/music/second.flac")).id
-            changes.importPlaylists(client)
-            val playlists = Playlists(store)
-            playlists.all().forEach { playlists.moveTrack(it.id, 0, 1) }
-            beforeFirstSave = { library.linkTracks(local, second) }
+        }).closing()
+        val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
+        val changes = NavidromeChanges(store, library) { client }
+        val second = listOf("first", "second").map { changes.importSong(client, ServerSong(it, TrackMetadata(it))).id }.last()
+        val local = library.importTrack(TrackMetadata("second"), TrackSource("local-second", SourceKind.LOCAL, "/music/second.flac")).id
+        changes.importPlaylists(client)
+        val playlists = Playlists(store)
+        playlists.all().forEach { playlists.moveTrack(it.id, 0, 1) }
+        beforeFirstSave = { library.linkTracks(local, second) }
 
-            changes.synchronize()
-            changes.synchronize()
-            assertEquals(listOf(listOf("second", "first")), sent.distinct())
-            assertTrue(playlists.all().none { it.pendingSync || it.conflict != null || local !in it.trackIds })
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        changes.synchronize()
+        changes.synchronize()
+        assertEquals(listOf(listOf("second", "first")), sent.distinct())
+        assertTrue(playlists.all().none { it.pendingSync || it.conflict != null || local !in it.trackIds })
     }
 
     @Test
-    fun concurrentPlaylistEditsKeepBothVersionsUntilTheUserChoosesOne() = runBlocking {
-        val directory = Files.createTempDirectory("playlist-conflict")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val http = HttpClient(OkHttp)
-        val client = NavidromeClient(http,
-            System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-            ServerCredentials("fixture", "fixture-password"))
+    fun concurrentPlaylistEditsKeepBothVersionsUntilTheUserChoosesOne() = withLibrary {
+        val http = HttpClient(OkHttp).closing()
+        val client = fixtureNavidrome(http)
         var remoteId: String? = null
         try {
-            val library = MusicLibrary(store)
             val changes = NavidromeChanges(store, library) { client }
             val tracks = client.songs().associate { song -> song.metadata.title to changes.importSong(client, song) }
             val northern = tracks.getValue("Northern Light")
@@ -974,7 +825,6 @@ class NavidromeChangesTest {
             assertEquals(null, playlists.get(imported.id)?.conflict)
         } finally {
             remoteId?.let { client.deletePlaylist(it) }
-            store.close(); http.close(); directory.toFile().deleteRecursively()
         }
     }
 
@@ -984,9 +834,7 @@ class NavidromeChangesTest {
         val path = directory.resolve("music.db").toString()
         var store = openMusicStore(path)
         val http = HttpClient(OkHttp)
-        val client = NavidromeClient(http,
-            System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-            ServerCredentials("fixture", "fixture-password"))
+        val client = fixtureNavidrome(http)
         var remoteId: String? = null
         try {
             val library = MusicLibrary(store)
@@ -1017,22 +865,17 @@ class NavidromeChangesTest {
     }
 
     @Test
-    fun catalogueRefreshImportsServerFavoritesWithoutOverwritingAnOfflineEdit() = runBlocking {
-        val directory = Files.createTempDirectory("favorite-refresh")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val http = HttpClient(OkHttp)
+    fun catalogueRefreshImportsServerFavoritesWithoutOverwritingAnOfflineEdit() = withLibrary {
+        val http = HttpClient(OkHttp).closing()
         val client = NavidromeClient(http, "https://music.example", ServerCredentials("fixture", "fixture-password"))
-        try {
-            val library = MusicLibrary(store)
-            val changes = NavidromeChanges(store, library) { null }
-            val song = ServerSong("remote-id", TrackMetadata("A favorite"), favorite = true)
-            val track = changes.importSong(client, song)
-            assertEquals(true, library.findTrack(track.id)?.favorite)
-            changes.setFavorite(track.id, false)
-            changes.importSong(client, song)
-            assertEquals(false, library.findTrack(track.id)?.favorite)
-            assertEquals(1, changes.pendingCount())
-        } finally { store.close(); http.close(); directory.toFile().deleteRecursively() }
+        val changes = NavidromeChanges(store, library) { null }
+        val song = ServerSong("remote-id", TrackMetadata("A favorite"), favorite = true)
+        val track = changes.importSong(client, song)
+        assertEquals(true, library.findTrack(track.id)?.favorite)
+        changes.setFavorite(track.id, false)
+        changes.importSong(client, song)
+        assertEquals(false, library.findTrack(track.id)?.favorite)
+        assertEquals(1, changes.pendingCount())
     }
 
     @Test
@@ -1040,9 +883,7 @@ class NavidromeChangesTest {
         val directory = Files.createTempDirectory("favorite-journal")
         val path = directory.resolve("music.db").toString()
         val http = HttpClient(OkHttp)
-        val client = NavidromeClient(http,
-            System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-            ServerCredentials("fixture", "fixture-password"))
+        val client = fixtureNavidrome(http)
         val original = client.songs().first { it.metadata.title == "Northern Light" }
         val desired = !original.favorite
         try {
@@ -1075,9 +916,7 @@ class NavidromeChangesTest {
     }
 
     @Test
-    fun aChangeForADeletedServerSongIsDroppedAndDoesNotBlockOtherChanges() = runBlocking {
-        val directory = Files.createTempDirectory("nevumi-sync-isolation")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun aChangeForADeletedServerSongIsDroppedAndDoesNotBlockOtherChanges() = withLibrary {
         val starred = mutableListOf<String>()
         var ratingAttempts = 0
         val http = HttpClient(MockEngine { request ->
@@ -1088,32 +927,29 @@ class NavidromeChangesTest {
                 "/rest/star.view" -> { starred += request.url.parameters["id"]!!; respond("""{"subsonic-response":{"status":"ok"}}""") }
                 else -> error("Unexpected request: ${request.url.encodedPath}")
             }
-        })
-        try {
-            val library = MusicLibrary(store)
-            val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
-            val changes = NavidromeChanges(store, library) { client }
-            val gone = changes.importSong(client, ServerSong("gone", TrackMetadata("Deleted on the server")))
-            val busy = changes.importSong(client, ServerSong("busy", TrackMetadata("Temporarily failing")))
-            val kept = changes.importSong(client, ServerSong("kept", TrackMetadata("Still there")))
-            changes.setRating(gone.id, 4)
-            changes.setRating(busy.id, 3)
-            changes.setFavorite(kept.id, true)
-            assertFailsWith<NavidromeException> { changes.synchronize() }
-            assertEquals(listOf("kept"), starred, "A failing rating must not block the favorite that follows it")
-            assertEquals(1, changes.pendingCount(), "The deleted song's rating is dropped; the failing one is retried later")
-            assertEquals(2, ratingAttempts)
-            // An unreachable server would fail every entry, so the run stops after the first attempt.
-            var offlineRequests = 0
-            val offline = NavidromeChanges(store, library) { NavidromeClient(HttpClient(MockEngine { offlineRequests++; throw java.net.ConnectException("Connection refused") }),
-                "https://music.example.test", ServerCredentials("fixture", "test")) }
-            changes.setFavorite(gone.id, true)
-            val before = starred.size
-            assertFailsWith<NavidromeRequestException> { offline.synchronize() }
-            assertEquals(before, starred.size)
-            assertEquals(1, offlineRequests, "An unreachable server stops the run after the first request")
-            assertEquals(2, offline.pendingCount(), "Nothing is dropped while the server is unreachable")
-        } finally { http.close(); store.close(); directory.toFile().deleteRecursively() }
+        }).closing()
+        val client = NavidromeClient(http, "https://music.example.test", ServerCredentials("fixture", "test"))
+        val changes = NavidromeChanges(store, library) { client }
+        val gone = changes.importSong(client, ServerSong("gone", TrackMetadata("Deleted on the server")))
+        val busy = changes.importSong(client, ServerSong("busy", TrackMetadata("Temporarily failing")))
+        val kept = changes.importSong(client, ServerSong("kept", TrackMetadata("Still there")))
+        changes.setRating(gone.id, 4)
+        changes.setRating(busy.id, 3)
+        changes.setFavorite(kept.id, true)
+        assertFailsWith<NavidromeException> { changes.synchronize() }
+        assertEquals(listOf("kept"), starred, "A failing rating must not block the favorite that follows it")
+        assertEquals(1, changes.pendingCount(), "The deleted song's rating is dropped; the failing one is retried later")
+        assertEquals(2, ratingAttempts)
+        // An unreachable server would fail every entry, so the run stops after the first attempt.
+        var offlineRequests = 0
+        val offline = NavidromeChanges(store, library) { NavidromeClient(HttpClient(MockEngine { offlineRequests++; throw java.net.ConnectException("Connection refused") }),
+            "https://music.example.test", ServerCredentials("fixture", "test")) }
+        changes.setFavorite(gone.id, true)
+        val before = starred.size
+        assertFailsWith<NavidromeRequestException> { offline.synchronize() }
+        assertEquals(before, starred.size)
+        assertEquals(1, offlineRequests, "An unreachable server stops the run after the first request")
+        assertEquals(2, offline.pendingCount(), "Nothing is dropped while the server is unreachable")
     }
 
     @Test
@@ -1122,8 +958,7 @@ class NavidromeChangesTest {
         val firstStore = openMusicStore(directory.resolve("phone.db").toString())
         var secondStore = openMusicStore(directory.resolve("desktop.db").toString())
         val http = HttpClient(OkHttp)
-        val client = NavidromeClient(http, System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
-            ServerCredentials("fixture", "fixture-password"))
+        val client = fixtureNavidrome(http)
         val original = client.songs().first { it.metadata.title == "Northern Light" }
         var second = MusicLibrary(secondStore)
         var changes = NavidromeChanges(secondStore, second) { client }
@@ -1146,7 +981,6 @@ class NavidromeChangesTest {
             assertEquals(true, persisted.favorite)
             assertEquals(4, persisted.rating)
             assertEquals(0, changes.pendingCount())
-            Unit
         } finally {
             changes.closeAndJoin()
             client.setFavorite(original.id, original.favorite); client.setRating(original.id, original.rating)

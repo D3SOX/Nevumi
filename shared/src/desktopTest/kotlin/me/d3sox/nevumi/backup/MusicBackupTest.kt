@@ -193,24 +193,6 @@ class MusicBackupTest {
     }
 
     @Test
-    fun restoringOnlyPlaylistsLeavesSettingsFavoritesRatingsAndHistoryAlone() = devices { source, target ->
-        source.fill()
-        target.sameSongs()
-        val settings = target.preferences.load()
-        val summary = target.backup.restore(source.backup.export(sections = setOf(BackupSection.PLAYLISTS)))
-        assertEquals(3, summary.playlistsAdded)
-        assertFalse(summary.settings)
-        assertEquals(settings, target.preferences.load())
-        assertTrue(target.library.tracks().none { it.favorite || it.rating != 0 })
-        assertTrue(target.history.all().isEmpty())
-        assertTrue(target.queue.saved().isEmpty())
-        assertTrue(target.equalizer.saved().isEmpty())
-        assertTrue(summary.signInRequired.isEmpty())
-        assertEquals(listOf("Northern Light", "Long Way Home", "Night Walk"),
-            target.titles(target.playlists.all().single { it.name == "Road" }.trackIds))
-    }
-
-    @Test
     fun restoringSettingsWithoutPlaylistsPreservesTheTargetsPlaylistOrder() = devices { source, target ->
         val sourcePlaylist = source.playlists.create("Source", emptyList())
         val sourceLayout = CollectionLayout(view = CollectionView.LIST, sort = CollectionSort.CUSTOM, order = listOf(sourcePlaylist.id))

@@ -1,9 +1,9 @@
 package me.d3sox.nevumi.playback
 
+import me.d3sox.nevumi.testing.*
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.TrackSource
 import kotlinx.coroutines.runBlocking
-import java.io.DataOutputStream
 import java.nio.file.Files
 import kotlin.math.sin
 import kotlin.test.*
@@ -12,16 +12,8 @@ class AudioWaveformsTest {
     @Test fun shortTransientsDoNotFlattenTheWaveformOfQuietAndLoudMusic() = runBlocking {
         val directory = Files.createTempDirectory("waveform-dynamics").toFile()
         val file = directory.resolve("transients.wav")
-        DataOutputStream(file.outputStream()).use { output ->
-            fun word(value: Int) = output.writeShort(java.lang.Short.reverseBytes(value.toShort()).toInt())
-            fun integer(value: Int) = output.writeInt(Integer.reverseBytes(value))
-            output.writeBytes("RIFF"); integer(36 + 6_400 * 2); output.writeBytes("WAVEfmt ")
-            integer(16); word(1); word(1); integer(8_000); integer(16_000); word(2); word(16)
-            output.writeBytes("data"); integer(6_400 * 2)
-            repeat(6_400) { sample ->
-                val signal = if (sample % 32 == 0) .95 else sin(sample * 2 * Math.PI * 440 / 8_000) * (if (sample < 3_200) .05 else .8)
-                word((signal * 32_767).toInt())
-            }
+        writeWav(file.toPath(), 6_400) { sample ->
+            if (sample % 32 == 0) .95 else sin(sample * 2 * Math.PI * 440 / 8_000) * (if (sample < 3_200) .05 else .8)
         }
         try {
             val waveform = FfmpegAudioWaveforms(directory.resolve("cache").path)
@@ -36,16 +28,9 @@ class AudioWaveformsTest {
     fun supportedFormatsShowTheActualQuietAndLoudPartsOfTheAudio() = runBlocking {
         val directory = Files.createTempDirectory("audio-waveforms").toFile()
         val wav = directory.resolve("wave.wav")
-        DataOutputStream(wav.outputStream()).use { output ->
-            fun word(value: Int) = output.writeShort(java.lang.Short.reverseBytes(value.toShort()).toInt())
-            fun integer(value: Int) = output.writeInt(Integer.reverseBytes(value))
-            output.writeBytes("RIFF"); integer(36 + 6_400 * 2); output.writeBytes("WAVEfmt ")
-            integer(16); word(1); word(1); integer(8_000); integer(16_000); word(2); word(16)
-            output.writeBytes("data"); integer(6_400 * 2)
-            repeat(6_400) { sample ->
-                val amplitude = if (sample < 3_200) .1 else .8
-                word((sin(sample * 2 * Math.PI * 440 / 8_000) * amplitude * 32_767).toInt())
-            }
+        writeWav(wav.toPath(), 6_400) { sample ->
+            val amplitude = if (sample < 3_200) .1 else .8
+            sin(sample * 2 * Math.PI * 440 / 8_000) * amplitude
         }
         try {
             for ((format, codec) in listOf("flac" to "flac", "mp3" to "libmp3lame")) {
@@ -73,16 +58,9 @@ class AudioWaveformsTest {
         val wav = directory.resolve("edges.wav")
         // One second of silence, two seconds of music, one second of a tail 50 dB down, then one second of silence.
         val frames = 8_000 * 5
-        DataOutputStream(wav.outputStream()).use { output ->
-            fun word(value: Int) = output.writeShort(java.lang.Short.reverseBytes(value.toShort()).toInt())
-            fun integer(value: Int) = output.writeInt(Integer.reverseBytes(value))
-            output.writeBytes("RIFF"); integer(36 + frames * 2); output.writeBytes("WAVEfmt ")
-            integer(16); word(1); word(1); integer(8_000); integer(16_000); word(2); word(16)
-            output.writeBytes("data"); integer(frames * 2)
-            repeat(frames) { sample ->
-                val amplitude = when (sample / 8_000) { 1, 2 -> .5; 3 -> .5 * .003; else -> 0.0 }
-                word((sin(sample * 2 * Math.PI * 440 / 8_000) * amplitude * 32_767).toInt())
-            }
+        writeWav(wav.toPath(), frames) { sample ->
+            val amplitude = when (sample / 8_000) { 1, 2 -> .5; 3 -> .5 * .003; else -> 0.0 }
+            sin(sample * 2 * Math.PI * 440 / 8_000) * amplitude
         }
         try {
             val conversion = ProcessBuilder("ffmpeg", "-v", "error", "-i", wav.path, directory.resolve("edges.flac").path)

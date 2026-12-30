@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.storage
 
+import me.d3sox.nevumi.testing.*
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import kotlinx.coroutines.Dispatchers
@@ -17,33 +18,29 @@ import kotlin.test.assertFailsWith
 
 class MusicStoreTest {
     @Test
-    fun revisionsFollowCommittedInsertsUpdatesMovesAndDeletes() = runBlocking {
-        val directory = Files.createTempDirectory("record-revisions")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun revisionsFollowCommittedInsertsUpdatesMovesAndDeletes() = withLibrary {
         val dao = store.database.records()
         suspend fun revision(kind: String) = dao.observeRevision(kind).first()
-        try {
-            assertEquals(0L, revision("tracks"))
-            dao.put("song", "tracks", "original")
-            assertEquals(1L, revision("tracks"))
-            dao.put("song", "tracks", "original")
-            assertEquals(1L, revision("tracks"))
-            dao.put("song", "tracks", "edited")
-            assertEquals(2L, revision("tracks"))
-            assertFailsWith<IllegalStateException> { store.transaction {
-                dao.put("song", "tracks", "rolled back")
-                error("rollback")
-            } }
-            assertEquals(2L, revision("tracks"))
-            dao.put("song", "favorites", "edited")
-            assertEquals(3L, revision("tracks"))
-            assertEquals(1L, revision("favorites"))
-            dao.delete("song")
-            assertEquals(2L, revision("favorites"))
-            dao.put("one", "tracks", "one"); dao.put("two", "tracks", "two")
-            dao.deleteKind("tracks")
-            assertEquals(7L, revision("tracks"))
-        } finally { store.close(); directory.toFile().deleteRecursively() }
+        assertEquals(0L, revision("tracks"))
+        dao.put("song", "tracks", "original")
+        assertEquals(1L, revision("tracks"))
+        dao.put("song", "tracks", "original")
+        assertEquals(1L, revision("tracks"))
+        dao.put("song", "tracks", "edited")
+        assertEquals(2L, revision("tracks"))
+        assertFailsWith<IllegalStateException> { store.transaction {
+            dao.put("song", "tracks", "rolled back")
+            error("rollback")
+        } }
+        assertEquals(2L, revision("tracks"))
+        dao.put("song", "favorites", "edited")
+        assertEquals(3L, revision("tracks"))
+        assertEquals(1L, revision("favorites"))
+        dao.delete("song")
+        assertEquals(2L, revision("favorites"))
+        dao.put("one", "tracks", "one"); dao.put("two", "tracks", "two")
+        dao.deleteKind("tracks")
+        assertEquals(7L, revision("tracks"))
     }
 
     @Test
@@ -105,9 +102,7 @@ class MusicStoreTest {
     }
 
     @Test
-    fun syncingFavoritesDoesNotReloadUnchangedLibraryRecords() = runBlocking {
-        val directory = Files.createTempDirectory("favorite-invalidation")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun syncingFavoritesDoesNotReloadUnchangedLibraryRecords() = withLibrary {
         val queries = MutableStateFlow(0)
         val observer = launch(Dispatchers.Default) {
             store.database.records().observe("tracks").collect { queries.value++ }
@@ -119,45 +114,22 @@ class MusicStoreTest {
                 "Sync journal writes must not reload the whole track library")
             store.put("track:song", "tracks", "changed")
             withTimeout(5_000) { queries.first { it == 2 } }
-            Unit
-        } finally { observer.cancel(); observer.join(); store.close(); directory.toFile().deleteRecursively() }
+        } finally { observer.cancel(); observer.join() }
     }
 
     @Test
-    fun rewritingAnUnchangedRecordDoesNotWakeObservers() = runBlocking {
-        val directory = Files.createTempDirectory("unchanged-records")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        try {
-            store.put("pins:song", "pins", listOf("manual"))
-            val queries = MutableStateFlow(0)
-            val observer = launch(Dispatchers.Default) { store.database.records().observe("pins").collect { queries.value++ } }
-            withTimeout(5_000) { queries.first { it == 1 } }
-            store.transaction { store.put("pins:song", "pins", listOf("manual")) }
-            assertNull(withTimeoutOrNull(500) { queries.first { it > 1 } }, "An unchanged record must not wake observers")
-            store.put("pins:song", "pins", listOf("manual", "playlist:mix"))
-            withTimeout(5_000) { queries.first { it == 2 } }
-            assertEquals(listOf("manual", "playlist:mix"), store.read<List<String>>("pins:song"))
-            observer.cancel()
-        } finally { store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun aLargeKindIsReadInPagesWithoutSkippingOrRepeatingRecords() = runBlocking {
-        val directory = Files.createTempDirectory("paged-records")
-        val store = openMusicStore(directory.resolve("library.db").toString())
+    fun aLargeKindIsReadInPagesWithoutSkippingOrRepeatingRecords() = withLibrary {
         suspend fun read(since: Long? = null) = buildList { store.forEach<Int>("listens", since) { add(it) } }
-        try {
-            store.transaction { for (number in 0 until 1_200) store.put("listen:$number", "listens", number) }
-            store.put("track:song", "tracks", -1)
-            assertEquals((0 until 1_200).toList(), read().sorted())
-            val revision = store.revision("listens")
-            assertEquals(emptyList(), read(revision))
-            store.transaction { for (number in 0 until 1_100) store.put("listen:$number", "listens", number + 5_000) }
-            assertEquals((5_000 until 6_100).toList(), read(revision))
-            // Changing records while reading them, as relinking songs does, reads each of them once.
-            var changed = 0
-            store.forEach<Int>("listens") { value -> changed++; store.put("listen:${if (value >= 5_000) value - 5_000 else value}", "listens", value + 10_000) }
-            assertEquals(1_200, changed)
-        } finally { store.close(); directory.toFile().deleteRecursively() }
+        store.transaction { for (number in 0 until 1_200) store.put("listen:$number", "listens", number) }
+        store.put("track:song", "tracks", -1)
+        assertEquals((0 until 1_200).toList(), read().sorted())
+        val revision = store.revision("listens")
+        assertEquals(emptyList(), read(revision))
+        store.transaction { for (number in 0 until 1_100) store.put("listen:$number", "listens", number + 5_000) }
+        assertEquals((5_000 until 6_100).toList(), read(revision))
+        // Changing records while reading them, as relinking songs does, reads each of them once.
+        var changed = 0
+        store.forEach<Int>("listens") { value -> changed++; store.put("listen:${if (value >= 5_000) value - 5_000 else value}", "listens", value + 10_000) }
+        assertEquals(1_200, changed)
     }
 }

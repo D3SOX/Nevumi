@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.sftp
 
+import me.d3sox.nevumi.testing.*
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -7,7 +8,6 @@ import java.net.Socket
 import java.net.SocketException
 import java.nio.file.Files
 import me.d3sox.nevumi.library.contentHash
-import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -24,9 +24,7 @@ class SftpFilesTest {
     fun anUploadDestinationInAMissingMusicFolderIsReportedAsAbsent() {
         val directory = Files.createTempDirectory("nevumi-sftp-missing-destination")
         try {
-            val fixture = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "sftp-fixture")
-            val files = SftpFiles(SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), directory.toString(),
-                Files.readString(fixture.resolve("fingerprint"))), SftpAuthentication(privateKey = Files.readString(fixture.resolve("client"))))
+            val files = SftpFiles(sftpProfile(directory), sftpAuthentication())
             assertEquals(false, files.exists("New Artist/New Album/song.flac"))
             assertEquals(false, Files.exists(directory.resolve("New Artist")))
         } finally { directory.toFile().deleteRecursively() }
@@ -39,10 +37,8 @@ class SftpFilesTest {
             val music = Files.createDirectory(directory.resolve("music"))
             val outside = Files.createDirectory(directory.resolve("outside"))
             Files.createSymbolicLink(music.resolve("linked"), outside)
-            val fixture = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "sftp-fixture")
-            val original = Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets", "fixture.flac")
-            val files = SftpFiles(SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), music.toString(),
-                Files.readString(fixture.resolve("fingerprint"))), SftpAuthentication(privateKey = Files.readString(fixture.resolve("client"))))
+            val original = testAssets.resolve("fixture.flac")
+            val files = SftpFiles(sftpProfile(music), sftpAuthentication())
             files.upload("New Artist/New Album/song.flac", original.toFile())
             assertEquals(-1L, Files.mismatch(original, music.resolve("New Artist/New Album/song.flac")))
             assertFailsWith<IllegalArgumentException> { files.upload("linked/Album/song.flac", original.toFile()) }
@@ -58,10 +54,8 @@ class SftpFilesTest {
         try {
             val music = Files.createDirectory(directory.resolve("music"))
             Files.createDirectories(music.resolve("Artist/Album"))
-            val fixture = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "sftp-fixture")
-            val original = Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets", "fixture.flac")
-            val files = SftpFiles(SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), music.toString(),
-                Files.readString(fixture.resolve("fingerprint"))), SftpAuthentication(privateKey = Files.readString(fixture.resolve("client"))))
+            val original = testAssets.resolve("fixture.flac")
+            val files = SftpFiles(sftpProfile(music), sftpAuthentication())
             files.upload("Artist/Album/song.flac", original.toFile())
             assertEquals(-1L, Files.mismatch(original, music.resolve("Artist/Album/song.flac")))
             val collision = assertFailsWith<SftpFailure> { files.upload("Artist/Album/song.flac", original.toFile()) }
@@ -75,12 +69,10 @@ class SftpFilesTest {
     fun aReplacementKeepsAChangedOrMissingOriginalUntouched() {
         val directory = Files.createTempDirectory("nevumi-sftp-replace")
         try {
-            val fixture = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "sftp-fixture")
-            val original = Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets", "fixture.flac")
-            val edited = Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets", "fixture.mp3")
+            val original = testAssets.resolve("fixture.flac")
+            val edited = testAssets.resolve("fixture.mp3")
             Files.copy(original, directory.resolve("song.flac"))
-            val files = SftpFiles(SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), directory.toString(),
-                Files.readString(fixture.resolve("fingerprint"))), SftpAuthentication(privateKey = Files.readString(fixture.resolve("client"))))
+            val files = SftpFiles(sftpProfile(directory), sftpAuthentication())
             val conflict = assertFailsWith<SftpFailure> { files.replace("song.flac", edited.toFile(), "tags:" + "0".repeat(64)) }
             assertEquals(SftpFailure.Kind.CONFLICT, conflict.kind)
             assertEquals(-1L, Files.mismatch(original, directory.resolve("song.flac")))
@@ -98,24 +90,11 @@ class SftpFilesTest {
     fun theStepsOfASessionShareOneConnection() = runBlocking {
         val directory = Files.createTempDirectory("nevumi-sftp-session")
         val connections = AtomicInteger()
-        val proxy = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
-        thread(isDaemon = true) {
-            while (!proxy.isClosed) {
-                val client = try { proxy.accept() } catch (_: SocketException) { break }
-                connections.incrementAndGet()
-                val server = Socket("127.0.0.1", 14534)
-                for ((from, to) in listOf(client to server, server to client)) thread(isDaemon = true) {
-                    try { from.getInputStream().copyTo(to.getOutputStream()) } catch (_: IOException) { }
-                    runCatching { to.shutdownOutput() }
-                }
-            }
-        }
+        val proxy = proxy(connections = connections)
         try {
-            val fixture = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "sftp-fixture")
-            val original = Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets", "fixture.flac")
+            val original = testAssets.resolve("fixture.flac")
             Files.copy(original, directory.resolve("song.flac"))
-            val files = SftpFiles(SftpProfile("127.0.0.1", proxy.localPort, System.getProperty("user.name"), directory.toString(),
-                Files.readString(fixture.resolve("fingerprint"))), SftpAuthentication(privateKey = Files.readString(fixture.resolve("client"))))
+            val files = SftpFiles(sftpProfile(directory, proxy.localPort), sftpAuthentication())
             files.session {
                 assertEquals(true, files.exists("song.flac"))
                 files.replace("song.flac", original.toFile(), files.fingerprint("song.flac"))
@@ -123,15 +102,15 @@ class SftpFilesTest {
             }
             assertEquals(1, connections.get())
             assertEquals(true, files.exists("song.flac"))
-            assertEquals(true, files.exists("received.flac"))
-            assertEquals(3, connections.get())
+            assertEquals(-1L, Files.mismatch(original, directory.resolve("received.flac")))
+            assertEquals(2, connections.get())
             // Saving soon after the tag editor opened reuses the editor's connection.
             files.session { assertEquals(true, files.exists("song.flac")) }
-            assertEquals(3, connections.get())
+            assertEquals(2, connections.get())
             // Disconnecting closes the kept connection, so the next session connects again.
             files.close()
             files.session { assertEquals(true, files.exists("song.flac")) }
-            assertEquals(4, connections.get())
+            assertEquals(3, connections.get())
         } finally { proxy.close(); directory.toFile().deleteRecursively() }
     }
 
@@ -141,9 +120,8 @@ class SftpFilesTest {
         val traffic = AtomicLong()
         val proxy = proxy(traffic)
         try {
-            val assets = Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets")
-            val files = SftpFiles(SftpProfile("127.0.0.1", proxy.localPort, System.getProperty("user.name"), directory.toString(),
-                Files.readString(fixture.resolve("fingerprint"))), SftpAuthentication(privateKey = Files.readString(fixture.resolve("client"))))
+            val assets = testAssets
+            val files = SftpFiles(sftpProfile(directory, proxy.localPort), sftpAuthentication())
             for (name in listOf("waveform-long.flac", "waveform-four-minutes.mp3", "fixture.wav")) {
                 val extension = name.substringAfterLast('.')
                 Files.copy(assets.resolve(name), directory.resolve("song.$extension"))
@@ -173,10 +151,9 @@ class SftpFilesTest {
     fun aTagEditKeepsAServerFileWhoseTagsChangedMeanwhile() {
         val directory = Files.createTempDirectory("nevumi-sftp-tag-conflict")
         try {
-            val original = Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets", "fixture.flac")
+            val original = testAssets.resolve("fixture.flac")
             val song = Files.copy(original, directory.resolve("song.flac"))
-            val files = SftpFiles(SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), directory.toString(),
-                Files.readString(fixture.resolve("fingerprint"))), SftpAuthentication(privateKey = Files.readString(fixture.resolve("client"))))
+            val files = SftpFiles(sftpProfile(directory), sftpAuthentication())
             val image = Files.createTempFile("nevumi-image", ".flac").toFile()
             try {
                 files.image("song.flac", image)
@@ -199,13 +176,12 @@ class SftpFilesTest {
         val proxy = proxy(traffic)
         val image = Files.createTempFile("nevumi-image", ".flac").toFile()
         try {
-            val original = Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets", "fixture.flac")
+            val original = testAssets.resolve("fixture.flac")
             val song = Files.copy(original, directory.resolve("song.flac"))
             val expected = Files.copy(original, directory.resolve("expected.flac")).toFile()
             val hourAgo = FileTime.fromMillis(System.currentTimeMillis() - 3_600_000)
             Files.setLastModifiedTime(song, hourAgo)
-            val files = SftpFiles(SftpProfile("127.0.0.1", proxy.localPort, System.getProperty("user.name"), directory.toString(),
-                Files.readString(fixture.resolve("fingerprint"))), SftpAuthentication(privateKey = Files.readString(fixture.resolve("client"))))
+            val files = SftpFiles(sftpProfile(directory, proxy.localPort), sftpAuthentication())
             files.session {
                 assertEquals(true, files.exists("song.flac"))
                 var before = traffic.get()
@@ -245,8 +221,7 @@ class SftpFilesTest {
         try {
             val bytes = kotlin.random.Random(7).nextBytes(100_000)
             Files.write(directory.resolve("song.ogg"), bytes)
-            val files = SftpFiles(SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), directory.toString(),
-                Files.readString(fixture.resolve("fingerprint"))), SftpAuthentication(privateKey = Files.readString(fixture.resolve("client"))))
+            val files = SftpFiles(sftpProfile(directory), sftpAuthentication())
             files.image("song.ogg", image)
             assertEquals(true, bytes.contentEquals(image.readBytes()))
             val fingerprint = files.fingerprint("song.ogg")
@@ -255,14 +230,13 @@ class SftpFilesTest {
         } finally { image.delete(); directory.toFile().deleteRecursively() }
     }
 
-    private val fixture: Path get() = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "sftp-fixture")
-
-    // Forwards connections to the SFTP fixture, counting the bytes sent both ways.
-    private fun proxy(traffic: AtomicLong): ServerSocket {
+    /** Forwards connections to the SFTP server and counts them and the bytes sent both ways. */
+    private fun proxy(traffic: AtomicLong = AtomicLong(), connections: AtomicInteger = AtomicInteger()): ServerSocket {
         val proxy = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         thread(isDaemon = true) {
             while (!proxy.isClosed) {
                 val client = try { proxy.accept() } catch (_: SocketException) { break }
+                connections.incrementAndGet()
                 val server = Socket("127.0.0.1", 14534)
                 for ((from, to) in listOf(client to server, server to client)) thread(isDaemon = true) {
                     try {
@@ -293,22 +267,6 @@ class SftpFilesTest {
             assertEquals(SftpFailure.Kind.HOST_KEY, failure.kind)
             assertEquals(null, failure.cause)
             assertEquals(false, Files.exists(directory.resolve("received.flac")))
-        } finally { directory.toFile().deleteRecursively() }
-    }
-
-    @Test
-    fun aPinnedOpenSshServerCanTransferTheOriginalMusicFile() {
-        val directory = Files.createTempDirectory("nevumi-sftp-transfer")
-        try {
-            val fixture = Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "sftp-fixture")
-            val original = Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets", "fixture.flac")
-            Files.copy(original, directory.resolve("song.flac"))
-            val files = SftpFiles(SftpProfile("127.0.0.1", 14534, System.getProperty("user.name"), directory.toString(),
-                Files.readString(fixture.resolve("fingerprint"))),
-                SftpAuthentication(privateKey = Files.readString(fixture.resolve("client"))))
-            val received = directory.resolve("received.flac")
-            files.download("song.flac", received.toFile())
-            assertEquals(-1L, Files.mismatch(original, received))
         } finally { directory.toFile().deleteRecursively() }
     }
 }

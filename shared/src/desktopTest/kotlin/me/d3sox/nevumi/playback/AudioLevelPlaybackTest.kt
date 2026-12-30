@@ -1,9 +1,8 @@
 package me.d3sox.nevumi.playback
 
+import me.d3sox.nevumi.testing.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.math.PI
@@ -75,13 +74,6 @@ class AudioLevelPlaybackTest {
         assertEquals(0f, meter.at(5_000.0))
     }
 
-    private fun song(seconds: Int, sound: (Double) -> Double): Path {
-        val frames = 8_000 * seconds
-        val pcm = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN)
-        pcm.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVEfmt ".toByteArray())
-            .putInt(16).putShort(1).putShort(1).putInt(8_000).putInt(16_000).putShort(2).putShort(16)
-            .put("data".toByteArray()).putInt(frames * 2)
-        repeat(frames) { pcm.putShort((sound(it / 8_000.0) * 32_767).toInt().toShort()) }
-        return Files.write(Files.createTempFile("nevumi-beats", ".wav"), pcm.array())
-    }
+    private fun song(seconds: Int, sound: (Double) -> Double): Path =
+        writeWav(Files.createTempFile("nevumi-beats", ".wav"), 8_000 * seconds) { sound(it / 8_000.0) }
 }

@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.playback
 
+import me.d3sox.nevumi.testing.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -12,7 +13,6 @@ import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.storage.MusicStore
 import me.d3sox.nevumi.storage.openMusicStore
 import java.nio.file.Files
-import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 import kotlin.test.Test
@@ -26,11 +26,11 @@ class SleepTimerTest {
         val directory = Files.createTempDirectory("sleep-timer")
         val store: MusicStore = openMusicStore(directory.resolve("library.db").toString())
         val library = MusicLibrary(store)
-        val tracks = LocalFiles(library).scan(Path.of(System.getProperty("nevumi.testRoot"), ".test-environment", "music").toString())
+        val tracks = LocalFiles(library).scan(fixtureMusic.toString())
             .associateBy { it.metadata.title }
         val controller = MusicController(library, PlaybackQueue(store), CrossfadePlaybackEngine { decoder(MpvPlaybackEngine("null")) })
         try {
-            withTimeout(3_000) { controller.state.first { !it.loading } }
+            controller.awaitStartup()
             test(controller, tracks)
         } finally { controller.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
     }

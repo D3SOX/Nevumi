@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.app
 
+import me.d3sox.nevumi.testing.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import me.d3sox.nevumi.backup.BackupSection
@@ -41,7 +42,7 @@ class BackupControllerTest {
         val backup = MusicBackup(store, library, clock = { now })
         val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), backup = backup)
         try {
-            withTimeout(3_000) { player.state.first { it.libraryReady } }
+            player.awaitStartup()
             assertNull(player.backupController.lastExportedAt.first())
             val files = MemoryFiles()
             player.backupController.export(files).join()
@@ -65,73 +66,63 @@ class BackupControllerTest {
         } finally { directory.toFile().deleteRecursively() }
     }
 
-    @Test fun copiesAnUnfinishedImportLeftAreLinkedBeforeExportingAndRestoring() = runBlocking {
-        val directory = Files.createTempDirectory("backup-unmatched-copies")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), backup = MusicBackup(store, library))
+    @Test fun copiesAnUnfinishedImportLeftAreLinkedBeforeExportingAndRestoring() = withLibrary {
+        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), backup = MusicBackup(store, library)).closing()
         suspend fun importCopies(title: String) = listOf(SourceKind.LOCAL, SourceKind.SERVER).map { kind ->
             library.importTrack(TrackMetadata(title, "Artist", durationMs = 180_000), TrackSource("${kind.name}:$title", kind, "$title.mp3", indexedSize = 1_000)).id
         }.first()
-        try {
-            withTimeout(3_000) { player.state.first { it.libraryReady } }
-            val exported = importCopies("Exported")
-            val files = MemoryFiles()
-            player.backupController.export(files).join()
-            assertNull(player.state.value.error)
-            assertEquals(listOf(exported), library.tracks().map { it.id })
-            val restored = importCopies("Restored")
-            player.backupController.open(files).join()
-            assertEquals(3, library.tracks().size)
-            player.backupController.restore(assertNotNull(player.backupController.status.value.opened).sections).join()
-            assertNull(player.state.value.error)
-            assertEquals(setOf(exported, restored), library.tracks().map { it.id }.toSet())
-        } finally { player.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
+        player.awaitStartup()
+        val exported = importCopies("Exported")
+        val files = MemoryFiles()
+        player.backupController.export(files).join()
+        assertNull(player.state.value.error)
+        assertEquals(listOf(exported), library.tracks().map { it.id })
+        val restored = importCopies("Restored")
+        player.backupController.open(files).join()
+        assertEquals(3, library.tracks().size)
+        player.backupController.restore(assertNotNull(player.backupController.status.value.opened).sections).join()
+        assertNull(player.state.value.error)
+        assertEquals(setOf(exported, restored), library.tracks().map { it.id }.toSet())
     }
 
-    @Test fun exportingAndRestoringThroughThePickerUpdatesTheAppStateAndShowsASummary() = runBlocking {
-        val directory = Files.createTempDirectory("backup-controller")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
+    @Test fun exportingAndRestoringThroughThePickerUpdatesTheAppStateAndShowsASummary() = withLibrary {
         val playlists = Playlists(store)
         val song = library.importTrack(TrackMetadata("Song", "Artist"), TrackSource("local:1", SourceKind.LOCAL, "/music/song.flac"))
         val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), playlists = playlists,
-            preferences = MusicPreferences(store), backup = MusicBackup(store, library))
+            preferences = MusicPreferences(store), backup = MusicBackup(store, library)).closing()
         suspend fun notice(action: () -> Job): ActionNotice = coroutineScope {
             val pending = async(start = CoroutineStart.UNDISPATCHED) { player.notices.first() }
             action().join()
             withTimeout(3_000) { pending.await() }
         }
-        try {
-            withTimeout(3_000) { player.state.first { it.libraryReady } }
-            playlists.create("Road", listOf(song.id))
-            MusicPreferences(store).update { it.copy(themeMode = ThemeMode.DARK) }
-            val files = MemoryFiles()
-            assertEquals(Res.string.backup_notice_exported, notice { player.backupController.export(files, "1.0") }.message)
-            assertTrue(files.savedName!!.matches(Regex("nevumi-backup-\\d{4}-\\d{2}-\\d{2}\\.json")))
+        player.awaitStartup()
+        playlists.create("Road", listOf(song.id))
+        MusicPreferences(store).update { it.copy(themeMode = ThemeMode.DARK) }
+        val files = MemoryFiles()
+        assertEquals(Res.string.backup_notice_exported, notice { player.backupController.export(files, "1.0") }.message)
+        assertTrue(files.savedName!!.matches(Regex("nevumi-backup-\\d{4}-\\d{2}-\\d{2}\\.json")))
 
-            playlists.delete(playlists.all().single().id)
-            MusicPreferences(store).update { it.copy(themeMode = ThemeMode.LIGHT) }
-            player.backupController.open(files).join()
-            val opened = assertNotNull(player.backupController.status.value.opened)
-            assertEquals(setOf(BackupSection.SETTINGS, BackupSection.PLAYLISTS), opened.sections)
-            assertEquals(Res.string.backup_notice_restored, notice { player.backupController.restore(opened.sections) }.message)
-            assertNull(player.backupController.status.value.opened)
-            val summary = assertNotNull(player.backupController.status.value.summary)
-            assertEquals(1 to true, summary.playlistsAdded to summary.settings)
-            assertEquals(ThemeMode.DARK, player.state.value.preferences.themeMode)
-            // The playlist observer may still publish the list it read before the restore, then catches up.
-            val restored = playlists.all()
-            assertEquals(listOf("Road"), restored.map { it.name })
-            withTimeout(3_000) { player.state.first { it.playlists == restored } }
-            assertFalse(player.backupController.status.value.working)
-            player.backupController.dismissSummary()
-            assertNull(player.backupController.status.value.summary)
+        playlists.delete(playlists.all().single().id)
+        MusicPreferences(store).update { it.copy(themeMode = ThemeMode.LIGHT) }
+        player.backupController.open(files).join()
+        val opened = assertNotNull(player.backupController.status.value.opened)
+        assertEquals(setOf(BackupSection.SETTINGS, BackupSection.PLAYLISTS), opened.sections)
+        assertEquals(Res.string.backup_notice_restored, notice { player.backupController.restore(opened.sections) }.message)
+        assertNull(player.backupController.status.value.opened)
+        val summary = assertNotNull(player.backupController.status.value.summary)
+        assertEquals(1 to true, summary.playlistsAdded to summary.settings)
+        assertEquals(ThemeMode.DARK, player.state.value.preferences.themeMode)
+        // The playlist observer may still publish the list it read before the restore, then catches up.
+        val restored = playlists.all()
+        assertEquals(listOf("Road"), restored.map { it.name })
+        withTimeout(3_000) { player.state.first { it.playlists == restored } }
+        assertFalse(player.backupController.status.value.working)
+        player.backupController.dismissSummary()
+        assertNull(player.backupController.status.value.summary)
 
-            player.backupController.open(MemoryFiles("""{"format":"nevumi-backup","version":9,"createdAt":0}""")).join()
-            assertNull(player.backupController.status.value.opened)
-            assertEquals("This backup uses format 9, which this version of Nevumi cannot read. Update Nevumi and try again.", player.state.value.error)
-            assertNull(player.backupController.status.value.summary)
-        } finally { player.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
+        player.backupController.open(MemoryFiles("""{"format":"nevumi-backup","version":9,"createdAt":0}""")).join()
+        assertNull(player.backupController.status.value.opened)
+        assertEquals("This backup uses format 9, which this version of Nevumi cannot read. Update Nevumi and try again.", player.state.value.error)
+        assertNull(player.backupController.status.value.summary)
     }
 }

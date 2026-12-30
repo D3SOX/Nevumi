@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.navidrome
 
+import me.d3sox.nevumi.testing.*
 import me.d3sox.nevumi.security.SecretServiceVault
 import me.d3sox.nevumi.storage.openMusicStore
 import io.ktor.client.HttpClient
@@ -32,7 +33,7 @@ class ServerConnectionTest {
         try {
             val store = openMusicStore(path)
             NavidromeConnection(store, http, vault).connect(
-                System.getenv("MUSICPLAYER_TEST_NAVIDROME_URL") ?: "http://127.0.0.1:14533",
+                FIXTURE_NAVIDROME_URL,
                 ServerCredentials("fixture", "fixture-password"))
             store.close()
             val restored = openMusicStore(path)

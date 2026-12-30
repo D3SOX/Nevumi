@@ -1,10 +1,10 @@
 package me.d3sox.nevumi.playback
 
+import me.d3sox.nevumi.testing.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
@@ -123,14 +123,6 @@ class LinuxCrossfadeOutputTest {
             }
             return longest * 0.01
         }
-        // Printed for comparing transitions by ear or in a chart: the RMS level of each 50 ms of output in dBFS.
-        for ((name, samples) in listOf("plain" to plain, "analyzed" to analyzed)) {
-            val (start, end) = sound(samples)
-            println("Crossfade output $name: " + (start until end step 2_400).joinToString(",") { window ->
-                val rms = sqrt((window until minOf(window + 2_400, samples.size)).sumOf { samples[it].toDouble().pow(2) } / 2_400)
-                "%.1f".format(20 * log10(rms.coerceAtLeast(1e-6)))
-            })
-        }
         assertTrue(longestGap(plain) > 1.2, "Without analysis the trailing and leading silence stay: ${longestGap(plain)}s")
         assertTrue(longestGap(analyzed) < 0.1, "The analyzed transition must not fall silent: ${longestGap(analyzed)}s")
         val (start, end) = sound(analyzed)
@@ -164,7 +156,6 @@ class LinuxCrossfadeOutputTest {
         }
         val (outgoing, incoming) = markers.map { beatTimes(output, it) }
         val apart = outgoing.filter { it in incoming.first()..incoming.last() }.map { beat -> incoming.minBy { abs(it - beat) } - beat }
-        println("Automix beats apart in ms: " + apart.joinToString { "%.1f".format(it * 1_000) })
         assertTrue(apart.size >= 8, "The songs did not overlap: $apart")
         // A busy machine may interrupt one of the songs for a moment, so a few beats may be further apart.
         assertTrue(apart.map(::abs).sorted()[apart.size / 2] < 0.006, "The beats of the two songs fell apart: $apart")
@@ -177,7 +168,7 @@ class LinuxCrossfadeOutputTest {
         fun rhythm(track: PlayableTrack) = SongRhythm(beats = BeatGrid(if (track.id == "song-0") 500.0 else 490.0, 0.0, 36_000.0))
         val tracks = listOf(0.95 to 60, 0.04 to 1_000, 0.04 to 2_000).mapIndexed { index, (loudness, frequency) ->
             val file = directory.resolve("bass-$index.wav")
-            writeSamples(file, 48_000 * 40) { frame -> loudness * sin(2 * PI * frequency * frame / 48_000) }
+            writeWav(file, 48_000 * 40, rate = 48_000) { frame -> loudness * sin(2 * PI * frequency * frame / 48_000) }
             PlayableTrack("song-$index", file.toString())
         }
         val engine = CrossfadePlaybackEngine(rhythms = ::rhythm) { MpvPlaybackEngine("pulse", audioDevice = "pulse/$sink") }
@@ -227,7 +218,7 @@ class LinuxCrossfadeOutputTest {
     /** A kick drum on each beat with a short [marker] tone, and a soft hi-hat between the beats. */
     private fun writeBeat(file: java.nio.file.Path, bpm: Double, marker: Int, seconds: Int) {
         val beat = 60 / bpm
-        writeSamples(file, 48_000 * seconds) { frame ->
+        writeWav(file, 48_000 * seconds, rate = 48_000) { frame ->
             val time = frame / 48_000.0 % beat
             val between = (frame / 48_000.0 + beat / 2) % beat
             0.4 * sin(2 * PI * (50 * time + 3.3 * (1 - exp(-30 * time)))) * exp(-14 * time) +
@@ -276,15 +267,7 @@ class LinuxCrossfadeOutputTest {
 
     /** A 48 kHz mono tone whose loudness follows [gain] over the milliseconds of the file. */
     private fun writeTone(file: java.nio.file.Path, frequency: Int, durationMs: Int, gain: (Int) -> Double) {
-        writeSamples(file, 48 * durationMs) { frame -> sin(2 * PI * frequency * frame / 48_000) * 6_000 / 32_768 * gain(frame / 48) }
-    }
-
-    private fun writeSamples(file: java.nio.file.Path, frames: Int, sample: (Int) -> Double) {
-        val pcm = ByteBuffer.allocate(frames * 2).order(ByteOrder.LITTLE_ENDIAN)
-        repeat(frames) { pcm.putShort((sample(it) * 32_768).toInt().toShort()) }
-        AudioInputStream(ByteArrayInputStream(pcm.array()), AudioFormat(48_000f, 16, 1, true, false), frames.toLong()).use {
-            AudioSystem.write(it, AudioFileFormat.Type.WAVE, file.toFile())
-        }
+        writeWav(file, 48 * durationMs, rate = 48_000) { frame -> sin(2 * PI * frequency * frame / 48_000) * 6_000 / 32_767 * gain(frame / 48) }
     }
 
     private fun command(vararg arguments: String): String {

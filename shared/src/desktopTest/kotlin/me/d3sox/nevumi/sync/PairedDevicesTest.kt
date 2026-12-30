@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.sync
 
+import me.d3sox.nevumi.testing.*
 import me.d3sox.nevumi.history.Listen
 import me.d3sox.nevumi.history.ListeningHistory
 import me.d3sox.nevumi.library.*
@@ -32,10 +33,7 @@ class PairedDevicesTest {
     }
 
     @Test
-    fun removingTheLastPeerDuringSnapshotPreventsALateOutgoingConnection() = runBlocking {
-        val directory = Files.createTempDirectory("nevumi-revoked-snapshot-sync")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
+    fun removingTheLastPeerDuringSnapshotPreventsALateOutgoingConnection() = withLibrary {
         val song = library.importTrack(TrackMetadata("Night walk"), TrackSource("local:night", SourceKind.LOCAL, "night.flac"))
         library.setFavorite(song.id, true)
         val snapshotStarted = CompletableDeferred<Unit>()
@@ -65,7 +63,7 @@ class PairedDevicesTest {
             assertEquals(emptyList(), devices.state.value.peers)
         } finally {
             finishSnapshot.countDown()
-            remote.close(); devices.closeAndJoin(); store.close(); directory.toFile().deleteRecursively()
+            remote.close(); devices.closeAndJoin()
         }
     }
 
@@ -107,83 +105,70 @@ class PairedDevicesTest {
     }
 
     @Test
-    fun cancelingAnUnusedInvitationClosesItsNetworkListener() = runBlocking {
-        val directory = Files.createTempDirectory("nevumi-cancel-pairing")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val devices = JvmPairedDevices(store, LibrarySync(store, MusicLibrary(store)), vault(), "Linux desktop")
-        try {
-            devices.start()
+    fun cancelingAnUnusedInvitationClosesItsNetworkListener() = withLibrary {
+        val devices = JvmPairedDevices(store, LibrarySync(store, library), vault(), "Linux desktop").closing()
+        devices.start()
+        assertEquals(null, devices.state.value.listeningPort)
+        devices.createInvitation("127.0.0.1")
+        val port = assertNotNull(devices.state.value.listeningPort)
+        java.net.Socket().use { probe ->
+            // Reserve a different client port before closing the listener to prevent TCP self-connects.
+            probe.bind(java.net.InetSocketAddress("127.0.0.1", 0))
+            devices.cancelInvitation()
+            assertEquals(null, devices.state.value.invitation)
             assertEquals(null, devices.state.value.listeningPort)
-            devices.createInvitation("127.0.0.1")
-            val port = assertNotNull(devices.state.value.listeningPort)
-            java.net.Socket().use { probe ->
-                // Reserve a different client port before closing the listener to prevent TCP self-connects.
-                probe.bind(java.net.InetSocketAddress("127.0.0.1", 0))
-                devices.cancelInvitation()
-                assertEquals(null, devices.state.value.invitation)
-                assertEquals(null, devices.state.value.listeningPort)
-                kotlin.test.assertFailsWith<java.net.ConnectException> {
-                    probe.connect(java.net.InetSocketAddress("127.0.0.1", port), 1000)
-                }
+            kotlin.test.assertFailsWith<java.net.ConnectException> {
+                probe.connect(java.net.InetSocketAddress("127.0.0.1", port), 1000)
             }
-            Unit
-        } finally { devices.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
+        }
     }
 
     @Test
-    fun anUnpairedDeviceCannotAnnounceALargeMessageWhileAnInvitationIsOpen() = runBlocking {
-        val directory = Files.createTempDirectory("nevumi-pairing-frame")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val devices = JvmPairedDevices(store, LibrarySync(store, MusicLibrary(store)), vault(), "Linux desktop")
-        try {
-            devices.createInvitation("127.0.0.1")
-            val port = assertNotNull(devices.state.value.listeningPort)
-            // Any certificate passes the handshake while the invitation is open, before the secret is checked.
-            val stranger = SyncTls.load(vault(), "22222222-2222-4222-8222-222222222222").context { true }
-            val rejected = withContext(Dispatchers.IO) {
-                (stranger.socketFactory.createSocket("127.0.0.1", port) as javax.net.ssl.SSLSocket).use { socket ->
-                    socket.soTimeout = 5_000
-                    socket.startHandshake()
-                    java.io.DataOutputStream(socket.outputStream).apply { writeInt(32 * 1024 * 1024); flush() }
-                    try { socket.inputStream.read() == -1 }
-                    catch (_: java.net.SocketTimeoutException) { false }
-                    catch (_: java.io.IOException) { true }
-                }
+    fun anUnpairedDeviceCannotAnnounceALargeMessageWhileAnInvitationIsOpen() = withLibrary {
+        val devices = JvmPairedDevices(store, LibrarySync(store, library), vault(), "Linux desktop").closing()
+        devices.createInvitation("127.0.0.1")
+        val port = assertNotNull(devices.state.value.listeningPort)
+        // Any certificate passes the handshake while the invitation is open, before the secret is checked.
+        val stranger = SyncTls.load(vault(), "22222222-2222-4222-8222-222222222222").context { true }
+        val rejected = withContext(Dispatchers.IO) {
+            (stranger.socketFactory.createSocket("127.0.0.1", port) as javax.net.ssl.SSLSocket).use { socket ->
+                socket.soTimeout = 5_000
+                socket.startHandshake()
+                java.io.DataOutputStream(socket.outputStream).apply { writeInt(32 * 1024 * 1024); flush() }
+                try { socket.inputStream.read() == -1 }
+                catch (_: java.net.SocketTimeoutException) { false }
+                catch (_: java.io.IOException) { true }
             }
-            assertTrue(rejected, "The listener must refuse a large message before the device proves it was invited")
-        } finally { devices.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
+        }
+        assertTrue(rejected, "The listener must refuse a large message before the device proves it was invited")
     }
 
     @Test
-    fun connectionsThatNeverIdentifyThemselvesReleaseTheirSlotsQuickly() = runBlocking {
-        val directory = Files.createTempDirectory("nevumi-idle-connections")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val devices = JvmPairedDevices(store, LibrarySync(store, MusicLibrary(store)), vault(), "Linux desktop")
-        try {
-            devices.createInvitation("127.0.0.1")
-            val port = assertNotNull(devices.state.value.listeningPort)
-            // Connections that never start their handshake take every slot.
-            val idle = (1..4).map { java.net.Socket("127.0.0.1", port).apply { soTimeout = 10_000 } }
-            val closed = withContext(Dispatchers.IO) {
-                idle.map { socket -> socket.use {
-                    // The server may answer with a TLS alert before it closes the connection.
-                    try { it.inputStream.readAllBytes(); true }
-                    catch (_: java.net.SocketTimeoutException) { false }
-                    catch (_: java.io.IOException) { true }
-                } }
+    fun connectionsThatNeverIdentifyThemselvesReleaseTheirSlotsQuickly() = withLibrary {
+        val devices = JvmPairedDevices(store, LibrarySync(store, library), vault(), "Linux desktop").closing()
+        devices.createInvitation("127.0.0.1")
+        val port = assertNotNull(devices.state.value.listeningPort)
+        // Connections that never start their handshake take every slot.
+        val idle = (1..4).map { java.net.Socket("127.0.0.1", port).apply { soTimeout = 10_000 } }
+        val closed = withContext(Dispatchers.IO) {
+            idle.map { socket -> socket.use {
+                // The server may answer with a TLS alert before it closes the connection.
+                try { it.inputStream.readAllBytes(); true }
+                catch (_: java.net.SocketTimeoutException) { false }
+                catch (_: java.io.IOException) { true }
+            } }
+        }
+        assertEquals(List(4) { true }, closed, "Idle connections must be closed well before the socket timeout")
+        val stranger = SyncTls.load(vault(), "22222222-2222-4222-8222-222222222222").context { true }
+        // The server frees each slot right after closing its connection.
+        val handshake = withContext(Dispatchers.IO) {
+            (1..50).firstNotNullOfOrNull {
+                runCatching {
+                    (stranger.socketFactory.createSocket("127.0.0.1", port) as javax.net.ssl.SSLSocket).use { it.soTimeout = 2_000; it.startHandshake() }
+                }.getOrNull() ?: run { Thread.sleep(100); null }
             }
-            assertEquals(List(4) { true }, closed, "Idle connections must be closed well before the socket timeout")
-            val stranger = SyncTls.load(vault(), "22222222-2222-4222-8222-222222222222").context { true }
-            // The server frees each slot right after closing its connection.
-            val handshake = withContext(Dispatchers.IO) {
-                (1..50).firstNotNullOfOrNull {
-                    runCatching {
-                        (stranger.socketFactory.createSocket("127.0.0.1", port) as javax.net.ssl.SSLSocket).use { it.soTimeout = 2_000; it.startHandshake() }
-                    }.getOrNull() ?: run { Thread.sleep(100); null }
-                }
-            }
-            assertNotNull(handshake, "A new device must be able to connect once the idle connections are gone")
-        } finally { devices.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
+        }
+        assertNotNull(handshake, "A new device must be able to connect once the idle connections are gone")
     }
 
     @Test
@@ -236,7 +221,6 @@ class PairedDevicesTest {
             assertEquals(null, phone.state.value.listeningPort)
             kotlin.test.assertFails { desktop.synchronize(phoneId) }
             assertEquals(emptyList(), phone.state.value.peers)
-            Unit
         } finally {
             devices.forEach { it.closeAndJoin() }; stores.forEach { it.close() }; directory.toFile().deleteRecursively()
         }
@@ -342,7 +326,6 @@ class PairedDevicesTest {
             desktop.synchronize(phonePeer.deviceId)
             assertEquals(false, secondLibrary.findTrack(desktopTrack.id)!!.favorite)
             assertEquals(desktopPeer.certificateSha256, phone.state.value.peers.single().certificateSha256)
-            Unit
         } finally {
             phone.closeAndJoin(); desktop.closeAndJoin()
             firstStore.close(); secondStore.close(); directory.toFile().deleteRecursively()

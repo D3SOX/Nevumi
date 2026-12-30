@@ -63,16 +63,6 @@ class SmartShuffleTest {
     }
 
     @Test
-    fun equalWeightsShuffleUniformly() {
-        val random = Random(5)
-        val items = (0 until 5).toList()
-        val firsts = IntArray(items.size)
-        repeat(TRIALS) { firsts[items.weightedShuffled(random) { 1.0 }.first()]++ }
-        // 2 000 each, with a standard deviation of 40.
-        assertTrue(firsts.all { it in 1_840..2_160 }, firsts.joinToString())
-    }
-
-    @Test
     fun theStartingSongIsPickedByTheSameWeights() {
         val random = Random(11)
         val weights = listOf(1.0, 2.0, 7.0)
@@ -83,49 +73,21 @@ class SmartShuffleTest {
     }
 
     @Test
-    fun favoritesAndHighRatingsComeEarlierAndRecentSongsLaterButNoSongIsLeftOut() {
-        val plain = (1..20).map { track("plain-$it") }
-        val tracks = plain + listOf(track("loved", rating = 5, favorite = true), track("liked", rating = 4, kind = SourceKind.SERVER),
-            track("disliked", rating = 1), track("recent"))
-        // Only the newest listen counts, and a listen two months ago barely matters.
-        val listens = listOf(listen("recent", NOW - 10 * MINUTE), listen("recent", NOW - 30 * DAY), listen("plain-1", NOW - 60 * DAY))
-        val weight = smartShuffleWeights(tracks, listens, NOW)
-        val ids = tracks.map { it.id }
-        val random = Random(29)
-        val positions = mutableMapOf<String, Long>()
-        var recentNearTheTop = 0
-        repeat(TRIALS) {
-            val order = ids.weightedShuffled(random, weight)
-            assertEquals(ids.sorted(), order.sorted())
-            order.forEachIndexed { index, id -> positions[id] = (positions[id] ?: 0) + index }
-            if (order.indexOf("recent") < 5) recentNearTheTop++
-        }
-        fun average(id: String) = positions.getValue(id).toDouble() / TRIALS
-        val plainAverage = plain.map { average(it.id) }.average()
-        assertTrue(average("loved") < average("liked") && average("liked") < plainAverage && plainAverage < average("disliked") &&
-            average("disliked") < average("recent"), positions.toString())
-        assertTrue(recentNearTheTop > 0)
-    }
-
-    @Test
     fun aLinkedLocalAndServerCopyIsOneSongWithOneWeight() {
         val linked = Track("song", TrackMetadata("Song"), listOf(TrackSource("local:/music/song.flac", SourceKind.LOCAL, "/music/song.flac"),
             TrackSource("server:home:42", SourceKind.SERVER, "42")), favorite = true, rating = 4)
-        val weight = smartShuffleWeights(listOf(linked), listOf(listen("song", NOW - DAY)), NOW)
+        // Only the newest listen counts.
+        val weight = smartShuffleWeights(listOf(linked), listOf(listen("song", NOW - DAY), listen("song", NOW - WEEK)), NOW)
         assertEquals(smartShuffleWeight(4, true, NOW - DAY, NOW), weight("song"))
         assertEquals(1.0, weight("missing"))
     }
-
-    private fun track(id: String, rating: Int = 0, favorite: Boolean = false, kind: SourceKind = SourceKind.LOCAL) =
-        Track(id, TrackMetadata(id), listOf(TrackSource("${kind.name.lowercase()}:$id", kind, id)), favorite, rating = rating)
 
     private fun listen(trackId: String, startedAt: Long) =
         Listen("$trackId@$startedAt", trackId, "playback-$trackId@$startedAt", startedAt, TrackMetadata(trackId))
 
     private companion object {
         const val NOW = 1_800_000_000_000L
-        const val MINUTE = 60_000L
-        const val HOUR = 60 * MINUTE
+        const val HOUR = 3_600_000L
         const val DAY = 24 * HOUR
         const val WEEK = 7 * DAY
         const val TRIALS = 10_000

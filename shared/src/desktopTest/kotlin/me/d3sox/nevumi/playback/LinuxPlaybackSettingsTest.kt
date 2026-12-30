@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.playback
 
+import me.d3sox.nevumi.testing.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
@@ -17,20 +18,14 @@ import kotlin.math.sin
 import kotlin.test.*
 
 class LinuxPlaybackSettingsTest {
-    private val audio = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.flac").toString()
+    private val audio = testAssets.resolve("fixture.flac").toString()
 
     /** Writes a mono 8 kHz WAV of tones and silences, each given in seconds; 0 Hz is silence. */
     private fun wave(path: Path, vararg parts: Pair<Int, Double>): String {
-        val frames = parts.sumOf { (it.second * 8_000).toInt() }
-        val wave = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN)
-        wave.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVEfmt ".toByteArray())
-            .putInt(16).putShort(1).putShort(1).putInt(8_000).putInt(16_000).putShort(2).putShort(16)
-            .put("data".toByteArray()).putInt(frames * 2)
-        for ((frequency, seconds) in parts) repeat((seconds * 8_000).toInt()) {
-            wave.putShort((sin(2 * PI * frequency * it / 8_000) * 8_000).toInt().toShort())
+        val samples = parts.flatMap { (frequency, seconds) ->
+            List((seconds * 8_000).toInt()) { sin(2 * PI * frequency * it / 8_000) * 0.25 }
         }
-        Files.write(path, wave.array())
-        return path.toString()
+        return writeWav(path, samples.size, sample = samples::get).toString()
     }
 
     @Test fun skippingSilenceKeepsPositionsInTheFile() = runBlocking {

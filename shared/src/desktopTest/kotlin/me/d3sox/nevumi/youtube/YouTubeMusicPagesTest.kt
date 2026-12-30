@@ -74,18 +74,12 @@ class YouTubeMusicPagesTest {
         assertTrue(more.results.all { it is YouTubeTrack && it.artist.isNotEmpty() && it.durationMs > 0 })
     }
 
-    @Test fun aDiscographyListsReleasesInAGrid() {
-        val page = YouTubeMusicPages.page(response("discography"))
-        assertEquals("Taylor Swift", page.title)
-        val grid = page.shelves.single()
-        assertEquals(YouTubeShelfLayout.GRID, grid.layout)
-        assertEquals(3, grid.items.size)
-        assertTrue(grid.items.all { it is YouTubeCollection && it.kind == YouTubeCollectionKind.ALBUM })
-    }
-
     @Test fun aLongDiscographyContinuesForTheVisitorItWasShownTo() {
         val page = YouTubeMusicPages.page(response("long-discography"))
-        assertEquals(YouTubeShelfLayout.GRID, page.shelves.single().layout)
+        assertEquals("Buckethead", page.title)
+        val grid = page.shelves.single()
+        assertEquals(YouTubeShelfLayout.GRID, grid.layout)
+        assertTrue(grid.items.isNotEmpty() && grid.items.all { it is YouTubeCollection && it.kind == YouTubeCollectionKind.ALBUM })
         // Signed out, YouTube Music only continues a discography for the visitor it answered first.
         assertEquals("CgtaZGZVZkFKUm9WSSjVr9zXBjIKCgJERRIEEgAgEQ%3D%3D", (page.next?.value as YouTubeMusicPages.Next).visitor)
         val more = YouTubeMusicPages.continued(response("discography-continued"))

@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.navidrome
 
+import me.d3sox.nevumi.testing.*
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.request.get
@@ -11,15 +12,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.history.ListeningHistory
-import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.inLibrary
 import me.d3sox.nevumi.library.isPodcastEpisode
 import me.d3sox.nevumi.library.isRadio
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.security.CredentialVault
-import me.d3sox.nevumi.storage.openMusicStore
-import java.nio.file.Files
 import kotlin.test.*
 
 /**
@@ -103,7 +101,7 @@ class ServerMediaIntegrationTest {
     @Test fun shareLinksCanBeCreatedListedAndDeletedOnNavidrome() = runBlocking {
         val http = HttpClient(OkHttp)
         try {
-            val client = NavidromeClient(http, "http://127.0.0.1:14533", ServerCredentials("fixture", "fixture-password"))
+            val client = fixtureNavidrome(http)
             assertTrue(client.roles().share)
             val song = client.songs().first()
             val share = client.createShare(listOf(song.id), "Nevumi fixture share")
@@ -120,10 +118,8 @@ class ServerMediaIntegrationTest {
         } finally { http.close() }
     }
 
-    @Test fun theAppSharesOnlyOnTheServerThatSuppliedTheSongs() = runBlocking {
-        val directory = Files.createTempDirectory("server-media-share")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val http = HttpClient(OkHttp)
+    @Test fun theAppSharesOnlyOnTheServerThatSuppliedTheSongs() = withLibrary {
+        val http = HttpClient(OkHttp).closing()
         val secrets = mutableMapOf<String, String>()
         val connection = NavidromeConnection(store, http, object : CredentialVault {
             override suspend fun save(key: String, secret: String) { secrets[key] = secret }
@@ -135,7 +131,7 @@ class ServerMediaIntegrationTest {
         var controller: MusicController? = null
         try {
             connection.connect(navidrome, ServerCredentials("fixture", "fixture-password"))
-            val player = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), connection)
+            val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), connection)
             controller = player
             val media = player.serverMediaController
             val serverId = withTimeout(10_000) { media.media.first { it.sharingAvailable } }.serverId
@@ -152,15 +148,12 @@ class ServerMediaIntegrationTest {
             finally { client.deleteShare(share.id) }
         } finally {
             controller?.closeAndJoin()
-            connection.disconnect(); http.close(); store.close()
-            directory.toFile().deleteRecursively()
+            connection.disconnect()
         }
     }
 
-    @Test fun aStationPlaysLiveWithItsStreamTitleAndAnEpisodeResumesFromItsBookmark() = runBlocking {
-        val directory = Files.createTempDirectory("server-media-playback")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val http = HttpClient(OkHttp)
+    @Test fun aStationPlaysLiveWithItsStreamTitleAndAnEpisodeResumesFromItsBookmark() = withLibrary {
+        val http = HttpClient(OkHttp).closing()
         val secrets = mutableMapOf<String, String>()
         val connection = NavidromeConnection(store, http, object : CredentialVault {
             override suspend fun save(key: String, secret: String) { secrets[key] = secret }
@@ -168,7 +161,6 @@ class ServerMediaIntegrationTest {
             override suspend fun delete(key: String) { secrets.remove(key) }
         })
         val client = NavidromeClient(http, gonic, ServerCredentials("admin", "admin"))
-        val library = MusicLibrary(store)
         var controller: MusicController? = null
         try {
             client.removeFixtures()
@@ -239,8 +231,7 @@ class ServerMediaIntegrationTest {
             runCatching { client.deleteBookmark(requireNotNull(client.podcasts().orEmpty().firstOrNull { it.url == feed }
                 ?.episodes?.firstOrNull { it.title == "Fixture episode two" }?.streamId)) }
             client.removeFixtures()
-            connection.disconnect(); http.close(); store.close()
-            directory.toFile().deleteRecursively()
+            connection.disconnect()
         }
     }
 

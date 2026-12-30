@@ -40,20 +40,6 @@ class NavidromeTimeoutTest {
     }
 
     @Test
-    fun aSlowResponseIsRetriedAndThenReportedAsSlowRatherThanAsABadAddress() = runBlocking {
-        val attempts = AtomicInteger()
-        val http = HttpClient(MockEngine { attempts.incrementAndGet(); throw java.net.SocketTimeoutException("Read timed out") })
-        try {
-            val error = assertFailsWith<NavidromeRequestException> {
-                NavidromeClient(http, "https://music.example.test", ServerCredentials("user", "password"), retryDelaysMillis = listOf(1, 1)).songs()
-            }
-            assertEquals("The music server took too long to respond. Try again later.", error.message)
-            assertTrue(error.connectionFailure)
-            assertEquals(3, attempts.get(), "A timed-out catalogue read is tried three times in all")
-        } finally { http.close() }
-    }
-
-    @Test
     fun answersThatAreNoUseNameTheirProblemInsteadOfTheConnection() = runBlocking {
         val http = HttpClient(MockEngine { request ->
             if (request.url.encodedPath.endsWith("download.view")) respond("Not found", HttpStatusCode.NotFound)

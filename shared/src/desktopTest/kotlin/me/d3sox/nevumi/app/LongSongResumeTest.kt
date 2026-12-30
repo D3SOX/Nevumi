@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.app
 
+import me.d3sox.nevumi.testing.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -46,25 +47,20 @@ class LongSongResumeTest {
         return mix
     }
 
-    @Test fun aPositionIsNotSavedForARemovedSongOrAfterThePositionsWereForgotten() = runBlocking {
-        val directory = Files.createTempDirectory("long-song-stale-saves")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        try {
-            val kept = library.importTrack(TrackMetadata("Kept"), TrackSource("source:kept", SourceKind.LOCAL, "/kept.flac"))
-            val merged = library.importTrack(TrackMetadata("Merged"), TrackSource("source:merged", SourceKind.LOCAL, "/merged.flac"))
-            // A checkpoint that read the merged song before it was linked into another song writes nothing afterwards.
-            library.linkTracks(kept.id, merged.id)
-            library.rememberSongPosition(merged.id, 120_000)
-            assertNull(library.songPosition(merged.id))
-            // A checkpoint read before the setting was turned off is dropped, even when it is saved after it was turned on again.
-            val generation = library.songPositionGeneration
-            library.forgetSongPositions()
-            library.rememberSongPosition(kept.id, 120_000, generation)
-            assertNull(library.songPosition(kept.id))
-            library.rememberSongPosition(kept.id, 120_000)
-            assertEquals(120_000, library.songPosition(kept.id))
-        } finally { store.close(); directory.toFile().deleteRecursively() }
+    @Test fun aPositionIsNotSavedForARemovedSongOrAfterThePositionsWereForgotten() = withLibrary {
+        val kept = library.importTrack(TrackMetadata("Kept"), TrackSource("source:kept", SourceKind.LOCAL, "/kept.flac"))
+        val merged = library.importTrack(TrackMetadata("Merged"), TrackSource("source:merged", SourceKind.LOCAL, "/merged.flac"))
+        // A checkpoint that read the merged song before it was linked into another song writes nothing afterwards.
+        library.linkTracks(kept.id, merged.id)
+        library.rememberSongPosition(merged.id, 120_000)
+        assertNull(library.songPosition(merged.id))
+        // A checkpoint read before the setting was turned off is dropped, even when it is saved after it was turned on again.
+        val generation = library.songPositionGeneration
+        library.forgetSongPositions()
+        library.rememberSongPosition(kept.id, 120_000, generation)
+        assertNull(library.songPosition(kept.id))
+        library.rememberSongPosition(kept.id, 120_000)
+        assertEquals(120_000, library.songPosition(kept.id))
     }
 
     @Test fun aSongWithoutAKnownLengthResumesOnceTheDecoderReportsIt() = withStore("long-song-unknown-length") { directory, store ->
@@ -75,7 +71,7 @@ class LongSongResumeTest {
         val player = MusicController(library, PlaybackQueue(store), CrossfadePlaybackEngine { MpvPlaybackEngine("null") },
             preferences = MusicPreferences(store))
         try {
-            withTimeout(5_000) { player.state.first { it.libraryReady } }
+            player.awaitStartup()
             player.updatePreferences { it.copy(resumeLongSongsMinutes = 10) }.join()
             player.playTrack(mix.id, listOf(mix.id), 0).join()
             withTimeout(5_000) { player.state.first { it.playback.trackId == mix.id && it.playback.playing && it.playback.positionMs >= 240_000 } }
@@ -90,7 +86,7 @@ class LongSongResumeTest {
         val player = MusicController(library, PlaybackQueue(store), CrossfadePlaybackEngine { MpvPlaybackEngine("null") },
             preferences = MusicPreferences(store))
         try {
-            withTimeout(5_000) { player.state.first { it.libraryReady } }
+            player.awaitStartup()
             player.updatePreferences { it.copy(resumeLongSongsMinutes = 10) }.join()
             player.playTrack(mix.id, listOf(mix.id, mix.id), 0).join()
             val first = withTimeout(5_000) { player.state.first { it.playback.playing && it.playback.positionMs >= 240_000 } }.playback.entryId
@@ -110,7 +106,7 @@ class LongSongResumeTest {
             preferences = MusicPreferences(store))
         val first = player()
         try {
-            withTimeout(5_000) { first.state.first { it.libraryReady } }
+            first.awaitStartup()
             first.updatePreferences { it.copy(resumeLongSongsMinutes = 10) }.join()
             first.playTrack(mix.id, listOf(mix.id), 0).join()
             withTimeout(5_000) { first.state.first { it.playback.playing } }
@@ -122,7 +118,7 @@ class LongSongResumeTest {
         } finally { first.closeAndJoin() }
         val second = player()
         try {
-            withTimeout(5_000) { second.state.first { it.libraryReady } }
+            second.awaitStartup()
             // A queue of only this song that repeats it forgets the finished pass, like repeating the song itself.
             second.playTrack(mix.id, listOf(mix.id), 0).join()
             withTimeout(5_000) { second.state.first { it.playback.playing && it.playback.positionMs >= 200_000 } }
@@ -145,7 +141,7 @@ class LongSongResumeTest {
         }
         val player = MusicController(library, PlaybackQueue(store), engine, preferences = MusicPreferences(store))
         try {
-            withTimeout(5_000) { player.state.first { it.libraryReady } }
+            player.awaitStartup()
             player.updatePreferences { it.copy(resumeLongSongsMinutes = 10, crossfadeDurationMs = 1_000) }.join()
             player.playTrack(short.id, listOf(short.id, mix.id), 0).join()
             withTimeout(5_000) { player.state.first { it.playback.trackId == mix.id && it.playback.positionMs >= 7_500 } }
@@ -164,7 +160,7 @@ class LongSongResumeTest {
         }
         val player = MusicController(library, PlaybackQueue(store), engine, preferences = MusicPreferences(store))
         try {
-            withTimeout(5_000) { player.state.first { it.libraryReady } }
+            player.awaitStartup()
             player.updatePreferences { it.copy(resumeLongSongsMinutes = 10, crossfadeDurationMs = 1_000) }.join()
             player.playTrack(mix.id, listOf(mix.id, short.id), 0).join()
             withTimeout(5_000) { player.state.first { it.playback.trackId == mix.id && it.playback.playing } }
@@ -185,7 +181,7 @@ class LongSongResumeTest {
         val player = MusicController(library, PlaybackQueue(store), CrossfadePlaybackEngine { MpvPlaybackEngine("null") },
             preferences = MusicPreferences(store))
         try {
-            withTimeout(5_000) { player.state.first { it.libraryReady } }
+            player.awaitStartup()
             player.updatePreferences { it.copy(resumeLongSongsMinutes = 10) }.join()
             player.playTrack(mix.id, listOf(mix.id), 0).join()
             val entryId = withTimeout(5_000) { player.state.first { it.playback.trackId == mix.id && it.playback.playing } }.playback.entryId!!
@@ -210,7 +206,7 @@ class LongSongResumeTest {
             library.songPosition(long.id)
         }
         try {
-            withTimeout(5_000) { player.state.first { it.libraryReady } }
+            player.awaitStartup()
             player.updatePreferences { it.copy(resumeLongSongsMinutes = 10) }.join()
             player.playTrack(long.id, listOf(long.id, short.id), 0).join()
             withTimeout(5_000) { player.state.first { it.playback.trackId == long.id && it.playback.playing } }

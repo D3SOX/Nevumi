@@ -1,10 +1,10 @@
 package me.d3sox.nevumi.app
 
+import me.d3sox.nevumi.testing.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.lyrics.LyricLine
@@ -15,17 +15,11 @@ import me.d3sox.nevumi.lyrics.LyricsSource
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.settings.MusicPreferences
-import me.d3sox.nevumi.storage.openMusicStore
-import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.test.*
 
 class LyricsControllerTest {
-    @Test fun followsThePlayingSongWithoutHoldingUpPlaybackAndPassesTheOnlineSetting() = runBlocking {
-        val directory = Files.createTempDirectory("lyrics-controller")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        val audio = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.flac").toString()
+    @Test fun followsThePlayingSongWithoutHoldingUpPlaybackAndPassesTheOnlineSetting() = withLibrary {
+        val audio = testAssets.resolve("fixture.flac").toString()
         val songs = (0..1).map { library.importTrack(TrackMetadata("Song $it"), TrackSource("local:$it", SourceKind.LOCAL, audio)) }
         val calls = java.util.Collections.synchronizedList(mutableListOf<Pair<String, Set<LyricsSource>>>())
         val queries = java.util.Collections.synchronizedList(mutableListOf<LyricsQuery?>())
@@ -43,7 +37,7 @@ class LyricsControllerTest {
         var watching = launch { player.lyricsController.lyrics.collect {} }
         suspend fun awaitCalls(count: Int) = withTimeout(3_000) { while (calls.size < count) delay(10) }
         try {
-            withTimeout(3_000) { player.state.first { it.libraryReady } }
+            player.awaitStartup()
             assertEquals(LyricsState.None, withTimeout(3_000) { player.lyricsController.lyrics.first { it == LyricsState.None } })
             player.playTrack(songs[0].id).join()
             withTimeout(3_000) { player.lyricsController.lyrics.first { it == LyricsState.Loading } }
@@ -101,7 +95,6 @@ class LyricsControllerTest {
             watching = launch { player.lyricsController.lyrics.collect {} }
             awaitCalls(searched + 4)
             assertEquals(songs[1].id to null, calls.last().first to queries.last())
-            Unit
-        } finally { watching.cancel(); player.closeAndJoin(); store.close(); directory.toFile().deleteRecursively() }
+        } finally { watching.cancel(); player.closeAndJoin() }
     }
 }

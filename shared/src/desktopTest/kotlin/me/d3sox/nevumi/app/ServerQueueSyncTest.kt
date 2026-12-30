@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.app
 
+import me.d3sox.nevumi.testing.*
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -33,7 +34,6 @@ import me.d3sox.nevumi.playback.PlaybackStatus
 import me.d3sox.nevumi.playback.RepeatMode
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.resources.*
-import me.d3sox.nevumi.security.SecretServiceVault
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.storage.MusicStore
 import me.d3sox.nevumi.storage.openMusicStore
@@ -151,7 +151,7 @@ class ServerQueueSyncTest {
     fun turningSyncOnReadsTheServerQueueAndOffersItEvenWhenTheOfferWaitsForTheWindow() = withQueueServer {
         preferences.update { it.copy(syncPlayQueue = false) }
         val player = start(SilentEngine())
-        withTimeout(5_000) { player.state.first { !it.loading } }
+        player.awaitStartup()
         delay(500)
         assertEquals(0, queueChecks.value)
         player.updatePreferences { it.copy(syncPlayQueue = true) }.join()
@@ -199,7 +199,7 @@ private fun withQueueServer(block: suspend QueueServer.() -> Unit) = runBlocking
         respond("""{"subsonic-response":{"status":"ok"${if (body.isEmpty()) "" else ",$body"}}}""",
             headers = headersOf(HttpHeaders.ContentType, "application/json"))
     })
-    val connection = NavidromeConnection(store, http, SecretServiceVault("music-player-test-${UUID.randomUUID()}"))
+    val connection = NavidromeConnection(store, http, MemoryVault())
     val serverId = ServerProfile("https://music.example", "test").serverId
     val library = MusicLibrary(store)
     val tracks = (1..3).map { library.importTrack(TrackMetadata("Song $it"), TrackSource("server:$serverId:s$it", SourceKind.SERVER, "s$it")) }

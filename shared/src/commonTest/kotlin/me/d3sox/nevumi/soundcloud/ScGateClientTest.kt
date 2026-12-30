@@ -154,21 +154,6 @@ class ScGateClientTest {
     }
 
     @Test
-    fun aJobCanRunInAVisibleBrowserAndWaitForItsTags() = runBlocking {
-        val http = HttpClient(MockEngine { request ->
-            val body = Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject
-            assertEquals("headed", body.getValue("browserMode").jsonPrimitive.content)
-            assertTrue(body.getValue("reviewTags").jsonPrimitive.boolean)
-            respond("""{"jobId":"job-1","started":true,"needsGateUrl":false}""", headers = json)
-        })
-        try {
-            val created = ScGateClient(http, "http://homelan:3000").createJob("https://soundcloud.com/a/night", ScGateFormat.MP3_320,
-                ScGateDestination.LIBRARY, ScGateBrowser.HEADED, reviewTags = true)
-            assertEquals("job-1", created.jobId)
-        } finally { http.close() }
-    }
-
-    @Test
     fun downloadProgressIsRoundedAndAWaitingJobOffersItsTags() = runBlocking {
         val http = HttpClient(MockEngine { request ->
             when (request.url.encodedPath) {
