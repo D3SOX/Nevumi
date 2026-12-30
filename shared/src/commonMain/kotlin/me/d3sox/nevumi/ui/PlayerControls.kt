@@ -154,12 +154,13 @@ internal fun PlayerControls(state: AppState, controller: MusicController, curren
             AppIconButton(AppIcon.NEXT, stringResource(Res.string.next_track), Modifier.size(48.dp).then(motion.anchor(PlayerPanel.PLAYING, PlayerElement.NEXT, visible))) { controller.skip(1) }
             PlayerRepeatControl(state.queue, controller, onRepeatCount, Modifier.size(48.dp))
         }
-        PlayerToolbar(state.playback.audioInfo?.takeIf { state.preferences.showAudioInfo }?.let { audioInfoLabel(it, state.playback) },
+        PlayerToolbar(if (state.preferences.showAudioInfo) state.playback.audioInfo?.let { audioInfoLabel(it, state.playback) }.orEmpty() else null,
             onOutput, onVisualizer, onAudioEffects, onPlaybackSettings, onQueue)
         AppVolume(controller)
     }
 }
 
+/** Hides the audio info when [audioInfo] is null. While it is still unknown, pass an empty text to keep its space, so the controls don't move. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PlayerToolbar(audioInfo: String?, onOutput: () -> Unit, onVisualizer: () -> Unit,
@@ -180,13 +181,13 @@ internal fun PlayerToolbar(audioInfo: String?, onOutput: () -> Unit, onVisualize
     val info: @Composable (Int, Modifier) -> Unit = { width, textModifier ->
         if (audioInfo != null) Text(measurer.wrapAudioInfo(audioInfo, style, width), style = style,
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = textModifier.testTag("playing-audio-info"))
+            minLines = if (measurer.lineWidth(LONG_AUDIO_INFO, style) <= width) 1 else 2, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = textModifier.testTag("playing-audio-info"))
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val groupWidth = 48.dp * 3
         val fullWidth = constraints.maxWidth
         val infoWidth = with(density) { fullWidth - groupWidth.roundToPx() * 2 - 8.dp.roundToPx() * 2 }
-        // The tempo and key can arrive while a song plays, so this reserves space for them. Rare codecs can still be longer.
+        // The tempo and key can arrive while a song plays, so this and the info's minLines reserve space for them. Rare codecs can still be longer.
         val inline = audioInfo != null && maxOf(measurer.lineWidth(LONG_AUDIO_INFO, style), measurer.lineWidth(audioInfo, style)) <= infoWidth
         val actionsPerRow = if (maxWidth < groupWidth * 2) 3 else 6
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

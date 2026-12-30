@@ -224,12 +224,16 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
             }
         }
         val format = this.player?.audioFormat
+        val previous = mutableStatus.value
         val info = if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) {
             (fileAudioInfo?.format ?: audioFormatName(format?.sampleMimeType, uri?.toString()))?.let { name ->
                 AudioInfo(name, fileAudioInfo?.bitrateBitsPerSecond ?: format?.averageBitrate?.toLong()?.takeIf { it > 0 },
                     format?.sampleRate?.takeIf { it > 0 } ?: fileAudioInfo?.sampleRateHz)
             }
-        } else null
+        } else previous.audioInfo.takeIf { // Seeking in a stream buffers again, but the audio stays the same.
+            player.playbackState == Player.STATE_BUFFERING && previous.entryId == item?.mediaId &&
+                previous.sourceId == item?.mediaMetadata?.extras?.getString("sourceId")
+        }
         mutableStatus.value = PlaybackStatus(trackId = item?.mediaMetadata?.extras?.getString("trackId"),
             playing = player.isPlaying, positionMs = player.currentPosition.coerceAtLeast(0),
             durationMs = player.duration.takeUnless { it == C.TIME_UNSET || item?.mediaMetadata?.extras?.getBoolean("live") == true } ?: 0,
