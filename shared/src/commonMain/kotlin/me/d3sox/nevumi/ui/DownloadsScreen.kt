@@ -68,7 +68,8 @@ internal fun DownloadsScreen(state: AppState, controller: MusicController, focus
     // The tags were written or the download was canceled elsewhere, so a later wait for tags does not open the editor by itself.
     if (tagging != null && editing == null) SideEffect { tagging = null }
     val paused = state.preferences.downloadsPaused
-    val playlists = state.playlistDownloads
+    // Playlists that still download come first, like unfinished songs.
+    val playlists = remember(state.playlistDownloads) { state.playlistDownloads.sortedBy { it.complete } }
     val batch = state.downloadBatch
     // Progress updates arrive several times a second, so avoid scanning the library for each song.
     val metadata = remember(state.tracks) { state.tracks.associate { it.id to it.metadata } }
