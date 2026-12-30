@@ -17,16 +17,7 @@ import me.d3sox.nevumi.settings.HomeSectionId
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import org.jetbrains.compose.resources.stringResource
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.customize_home
-import me.d3sox.nevumi.resources.settings_home_description
-import me.d3sox.nevumi.resources.settings_move_section_down
-import me.d3sox.nevumi.resources.settings_move_section_up
-import me.d3sox.nevumi.resources.settings_reorder_home_section
-import me.d3sox.nevumi.resources.settings_reset
-import me.d3sox.nevumi.resources.settings_save_order
-import me.d3sox.nevumi.resources.settings_show_home_section
+import me.d3sox.nevumi.resources.*
 
 @Composable
 internal fun HomeCustomization(initial: List<HomeSectionId>, controller: MusicController, dismiss: () -> Unit) {
@@ -53,7 +44,7 @@ internal fun HomeCustomization(initial: List<HomeSectionId>, controller: MusicCo
                 items(shown, key = { it.name }) { section ->
                     ReorderableItem(reorderable, section.name) { _ ->
                         val sectionLabel = stringResource(section.label)
-                        val showDescription = stringResource(Res.string.settings_show_home_section, sectionLabel)
+                        val showDescription = stringResource(Res.string.show_named, sectionLabel)
                         val reorderDescription = stringResource(Res.string.settings_reorder_home_section, sectionLabel)
                         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
                             Column {
@@ -83,7 +74,7 @@ internal fun HomeCustomization(initial: List<HomeSectionId>, controller: MusicCo
                 }
             }
         }
-    }, actions = { ActionButton(stringResource(Res.string.settings_reset), AppIcon.RESET, style = ActionStyle.OUTLINED) { sections = HomeSectionId.entries; disabled = emptySet() } },
+    }, actions = { ActionButton(stringResource(Res.string.reset), AppIcon.RESET, style = ActionStyle.OUTLINED) { sections = HomeSectionId.entries; disabled = emptySet() } },
         confirmButton = { PageAction(stringResource(Res.string.settings_save_order), onClick = {
             controller.updatePreferences { it.copy(homeSections = sections, disabledHomeSections = disabled) }; dismiss()
         }) },

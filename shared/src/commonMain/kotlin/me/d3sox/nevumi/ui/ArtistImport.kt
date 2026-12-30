@@ -27,33 +27,7 @@ import me.d3sox.nevumi.history.LastFmPeriod
 import me.d3sox.nevumi.history.ScrobblingService
 import me.d3sox.nevumi.releases.ArtistCollection
 import me.d3sox.nevumi.releases.ImportableArtist
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.artists
-import me.d3sox.nevumi.resources.back
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.releases_following
-import me.d3sox.nevumi.resources.releases_import
-import me.d3sox.nevumi.resources.releases_import_find
-import me.d3sox.nevumi.resources.releases_import_follow
-import me.d3sox.nevumi.resources.releases_import_lastfm
-import me.d3sox.nevumi.resources.releases_import_lastfm_description
-import me.d3sox.nevumi.resources.releases_import_lastfm_unavailable
-import me.d3sox.nevumi.resources.releases_import_loading
-import me.d3sox.nevumi.resources.releases_import_lookup
-import me.d3sox.nevumi.resources.releases_import_musicbrainz
-import me.d3sox.nevumi.resources.releases_import_musicbrainz_description
-import me.d3sox.nevumi.resources.releases_import_no_collections
-import me.d3sox.nevumi.resources.releases_import_none
-import me.d3sox.nevumi.resources.releases_import_period_half_year
-import me.d3sox.nevumi.resources.releases_import_period_month
-import me.d3sox.nevumi.resources.releases_import_period_overall
-import me.d3sox.nevumi.resources.releases_import_period_quarter
-import me.d3sox.nevumi.resources.releases_import_period_year
-import me.d3sox.nevumi.resources.releases_import_plays
-import me.d3sox.nevumi.resources.releases_import_select_all
-import me.d3sox.nevumi.resources.releases_import_too_large
-import me.d3sox.nevumi.resources.releases_import_username
-import me.d3sox.nevumi.resources.retry
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -199,7 +173,7 @@ private fun PeriodChips(period: LastFmPeriod, choose: (LastFmPeriod) -> Unit) {
                 LastFmPeriod.QUARTER -> Res.string.releases_import_period_quarter
                 LastFmPeriod.HALF_YEAR -> Res.string.releases_import_period_half_year
                 LastFmPeriod.YEAR -> Res.string.releases_import_period_year
-                LastFmPeriod.OVERALL -> Res.string.releases_import_period_overall
+                LastFmPeriod.OVERALL -> Res.string.all_time
             })) })
         }
     }
@@ -235,7 +209,7 @@ private fun ArtistChecklist(artists: List<ImportableArtist>, selected: Set<Impor
             select(if (all == ToggleableState.On) emptySet() else available.toSet())
         }.padding(start = 16.dp).testTag("import-select-all"), verticalAlignment = Alignment.CenterVertically) {
             TriStateCheckbox(all, null)
-            Text(stringResource(Res.string.releases_import_select_all), Modifier.padding(start = 16.dp))
+            Text(stringResource(Res.string.select_all), Modifier.padding(start = 16.dp))
         }
         HorizontalDivider()
         LazyColumn(Modifier.heightIn(max = 320.dp)) {
@@ -243,7 +217,7 @@ private fun ArtistChecklist(artists: List<ImportableArtist>, selected: Set<Impor
                 val isFollowed = followed(artist)
                 val details = listOfNotNull(
                     if (isFollowed) stringResource(Res.string.releases_following) else null,
-                    artist.plays?.let { pluralStringResource(Res.plurals.releases_import_plays, it, it) },
+                    artist.plays?.let { pluralStringResource(Res.plurals.plays, it, it) },
                     artist.disambiguation.ifBlank { null })
                 ListItem(modifier = Modifier.toggleable(isFollowed || artist in selected, enabled = !isFollowed, role = Role.Checkbox) { checked ->
                     select(if (checked) selected + artist else selected - artist)

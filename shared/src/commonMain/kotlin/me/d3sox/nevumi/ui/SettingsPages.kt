@@ -129,7 +129,7 @@ internal fun LocalMusicSettings(state: AppState, controller: MusicController, on
 internal fun LibrarySettings(settings: MusicSettings, controller: MusicController, open: (SettingsPage) -> Unit, back: () -> Unit) {
     val trackActions = TrackAction.entries.filter { it != TrackAction.PLAY }.map { it to it.displayLabel() }
     SettingsCategory(SettingsPage.LIBRARY, back) {
-        SettingsSection(stringResource(Res.string.settings_section_library)) {
+        SettingsSection(stringResource(Res.string.library)) {
             SettingChoice(SettingDefs.onLaunch, settings.startupTab,
                 listOf(null to stringResource(Res.string.settings_last_opened_page)) + settings.libraryTabs.map { it to stringResource(it.label) },
                 choiceIcon = { it?.icon() ?: AppIcon.HISTORY }) { tab -> controller.updatePreferences { it.copy(startupTab = tab) } }
@@ -157,7 +157,7 @@ internal fun PlaybackSettings(settings: MusicSettings, controller: MusicControll
     val bitPerfect = settings.bitPerfect(controller.engine.supportsBitPerfectOutput)
     PlaybackSoundSection(settings, controller, sound = !bitPerfect, open)
     if (bitPerfect) SettingsNote(stringResource(Res.string.settings_bit_perfect_on_note))
-    SettingsSection(stringResource(Res.string.settings_section_now_playing)) {
+    SettingsSection(stringResource(Res.string.now_playing)) {
         SettingsToggle(SettingDefs.showAudioInfo, stringResource(Res.string.settings_show_audio_info_description), settings.showAudioInfo) {
             enabled -> controller.updatePreferences { it.copy(showAudioInfo = enabled) }
         }
@@ -165,21 +165,20 @@ internal fun PlaybackSettings(settings: MusicSettings, controller: MusicControll
         LyricsSettings(settings, controller)
     }
     PlaybackQueueSection(settings, controller)
-    if (deviceAudioSettings || desktopWindowSettings) SettingsSection(stringResource(Res.string.settings_section_devices)) {
-        if (deviceAudioSettings) {
-            SettingsToggle(SettingDefs.resumeOnHeadphones, stringResource(Res.string.settings_resume_on_headphones_description), settings.resumeOnHeadphones) { enabled ->
-                controller.updatePreferences { it.copy(resumeOnHeadphones = enabled) }
-            }
-            SettingsToggle(SettingDefs.pauseAtZeroVolume, stringResource(Res.string.settings_pause_at_zero_volume_description), settings.pauseAtZeroVolume) { enabled ->
-                controller.updatePreferences { it.copy(pauseAtZeroVolume = enabled) }
-            }
-        }
+    SettingsSection(stringResource(Res.string.settings_section_devices)) {
         if (desktopWindowSettings) {
             SettingsToggle(SettingDefs.keepPlaying, stringResource(Res.string.settings_keep_playing_description), settings.keepPlayingInBackground) { enabled ->
                 controller.updatePreferences { it.copy(keepPlayingInBackground = enabled) }
             }
             SettingsToggle(SettingDefs.trayIcon, stringResource(Res.string.settings_tray_icon_description), settings.trayIcon) { enabled ->
                 controller.updatePreferences { it.copy(trayIcon = enabled) }
+            }
+        } else {
+            SettingsToggle(SettingDefs.resumeOnHeadphones, stringResource(Res.string.settings_resume_on_headphones_description), settings.resumeOnHeadphones) { enabled ->
+                controller.updatePreferences { it.copy(resumeOnHeadphones = enabled) }
+            }
+            SettingsToggle(SettingDefs.pauseAtZeroVolume, stringResource(Res.string.settings_pause_at_zero_volume_description), settings.pauseAtZeroVolume) { enabled ->
+                controller.updatePreferences { it.copy(pauseAtZeroVolume = enabled) }
             }
         }
     }
@@ -303,7 +302,7 @@ private fun SourcePriority(order: List<SourceKind>, change: (List<SourceKind>) -
 @Composable
 internal fun ListeningSettings(state: AppState, controller: MusicController, open: (SettingsPage) -> Unit, back: () -> Unit) =
     SettingsCategory(SettingsPage.LISTENING, back) {
-    SettingsSection(stringResource(Res.string.settings_section_history)) {
+    SettingsSection(stringResource(Res.string.history)) {
         SettingsToggle(SettingDefs.recordListeningHistory, stringResource(Res.string.settings_record_listening_history_description),
             state.preferences.recordListeningHistory) { enabled -> controller.updatePreferences { it.copy(recordListeningHistory = enabled) } }
         SpotifyHistorySetting(state, controller)

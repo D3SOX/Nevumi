@@ -75,7 +75,7 @@ internal fun releaseAlbums(releases: List<ArtistRelease>, followed: List<Followe
 
 @Composable
 private fun ReleaseType.label(): String = stringResource(when (this) {
-    ReleaseType.ALBUM -> Res.string.releases_type_album
+    ReleaseType.ALBUM -> Res.string.album
     ReleaseType.SINGLE -> Res.string.releases_type_single
     ReleaseType.EP -> Res.string.releases_type_ep
     ReleaseType.OTHER -> Res.string.releases_type_other
@@ -191,7 +191,7 @@ internal fun HomeReleases(title: String, state: AppState, feed: ReleaseFeed, alb
             feed.all.isEmpty() -> FollowHint(stringResource(Res.string.releases_none))
             else -> LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(feed.all.take(20), key = { it.id }) { release ->
-                    val description = stringResource(Res.string.releases_release_options, release.title)
+                    val description = stringResource(Res.string.options_for, release.title)
                     Card(Modifier.width(152.dp).clip(RoundedCornerShape(16.dp)).clickable { open(release) }
                         .semantics { contentDescription = description }.testTag("home-release:${release.id}")) {
                         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -199,7 +199,7 @@ internal fun HomeReleases(title: String, state: AppState, feed: ReleaseFeed, alb
                             Text(release.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(release.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (release.id in albums) "${release.details()} · ${stringResource(Res.string.releases_in_library)}" else release.details(),
+                            Text(if (release.id in albums) "${release.details()} · ${stringResource(Res.string.in_library)}" else release.details(),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -252,13 +252,13 @@ internal fun ReleaseFeedPage(state: AppState, feed: ReleaseFeed, albums: Map<Str
                 .forEach { (part, heading, releases) ->
                 if (releases.isNotEmpty()) item(key = "heading:$part") { FeedHeading(stringResource(heading)) }
                 items(releases, key = { it.id }) { release ->
-                    val description = stringResource(Res.string.releases_release_options, release.title)
+                    val description = stringResource(Res.string.options_for, release.title)
                     ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { open(release) }
                         .semantics { contentDescription = description }.testTag("release:${release.id}"),
                         headlineContent = { Text(release.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text("${release.artist}\n${release.details()}", maxLines = 3, overflow = TextOverflow.Ellipsis) },
                         leadingContent = { ReleaseCover(release, controller, Modifier.size(56.dp)) },
-                        trailingContent = if (release.id in albums) { { Text(stringResource(Res.string.releases_in_library),
+                        trailingContent = if (release.id in albums) { { Text(stringResource(Res.string.in_library),
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } } else null)
                 }
             }

@@ -24,10 +24,7 @@ import me.d3sox.nevumi.history.monthStarts
 import me.d3sox.nevumi.history.recapEvents
 import me.d3sox.nevumi.history.recapYears
 import me.d3sox.nevumi.history.suggestedRecapYear
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.recap_hide
-import me.d3sox.nevumi.resources.recap_open
-import me.d3sox.nevumi.resources.recap_open_description
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** The year to offer with the record its card shows, and whether it holds enough to be offered on Home. */

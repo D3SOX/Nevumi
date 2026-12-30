@@ -41,22 +41,7 @@ import me.d3sox.nevumi.history.playlistTrackIds
 import me.d3sox.nevumi.history.recapYears
 import me.d3sox.nevumi.library.LibraryTab
 import me.d3sox.nevumi.playlists.recapOf
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.recap_choose_year
-import me.d3sox.nevumi.resources.recap_close
-import me.d3sox.nevumi.resources.recap_empty
-import me.d3sox.nevumi.resources.recap_empty_hint
-import me.d3sox.nevumi.resources.recap_pause
-import me.d3sox.nevumi.resources.recap_pause_songs
-import me.d3sox.nevumi.resources.recap_play_songs
-import me.d3sox.nevumi.resources.recap_playlist_description
-import me.d3sox.nevumi.resources.recap_playlist_name
-import me.d3sox.nevumi.resources.recap_playlist_open
-import me.d3sox.nevumi.resources.recap_playlist_save
-import me.d3sox.nevumi.resources.recap_playlist_update
-import me.d3sox.nevumi.resources.recap_replay
-import me.d3sox.nevumi.resources.recap_resume
-import me.d3sox.nevumi.resources.recap_share
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 
@@ -139,7 +124,7 @@ private fun PlayingRecap(content: RecapContent, loaded: LoadedRecap, state: AppS
                     RecapProgress(playback, pages, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).height(3.dp))
                     RecapControls(content.recap.year, loaded.years, front, choose, close) {
                         RecapMusic(content, loaded.playable, state, controller, front)
-                        RecapButton(AppIcon.SHARE, stringResource(Res.string.recap_share), front) { sharing = page.id }
+                        RecapButton(AppIcon.SHARE, stringResource(Res.string.share), front) { sharing = page.id }
                         RecapButton(if (playback.paused) AppIcon.PLAY else AppIcon.PAUSE,
                             stringResource(if (playback.paused) Res.string.recap_resume else Res.string.recap_pause), front) { playback.paused = !playback.paused }
                     }
@@ -177,8 +162,7 @@ private fun RecapControls(year: Int, years: List<Int>, page: RecapPage?, choose:
                 if (years.size > 1) Icon(AppIcon.DOWN.vector, stringResource(Res.string.recap_choose_year), Modifier.size(20.dp))
             }
             DropdownMenu(menu, { menu = false }) {
-                years.forEach { option -> AppMenuItem({ Text(option.toString()) }, { menu = false; choose(option) },
-                    trailingIcon = if (option == year) ({ Icon(AppIcon.CHECK.vector, null) }) else null) }
+                years.forEach { option -> ChoiceMenuItem(option.toString(), option == year) { menu = false; choose(option) } }
             }
         }
         Spacer(Modifier.weight(1f))
@@ -222,7 +206,7 @@ private fun RecapActions(content: RecapContent, painter: RecapPainter, state: Ap
         .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         val padding = PaddingValues(horizontal = 12.dp)
         Button(share, Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = padding,
-            colors = ButtonDefaults.buttonColors(RecapColors.mint, RecapColors.ink)) { Text(stringResource(Res.string.recap_share), maxLines = 1) }
+            colors = ButtonDefaults.buttonColors(RecapColors.mint, RecapColors.ink)) { Text(stringResource(Res.string.share), maxLines = 1) }
         if (current || songs.isNotEmpty()) Button({
             if (current) { close(); navigate(LibraryTab.PLAYLISTS, saved.id) }
             else scope.launch {

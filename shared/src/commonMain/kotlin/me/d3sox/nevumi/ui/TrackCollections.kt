@@ -13,9 +13,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.LibraryTab
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.recentAt
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.library_disc_track
-import me.d3sox.nevumi.resources.songs
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 internal data class TrackCollection(val id: String, val title: String, val tracks: List<Track>, val subtitle: String = "")
@@ -66,15 +64,15 @@ internal fun TrackCollections(collections: List<TrackCollection>, tab: LibraryTa
 }
 
 @Composable
-internal fun CollectionArtwork(path: String?, title: String, icon: AppIcon, modifier: Modifier, covers: List<String?> = emptyList(), badge: AppIcon? = null) {
+internal fun CollectionArtwork(path: String?, icon: AppIcon, modifier: Modifier, covers: List<String?> = emptyList(), badge: AppIcon? = null) {
     Surface(modifier, color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
         // Four covers make a 2×2 mosaic; a cell without artwork shows the music placeholder.
         if (covers.size >= 4) Column {
             covers.take(4).chunked(2).forEach { row ->
-                Row(Modifier.weight(1f)) { row.forEach { cover -> Box(Modifier.weight(1f).fillMaxHeight()) { MusicArtwork(cover, title) } } }
+                Row(Modifier.weight(1f)) { row.forEach { cover -> Box(Modifier.weight(1f).fillMaxHeight()) { MusicArtwork(cover) } } }
             }
         }
-        else if (path != null) MusicArtwork(path, title)
+        else if (path != null) MusicArtwork(path)
         else ArtworkPlaceholder(LocalArtworkPending.current, icon, null, Modifier.size(28.dp))
         // Artwork hides the collection's own icon, so a corner badge keeps it recognizable, such as a folder among playlists.
         // The top start cell always has a cover because covers come first, so the badge never hides a placeholder.

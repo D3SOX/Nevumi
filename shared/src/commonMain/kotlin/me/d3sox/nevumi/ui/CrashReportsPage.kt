@@ -16,17 +16,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.diagnostics.CrashReport
 import me.d3sox.nevumi.diagnostics.CrashReports
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.crash_prompt_dismiss
-import me.d3sox.nevumi.resources.crash_prompt_message
-import me.d3sox.nevumi.resources.crash_prompt_title
-import me.d3sox.nevumi.resources.crash_report_copied
-import me.d3sox.nevumi.resources.crash_report_copy
-import me.d3sox.nevumi.resources.crash_report_delete
-import me.d3sox.nevumi.resources.crash_reports
-import me.d3sox.nevumi.resources.crash_reports_delete_all
-import me.d3sox.nevumi.resources.crash_reports_description
-import me.d3sox.nevumi.resources.crash_reports_empty
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -50,7 +40,7 @@ internal fun CrashReportPrompt() {
             scope.launch { clipboard.setClipEntry(plainTextClip(report.text)) }
             reports.markSeen()
         }) { Text(stringResource(Res.string.crash_report_copy)) } },
-        dismissButton = { TextButton(onClick = reports::markSeen) { Text(stringResource(Res.string.crash_prompt_dismiss)) } })
+        dismissButton = { TextButton(onClick = reports::markSeen) { Text(stringResource(Res.string.not_now)) } })
 }
 
 @Composable

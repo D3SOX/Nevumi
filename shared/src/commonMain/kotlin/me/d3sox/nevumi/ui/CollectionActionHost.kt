@@ -38,7 +38,7 @@ internal fun CollectionActionHost(entry: CollectionItem, tab: LibraryTab, state:
         content(openMenu)
         DropdownMenu(menu, { menu = false }) {
             val (trackIds, tracks) = rememberTracks()
-            AppMenuItem(stringResource(if (saved != null) Res.string.library_select_queue else Res.string.play), AppIcon.PLAY,
+            AppMenuItem(stringResource(if (saved != null) Res.string.select_queue else Res.string.play), AppIcon.PLAY,
                 enabled = if (saved != null) trackIds.isNotEmpty() else tracks.isNotEmpty()) { close {
                     if (saved != null) controller.loadSavedQueue(saved.id)
                     else {
@@ -53,7 +53,7 @@ internal fun CollectionActionHost(entry: CollectionItem, tab: LibraryTab, state:
             AppMenuItem(stringResource(Res.string.manage_playlists), AppIcon.PLAYLIST_PLUS, enabled = trackIds.isNotEmpty()) { close { picker = true } }
             if (tracks.isNotEmpty()) {
                 val favorite = tracks.all { it.favorite }
-                AppMenuItem(stringResource(if (favorite) Res.string.library_remove_favorites else Res.string.library_add_to_favorites),
+                AppMenuItem(stringResource(if (favorite) Res.string.library_remove_favorites else Res.string.add_to_favorites),
                     if (favorite) AppIcon.FAVORITE_FILLED else AppIcon.FAVORITE) { close { controller.setFavorite(trackIds, !favorite) } }
             }
             // Albums and playlists share as links; artists, genres and folders are no single item to share.

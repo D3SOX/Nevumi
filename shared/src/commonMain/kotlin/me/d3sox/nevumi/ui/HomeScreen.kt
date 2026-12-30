@@ -40,7 +40,7 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
     destination: LibraryDestination?, backEnabled: Boolean, settings: () -> Unit) {
     val now = rememberLibraryTime()
     var seed by rememberSaveable { mutableIntStateOf(Random.nextInt()) }
-    val unknownAlbum = stringResource(Res.string.library_unknown_album)
+    val unknownAlbum = stringResource(Res.string.unknown_album)
     val unknownArtist = stringResource(Res.string.unknown_artist)
     val splitting = rememberArtistSplitting(state.preferences)
     val loadedFeed = rememberDerived<HomeFeed?>("home-feed", listOf(seed, unknownAlbum, unknownArtist, splitting), listOf(tracks, state.listens, now), initial = { null }) {
@@ -97,7 +97,7 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
         val channel = mixId?.takeIf { it.startsWith(PODCAST_ORIGIN) }?.removePrefix(PODCAST_ORIGIN)
             ?.let { id -> media.podcasts?.firstOrNull { it.id == id } }
         if (mixId == "customize-home") HomeCustomization(state.preferences.homeSections, controller) { selected = null }
-        else if (mixId == RADIO_ORIGIN) RadioPage(state, media, controller) { selected = null }
+        else if (mixId == RADIO_ORIGIN) RadioPage(media, controller) { selected = null }
         else if (mixId?.startsWith(SONG_RADIO_ORIGIN) == true)
             SongRadioPage(mixId.removePrefix(SONG_RADIO_ORIGIN), state, controller) { selected = null }
         else if (channel != null) PodcastChannelPage(state, media, channel, controller) { selected = mediaParent }
@@ -224,7 +224,7 @@ internal fun HomeScreen(state: AppState, controller: MusicController, tracks: Li
                 HomeReleases(stringResource(section.label), state, releases, releaseAlbums, controller, { selected = RELEASES }) { releaseOptions = it }
             }
                     HomeSectionId.RADIO -> if (section.offered(media, state.soundCloud)) item(key = "radio") {
-                HomeRadio(stringResource(section.label), state, media, controller) { selected = RADIO_ORIGIN }
+                HomeRadio(stringResource(section.label), media, controller) { selected = RADIO_ORIGIN }
             }
                     HomeSectionId.PODCASTS -> if (section.offered(media, state.soundCloud)) item(key = "podcasts") {
                 HomePodcasts(stringResource(section.label), state, media, { selected = PODCASTS }) { mediaParent = null; selected = PODCAST_ORIGIN + it }
@@ -256,8 +256,8 @@ internal fun HomeSection(title: String, all: (() -> Unit)? = null, content: @Com
     Column(Modifier.testTag("home-section:$title"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            val seeAllDescription = stringResource(Res.string.library_see_all_section, title)
-            if (all != null) TextButton(all, Modifier.semantics { contentDescription = seeAllDescription }) { Text(stringResource(Res.string.library_see_all)) }
+            val seeAllDescription = stringResource(Res.string.see_all_named, title)
+            if (all != null) TextButton(all, Modifier.semantics { contentDescription = seeAllDescription }) { Text(stringResource(Res.string.see_all)) }
         }
         content()
     }
@@ -274,7 +274,7 @@ private fun HomeSongs(title: String, songs: List<Track>, state: AppState, contro
                     Card(Modifier.width(152.dp).testTag("home-song:$title:${track.id}").clip(RoundedCornerShape(16.dp))
                         .combinedClickable(onClick = { controller.playTrack(track.id, ids, index, title, origin = QueueOrigin(LibraryTab.HOME), preserveManualQueue = true) }, onLongClick = menu)) {
                         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CollectionArtwork(state.artwork[track.id], track.metadata.title, AppIcon.MUSIC,
+                            CollectionArtwork(state.artwork[track.id], AppIcon.MUSIC,
                                 Modifier.fillMaxWidth().aspectRatio(1f).onGloballyPositioned { bounds = Rect(it.positionOnScreen(), it.size.toSize()) }
                                     .graphicsLayer { alpha = if (menuOpen) 0f else 1f })
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -284,7 +284,7 @@ private fun HomeSongs(title: String, songs: List<Track>, state: AppState, contro
                                     Text(track.metadata.artist.ifBlank { stringResource(Res.string.unknown_artist) }, style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                if (state.preferences.showMoreButtons) AppIconButton(AppIcon.MORE, stringResource(Res.string.library_track_options, track.metadata.title), onClick = menu)
+                                if (state.preferences.showMoreButtons) AppIconButton(AppIcon.MORE, stringResource(Res.string.track_options, track.metadata.title), onClick = menu)
                             }
                         }
                     }
@@ -301,7 +301,7 @@ private fun HomeCollections(title: String, collections: List<TrackCollection>, t
             items(collections, key = { it.id }) { collection ->
                 HomeCollectionCard(collection.title, if (tab == LibraryTab.ALBUMS) collection.subtitle else countLabel(collection.tracks.size, Res.plurals.songs),
                     collection.tracks, state, controller, tab, collection.id, tab.icon(),
-                    stringResource(if (tab == LibraryTab.ALBUMS) Res.string.library_open_album else Res.string.library_open_artist, collection.title)) {
+                    stringResource(tab.collectionNouns().open, collection.title)) {
                     navigate(tab, collection.id)
                 }
             }
@@ -318,12 +318,11 @@ private fun HomeCollectionCard(title: String, subtitle: String, tracks: List<Tra
         .combinedClickable(onClick = open, onLongClick = menu, onClickLabel = label)) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val covers = tracks.distinctBy { albumCollectionId(it.metadata) }.take(4)
-            if (artwork != null || covers.size < 4) CollectionArtwork(artwork ?: tracks.firstNotNullOfOrNull { state.artwork[it.id] },
-                title, icon, Modifier.fillMaxWidth().aspectRatio(1f))
+            if (artwork != null || covers.size < 4) CollectionArtwork(artwork ?: tracks.firstNotNullOfOrNull { state.artwork[it.id] }, icon, Modifier.fillMaxWidth().aspectRatio(1f))
             else Column(Modifier.fillMaxWidth().aspectRatio(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 covers.chunked(2).forEach { row ->
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        row.forEach { track -> CollectionArtwork(state.artwork[track.id], title, icon, Modifier.weight(1f).fillMaxHeight()) }
+                        row.forEach { track -> CollectionArtwork(state.artwork[track.id], icon, Modifier.weight(1f).fillMaxHeight()) }
                     }
                 }
             }

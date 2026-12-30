@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,45 +33,7 @@ import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import org.jetbrains.compose.resources.stringResource
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.album
-import me.d3sox.nevumi.resources.album_artist
-import me.d3sox.nevumi.resources.album_artists
-import me.d3sox.nevumi.resources.albums
-import me.d3sox.nevumi.resources.artist
-import me.d3sox.nevumi.resources.artists
-import me.d3sox.nevumi.resources.folders
-import me.d3sox.nevumi.resources.genres
-import me.d3sox.nevumi.resources.library_album_artist_options
-import me.d3sox.nevumi.resources.library_album_options
-import me.d3sox.nevumi.resources.library_artist_options
-import me.d3sox.nevumi.resources.library_automatic
-import me.d3sox.nevumi.resources.library_automatic_downloads
-import me.d3sox.nevumi.resources.library_collection_view
-import me.d3sox.nevumi.resources.library_column_count
-import me.d3sox.nevumi.resources.library_columns
-import me.d3sox.nevumi.resources.library_finish_rearranging
-import me.d3sox.nevumi.resources.library_folder
-import me.d3sox.nevumi.resources.library_folder_options
-import me.d3sox.nevumi.resources.library_genre
-import me.d3sox.nevumi.resources.library_genre_options
-import me.d3sox.nevumi.resources.library_grid
-import me.d3sox.nevumi.resources.library_list
-import me.d3sox.nevumi.resources.library_no_songs
-import me.d3sox.nevumi.resources.library_playlist
-import me.d3sox.nevumi.resources.library_playlist_options_for
-import me.d3sox.nevumi.resources.library_reorder
-import me.d3sox.nevumi.resources.library_scroll_album_artists
-import me.d3sox.nevumi.resources.library_scroll_albums
-import me.d3sox.nevumi.resources.library_scroll_artists
-import me.d3sox.nevumi.resources.library_scroll_folders
-import me.d3sox.nevumi.resources.library_scroll_genres
-import me.d3sox.nevumi.resources.library_scroll_playlists
-import me.d3sox.nevumi.resources.library_unknown_year
-import me.d3sox.nevumi.resources.move_down
-import me.d3sox.nevumi.resources.move_up
-import me.d3sox.nevumi.resources.playlists
-import me.d3sox.nevumi.resources.songs
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.PluralStringResource
@@ -87,17 +48,17 @@ internal data class CollectionItem(val id: String, val title: String, val subtit
     val downloaded: Boolean = false)
 
 /** How a collection tab names one of its collections and counts them, without deriving singulars from the tab label. */
-internal class CollectionNouns(val kind: StringResource, val count: PluralStringResource, val options: StringResource, val scroll: StringResource)
+internal class CollectionNouns(val kind: StringResource, val count: PluralStringResource, val open: StringResource, val options: StringResource, val scroll: StringResource)
 
 /** Only collection tabs reach the collection browser and hero; the playlists wording covers any other tab. */
 internal fun LibraryTab.collectionNouns() = when (this) {
-    LibraryTab.ALBUMS -> CollectionNouns(Res.string.album, Res.plurals.albums, Res.string.library_album_options, Res.string.library_scroll_albums)
-    LibraryTab.ARTISTS -> CollectionNouns(Res.string.artist, Res.plurals.artists, Res.string.library_artist_options, Res.string.library_scroll_artists)
-    LibraryTab.ALBUM_ARTISTS -> CollectionNouns(Res.string.album_artist, Res.plurals.album_artists,
+    LibraryTab.ALBUMS -> CollectionNouns(Res.string.album, Res.plurals.albums, Res.string.library_open_album, Res.string.library_album_options, Res.string.library_scroll_albums)
+    LibraryTab.ARTISTS -> CollectionNouns(Res.string.artist, Res.plurals.artists, Res.string.library_open_artist, Res.string.library_artist_options, Res.string.library_scroll_artists)
+    LibraryTab.ALBUM_ARTISTS -> CollectionNouns(Res.string.album_artist, Res.plurals.album_artists, Res.string.library_open_album_artist,
         Res.string.library_album_artist_options, Res.string.library_scroll_album_artists)
-    LibraryTab.GENRES -> CollectionNouns(Res.string.library_genre, Res.plurals.genres, Res.string.library_genre_options, Res.string.library_scroll_genres)
-    LibraryTab.FOLDERS -> CollectionNouns(Res.string.library_folder, Res.plurals.folders, Res.string.library_folder_options, Res.string.library_scroll_folders)
-    else -> CollectionNouns(Res.string.library_playlist, Res.plurals.playlists, Res.string.library_playlist_options_for, Res.string.library_scroll_playlists)
+    LibraryTab.GENRES -> CollectionNouns(Res.string.genre, Res.plurals.genres, Res.string.library_open_genre, Res.string.library_genre_options, Res.string.library_scroll_genres)
+    LibraryTab.FOLDERS -> CollectionNouns(Res.string.folder, Res.plurals.folders, Res.string.library_open_folder, Res.string.library_folder_options, Res.string.library_scroll_folders)
+    else -> CollectionNouns(Res.string.library_playlist, Res.plurals.playlists, Res.string.library_open_playlist, Res.string.library_playlist_options_for, Res.string.library_scroll_playlists)
 }
 
 internal fun CollectionLayout.comparator(): Comparator<CollectionItem> {
@@ -115,7 +76,7 @@ internal fun CollectionLayout.comparator(): Comparator<CollectionItem> {
 
 /** Playlist folders sit among playlists, so their artwork keeps a folder badge. */
 @Composable
-private fun CollectionArtwork(entry: CollectionItem, modifier: Modifier) = CollectionArtwork(entry.artwork, entry.title, entry.icon, modifier,
+private fun CollectionArtwork(entry: CollectionItem, modifier: Modifier) = CollectionArtwork(entry.artwork, entry.icon, modifier,
     entry.covers, AppIcon.FOLDER.takeIf { entry.id.startsWith(PLAYLIST_FOLDER_PREFIX) })
 
 /** The collection's description, led by a download badge when it downloads automatically, like a downloaded song's. */
@@ -196,24 +157,15 @@ internal fun CollectionBrowser(entries: List<CollectionItem>, tab: LibraryTab, s
                 AppIconButton(if (layout.view == CollectionView.GRID) AppIcon.GRID else AppIcon.LIST, stringResource(Res.string.library_collection_view)) { menu = true }
                 DropdownMenu(menu, { menu = false }) {
                     CollectionView.entries.forEach { view ->
-                        AppMenuItem(text = { Text(stringResource(if (view == CollectionView.LIST) Res.string.library_list else Res.string.library_grid)) },
-                            leadingIcon = { Icon((if (view == CollectionView.LIST) AppIcon.LIST else AppIcon.GRID).vector, null) },
-                            trailingIcon = { if (layout.view == view) Icon(AppIcon.CHECK.vector, null) },
-                            modifier = Modifier.semantics { selected = layout.view == view },
-                            onClick = { update { it.copy(view = view) }; menu = false })
+                        ChoiceMenuItem(stringResource(if (view == CollectionView.LIST) Res.string.library_list else Res.string.library_grid), layout.view == view,
+                            if (view == CollectionView.LIST) AppIcon.LIST else AppIcon.GRID) { update { it.copy(view = view) }; menu = false }
                     }
                     if (layout.view == CollectionView.GRID) {
                         HorizontalDivider()
                         Text(stringResource(Res.string.library_columns), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium)
-                        AppMenuItem(text = { Text(stringResource(Res.string.library_automatic)) },
-                            trailingIcon = { if (layout.columns == null) Icon(AppIcon.CHECK.vector, null) },
-                            modifier = Modifier.semantics { selected = layout.columns == null },
-                            onClick = { update { it.copy(columns = null) }; menu = false })
-                        (2..6).forEach { columns ->
-                            AppMenuItem(text = { Text(pluralStringResource(Res.plurals.library_column_count, columns, columns)) },
-                                trailingIcon = { if (layout.columns == columns) Icon(AppIcon.CHECK.vector, null) },
-                                modifier = Modifier.semantics { selected = layout.columns == columns },
-                                onClick = { update { it.copy(columns = columns) }; menu = false })
+                        (listOf(null) + (2..6)).forEach { columns ->
+                            ChoiceMenuItem(if (columns == null) stringResource(Res.string.library_automatic) else pluralStringResource(Res.plurals.library_column_count, columns, columns),
+                                layout.columns == columns) { update { it.copy(columns = columns) }; menu = false }
                         }
                     }
                 }

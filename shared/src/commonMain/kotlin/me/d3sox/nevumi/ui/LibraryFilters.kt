@@ -121,7 +121,7 @@ internal fun SourceKind?.sourceName(): StringResource = when (this) {
     SourceKind.SERVER -> Res.string.server
     SourceKind.DOWNLOAD -> Res.string.downloads
     SourceKind.YOUTUBE -> Res.string.youtube
-    SourceKind.SOUNDCLOUD -> Res.string.settings_soundcloud
+    SourceKind.SOUNDCLOUD -> Res.string.soundcloud
     SourceKind.RADIO -> Res.string.radio_title
     SourceKind.PODCAST -> Res.string.podcasts_title
     null -> Res.string.library_all_sources
@@ -150,12 +150,12 @@ private fun activeFilters(filter: LibraryQuery): List<ActiveFilter> = buildList 
         if (from.second != null && to.second != null) add(ActiveFilter(label, from.second.toString(), { clearTo(clearFrom(it)) }, to.second.toString()))
         else { value(from.first, from.second, clearFrom); value(to.first, to.second, clearTo) }
     }
-    value(Res.string.sources_genre, filter.genre) { it.copy(genre = null) }
+    value(Res.string.genre, filter.genre) { it.copy(genre = null) }
     value(Res.string.artist, filter.artist) { it.copy(artist = null) }
     value(Res.string.album, filter.album) { it.copy(album = null) }
     value(Res.string.album_artist, filter.albumArtist) { it.copy(albumArtist = null) }
-    value(Res.string.sources_folder, filter.folder) { it.copy(folder = null) }
-    range(Res.string.library_filter_year, Res.string.sources_year_from to filter.yearFrom, Res.string.sources_year_to to filter.yearTo,
+    value(Res.string.folder, filter.folder) { it.copy(folder = null) }
+    range(Res.string.year, Res.string.sources_year_from to filter.yearFrom, Res.string.sources_year_to to filter.yearTo,
         { it.copy(yearFrom = null) }) { it.copy(yearTo = null) }
     range(Res.string.library_filter_seconds, Res.string.sources_minimum_seconds to filter.durationFromMs?.div(1000),
         Res.string.sources_maximum_seconds to filter.durationToMs?.div(1000), { it.copy(durationFromMs = null) }) { it.copy(durationToMs = null) }
@@ -206,7 +206,7 @@ internal fun LibraryQueryFields(initial: LibraryQuery, includeSearchAndOrder: Bo
         val (text, changeText) = rememberJoinedLines(base.text) { base = base.copy(text = it) }
         OutlinedTextField(text, changeText, label = { Text(stringResource(Res.string.sources_search_text)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     }
-    OutlinedTextField(base.genre.orEmpty(), { base = base.copy(genre = it.takeIf(String::isNotBlank)) }, label = { Text(stringResource(Res.string.sources_genre)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(base.genre.orEmpty(), { base = base.copy(genre = it.takeIf(String::isNotBlank)) }, label = { Text(stringResource(Res.string.genre)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     if (includeSearchAndOrder) {
         QueryToggle(stringResource(Res.string.sources_favorites_only), base.favoritesOnly) { base = base.copy(favoritesOnly = it) }
         Box {
@@ -224,7 +224,7 @@ internal fun LibraryQueryFields(initial: LibraryQuery, includeSearchAndOrder: Bo
     OutlinedTextField(base.artist.orEmpty(), { base = base.copy(artist = it.takeIf(String::isNotBlank)) }, label = { Text(stringResource(Res.string.artist)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(base.album.orEmpty(), { base = base.copy(album = it.takeIf(String::isNotBlank)) }, label = { Text(stringResource(Res.string.album)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(base.albumArtist.orEmpty(), { base = base.copy(albumArtist = it.takeIf(String::isNotBlank)) }, label = { Text(stringResource(Res.string.album_artist)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(base.folder.orEmpty(), { base = base.copy(folder = it.takeIf(String::isNotBlank)) }, label = { Text(stringResource(Res.string.sources_folder)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(base.folder.orEmpty(), { base = base.copy(folder = it.takeIf(String::isNotBlank)) }, label = { Text(stringResource(Res.string.folder)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(yearFrom, { yearFrom = it }, label = { Text(stringResource(Res.string.sources_year_from)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(yearTo, { yearTo = it }, label = { Text(stringResource(Res.string.sources_year_to)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(durationFrom, { durationFrom = it }, label = { Text(stringResource(Res.string.sources_minimum_seconds)) }, singleLine = true, modifier = Modifier.fillMaxWidth())

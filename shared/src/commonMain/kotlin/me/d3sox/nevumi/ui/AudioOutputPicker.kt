@@ -7,15 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.MusicController
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.sources_audio_output
-import me.d3sox.nevumi.resources.sources_close_audio_output
-import me.d3sox.nevumi.resources.sources_move_playback_here
-import me.d3sox.nevumi.resources.sources_pair_a_device
-import me.d3sox.nevumi.resources.sources_pair_a_device_description
-import me.d3sox.nevumi.resources.sources_system_output_failed
-import me.d3sox.nevumi.resources.sources_this_device
-import me.d3sox.nevumi.resources.sources_this_device_description
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -27,7 +19,7 @@ internal fun AudioOutputPicker(controller: MusicController, dismiss: () -> Unit,
     var failed by remember { mutableStateOf(false) }
     AppBottomSheet(onDismissRequest = dismiss) {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(Res.string.sources_audio_output), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
+            Text(stringResource(Res.string.audio_output), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
             AppIconButton(AppIcon.CLOSE, stringResource(Res.string.sources_close_audio_output), onClick = dismiss)
         }
         ListItem(headlineContent = { Text(stringResource(Res.string.sources_this_device)) }, supportingContent = { Text(stringResource(Res.string.sources_this_device_description)) },

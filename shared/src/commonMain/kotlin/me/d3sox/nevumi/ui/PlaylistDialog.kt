@@ -52,7 +52,7 @@ internal fun PlaylistDialogs(dialog: PlaylistDialog?, playlist: Playlist, state:
         null -> Unit
         PlaylistDialog.EDIT -> EditPlaylistDialog(playlist, state, controller, dismiss)
         PlaylistDialog.RULES -> SmartPlaylistDialog(state, controller, playlist, dismiss)
-        PlaylistDialog.DELETE -> AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.library_delete_named, playlist.name)) },
+        PlaylistDialog.DELETE -> AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.delete_named, playlist.name)) },
             text = { Text(stringResource(if (playlist.server != null) Res.string.library_delete_server_playlist_description else Res.string.library_delete_playlist_description)) },
             confirmButton = { TextButton(onClick = { controller.deletePlaylist(playlist.id); dismiss(); deleted() }) { Text(stringResource(Res.string.delete)) } },
             dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })

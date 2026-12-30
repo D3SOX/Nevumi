@@ -256,7 +256,7 @@ internal const val PLAYLIST_FOLDER_PREFIX = "playlist-folder:"
 private const val SECTION_PREFIX = "playlist-section:"
 
 /** A playlist picker row: a section or folder header (keyed by its name or path) or a playlist (keyed by its id). */
-private class PickerRow(val key: String, val label: String, val depth: Int, val playlist: Playlist?, val section: Boolean = false)
+internal class PickerRow(val key: String, val label: String, val depth: Int, val playlist: Playlist?, val section: Boolean = false)
 
 /** A playlist or folder in the picker; a folder takes its most recent times from the playlists inside it. */
 private class PickerNode(val item: CollectionItem, val updatedAt: Long, val createdAt: Long, val playedAt: Long,
@@ -277,7 +277,7 @@ internal fun PlaylistPickerSort.icon() = when (this) {
  * Lists the playlists already holding any of [trackIds] in a flat top section with their full names, then orders
  * each folder's other playlists and subfolders together and lists each subfolder's contents below its header.
  */
-private fun pickerRows(playlists: List<Playlist>, sort: PlaylistPickerSort, layout: CollectionLayout,
+internal fun pickerRows(playlists: List<Playlist>, sort: PlaylistPickerSort, layout: CollectionLayout,
     recentAt: Map<String, Long>, trackIds: Set<String>, memberLabel: String, othersLabel: String): List<PickerRow> {
     fun segments(playlist: Playlist) = playlist.folder?.let(::folderSegments).orEmpty()
     fun item(id: String, title: String, trackIds: List<String>) = CollectionItem(id, title, "", null, AppIcon.QUEUE,
@@ -348,7 +348,7 @@ internal fun PlaylistPicker(controller: MusicController, trackIds: List<String>,
                 val (value, change) = rememberJoinedLines(query) { query = it }
                 OutlinedTextField(value, change, Modifier.fillMaxWidth(),
                     label = { Text(stringResource(Res.string.library_search_playlists)) }, singleLine = true,
-                    trailingIcon = { if (query.isNotEmpty()) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.library_clear_search)) { query = "" } })
+                    trailingIcon = { if (query.isNotEmpty()) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.clear_search)) { query = "" } })
             }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                 items(rows, key = { it.key }) { row ->
@@ -378,7 +378,7 @@ internal fun PlaylistPicker(controller: MusicController, trackIds: List<String>,
                         .semantics { contentDescription = membershipDescription }
                         .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CollectionArtwork(playlist.artworkPath(state), playlist.name, AppIcon.QUEUE,
+                        CollectionArtwork(playlist.artworkPath(state), AppIcon.QUEUE,
                             Modifier.size(48.dp).semantics { contentDescription = artworkDescription })
                         Column(Modifier.weight(1f)) {
                             Text(row.label, style = MaterialTheme.typography.titleSmall)
@@ -397,9 +397,7 @@ internal fun PlaylistPicker(controller: MusicController, trackIds: List<String>,
                 if (state.playlists.isEmpty()) item { Text(stringResource(Res.string.library_create_playlist_hint)) }
                 else if (rows.isEmpty()) item { Text(stringResource(Res.string.library_no_playlists_match, query.trim())) }
             }
-            OutlinedButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) {
-                Icon(AppIcon.PLUS.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.library_new_playlist))
-            }
+            ActionButton(stringResource(Res.string.library_new_playlist), AppIcon.PLUS, Modifier.fillMaxWidth(), style = ActionStyle.OUTLINED) { creating = true }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(onClick = dismiss, modifier = Modifier.weight(1f)) {
                     Icon(AppIcon.CLOSE.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.cancel))
@@ -423,7 +421,7 @@ internal fun SmartPlaylistDialog(state: AppState, controller: MusicController, p
     KeyboardAlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(if (playlist == null) Res.string.library_new_smart_playlist else Res.string.edit_rules)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (playlist == null) OutlinedTextField(name, { name = it }, label = { Text(stringResource(Res.string.library_playlist_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (playlist == null) OutlinedTextField(name, { name = it }, label = { Text(stringResource(Res.string.playlist_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text(stringResource(Res.string.library_smart_playlist_hint))
                 LibraryQueryFields(playlist?.rule ?: LibraryQuery()) { rule = it }
                 if (count != null) Text(countLabel(count, Res.plurals.matching_songs))
@@ -440,7 +438,7 @@ internal fun SmartPlaylistDialog(state: AppState, controller: MusicController, p
 private fun CreatePlaylistDialog(controller: MusicController, trackIds: List<String> = emptyList(), onCreated: () -> Unit = {}, dismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
     KeyboardAlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.library_new_playlist)) },
-        text = { OutlinedTextField(name, { name = it }, label = { Text(stringResource(Res.string.library_playlist_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+        text = { OutlinedTextField(name, { name = it }, label = { Text(stringResource(Res.string.playlist_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
         confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { controller.createPlaylist(name, trackIds); onCreated(); dismiss() }) { Text(stringResource(Res.string.library_create)) } },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.cancel)) } })
 }

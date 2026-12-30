@@ -14,8 +14,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.anybody
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.Font
 import kotlin.math.abs
 import kotlin.math.ln

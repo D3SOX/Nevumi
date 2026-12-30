@@ -14,24 +14,7 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.history.ServiceHistoryStatus
 import me.d3sox.nevumi.history.ScrobblingProfile
 import me.d3sox.nevumi.history.ScrobblingService
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.plays
-import me.d3sox.nevumi.resources.remove
-import me.d3sox.nevumi.resources.sources_history_add
-import me.d3sox.nevumi.resources.sources_lastfm_history_description
-import me.d3sox.nevumi.resources.sources_listenbrainz_history_description
-import me.d3sox.nevumi.resources.sources_history_dismiss
-import me.d3sox.nevumi.resources.sources_history_importing
-import me.d3sox.nevumi.resources.sources_history_included
-import me.d3sox.nevumi.resources.sources_history_offer
-import me.d3sox.nevumi.resources.sources_history_starting
-import me.d3sox.nevumi.resources.sources_spotify_history
-import me.d3sox.nevumi.resources.sources_spotify_history_description
-import me.d3sox.nevumi.resources.sources_spotify_included
-import me.d3sox.nevumi.resources.sources_spotify_remove
-import me.d3sox.nevumi.resources.sources_spotify_remove_description
-import me.d3sox.nevumi.resources.sources_spotify_remove_question
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** Null when an import fails before it brought anything, as its error says all there is. */
@@ -81,7 +64,7 @@ internal fun ServiceHistoryOffer(state: AppState, controller: MusicController) {
             Text(stringResource(Res.string.sources_history_offer, profile.service.displayName()), style = MaterialTheme.typography.titleMedium)
             ServiceHistoryText(profile.service, status)
             if (status == null) Row(Modifier.fillMaxWidth(), Arrangement.End) {
-                TextButton({ controller.updatePreferences { it.copy(hideLastFmHistoryOffer = true) } }) { Text(stringResource(Res.string.sources_history_dismiss)) }
+                TextButton({ controller.updatePreferences { it.copy(hideLastFmHistoryOffer = true) } }) { Text(stringResource(Res.string.not_now)) }
                 TextButton({ controller.includeServiceHistory(profile.id, true) }) { Text(stringResource(Res.string.sources_history_add)) }
             }
         }

@@ -23,7 +23,6 @@ internal expect fun appVersion(): String
 @Composable
 internal fun AboutNevumi(controller: MusicController, dismiss: () -> Unit) {
     val openLink = rememberLinkOpener(controller)
-    val source = "https://github.com/D3SOX/Nevumi"
     var subpage by remember { mutableStateOf<String?>(null) }
     val crashReports = LocalCrashReports.current
     val crashCount = crashReports?.reports?.collectAsState()?.value?.size ?: 0
@@ -40,22 +39,18 @@ internal fun AboutNevumi(controller: MusicController, dismiss: () -> Unit) {
     } else SettingsScreen(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.about_nevumi)) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Image(painterResource(Res.drawable.nevumi_logo), stringResource(Res.string.settings_nevumi_logo), Modifier.size(144.dp))
+            Image(painterResource(Res.drawable.nevumi_logo), stringResource(Res.string.nevumi_logo), Modifier.size(144.dp))
             Text(stringResource(Res.string.app_name), style = MaterialTheme.typography.headlineLarge)
             Text(stringResource(Res.string.settings_version, appVersion()), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(Res.string.settings_about_tagline), textAlign = TextAlign.Center)
             Text("AGPL-3.0-or-later", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
-            FilledTonalButton(onClick = { openLink(source) }, Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp)) {
-                Icon(AppIcon.CODE.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.settings_source_code))
-            }
-            OutlinedButton(onClick = { subpage = "license" }, Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp)) {
-                Icon(AppIcon.LICENSE.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.settings_view_license))
-            }
-            if (crashCount > 0) OutlinedButton(onClick = { subpage = "crashes" }, Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp)) {
-                Icon(AppIcon.BUG_REPORT.vector, null); Spacer(Modifier.width(8.dp)); Text("${stringResource(Res.string.crash_reports)} ($crashCount)")
-            }
+            val wide = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp)
+            ActionButton(stringResource(Res.string.settings_source_code), AppIcon.CODE, wide) { openLink("https://github.com/D3SOX/Nevumi") }
+            ActionButton(stringResource(Res.string.settings_view_license), AppIcon.LICENSE, wide, style = ActionStyle.OUTLINED) { subpage = "license" }
+            if (crashCount > 0) ActionButton("${stringResource(Res.string.crash_reports)} ($crashCount)", AppIcon.BUG_REPORT, wide,
+                style = ActionStyle.OUTLINED) { subpage = "crashes" }
         }
     })
     }

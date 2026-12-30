@@ -43,20 +43,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.audio_effects
-import me.d3sox.nevumi.resources.next_track
-import me.d3sox.nevumi.resources.player_album_artwork
-import me.d3sox.nevumi.resources.player_audio_output
-import me.d3sox.nevumi.resources.player_bpm
-import me.d3sox.nevumi.resources.player_elapsed_time
-import me.d3sox.nevumi.resources.player_mini_player_position
-import me.d3sox.nevumi.resources.player_playback_position
-import me.d3sox.nevumi.resources.player_playback_settings
-import me.d3sox.nevumi.resources.player_remaining_time
-import me.d3sox.nevumi.resources.player_shuffle
-import me.d3sox.nevumi.resources.previous_track
-import me.d3sox.nevumi.resources.queue
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -64,7 +51,7 @@ internal fun PlayerCover(state: AppState, controller: MusicController, track: Tr
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         if (PlayerLyrics.visible) LyricsCover(state, controller, motion.anchor(PlayerPanel.PLAYING, PlayerElement.ARTWORK)) else
         Surface(Modifier.size(minOf(maxWidth, maxHeight, 420.dp)).then(motion.anchor(PlayerPanel.PLAYING, PlayerElement.ARTWORK)), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-            MusicArtwork(state, track.id, track.metadata.title, stringResource(Res.string.player_album_artwork, track.metadata.title), maxDimension = 1024)
+            MusicArtwork(state, track.id, stringResource(Res.string.player_album_artwork, track.metadata.title), maxDimension = 1024)
         }
     }
 }
@@ -181,7 +168,7 @@ internal fun PlayerToolbar(audioInfo: String?, onOutput: () -> Unit, onVisualize
     val style = MaterialTheme.typography.labelMedium
     val density = LocalDensity.current
     val leftButtons: @Composable () -> Unit = {
-        AppIconButton(AppIcon.DEVICES, stringResource(Res.string.player_audio_output), onClick = onOutput)
+        AppIconButton(AppIcon.DEVICES, stringResource(Res.string.audio_output), onClick = onOutput)
         MilkDropButton(onVisualizer)
         AppIconButton(AppIcon.EQUALIZER, stringResource(Res.string.audio_effects), onClick = onAudioEffects)
     }

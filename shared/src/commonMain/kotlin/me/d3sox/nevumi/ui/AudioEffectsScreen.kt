@@ -62,8 +62,8 @@ internal fun AudioEffectsScreen(state: AppState, controller: MusicController, di
                     } }
                 }
                 SettingsLink(stringResource(Res.string.settings_headphone_profiles), AppIcon.HEADPHONES, stringResource(Res.string.settings_headphone_profiles_description)) { profiles = true }
-                OutlinedButton(onClick = { name = ""; error = null; saving = true }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(AppIcon.PLUS.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.settings_save_as_profile))
+                ActionButton(stringResource(Res.string.settings_save_as_profile), AppIcon.PLUS, Modifier.fillMaxWidth(), style = ActionStyle.OUTLINED) {
+                    name = ""; error = null; saving = true
                 }
             }
             EffectSlider(stringResource(Res.string.settings_preamp), effects.preampDb, -30f..12f, 41, effects.enabled) { gain -> update { it.copy(preampDb = gain) } }

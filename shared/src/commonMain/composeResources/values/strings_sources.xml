@@ -21,7 +21,6 @@
     <string name="sources_history_included">%1$s, last checked %2$s</string>
     <string name="sources_history_offer">Add your plays from %1$s</string>
     <string name="sources_history_add">Add plays</string>
-    <string name="sources_history_dismiss">Not now</string>
     <string name="sources_disconnect_history">Its plays also leave your listening history here. They stay on %1$s.</string>
     <!-- Plays taken over from a Spotify data export -->
     <string name="sources_spotify_history">Import Spotify history</string>
@@ -112,7 +111,6 @@
     <string name="sources_sync_now">Sync now</string>
     <string name="sources_sync_with_device">Sync with %1$s</string>
     <string name="sources_remove_device_named">Remove %1$s</string>
-    <string name="sources_songs_to_match">Songs to match</string>
     <string name="sources_all_shared_songs_matched">All shared songs matched</string>
     <string name="sources_songs_need_your_copy">Songs that need your copy: %1$d</string>
     <string name="sources_choose_folder_for_playlist">Choose folder: %1$s</string>
@@ -237,10 +235,8 @@
     <string name="sources_soundcloud_song_description">SoundCloud song: %1$s by %2$s</string>
     <string name="sources_free_download">Free download</string>
     <string name="sources_download_gate">Download gate</string>
-    <string name="sources_in_library">In library</string>
     <string name="sources_download_options_for">Download options: %1$s</string>
     <string name="sources_no_soundcloud_results">No SoundCloud results for “%1$s”</string>
-    <string name="sources_show_more">Show more</string>
     <string name="sources_search_soundcloud_for">Search SoundCloud for “%1$s”</string>
     <string name="sources_search_soundcloud_description">Find songs through sc-gate-dl</string>
     <string name="sources_close_download_options">Close download options</string>
@@ -315,7 +311,6 @@
     <string name="sources_action_for_item">%1$s: %2$s</string>
 
     <!-- SoundCloudTags -->
-    <string name="sources_genre">Genre</string>
     <string name="sources_copy_title_into_form">Copy title into the form</string>
     <string name="sources_copy_artist_into_form">Copy artist into the form</string>
     <string name="sources_copy_album_into_form">Copy album into the form</string>
@@ -326,7 +321,6 @@
     <string name="sources_reset_genre_to_original">Reset genre to the original</string>
     <string name="sources_write_tags_failed">sc-gate-dl could not write the tags</string>
     <string name="sources_file_cover_unavailable">The file’s cover is unavailable</string>
-    <string name="sources_selected_image_unavailable">The selected image is unavailable</string>
     <string name="sources_check_the_tags">Check the tags</string>
     <string name="sources_tags_intro_server">sc-gate-dl downloaded “%1$s”. It saves the song to your music server with these tags.</string>
     <string name="sources_tags_intro_device">sc-gate-dl downloaded “%1$s”. It saves the song for this device with these tags.</string>
@@ -341,7 +335,6 @@
     <string name="sources_undo_cleanup">Undo cleanup</string>
     <string name="sources_chosen_cover">Chosen cover</string>
     <string name="sources_song_cover">Song cover</string>
-    <string name="sources_change_cover">Change cover</string>
     <string name="sources_reset_cover">Reset cover</string>
     <string name="sources_name_file_artist_title">Name the file “Artist - Title”</string>
     <string name="sources_write_tags">Write tags</string>
@@ -357,7 +350,6 @@
     <string name="sources_history_entry_played">%1$s · %2$s listened · Played</string>
     <string name="sources_history_entry_partial">%1$s · %2$s listened · Partial listen</string>
     <string name="sources_statistics_period">Statistics period</string>
-    <string name="sources_period_all_time">All time</string>
     <string name="sources_period_last_7_days">Last 7 days</string>
     <string name="sources_period_last_30_days">Last 30 days</string>
     <string name="sources_period_last_365_days">Last 365 days</string>
@@ -382,7 +374,6 @@
     <string name="sources_retry_failed_downloads">Retry failed downloads</string>
     <string name="sources_playlist_download_progress">Playlist download progress: %1$s</string>
     <string name="sources_unavailable_song">Unavailable song</string>
-    <string name="sources_download_status_complete">Downloaded</string>
     <string name="sources_download_status_downloading">Downloading</string>
     <string name="sources_download_status_pending">Queued</string>
     <string name="sources_download_status_paused">Paused</string>
@@ -393,7 +384,6 @@
 
     <!-- ServerUploadDialog -->
     <string name="sources_local_file_read_failed">The local music file could not be read</string>
-    <string name="sources_upload_to_server">Upload to server</string>
     <string name="sources_upload_intro">Upload the original local file. Missing folders will be created. Existing files are kept.</string>
     <string name="sources_server_filename">Server filename</string>
     <string name="sources_server_filename_hint">Relative to your server music directory; keep the file extension.</string>
@@ -410,7 +400,6 @@
     <string name="sources_discard_prepared_edit">Discard prepared edit</string>
 
     <!-- AudioOutputPicker -->
-    <string name="sources_audio_output">Audio output</string>
     <string name="sources_close_audio_output">Close audio output</string>
     <string name="sources_this_device">This device</string>
     <string name="sources_this_device_description">Choose speakers, headphones, or Bluetooth</string>
@@ -454,7 +443,6 @@
     <string name="sources_search_text">Search text</string>
     <string name="sources_favorites_only">Favorites only</string>
     <string name="sources_reverse">Reverse</string>
-    <string name="sources_folder">Folder</string>
     <string name="sources_year_from">Year from</string>
     <string name="sources_year_to">Year to</string>
     <string name="sources_minimum_seconds">Minimum seconds</string>
@@ -472,22 +460,9 @@
     <!-- LibrarySearchScreen -->
     <string name="sources_close_search">Close search</string>
     <string name="sources_search_your_library">Search your library</string>
-    <string name="sources_clear_search">Clear search</string>
     <string name="sources_search_soundcloud_prompt">Search SoundCloud for songs to download, or paste a track link</string>
     <string name="sources_enter_search_term">Enter a search term</string>
     <string name="sources_no_results_for">No results for “%1$s”</string>
-    <string name="sources_see_all">See all</string>
-    <string name="sources_see_all_count">See all %1$s</string>
-    <string name="sources_open_album">Open album: %1$s</string>
-    <string name="sources_open_artist">Open artist: %1$s</string>
-    <string name="sources_open_playlist">Open playlist: %1$s</string>
-    <string name="sources_open_genre">Open genre: %1$s</string>
-    <string name="sources_open_folder">Open folder: %1$s</string>
-    <string name="sources_album_options">Album options: %1$s</string>
-    <string name="sources_artist_options">Artist options: %1$s</string>
-    <string name="sources_playlist_options">Playlist options: %1$s</string>
-    <string name="sources_genre_options">Genre options: %1$s</string>
-    <string name="sources_folder_options">Folder options: %1$s</string>
 
     <!-- LibraryTabs -->
     <string name="sources_library_tabs_help">Use + and − to choose bottom navigation tabs. Drag to reorder within each section. Uncheck a tab to hide it entirely.</string>
@@ -495,12 +470,10 @@
     <string name="sources_tabs_shown">Tabs shown: %1$d. Available space depends on screen width and text size.</string>
     <string name="sources_more_tabs_hint">Open these tabs from More in the bottom navigation.</string>
     <string name="sources_disabled_tabs_hint">Hidden from navigation. Check a tab to enable it.</string>
-    <string name="sources_show_tab">Show %1$s</string>
     <string name="sources_move_tab_to_more">Move %1$s to More</string>
     <string name="sources_remove_tab_from_bottom_navigation">Remove %1$s from bottom navigation</string>
     <string name="sources_add_tab_to_bottom_navigation">Add %1$s to bottom navigation</string>
     <string name="sources_reorder_tab">Reorder tab: %1$s</string>
-    <string name="sources_reset">Reset</string>
     <string name="sources_save_tabs">Save tabs</string>
 
     <!-- LibraryNavigation -->
@@ -576,9 +549,7 @@
     <string name="sources_to_device_and_server">To this device and music server</string>
     <string name="sources_youtube_page_failed">Could not open this YouTube Music page</string>
     <string name="sources_youtube_page_empty">YouTube Music shows nothing on this page</string>
-    <string name="sources_open_youtube_list">Open %1$s</string>
     <string name="sources_open_on_youtube_music">Open on YouTube Music</string>
     <string name="sources_save_to_library">Save to library</string>
     <string name="sources_remove_from_library">Remove from library</string>
-    <string name="sources_youtube_disabled">Turn on YouTube in Settings to search it</string>
 </resources>

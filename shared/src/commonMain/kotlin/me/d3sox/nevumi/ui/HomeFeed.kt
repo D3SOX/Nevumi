@@ -1,30 +1,16 @@
 package me.d3sox.nevumi.ui
 
+import me.d3sox.nevumi.settings.PlaylistPickerSort
 import me.d3sox.nevumi.history.*
 import me.d3sox.nevumi.library.ArtistSplitting
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.recentAt
 import me.d3sox.nevumi.playlists.Playlist
-import me.d3sox.nevumi.playlists.folder
-import me.d3sox.nevumi.playlists.folderPath
-import me.d3sox.nevumi.playlists.folderSegments
 import me.d3sox.nevumi.playlists.title
 import me.d3sox.nevumi.settings.CollectionLayout
 import kotlin.random.Random
 import org.jetbrains.compose.resources.StringResource
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.library_mix_discovery
-import me.d3sox.nevumi.resources.library_mix_discovery_description
-import me.d3sox.nevumi.resources.library_mix_favorites
-import me.d3sox.nevumi.resources.library_mix_favorites_description
-import me.d3sox.nevumi.resources.library_mix_random
-import me.d3sox.nevumi.resources.library_mix_random_description
-import me.d3sox.nevumi.resources.library_mix_recommendations
-import me.d3sox.nevumi.resources.library_mix_recommendations_description
-import me.d3sox.nevumi.resources.library_mix_rediscover
-import me.d3sox.nevumi.resources.library_mix_rediscover_description
-import me.d3sox.nevumi.resources.library_mix_top
-import me.d3sox.nevumi.resources.library_mix_top_description
+import me.d3sox.nevumi.resources.*
 
 internal data class HomeMix(val id: String, val title: StringResource, val description: StringResource, val tracks: List<Track>)
 internal data class HomeFeed(val recent: List<Track> = emptyList(), val top: List<Track> = emptyList(), val rediscover: List<Track> = emptyList(),
@@ -86,17 +72,5 @@ internal fun homeFeed(tracks: List<Track>, listens: List<Listen>, now: Long, ran
 }
 
 /** Playlists in the order the Playlists page shows them, with each folder's contents where the folder sits. */
-internal fun homePlaylists(playlists: List<Playlist>, layout: CollectionLayout, recentAt: Map<String, Long>): List<Playlist> {
-    val comparator = compareBy(layout.comparator()) { entry: Pair<CollectionItem, List<Playlist>> -> entry.first }
-    fun item(id: String, title: String, trackIds: List<String>) = CollectionItem(id, title, "", null, AppIcon.QUEUE,
-        songCount = trackIds.size, recentAt = trackIds.maxOfOrNull { recentAt[it] ?: 0 } ?: 0)
-    fun ordered(folder: List<String>, contents: List<Playlist>): List<Playlist> {
-        val (own, nested) = contents.partition { it.folder?.let(::folderSegments).orEmpty().size == folder.size }
-        return (own.map { item(it.id, it.title, it.trackIds) to listOf(it) } +
-            nested.groupBy { folderSegments(it.folder!!)[folder.size] }.map { (name, inside) ->
-                item(PLAYLIST_FOLDER_PREFIX + folderPath(folder + name), name, inside.flatMap(Playlist::trackIds).distinct()) to
-                    ordered(folder + name, inside)
-            }).sortedWith(comparator).flatMap { it.second }
-    }
-    return ordered(emptyList(), playlists).take(20)
-}
+internal fun homePlaylists(playlists: List<Playlist>, layout: CollectionLayout, recentAt: Map<String, Long>): List<Playlist> =
+    pickerRows(playlists, PlaylistPickerSort.LIBRARY, layout, recentAt, emptySet(), "", "").mapNotNull { it.playlist }.take(20)

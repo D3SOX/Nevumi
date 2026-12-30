@@ -18,14 +18,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.Track
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.player_clear_rating
-import me.d3sox.nevumi.resources.player_confirm
-import me.d3sox.nevumi.resources.player_not_rated
-import me.d3sox.nevumi.resources.player_rate_song
-import me.d3sox.nevumi.resources.player_rating_out_of_five
-import me.d3sox.nevumi.resources.player_stars
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.pluralStringResource
 
@@ -77,9 +70,7 @@ internal fun SongRating(track: Track, controller: MusicController, dismiss: () -
             }
             Text(if (selectedRating == 0) stringResource(Res.string.player_not_rated) else stringResource(Res.string.player_rating_out_of_five, selectedRating), style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(onClick = { draft = 0 }) {
-                Icon(AppIcon.CLOSE.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.player_clear_rating))
-            }
+            ActionButton(stringResource(Res.string.player_clear_rating), AppIcon.CLOSE, style = ActionStyle.OUTLINED) { draft = 0 }
         }
     }, confirmButton = { Button(onClick = ::confirm) {
         Icon(AppIcon.CHECK.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.player_confirm))

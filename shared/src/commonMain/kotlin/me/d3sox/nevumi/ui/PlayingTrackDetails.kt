@@ -17,14 +17,7 @@ import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.isPodcastEpisode
 import me.d3sox.nevumi.library.isRadio
 import kotlin.math.abs
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.manage_playlists
-import me.d3sox.nevumi.resources.player_favorite
-import me.d3sox.nevumi.resources.player_go_to_artist
-import me.d3sox.nevumi.resources.player_in_a_playlist
-import me.d3sox.nevumi.resources.player_not_in_a_playlist
-import me.d3sox.nevumi.resources.player_open_song_origin
-import me.d3sox.nevumi.resources.player_remove_favorite
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -72,7 +65,7 @@ internal fun PlayingTrackDetails(state: AppState, controller: MusicController, c
                         tint = if (track.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (!track.isRadio && !track.isPodcastEpisode) {
-                    val member = state.playlists.any { track.id in it.trackIds }
+                    val member = track.id in state.playlistTrackIds
                     val membership = stringResource(if (member) Res.string.player_in_a_playlist else Res.string.player_not_in_a_playlist)
                     AppIconButton(if (member) AppIcon.PLAYLIST_CHECK else AppIcon.PLAYLIST_PLUS, stringResource(Res.string.manage_playlists),
                         Modifier.semantics { selected = member; stateDescription = membership }) {

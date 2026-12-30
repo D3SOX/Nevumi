@@ -25,9 +25,7 @@ import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.Constraints
 import me.d3sox.nevumi.library.LibraryTab
 import org.jetbrains.compose.resources.stringResource
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.more
-import me.d3sox.nevumi.resources.sources_recent
+import me.d3sox.nevumi.resources.*
 
 internal class LibraryNavigationSizing(private val widths: Map<LibraryTab, Float>, private val moreWidth: Float) {
     fun primary(tabs: List<LibraryTab>, preferred: Set<LibraryTab>?, width: Int): List<LibraryTab> {
@@ -180,9 +178,7 @@ private fun RailMorePagesMenu(expanded: Boolean, overflow: List<LibraryTab>, cur
     modifier: Modifier, dismiss: () -> Unit, select: (LibraryTab) -> Unit) = Box(modifier) {
     DropdownMenu(expanded && overflow.isNotEmpty(), dismiss, Modifier.testTag("library-more-pages"), offset = DpOffset(railWidth, 0.dp)) {
         overflow.forEach { page ->
-            AppMenuItem({ Text(stringResource(page.label)) }, { dismiss(); select(page) },
-                Modifier.semantics { selected = page == current }, leadingIcon = { Icon(page.icon().vector, null) },
-                trailingIcon = if (page == current) {{ Icon(AppIcon.CHECK.vector, null) }} else null)
+            ChoiceMenuItem(stringResource(page.label), page == current, page.icon()) { dismiss(); select(page) }
         }
     }
 }

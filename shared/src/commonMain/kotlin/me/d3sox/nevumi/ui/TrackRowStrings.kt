@@ -2,23 +2,7 @@ package me.d3sox.nevumi.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.player_download_failed
-import me.d3sox.nevumi.resources.player_download_paused
-import me.d3sox.nevumi.resources.player_download_queued
-import me.d3sox.nevumi.resources.player_downloaded
-import me.d3sox.nevumi.resources.player_downloading_progress
-import me.d3sox.nevumi.resources.player_duration
-import me.d3sox.nevumi.resources.player_favorited
-import me.d3sox.nevumi.resources.player_local_file_deleted
-import me.d3sox.nevumi.resources.player_quick_action_description
-import me.d3sox.nevumi.resources.player_rating_stars
-import me.d3sox.nevumi.resources.player_select_track
-import me.d3sox.nevumi.resources.player_server_file_deleted
-import me.d3sox.nevumi.resources.player_song_artwork
-import me.d3sox.nevumi.resources.player_track_options
-import me.d3sox.nevumi.resources.sources_listening_statistics
-import me.d3sox.nevumi.resources.unknown_artist
+import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.settings.TrackAction
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -68,16 +52,16 @@ internal fun trackRowStrings(): TrackRowStrings {
         selectTemplate = stringResource(Res.string.player_select_track),
         durationTemplate = stringResource(Res.string.player_duration),
         quickActionTemplate = stringResource(Res.string.player_quick_action_description),
-        optionsTemplate = stringResource(Res.string.player_track_options),
+        optionsTemplate = stringResource(Res.string.track_options),
         artworkTemplate = stringResource(Res.string.player_song_artwork),
         downloadingTemplate = stringResource(Res.string.player_downloading_progress),
         statisticsTemplate = stringResource(Res.string.sources_listening_statistics),
         unknownArtist = stringResource(Res.string.unknown_artist),
         favorited = stringResource(Res.string.player_favorited),
-        downloaded = stringResource(Res.string.player_downloaded),
+        downloaded = stringResource(Res.string.downloaded),
         downloadQueued = stringResource(Res.string.player_download_queued),
         downloadPaused = stringResource(Res.string.player_download_paused),
-        downloadFailed = stringResource(Res.string.player_download_failed),
+        downloadFailed = stringResource(Res.string.download_failed),
         localFileDeleted = stringResource(Res.string.player_local_file_deleted),
         serverFileDeleted = stringResource(Res.string.player_server_file_deleted),
     )

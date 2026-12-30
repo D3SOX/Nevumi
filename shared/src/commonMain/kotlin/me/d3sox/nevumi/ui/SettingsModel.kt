@@ -18,7 +18,7 @@ internal enum class SettingsPage(val title: StringResource, val parent: Settings
     MANAGE_DOWNLOADS(Res.string.settings_manage_downloads, DOWNLOADS),
     MUSIC_SERVER(Res.string.music_server),
     TUNNEL(Res.string.tunnel),
-    SOUNDCLOUD(Res.string.settings_soundcloud),
+    SOUNDCLOUD(Res.string.soundcloud),
     YOUTUBE(Res.string.youtube),
     LISTENING(Res.string.settings_listening_scrobbling),
     CONNECT_LISTENBRAINZ(Res.string.connect_listenbrainz, LISTENING),
@@ -101,9 +101,9 @@ internal object SettingDefs {
     val confirmUpNext = SettingDef(Res.string.settings_confirm_up_next_interruption, SettingsPage.PLAYBACK, AppIcon.CONFIRM,
         Res.string.settings_keywords_confirm_up_next_interruption)
     val resumeOnHeadphones = SettingDef(Res.string.settings_resume_on_headphones, SettingsPage.PLAYBACK, AppIcon.HEADPHONES,
-        Res.string.settings_keywords_resume_on_headphones, available = { deviceAudioSettings })
+        Res.string.settings_keywords_resume_on_headphones, available = { !desktopWindowSettings })
     val pauseAtZeroVolume = SettingDef(Res.string.settings_pause_at_zero_volume, SettingsPage.PLAYBACK, AppIcon.MUTE,
-        Res.string.settings_keywords_pause_at_zero_volume, available = { deviceAudioSettings })
+        Res.string.settings_keywords_pause_at_zero_volume, available = { !desktopWindowSettings })
     val keepPlaying = SettingDef(Res.string.settings_keep_playing, SettingsPage.PLAYBACK, AppIcon.HEADPHONES, Res.string.settings_keywords_keep_playing,
         available = { desktopWindowSettings })
     val trayIcon = SettingDef(Res.string.settings_tray_icon, SettingsPage.PLAYBACK, AppIcon.DESKTOP, Res.string.settings_keywords_tray_icon,
@@ -133,7 +133,7 @@ internal object SettingDefs {
         available = { it.tunnel != null })
     val tunnelSoundCloud = SettingDef(Res.string.sources_soundcloud_downloads, SettingsPage.TUNNEL, AppIcon.CLOUD, Res.string.settings_keywords_tunnel_soundcloud,
         available = { it.tunnel != null })
-    val soundCloud = SettingDef(Res.string.settings_soundcloud, SettingsPage.SOUNDCLOUD, AppIcon.CLOUD, Res.string.settings_keywords_soundcloud)
+    val soundCloud = SettingDef(Res.string.soundcloud, SettingsPage.SOUNDCLOUD, AppIcon.CLOUD, Res.string.settings_keywords_soundcloud)
     val soundCloudFormat = SettingDef(Res.string.sources_download_format, SettingsPage.SOUNDCLOUD, AppIcon.MUSIC, Res.string.settings_keywords_soundcloud_format)
     val soundCloudDestination = SettingDef(Res.string.sources_when_you_pick_a_song, SettingsPage.SOUNDCLOUD, AppIcon.DOWNLOAD,
         Res.string.settings_keywords_soundcloud_destination)

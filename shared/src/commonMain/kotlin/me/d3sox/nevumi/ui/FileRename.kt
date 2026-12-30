@@ -10,15 +10,7 @@ import me.d3sox.nevumi.app.FileEditTarget
 import me.d3sox.nevumi.library.Track
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.library_file_name
-import me.d3sox.nevumi.resources.library_keep_extension
-import me.d3sox.nevumi.resources.library_music_file_unavailable
-import me.d3sox.nevumi.resources.library_rename_file
-import me.d3sox.nevumi.resources.library_rename_server_file
-import me.d3sox.nevumi.resources.library_rename_undo_hint
-import me.d3sox.nevumi.resources.rename
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.getString
 
@@ -37,7 +29,7 @@ internal fun FileRename(track: Track, controller: MusicController, target: FileE
     }
     val valid = name.isNotBlank() && name.none { it == '/' || it == '\\' || it == '\u0000' } &&
         name.substringAfterLast('.').equals(original.substringAfterLast('.'), ignoreCase = true)
-    KeyboardAlertDialog(onDismissRequest = { if (!saving) dismiss() }, title = { Text(stringResource(if (target == FileEditTarget.SERVER) Res.string.library_rename_server_file else Res.string.library_rename_file)) }, text = {
+    KeyboardAlertDialog(onDismissRequest = { if (!saving) dismiss() }, title = { Text(stringResource(if (target == FileEditTarget.SERVER) Res.string.rename_server_file else Res.string.rename_file)) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(Res.string.library_rename_undo_hint))
             OutlinedTextField(name, { name = it }, label = { Text(stringResource(Res.string.library_file_name)) }, singleLine = true,

@@ -41,7 +41,7 @@ private fun SavedQueueKind.icon() = when (this) {
 /** A saved queue's cover is the cover of the song it was playing. */
 @Composable
 internal fun SavedQueueArtwork(saved: SavedQueue, state: AppState, modifier: Modifier) =
-    CollectionArtwork(state.artwork[saved.snapshot.currentTrackId], saved.name, saved.kind.icon(), modifier.testTag("saved-queue-artwork"))
+    CollectionArtwork(state.artwork[saved.snapshot.currentTrackId], saved.kind.icon(), modifier.testTag("saved-queue-artwork"))
 private data class QueueNameEdit(val queue: SavedQueue, val duplicate: Boolean)
 
 @Composable
@@ -68,27 +68,22 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
             var expanded by remember { mutableStateOf(false) }
             AppIconButton(AppIcon.MORE, stringResource(Res.string.player_saved_queue_options, saved.name)) { expanded = true }
             DropdownMenu(expanded, { expanded = false }) {
-                AppMenuItem(text = { Text(stringResource(Res.string.rename)) }, leadingIcon = { Icon(AppIcon.EDIT.vector, null) },
-                    onClick = { expanded = false; edit = QueueNameEdit(saved, false) })
-                AppMenuItem(text = { Text(stringResource(Res.string.player_duplicate)) }, leadingIcon = { Icon(AppIcon.DUPLICATES.vector, null) },
-                    onClick = { expanded = false; edit = QueueNameEdit(saved, true) })
+                AppMenuItem(stringResource(Res.string.rename), AppIcon.EDIT) { expanded = false; edit = QueueNameEdit(saved, false) }
+                AppMenuItem(stringResource(Res.string.player_duplicate), AppIcon.DUPLICATES) { expanded = false; edit = QueueNameEdit(saved, true) }
                 val converted = if (saved.kind == SavedQueueKind.LIVE) SavedQueueKind.SNAPSHOT else SavedQueueKind.LIVE
-                AppMenuItem(text = { Text(stringResource(if (converted == SavedQueueKind.LIVE) Res.string.player_convert_to_live_queue else Res.string.player_convert_to_snapshot)) },
-                    leadingIcon = { Icon(converted.icon().vector, null) }, onClick = {
-                        expanded = false; controller.convertSavedQueue(saved.id, converted); filter = converted
-                    })
-                if (saved.kind == SavedQueueKind.RECOVERY) AppMenuItem(text = { Text(stringResource(Res.string.player_keep_as_snapshot)) },
-                    leadingIcon = { Icon(AppIcon.SAVE.vector, null) }, onClick = {
-                        expanded = false; controller.convertSavedQueue(saved.id, SavedQueueKind.SNAPSHOT); filter = SavedQueueKind.SNAPSHOT
-                    })
+                AppMenuItem(stringResource(if (converted == SavedQueueKind.LIVE) Res.string.player_convert_to_live_queue else Res.string.player_convert_to_snapshot), converted.icon()) {
+                    expanded = false; controller.convertSavedQueue(saved.id, converted); filter = converted
+                }
+                if (saved.kind == SavedQueueKind.RECOVERY) AppMenuItem(stringResource(Res.string.player_keep_as_snapshot), AppIcon.SAVE) {
+                    expanded = false; controller.convertSavedQueue(saved.id, SavedQueueKind.SNAPSHOT); filter = SavedQueueKind.SNAPSHOT
+                }
                 val overwriteDescription = stringResource(Res.string.player_overwrite_saved_queue, saved.name)
                 val removeDescription = stringResource(Res.string.player_remove_saved_queue, saved.name)
                 if (saved.kind != SavedQueueKind.RECOVERY) AppMenuItem(text = { Text(stringResource(Res.string.player_overwrite_with_current_queue)) },
                     modifier = Modifier.semantics { contentDescription = overwriteDescription },
                     enabled = state.queue.entries.isNotEmpty(), leadingIcon = { Icon(AppIcon.SAVE.vector, null) },
                     onClick = { expanded = false; overwrite = saved })
-                AppMenuItem(text = { Text(stringResource(Res.string.player_export)) }, leadingIcon = { Icon(AppIcon.SAVE.vector, null) },
-                    onClick = { expanded = false; exporting = saved })
+                AppMenuItem(stringResource(Res.string.player_export), AppIcon.SAVE) { expanded = false; exporting = saved }
                 AppMenuItem(text = { Text(stringResource(Res.string.remove)) }, leadingIcon = { Icon(AppIcon.REMOVE.vector, null) },
                     modifier = Modifier.semantics { contentDescription = removeDescription },
                     onClick = { expanded = false; controller.removeSavedQueue(saved.id); if (page == saved.id) page = null })
@@ -130,7 +125,7 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
                         val previous = saved.snapshot.entries.getOrNull(index - 1)
                         val heading = when {
                             index == 0 && index < saved.snapshot.currentIndex -> stringResource(Res.string.player_previously_played)
-                            index == saved.snapshot.currentIndex -> stringResource(Res.string.player_now_playing)
+                            index == saved.snapshot.currentIndex -> stringResource(Res.string.now_playing)
                             index > saved.snapshot.currentIndex && (index == saved.snapshot.currentIndex + 1 || previous?.section != entry.section) ->
                                 if (entry.section == QueueSection.MANUAL) stringResource(Res.string.queue_export_up_next) else stringResource(Res.string.player_playing_from_context, saved.snapshot.contextName)
                             else -> null
@@ -148,12 +143,12 @@ internal fun SavedQueuesScreen(state: AppState, controller: MusicController, dis
                                         supportingColor = if (current) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant),
                                     headlineContent = { Text(track?.metadata?.title ?: stringResource(Res.string.player_song_not_in_library), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     supportingContent = { Text(track?.metadata?.artist?.ifBlank { stringResource(Res.string.unknown_artist) } ?: stringResource(Res.string.player_unavailable_on_device)) },
-                                    leadingContent = { CollectionArtwork(state.artwork[entry.trackId], track?.metadata?.title.orEmpty(), AppIcon.MUSIC, Modifier.size(48.dp)) })
+                                    leadingContent = { CollectionArtwork(state.artwork[entry.trackId], AppIcon.MUSIC, Modifier.size(48.dp)) })
                             }
                         }
                     }
                 }
-            }, confirmButton = { PageAction(stringResource(if (saved.kind == SavedQueueKind.LIVE) Res.string.player_select_queue else Res.string.player_restore_snapshot), AppIcon.PLAY,
+            }, confirmButton = { PageAction(stringResource(if (saved.kind == SavedQueueKind.LIVE) Res.string.select_queue else Res.string.player_restore_snapshot), AppIcon.PLAY,
                 enabled = saved.snapshot.entries.isNotEmpty()) { load(saved) } },
             dismissButton = { PageAction(stringResource(Res.string.export_queue), AppIcon.SAVE, secondary = true, enabled = saved.snapshot.entries.isNotEmpty()) { exporting = saved } })
         else SettingsScreen(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.saved_queues)) },

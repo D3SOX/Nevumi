@@ -10,20 +10,7 @@ import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.queue.QueueAction
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.add_to_queue
-import me.d3sox.nevumi.resources.download
-import me.d3sox.nevumi.resources.edit_tags
-import me.d3sox.nevumi.resources.play_after
-import me.d3sox.nevumi.resources.play_next
-import me.d3sox.nevumi.resources.player_add_to_favorites
-import me.d3sox.nevumi.resources.player_add_to_playlist
-import me.d3sox.nevumi.resources.player_clear_selection
-import me.d3sox.nevumi.resources.player_remove_from_favorites
-import me.d3sox.nevumi.resources.player_select_all
-import me.d3sox.nevumi.resources.player_select_none
-import me.d3sox.nevumi.resources.player_selection_actions
-import me.d3sox.nevumi.resources.player_songs_selected
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.pluralStringResource
 
@@ -65,7 +52,7 @@ internal fun SongSelectionHeader(selection: SongSelection, controller: MusicCont
         Text(pluralStringResource(Res.plurals.player_songs_selected, tracks.size, tracks.size), Modifier.weight(1f),
             style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         AppIconButton(if (selection.allSelected) AppIcon.SELECT_NONE else AppIcon.SELECT_ALL,
-            stringResource(if (selection.allSelected) Res.string.player_select_none else Res.string.player_select_all), onClick = selection::selectAll)
+            stringResource(if (selection.allSelected) Res.string.player_select_none else Res.string.select_all), onClick = selection::selectAll)
         AppIconButton(QueueAction.PLAY_NEXT.icon(), stringResource(Res.string.play_next), enabled = tracks.isNotEmpty()) { enqueue(QueueAction.PLAY_NEXT) }
         AppIconButton(QueueAction.APPEND.icon(), stringResource(Res.string.add_to_queue), enabled = tracks.isNotEmpty()) { enqueue(QueueAction.APPEND) }
         Box {
@@ -77,7 +64,7 @@ internal fun SongSelectionHeader(selection: SongSelection, controller: MusicCont
                     track.id in state.playlistTrackIds }) AppIcon.PLAYLIST_CHECK else AppIcon.PLAYLIST_PLUS).vector, null) },
                     onClick = { playlistPicker = true; actions = false })
                 val favorite = !tracks.all { it.favorite }
-                AppMenuItem(text = { Text(stringResource(if (favorite) Res.string.player_add_to_favorites else Res.string.player_remove_from_favorites)) },
+                AppMenuItem(text = { Text(stringResource(if (favorite) Res.string.add_to_favorites else Res.string.player_remove_from_favorites)) },
                     leadingIcon = { Icon(AppIcon.FAVORITE.vector, null) }, onClick = {
                         controller.setFavorite(tracks.map { it.id }, favorite); actions = false; selection.clear()
                     })

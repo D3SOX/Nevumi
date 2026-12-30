@@ -4,16 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.recap_albums
-import me.d3sox.nevumi.resources.recap_artist_detail
-import me.d3sox.nevumi.resources.recap_artist_intro
-import me.d3sox.nevumi.resources.recap_song_detail
-import me.d3sox.nevumi.resources.recap_song_intro
-import me.d3sox.nevumi.resources.recap_song_once
-import me.d3sox.nevumi.resources.recap_songs
-import me.d3sox.nevumi.resources.songs
-import me.d3sox.nevumi.resources.unknown_artist
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.sin
 

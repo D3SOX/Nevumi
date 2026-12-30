@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import me.d3sox.nevumi.library.LibraryTab
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,43 +36,46 @@ internal fun ListeningHistoryScreen(state: AppState, controller: MusicController
         }, scrollIndicator = { formatListenTime(events[it].startedAt) }, contextName = "History")
 }
 
+private val ListeningRank.id get() = "${name.length}:$name$detail"
+
 @Composable
 internal fun ListeningStatisticsScreen(state: AppState, controller: MusicController, tracks: List<Track>, backEnabled: Boolean = true) {
     var period by rememberSaveable { mutableStateOf(ListeningPeriod.ALL_TIME) }
-    var grouping by rememberSaveable { mutableStateOf("Songs") }
+    var grouping by rememberSaveable { mutableStateOf(LibraryTab.SONGS) }
     var selected by rememberSaveable(period, grouping) { mutableStateOf<String?>(null) }
     OnLibraryTabReselected { selected = null }
     val now = rememberLibraryTime()
     val splitting = rememberArtistSplitting(state.preferences)
     val report = rememberDerived("statistics-report", listOf(period, splitting), listOf(tracks, state.listens, now)) { listeningReport(state.listens, tracks, period, now, splitting) }
-    val ranks = when (grouping) { "Artists" -> report.artists; "Albums" -> report.albums; "Genres" -> report.genres; else -> report.songs }
+    val ranks = when (grouping) { LibraryTab.ARTISTS -> report.artists; LibraryTab.ALBUMS -> report.albums; LibraryTab.GENRES -> report.genres; else -> report.songs }
     val catalog = rememberDerived("statistics-catalog", emptyList(), listOf(tracks)) { tracks.associateBy { it.id } }
     val unknownName = when (grouping) {
-        "Artists" -> Res.string.unknown_artist; "Albums" -> Res.string.library_unknown_album; "Genres" -> Res.string.library_unknown_genre; else -> null
+        LibraryTab.ARTISTS -> Res.string.unknown_artist; LibraryTab.ALBUMS -> Res.string.unknown_album; LibraryTab.GENRES -> Res.string.library_unknown_genre; else -> null
     }?.let { stringResource(it) }
     fun ListeningRank.displayName() = name.ifBlank { unknownName ?: name }
     val songStatistics = remember(report) { report.songs.associate { it.trackIds.single() to ListeningStatistics(it.playCount, it.listenedMs, 0) } }
     AnimatedNavigation(selected, null, canGoBack = backEnabled && selected != null,
         onBack = { selected = null }, depth = { if (it == null) 0 else 1 }) { page ->
-    val group = ranks.firstOrNull { "${it.name.length}:${it.name}${it.detail}" == page }
+    val group = ranks.firstOrNull { it.id == page }
     val header: @Composable () -> Unit = {
         Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (group == null) {
                 StatisticsRecapCard(state)
                 ServiceHistoryOffer(state, controller)
             }
-            SettingChoice(stringResource(Res.string.sources_statistics_period), period, listOf(ListeningPeriod.ALL_TIME to stringResource(Res.string.sources_period_all_time),
+            SettingChoice(stringResource(Res.string.sources_statistics_period), period, listOf(ListeningPeriod.ALL_TIME to stringResource(Res.string.all_time),
                 ListeningPeriod.LAST_7_DAYS to stringResource(Res.string.sources_period_last_7_days), ListeningPeriod.LAST_30_DAYS to stringResource(Res.string.sources_period_last_30_days),
                 ListeningPeriod.LAST_365_DAYS to stringResource(Res.string.sources_period_last_365_days))) { period = it }
-            SettingChoice(stringResource(Res.string.statistics_grouping), grouping, listOf("Songs" to stringResource(Res.string.songs), "Artists" to stringResource(Res.string.artists), "Albums" to stringResource(Res.string.albums), "Genres" to stringResource(Res.string.genres)),
-                icon = AppIcon.STATISTICS, choiceIcon = { when (it) { "Songs" -> AppIcon.MUSIC; "Artists" -> AppIcon.ARTIST; "Albums" -> AppIcon.ALBUM; else -> AppIcon.GENRE } }) { grouping = it }
+            SettingChoice(stringResource(Res.string.statistics_grouping), grouping,
+                listOf(LibraryTab.SONGS, LibraryTab.ARTISTS, LibraryTab.ALBUMS, LibraryTab.GENRES).map { it to stringResource(it.label) },
+                icon = AppIcon.STATISTICS, choiceIcon = { it.icon() }) { grouping = it }
             Text(countLabel(report.playCount, Res.plurals.plays), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(Res.string.sources_listening_time, formatListeningDuration(report.listenedMs)))
             Text(stringResource(Res.string.most_played), style = MaterialTheme.typography.titleMedium)
         }
     }
     Column(Modifier.fillMaxSize()) {
-    if (grouping == "Songs" || group != null) SongList((group?.trackIds ?: report.songs.flatMap { it.trackIds }).mapNotNull(catalog::get),
+    if (grouping == LibraryTab.SONGS || group != null) SongList((group?.trackIds ?: report.songs.flatMap { it.trackIds }).mapNotNull(catalog::get),
         controller, Modifier.weight(1f).fillMaxWidth().testTag("statistics-most-played"), statistics = songStatistics, scrollSort = me.d3sox.nevumi.library.LibrarySort.PLAY_COUNT,
         header = header, contextName = group?.displayName() ?: "Statistics", headerTitle = group?.displayName(),
         headerBack = group?.let { { selected = null } })
@@ -80,12 +84,11 @@ internal fun ListeningStatisticsScreen(state: AppState, controller: MusicControl
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("statistics-ranking"), state = rememberLibraryListState(controller, "statistics:$grouping:$period")) {
             item(key = "statistics-header") { header() }
             if (ranks.isEmpty()) item { Text(stringResource(Res.string.sources_statistics_empty), Modifier.padding(24.dp)) }
-            if (grouping == "Genres") item { Text(stringResource(Res.string.sources_statistics_genres_hint), Modifier.padding(horizontal = 24.dp),
+            if (grouping == LibraryTab.GENRES) item { Text(stringResource(Res.string.sources_statistics_genres_hint), Modifier.padding(horizontal = 24.dp),
                 style = MaterialTheme.typography.bodySmall) }
-            items(ranks, key = { "${it.name.length}:${it.name}${it.detail}" }) { rank ->
-                ListItem(modifier = Modifier.clickable { selected = "${rank.name.length}:${rank.name}${rank.detail}" }, headlineContent = { Text(rank.displayName()) },
-                    leadingContent = { CollectionArtwork(rank.trackIds.firstNotNullOfOrNull { state.artwork[it] }, rank.displayName(),
-                        when (grouping) { "Artists" -> AppIcon.ARTIST; "Albums" -> AppIcon.ALBUM; else -> AppIcon.GENRE }, Modifier.size(48.dp)) },
+            items(ranks, key = { it.id }) { rank ->
+                ListItem(modifier = Modifier.clickable { selected = rank.id }, headlineContent = { Text(rank.displayName()) },
+                    leadingContent = { CollectionArtwork(rank.trackIds.firstNotNullOfOrNull { state.artwork[it] }, grouping.icon(), Modifier.size(48.dp)) },
                     supportingContent = { Column {
                         if (rank.detail.isNotBlank()) Text(rank.detail)
                         Text(formatListeningStatistics(rank.playCount, rank.listenedMs))

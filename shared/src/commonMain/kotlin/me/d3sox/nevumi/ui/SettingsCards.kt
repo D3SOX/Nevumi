@@ -36,8 +36,7 @@ import me.d3sox.nevumi.settings.TrackAction
 import me.d3sox.nevumi.soundcloud.ScGateBrowser
 import me.d3sox.nevumi.soundcloud.ScGateFormat
 import me.d3sox.nevumi.soundcloud.SoundCloudDestination
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.settings_add_folder
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -230,9 +229,7 @@ internal fun <T> SettingChoice(label: String, selected: T, choices: List<Pair<T,
         Box(Modifier.align(Alignment.CenterEnd)) {
             DropdownMenu(expanded, { expanded = false }) {
                 choices.forEach { (value, name) ->
-                    AppMenuItem(text = { Text(name) }, leadingIcon = iconOf(value)?.takeIf { distinctIcons }?.let { icon -> { Icon(icon.vector, null) } },
-                        trailingIcon = if (value == selected) {{ Icon(AppIcon.CHECK.vector, null) }} else null,
-                        onClick = { change(value); expanded = false })
+                    ChoiceMenuItem(name, value == selected, iconOf(value)?.takeIf { distinctIcons }) { change(value); expanded = false }
                 }
             }
         }

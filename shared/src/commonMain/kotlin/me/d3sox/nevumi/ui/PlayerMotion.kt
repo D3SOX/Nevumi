@@ -1,6 +1,5 @@
 package me.d3sox.nevumi.ui
 
-import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -27,17 +26,14 @@ import kotlin.math.roundToInt
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.next_track
-import me.d3sox.nevumi.resources.previous_track
-import me.d3sox.nevumi.resources.unknown_artist
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 internal enum class PlayerElement { ARTWORK, TITLE, ARTIST, PREVIOUS, PLAY, NEXT }
 
 /** Measures each destination once; the same elements follow the panel's drag progress. */
 @Stable
-internal class PlayerMotion(private val sheet: AnchoredDraggableState<PlayerPanel>, private val scope: CoroutineScope) {
+internal class PlayerMotion(private val scope: CoroutineScope) {
     var origin by mutableStateOf(Offset.Zero)
     var miniAnchor = 0f
     var height = 0f

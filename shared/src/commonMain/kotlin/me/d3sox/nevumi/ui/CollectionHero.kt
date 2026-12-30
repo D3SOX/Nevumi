@@ -41,7 +41,7 @@ internal fun CollectionHero(collection: TrackCollection, tab: LibraryTab, state:
     val shuffleDescription = stringResource(Res.string.library_shuffle_collection)
     Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(color.copy(alpha = .4f), MaterialTheme.colorScheme.surface)))
         .padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HeroHeading({ CollectionArtwork(artwork, collection.title, icon, it.semantics { contentDescription = artworkDescription }) }) {
+        HeroHeading({ CollectionArtwork(artwork, icon, it.semantics { contentDescription = artworkDescription }) }) {
             Text(collection.title, style = MaterialTheme.typography.headlineMedium, maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (collection.subtitle.isNotBlank()) Text(collection.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -53,11 +53,10 @@ internal fun CollectionHero(collection: TrackCollection, tab: LibraryTab, state:
                 AppIconButton(AppIcon.MORE, stringResource(Res.string.library_collection_options)) { options = true }
                 DropdownMenu(options, { options = false }) {
                     QueueActionMenuItems(ids, controller) { options = false }
-                    AppMenuItem({ Text(stringResource(Res.string.manage_playlists)) }, { options = false; playlists = true }, leadingIcon = {
-                        Icon((if (ids.isNotEmpty() && ids.all { id -> state.playlists.any { id in it.trackIds } }) AppIcon.PLAYLIST_CHECK else AppIcon.PLAYLIST_PLUS).vector, null)
-                    })
+                    AppMenuItem(stringResource(Res.string.manage_playlists),
+                        if (ids.isNotEmpty() && ids.all(state.playlistTrackIds::contains)) AppIcon.PLAYLIST_CHECK else AppIcon.PLAYLIST_PLUS) { options = false; playlists = true }
                     if (collection.tracks.any { song -> song.sources.any { it.kind == SourceKind.SERVER } })
-                        AppMenuItem({ Text(stringResource(Res.string.download)) }, { options = false; controller.downloadTracks(ids) }, leadingIcon = { Icon(AppIcon.DOWNLOAD.vector, null) })
+                        AppMenuItem(stringResource(Res.string.download), AppIcon.DOWNLOAD) { options = false; controller.downloadTracks(ids) }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -98,12 +97,6 @@ internal fun QueueActionMenuItems(trackIds: List<String>, controller: MusicContr
 @Composable
 internal fun QueueActionMenuItems(enabled: Boolean, dismiss: () -> Unit, enqueue: (QueueAction) -> Unit) {
     QueueAction.entries.forEach { action ->
-        val label = stringResource(when (action) {
-            QueueAction.PLAY_NEXT -> Res.string.play_next
-            QueueAction.PLAY_AFTER -> Res.string.play_after
-            QueueAction.APPEND -> Res.string.add_to_queue
-        })
-        AppMenuItem({ Text(label) }, { dismiss(); enqueue(action) },
-            enabled = enabled, leadingIcon = { Icon(action.icon().vector, null) })
+        AppMenuItem(action.label(), action.icon(), enabled) { dismiss(); enqueue(action) }
     }
 }

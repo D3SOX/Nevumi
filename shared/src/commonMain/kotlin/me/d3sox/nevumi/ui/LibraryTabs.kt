@@ -20,25 +20,7 @@ import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.LibraryTab
 import org.jetbrains.compose.resources.stringResource
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.cancel
-import me.d3sox.nevumi.resources.disabled
-import me.d3sox.nevumi.resources.library_tabs
-import me.d3sox.nevumi.resources.more
-import me.d3sox.nevumi.resources.move_down
-import me.d3sox.nevumi.resources.move_up
-import me.d3sox.nevumi.resources.sources_add_tab_to_bottom_navigation
-import me.d3sox.nevumi.resources.sources_bottom_navigation
-import me.d3sox.nevumi.resources.sources_disabled_tabs_hint
-import me.d3sox.nevumi.resources.sources_library_tabs_help
-import me.d3sox.nevumi.resources.sources_more_tabs_hint
-import me.d3sox.nevumi.resources.sources_move_tab_to_more
-import me.d3sox.nevumi.resources.sources_remove_tab_from_bottom_navigation
-import me.d3sox.nevumi.resources.sources_reorder_tab
-import me.d3sox.nevumi.resources.sources_reset
-import me.d3sox.nevumi.resources.sources_save_tabs
-import me.d3sox.nevumi.resources.sources_show_tab
-import me.d3sox.nevumi.resources.sources_tabs_shown
+import me.d3sox.nevumi.resources.*
 
 @Composable
 internal fun LibraryTabsDialog(initial: List<LibraryTab>, controller: MusicController,
@@ -61,6 +43,9 @@ internal fun LibraryTabsEditor(initial: List<LibraryTab>, initialBottomNavigatio
     val primary = sizing.primary(tabs, bottomTabs, width)
     val overflow = tabs.filterNot { it in primary }
     val disabled = LibraryTab.entries.filterNot { it in tabs }
+    val sections = listOf(Triple(Res.string.sources_bottom_navigation, stringResource(Res.string.sources_tabs_shown, primary.size), primary),
+        Triple(Res.string.more, stringResource(Res.string.sources_more_tabs_hint), overflow),
+        Triple(Res.string.disabled, stringResource(Res.string.sources_disabled_tabs_hint), disabled))
     fun group(tab: LibraryTab) = if (tab in primary) primary else tabs.filterNot { it in primary }
     fun move(tab: LibraryTab, offset: Int): Boolean {
         val section = group(tab)
@@ -91,26 +76,14 @@ internal fun LibraryTabsEditor(initial: List<LibraryTab>, initialBottomNavigatio
                     Text(stringResource(Res.string.sources_library_tabs_help),
                         Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.bodyMedium)
                 }
-                listOf("Bottom navigation" to primary, "More" to overflow, "Disabled" to disabled).forEach { (title, section) ->
-                    item(title) {
-                        Text(stringResource(when (title) {
-                            "Bottom navigation" -> Res.string.sources_bottom_navigation
-                            "More" -> Res.string.more
-                            else -> Res.string.disabled
-                        }), Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleSmall)
-                        if (title == "Bottom navigation") Text(
-                            stringResource(Res.string.sources_tabs_shown, primary.size),
-                            Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (title == "More" || title == "Disabled") Text(
-                            if (title == "More") stringResource(Res.string.sources_more_tabs_hint)
-                            else stringResource(Res.string.sources_disabled_tabs_hint),
-                            Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                sections.forEach { (title, hint, section) ->
+                    item(title.key) {
+                        Text(stringResource(title), Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleSmall)
+                        Text(hint, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     items(section, key = { it.name }) { tab ->
                         val tabLabel = stringResource(tab.label)
-                        val showDescription = stringResource(Res.string.sources_show_tab, tabLabel)
+                        val showDescription = stringResource(Res.string.show_named, tabLabel)
                         val reorderDescription = stringResource(Res.string.sources_reorder_tab, tabLabel)
                         val moveUp = stringResource(Res.string.move_up)
                         val moveDown = stringResource(Res.string.move_down)
@@ -159,7 +132,7 @@ internal fun LibraryTabsEditor(initial: List<LibraryTab>, initialBottomNavigatio
                     }
                 }
             }
-        }, actions = { ActionButton(stringResource(Res.string.sources_reset), AppIcon.RESET, style = ActionStyle.OUTLINED) {
+        }, actions = { ActionButton(stringResource(Res.string.reset), AppIcon.RESET, style = ActionStyle.OUTLINED) {
             tabs = me.d3sox.nevumi.settings.MusicSettings().libraryTabs
             bottomTabs = null
         } }, confirmButton = { PageAction(stringResource(Res.string.sources_save_tabs), onClick = { onSave(tabs, bottomTabs) }) },

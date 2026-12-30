@@ -35,10 +35,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import me.d3sox.nevumi.resources.Res
-import me.d3sox.nevumi.resources.recap_next
-import me.d3sox.nevumi.resources.recap_page
-import me.d3sox.nevumi.resources.recap_previous
+import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.hypot
 

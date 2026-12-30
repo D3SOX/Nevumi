@@ -38,9 +38,7 @@ internal fun ArtistDiscovery(artist: String, tab: LibraryTab, state: AppState, c
     Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ArtistFollowButton(artist, state, controller)
-            FilledTonalButton({ controller.discoveryController.playSimilarToArtist(artist) }) {
-                Icon(AppIcon.RECOMMENDATIONS.vector, null); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.discovery_play_similar))
-            }
+            ActionButton(stringResource(Res.string.discovery_play_similar), AppIcon.RECOMMENDATIONS) { controller.discoveryController.playSimilarToArtist(artist) }
         }
         discovery?.let { info ->
             if (info.biography.isNotBlank()) {
@@ -51,7 +49,7 @@ internal fun ArtistDiscovery(artist: String, tab: LibraryTab, state: AppState, c
                     overflow = TextOverflow.Ellipsis, onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (expanded || truncated) TextButton({ expanded = !expanded }) {
-                        Text(stringResource(if (expanded) Res.string.discovery_show_less else Res.string.discovery_show_more))
+                        Text(stringResource(if (expanded) Res.string.show_less else Res.string.show_more))
                     }
                     info.lastFmUrl?.let { url ->
                         TextButton({ openLink(url) }) {
@@ -75,7 +73,7 @@ internal fun ArtistDiscovery(artist: String, tab: LibraryTab, state: AppState, c
                 }
             }
             if (info.topSongs.isNotEmpty()) {
-                val title = stringResource(Res.string.discovery_top_songs)
+                val title = stringResource(Res.string.top_songs)
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 val ids = remember(info.topSongs) { info.topSongs.map { it.id } }
                 info.topSongs.forEachIndexed { index, track -> TrackRow(track, controller, ids, index, contextName = "$artist · $title") }

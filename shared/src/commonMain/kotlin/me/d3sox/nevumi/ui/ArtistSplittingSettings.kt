@@ -15,7 +15,6 @@ import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.settings.MusicSettings
 import org.jetbrains.compose.resources.stringResource
 
-/** Opens [ArtistSplittingDialog]. */
 @Composable
 internal fun ArtistSplittingSetting(settings: MusicSettings, controller: MusicController) {
     var editing by remember { mutableStateOf(false) }
