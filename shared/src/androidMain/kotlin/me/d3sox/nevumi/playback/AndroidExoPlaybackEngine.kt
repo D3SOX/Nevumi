@@ -68,6 +68,7 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
     override fun setAudioLevelEnabled(enabled: Boolean) {
         main.post {
             following?.cancel()
+            meter.measuring = enabled
             mutableAudioLevel.value = 0f
             following = if (enabled) detailsScope.launch {
                 while (true) {
