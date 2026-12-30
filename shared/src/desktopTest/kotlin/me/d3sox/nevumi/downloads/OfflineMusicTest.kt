@@ -319,7 +319,8 @@ class OfflineMusicTest {
             worker.closeAndJoin(); reopen()
             val restored = offline(client).closing()
             assertEquals(true, MusicPreferences(store).load().downloadsPaused)
-            withTimeout(3_000) { restored.state.first { it[track.id]?.status == DownloadStatus.PAUSED } }
+            val paused = withTimeout(3_000) { restored.state.first { it[track.id]?.status == DownloadStatus.PAUSED } }.getValue(track.id)
+            assertEquals(4L, paused.bytesDownloaded)
             restored.resume()
             val complete = withTimeout(3_000) { restored.state.first { it[track.id]?.status == DownloadStatus.COMPLETE } }.getValue(track.id)
             assertContentEquals(audio, Files.readAllBytes(Path.of(complete.path!!)))

@@ -13,7 +13,8 @@ private val remoteImages = mutableMapOf<String, ImageBitmap?>()
 
 /** Removes the oldest images until the rest take at most [maxBytes]. */
 internal fun <K, V : ImageBitmap?> MutableMap<K, V>.dropOldest(maxBytes: Long) {
-    fun ImageBitmap?.bytes() = if (this == null) 0L else width.toLong() * height * 4
+    // Also counts something for the entry, so missing images do not pile up.
+    fun ImageBitmap?.bytes() = 1_024L + if (this == null) 0L else width.toLong() * height * 4
     var bytes = values.sumOf { it.bytes() }
     val oldest = entries.iterator()
     while (bytes > maxBytes && oldest.hasNext()) {

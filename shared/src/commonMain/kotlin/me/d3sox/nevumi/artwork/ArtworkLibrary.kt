@@ -38,11 +38,12 @@ class ArtworkLibrary(private val directory: String) {
      *
      * A song whose image came from elsewhere, such as its file on this device, keeps that image: only its server cover ID is
      * noted, so the server's cover replaces it once that changes. Downloading it would fetch the same image again in most cases.
+     * With [replaceUnknown], such an image is downloaded once instead, for covers that can only come from the server.
      */
-    suspend fun fetchChanged(trackIds: Collection<String>, client: NavidromeClient, coverId: String): Boolean {
+    suspend fun fetchChanged(trackIds: Collection<String>, client: NavidromeClient, coverId: String, replaceUnknown: Boolean = false): Boolean {
         val (missing, unnoted) = withCoverIds { paths, covers ->
             val outdated = trackIds.toSet().filter { id -> key(id).let { paths[it] == null || coverId !in covers[it].orEmpty() } }
-            outdated.partition { id -> key(id).let { paths[it] == null || covers[it] != null } }
+            outdated.partition { id -> key(id).let { replaceUnknown || paths[it] == null || covers[it] != null } }
         }
         // An ID without the image's hash still changes when the server adds it, so it would not tell a changed cover.
         if (unnoted.isNotEmpty() && '_' in coverId) storedPaths().writes.withLock { withContext(Dispatchers.IO) {

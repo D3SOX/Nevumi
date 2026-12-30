@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import me.d3sox.nevumi.testing.*
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,31 +31,12 @@ import me.d3sox.nevumi.releases.releaseDate
 import me.d3sox.nevumi.releases.releaseId
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.storage.openMusicStore
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.toPixelMap
 import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.test.*
 import kotlin.time.Clock
 
 @OptIn(ExperimentalTestApi::class)
 class ReleaseFeedUiTest {
-    private fun cover(from: Int, to: Int): ByteArray {
-        val image = java.awt.image.BufferedImage(250, 250, java.awt.image.BufferedImage.TYPE_INT_RGB)
-        image.createGraphics().apply {
-            paint = java.awt.GradientPaint(0f, 0f, java.awt.Color(from), 250f, 250f, java.awt.Color(to)); fillRect(0, 0, 250, 250); dispose()
-        }
-        return java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(image, "png", it) }.toByteArray()
-    }
-
-    private fun ComposeUiTest.snapshot(name: String, node: SemanticsNodeInteraction = onRoot()) = System.getenv("NEVUMI_UI_SNAPSHOTS")?.let { directory ->
-        waitForIdle()
-        val pixels = node.captureToImage().toPixelMap()
-        val image = java.awt.image.BufferedImage(pixels.width, pixels.height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-        for (y in 0 until pixels.height) for (x in 0 until pixels.width) image.setRGB(x, y, pixels[x, y].toArgb())
-        javax.imageio.ImageIO.write(image, "png", Path.of(directory).also(Files::createDirectories).resolve("$name.png").toFile())
-    }
-
     /** Runs [block] with a player whose scrobbling, when [lastFm] answers, is signed in to Last.fm. */
     private fun withPlayer(lastFm: ((Parameters) -> String)? = null, block: (MusicController, FakeMusicBrainz) -> Unit) {
         val directory = Files.createTempDirectory("nevumi-releases-ui")
@@ -87,7 +69,7 @@ class ReleaseFeedUiTest {
     }
 
     private fun ComposeUiTest.showFeed(controller: MusicController) {
-        waitUntil(timeoutMillis = 3_000) { controller.state.value.libraryReady }
+        waitForStartup(controller)
         setContent {
             val state by controller.state.collectAsState()
             MusicTheme(state.preferences, null) {
@@ -106,7 +88,7 @@ class ReleaseFeedUiTest {
             onNodeWithContentDescription("Follow Nova").performClick()
             waitUntil(timeoutMillis = 3_000) { onAllNodesWithText("jazz singer").fetchSemanticsNodes().isNotEmpty() }
             onNodeWithText("Several artists on MusicBrainz match Nova. Choose the one you mean.").assertIsDisplayed()
-            snapshot("releases-artist-match", onNodeWithTag("artist-match"))
+            captureUiSnapshot("releases-artist-match", onNodeWithTag("artist-match"))
             onNodeWithTag("artist-candidate:$NOVA").performClick()
             waitUntil(timeoutMillis = 3_000) { controller.state.value.followedArtists.isNotEmpty() }
             assertEquals(listOf(NOVA), controller.state.value.followedArtists.map { it.id })
@@ -124,19 +106,19 @@ class ReleaseFeedUiTest {
             showFeed(controller)
             onNodeWithText("Import artists").performClick()
             onNodeWithText("Connect Last.fm in the scrobbling settings first").assertIsDisplayed()
-            snapshot("releases-import-sources", onNodeWithTag("artist-import"))
+            captureUiSnapshot("releases-import-sources", onNodeWithTag("artist-import"))
             onNodeWithTag("import-source:lastfm").assertIsNotEnabled()
             onNodeWithTag("import-source:musicbrainz").performClick()
             onNodeWithTag("import-username").performTextInput("listener")
             onNodeWithContentDescription("Find collections").performClick()
             waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("import-collection:$collection").fetchSemanticsNodes().isNotEmpty() }
             onNodeWithText("Too large to import; the limit is 500 artists").assertIsDisplayed()
-            snapshot("releases-import-collections", onNodeWithTag("artist-import"))
+            captureUiSnapshot("releases-import-collections", onNodeWithTag("artist-import"))
             onNodeWithTag("import-collection:$collection").performClick()
             waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("import-artist:Echo").fetchSemanticsNodes().isNotEmpty() }
             onNodeWithTag("import-artist:Echo").performClick()
             onNodeWithText("Follow 1").assertIsEnabled()
-            snapshot("releases-import-artists", onNodeWithTag("artist-import"))
+            captureUiSnapshot("releases-import-artists", onNodeWithTag("artist-import"))
             onNodeWithTag("import-follow").performClick()
             waitUntil(timeoutMillis = 3_000) { controller.state.value.followedArtists.isNotEmpty() }
             assertEquals(listOf(NOVA), controller.state.value.followedArtists.map { it.id })
@@ -164,7 +146,7 @@ class ReleaseFeedUiTest {
                 onNodeWithText("128 plays").assertIsDisplayed()
                 onNodeWithText("1 play").assertIsDisplayed()
                 onNodeWithText("Follow 2").assertIsEnabled()
-                snapshot("releases-import-lastfm", onNodeWithTag("artist-import"))
+                captureUiSnapshot("releases-import-lastfm", onNodeWithTag("artist-import"))
                 onNodeWithTag("import-follow").performClick()
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.followedArtists.size == 2 }
                 assertEquals(listOf(NOVA, ECHO), controller.state.value.followedArtists.map { it.id }.sorted())
@@ -177,10 +159,10 @@ class ReleaseFeedUiTest {
         musicBrainz.groups[NOVA] = mutableListOf(musicBrainz.group(releaseId(1), "First", today, NOVA to "Nova"),
             musicBrainz.group(releaseId(2), "Later", "2099-01-01", NOVA to "Nova", type = "EP"),
             musicBrainz.group(releaseId(3), "Night Shift", "2026-08-14", NOVA to "Nova", ECHO to "Echo", type = "Single"))
-        musicBrainz.covers[releaseId(1)] = cover(0x6750A4, 0xF2B8B5)
-        musicBrainz.covers[releaseId(3)] = cover(0x0B6E4F, 0xA8E6CF)
+        musicBrainz.covers[releaseId(1)] = coverPng(0x6750A4, 0xF2B8B5)
+        musicBrainz.covers[releaseId(3)] = coverPng(0x0B6E4F, 0xA8E6CF)
         runComposeUiTest {
-            waitUntil(timeoutMillis = 3_000) { controller.state.value.libraryReady }
+            waitForStartup(controller)
             setContent {
                 val state by controller.state.collectAsState()
                 CompositionLocalProvider(LocalArtworkPicker provides ArtworkPicker { null }) {
@@ -191,21 +173,21 @@ class ReleaseFeedUiTest {
             runBlocking { controller.releasesController.follow("Nova", ArtistCandidate(NOVA, "Nova")).join() }
             waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("home-release:${releaseId(1)}").fetchSemanticsNodes().isNotEmpty() }
             onNodeWithTag("home-page").performScrollToNode(hasTestTag("home-section:New releases"))
-            snapshot("releases-home", onNodeWithTag("home-section:New releases"))
+            captureUiSnapshot("releases-home", onNodeWithTag("home-section:New releases"))
 
             onNodeWithContentDescription("See all New releases").performClick()
             waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("release-feed").fetchSemanticsNodes().isNotEmpty() }
             onNodeWithText("Upcoming").assertIsDisplayed()
             onNodeWithText("EP · 1 Jan 2099", substring = true).assertIsDisplayed()
             onNodeWithText("In library").assertIsDisplayed()
-            snapshot("releases-feed")
+            captureUiSnapshot("releases-feed")
 
             musicBrainz.status = HttpStatusCode.ServiceUnavailable
             onNodeWithContentDescription("Refresh releases").performClick()
             waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("releases-error").fetchSemanticsNodes().isNotEmpty() }
             onNodeWithText("Couldn’t refresh releases: MusicBrainz is busy. Try again in a moment. Saved releases are still shown.").assertIsDisplayed()
             onNodeWithTag("release:${releaseId(1)}").assertExists()
-            snapshot("releases-error")
+            captureUiSnapshot("releases-error")
 
             musicBrainz.status = HttpStatusCode.OK
             onNodeWithText("Retry").performClick()
@@ -215,7 +197,7 @@ class ReleaseFeedUiTest {
             onNodeWithText("Open album").assertIsDisplayed()
             onNodeWithText("Open on MusicBrainz").assertIsDisplayed()
             onNodeWithText("Search SoundCloud").assertDoesNotExist()
-            snapshot("releases-options", onAllNodes(isRoot())[1])
+            captureUiSnapshot("releases-options", onAllNodes(isRoot())[1])
         }
     }
 }

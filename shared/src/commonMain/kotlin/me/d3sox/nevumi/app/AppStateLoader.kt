@@ -51,7 +51,8 @@ internal class AppStateLoader(private val context: ControllerContext, private va
     private suspend fun fileHistory() = (fileEdits?.history().orEmpty() + serverFiles?.history().orEmpty()).sortedBy { it.createdAt }
 
     suspend fun refreshDetails(loading: Boolean) {
-        val tracks = context.state.value.tracks
+        val before = context.state.value
+        val tracks = before.tracks
         val savedQueues = queue.saved()
         val profile = navidrome?.profile()
         val collections = playlists?.all().orEmpty()
@@ -61,10 +62,16 @@ internal class AppStateLoader(private val context: ControllerContext, private va
         val uploads = serverFiles?.pendingUploads().orEmpty()
         artworkUpdates.withLock {
             val covers = artwork?.paths(tracks.map { it.id } + collections.flatMap { listOf("playlist:${it.id}", "server-playlist-cover:${it.id}") }).orEmpty()
-            context.update { state -> state.copy(savedQueues = savedQueues, loading = loading || state.serverRefresh?.running == true, server = profile,
-                // Podcast channels are neither songs nor playlists, so the covers loaded with the podcasts stay.
-                playlists = collections, artwork = state.artwork.filterKeys { it.startsWith(CHANNEL_ARTWORK_PREFIX) } + covers,
-                fileEdits = editHistory, listens = listens, sftp = sftp, serverUploads = uploads) }
+            context.update { state ->
+                // What changed during this load, which startup runs beside the listener's actions, is newer than what it read.
+                fun <T> newest(loaded: T, shown: (AppState) -> T) = shown(state).let { if (it === shown(before)) loaded else it }
+                state.copy(savedQueues = newest(savedQueues) { it.savedQueues }, loading = loading || state.serverRefresh?.running == true,
+                    server = newest(profile) { it.server }, playlists = newest(collections) { it.playlists },
+                    // Podcast channels are neither songs nor playlists, so the covers loaded with the podcasts stay.
+                    artwork = state.artwork.filterKeys { it.startsWith(CHANNEL_ARTWORK_PREFIX) || it !in before.artwork } + covers,
+                    fileEdits = newest(editHistory) { it.fileEdits }, listens = newest(listens) { it.listens }, sftp = newest(sftp) { it.sftp },
+                    serverUploads = newest(uploads) { it.serverUploads })
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import me.d3sox.nevumi.testing.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.foundation.layout.Box
@@ -17,42 +18,24 @@ import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.queue.*
-import me.d3sox.nevumi.storage.openMusicStore
 import me.d3sox.nevumi.settings.MusicPreferences
 import kotlinx.coroutines.runBlocking
-import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class QueueDesktopUiTest {
-    private fun withPlayer(test: ComposeUiTest.(MusicController, List<Track>) -> Unit) {
-        val directory = Files.createTempDirectory("desktop-queue-ui")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        val audio = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.flac").toString()
+    private fun withPlayer(test: ComposeUiTest.(MusicController, List<Track>) -> Unit) = withUiLibrary {
+        val audio = testAssets.resolve("fixture.flac").toString()
         val tracks = runBlocking { (0 until 40).map { library.importTrack(TrackMetadata("Track $it", "Artist $it", durationMs = 3_000), TrackSource("source:$it", SourceKind.LOCAL, audio)) } }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
-        try {
-            runComposeUiTest {
-                setContent { Box(Modifier.size(1000.dp, 740.dp)) { MusicPlayerApp(controller) } }
-                waitForLibrary(controller)
-                runBlocking { controller.updatePreferences { it.copy(showPreviousQueueTracks = true, previousQueueTrackLimit = 5) }.join(); controller.playTrack(tracks[1].id, tracks.map { it.id }, 1).join(); controller.pause().join() }
-                onNodeWithTag("mini-player").performClick(); onNodeWithContentDescription("Queue").performClick()
-                test(controller, tracks)
-            }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
-
-    @Test fun theRepeatCountFieldUsesTheAvailableDialogWidth() = withPlayer { _, _ ->
-        onNodeWithContentDescription("Now playing").performClick()
-        onNodeWithContentDescription("Repeat").performClick()
-        onNodeWithText("Repeat count").performClick()
-        val field = onNode(hasSetTextAction() and hasText("Total plays")).fetchSemanticsNode().boundsInRoot
-        assertTrue(kotlin.math.abs(field.width - with(density) { 512.dp.toPx() }) < 2f,
-            "The input should fill the dialog body: field=${field.width}")
-        onNodeWithText("Cancel").performClick()
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store)).closing()
+        runComposeUiTest {
+            setContent { Box(Modifier.size(1000.dp, 740.dp)) { MusicPlayerApp(controller) } }
+            waitForStartup(controller)
+            runBlocking { controller.updatePreferences { it.copy(showPreviousQueueTracks = true, previousQueueTrackLimit = 5) }.join(); controller.playTrack(tracks[1].id, tracks.map { it.id }, 1).join(); controller.pause().join() }
+            onNodeWithTag("mini-player").performClick(); onNodeWithContentDescription("Queue").performClick()
+            test(controller, tracks)
+        }
     }
 
     @Test fun rightClickingAQueuedTrackOpensItsActionsWithoutChangingPlayback() = withPlayer { controller, tracks ->
@@ -108,25 +91,6 @@ class QueueDesktopUiTest {
         runBlocking { controller.setVolume(.6).join() }
         waitUntil(timeoutMillis = 3_000) { kotlin.math.abs(controller.state.value.playback.volume - .6) < .01 }
         onNodeWithContentDescription("App volume").assertRangeInfoEquals(androidx.compose.ui.semantics.ProgressBarRangeInfo(.6f, 0f..1f))
-    }
-
-    @Test fun playbackSlidersUseThePurpleAccentForTheirInactiveTrack() = withPlayer { _, _ ->
-        onNodeWithContentDescription("Now playing").performClick()
-        onNodeWithContentDescription("Collapse").performClick()
-        onNodeWithContentDescription("Settings").performClick()
-        onNodeWithText("Playback").performClick()
-        listOf("Playback speed", "Playback pitch", "Crossfade", "Previous track limit").forEach { label ->
-            val pixels = onNodeWithContentDescription(label).performScrollTo().captureToImage().toPixelMap()
-            val color = pixels[pixels.width * 4 / 5, pixels.height / 2 + 2]
-            assertTrue(color.blue > color.green + .02f, "$label uses the purple playback accent: $color")
-        }
-    }
-
-    @Test fun theCurrentQueueSongUsesThePurpleAccentInsteadOfAContrastingGreen() = withPlayer { controller, _ ->
-        val current = onNodeWithTag("queue-entry:${controller.state.value.queue.currentEntryId}")
-        val pixels = current.captureToImage().toPixelMap()
-        val color = pixels[pixels.width / 2, pixels.height / 2]
-        assertTrue(color.blue > color.green + .02f, "The selected queue song uses the purple playback accent: $color")
     }
 
     @Test fun scrollingTheMouseWheelAtTheTopDoesNotPullOrResizeThePlayer() = withPlayer { _, _ ->

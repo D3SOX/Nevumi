@@ -85,24 +85,24 @@ class CrossfadeQueueTest {
 
     /** The first status in which [track] fades in. It runs unconfined to see every update, as a slow machine could miss a short fade otherwise. */
     private suspend fun switchTo(engine: PlaybackEngine, track: PlayableTrack) = withContext(Dispatchers.Unconfined) {
-        withTimeout(5_000) { engine.status.first { it.entryId == track.entryId && it.fadingOut != null } }
+        withTimeout(8_000) { engine.status.first { it.entryId == track.entryId && it.fadingOut != null } }
     }
 
     @Test
     fun anIncomingSongWithALongLeadingSilenceGetsAFadeThatFitsItsSound() = runBlocking {
         val directory = Files.createTempDirectory("nevumi-silent-intro")
-        val tracks = silentSongs(directory, 2, 3)
-        // Only the last half second of the incoming song has sound, far less than the crossfade.
-        val engine = CrossfadePlaybackEngine({ track -> if (track == tracks[1]) SoundEdges(2_500, 3_000) else null }) {
+        val tracks = silentSongs(directory, 2, 5)
+        // Only the last two seconds of the incoming song have sound, so the fade lasts one. A much shorter fade is lost when the machine hangs.
+        val engine = CrossfadePlaybackEngine({ track -> if (track == tracks[1]) SoundEdges(3_000, 5_000) else null }) {
             MpvPlaybackEngine("null")
         }
         try {
             engine.setCrossfadeDuration(2_000)
             engine.loadQueue(tracks)
             val switched = switchTo(engine, tracks[1])
-            assertTrue(switched.positionMs >= 2_400, "The incoming song must start at its sound: $switched")
-            assertTrue(requireNotNull(switched.fadingOut).positionMs >= 2_600,
-                "The fade must fit the incoming song's half second of sound: ${switched.fadingOut}")
+            assertTrue(switched.positionMs >= 2_900, "The incoming song must start at its sound: $switched")
+            assertTrue(requireNotNull(switched.fadingOut).positionMs >= 3_900,
+                "The fade must fit the incoming song's two seconds of sound: ${switched.fadingOut}")
             withTimeout(5_000) { engine.status.first { status ->
                 assertFalse(status.ended && status.fadingOut?.playing == true,
                     "The incoming song ended while the outgoing song kept playing")
@@ -255,6 +255,17 @@ class CrossfadeQueueTest {
         } finally { engine.close() }
     }
 
+    @Test fun requestedRepeatAndSpeedAreReportedAtOnce() = runBlocking {
+        val engine = CrossfadePlaybackEngine { PostedEngine() }
+        try {
+            // The old value would look like a change by the player, which the queue and the settings take over.
+            engine.setRepeat(RepeatMode.ONE, 2)
+            engine.setSpeed(1.5)
+            engine.setPitch(0.75)
+            assertEquals(listOf(RepeatMode.ONE, 2, 1.5, 0.75), engine.status.value.let { listOf(it.repeatMode, it.repeatPlays, it.speed, it.pitch) })
+        } finally { engine.close() }
+    }
+
     /** Silent songs of [seconds]; the tests say through injected rhythms where their beats are. */
     private fun silentSongs(directory: Path, count: Int, seconds: Int) = (0 until count).map { index ->
         PlayableTrack("song-$index", writeWav(directory.resolve("silent-$index.wav"), 8_000 * seconds).toString())
@@ -368,7 +379,8 @@ class CrossfadeQueueTest {
             if (current == "song-1") awaitTakeover()
             pause()
             withTimeout(3_000) { while (players.any { it.status.value.playing }) delay(25) }
-            delay(150)
+            // A paused player reports its last position within 250 ms.
+            delay(400)
             val paused = players.map { it.status.value.positionMs }
             delay(300)
             assertEquals(paused, players.map { it.status.value.positionMs })

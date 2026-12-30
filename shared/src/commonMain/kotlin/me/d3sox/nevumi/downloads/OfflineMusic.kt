@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.downloads
 
+import me.d3sox.nevumi.app.orNull
 import me.d3sox.nevumi.library.MusicLibrary
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.navidrome.NavidromeException
@@ -79,7 +80,8 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
             var allowed: Boolean? = null
             merge(network.map { }, store.database.records().observeRevision("settings").map { }).collect {
                 val before = allowed
-                val now = !preferences.load().downloadsPaused && networkPermitted()
+                // Settings that cannot be read stop the downloads but must not end this, or later network changes would go unnoticed.
+                val now = orNull { !preferences.load().downloadsPaused && networkPermitted() } == true
                 allowed = now
                 if (!now) processing?.cancel()
                 // The earlier failures came from before the pause or the outage, so the wait between retries starts over.

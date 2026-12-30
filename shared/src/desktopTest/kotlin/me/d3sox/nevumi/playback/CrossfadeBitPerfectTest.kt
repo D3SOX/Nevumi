@@ -44,9 +44,11 @@ class CrossfadeBitPerfectTest {
             engine.setBitPerfectOutput(true)
             withTimeout(5_000) { decoder.bitPerfect.first { it } }
             assertEquals(1.0, decoder.speed.value)
+            withTimeout(5_000) { engine.status.first { it.speed == 1.0 } }
             // A headset or watch reaches the engine through the media session, without the app's settings.
             engine.setSpeed(1.25)
             engine.setPitch(0.75)
+            assertEquals(1.0 to 1.0, engine.status.value.let { it.speed to it.pitch })
             engine.setBitPerfectOutput(false)
             withTimeout(5_000) { decoder.bitPerfect.first { !it } }
             assertEquals(1.0 to 1.0, decoder.speed.value to decoder.pitch.value)

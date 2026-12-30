@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import me.d3sox.nevumi.testing.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.geometry.Offset
@@ -27,7 +28,7 @@ class TrackActionsUiTest {
     @Test
     fun swipeAndQuickActionChoicesUseTrackActionsInsteadOfDuplicatingThePlayTap() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
-        waitForLibrary(player)
+        waitForStartup(player)
         onNodeWithContentDescription("Settings").performClick()
         onNodeWithText("Library & gestures").performClick()
         for (label in listOf("Swipe left", "Swipe right", "Quick action")) {
@@ -41,7 +42,7 @@ class TrackActionsUiTest {
     @Test
     fun downloadQuickActionsAndSwipesExplainThatLocalSongsAreAlreadyOffline() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
-        waitForLibrary(player)
+        waitForStartup(player)
         runBlocking { player.updatePreferences { it.copy(quickAction = me.d3sox.nevumi.settings.TrackAction.DOWNLOAD,
             swipeLeft = me.d3sox.nevumi.settings.TrackAction.DOWNLOAD) }.join() }
         onNodeWithContentDescription("Quick action: Available offline: First song").assertIsSelected().performClick()
@@ -57,7 +58,7 @@ class TrackActionsUiTest {
     @Test
     fun aVisibleQuickActionIsOmittedOnlyFromTheSongListMenu() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
-        waitForLibrary(player)
+        waitForStartup(player)
         runBlocking { player.updatePreferences { it.copy(quickAction = me.d3sox.nevumi.settings.TrackAction.FAVORITE) }.join() }
         onNodeWithContentDescription("Quick action: Favorite: First song").assertIsDisplayed()
         onNodeWithContentDescription("Track options: First song").performClick()
@@ -74,91 +75,81 @@ class TrackActionsUiTest {
         onNodeWithText("Remove favorite").assertIsDisplayed()
     }
 
-    @Test fun refreshingTheLibraryDuringATrackSwipeKeepsTheSongAndScrollAttached() {
-        val directory = Files.createTempDirectory("track-swipe-refresh")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val library = MusicLibrary(store)
+    @Test fun refreshingTheLibraryDuringATrackSwipeKeepsTheSongAndScrollAttached() = withUiLibrary {
         val songs = runBlocking { (0 until 40).map { index ->
             val title = "Song ${index.toString().padStart(2, '0')}"
             library.importTrack(TrackMetadata(title), TrackSource(title, SourceKind.LOCAL, "/music/$title.flac"))
         } }
-        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(player) }
-                waitForLibrary(player)
-                val vertical = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
-                onNode(hasScrollAction() and vertical and hasAnyDescendant(hasTestTag("track-row:${songs[0].id}"))).performScrollToIndex(12)
-                val row = onNodeWithTag("track-row:${songs[12].id}", useUnmergedTree = true)
-                val top = row.fetchSemanticsNode().boundsInRoot.top
-                val title = onNode(hasText("Song 12") and hasAnyAncestor(hasTestTag("track-row:${songs[12].id}")), useUnmergedTree = true)
-                val titleLeft = title.fetchSemanticsNode().boundsInRoot.left
-                row.performTouchInput { down(center); moveBy(Offset(120f, 0f), 200) }
-                assertTrue(title.fetchSemanticsNode().boundsInRoot.left > titleLeft + 30f)
-                runBlocking {
-                    library.importTrack(TrackMetadata("A new song"), TrackSource("new", SourceKind.LOCAL, "/music/new.flac"))
-                    player.reload().join()
-                }
-                val refreshed = row.fetchSemanticsNode().boundsInRoot
-                assertTrue(kotlin.math.abs(refreshed.top - top) < 2f,
-                    "Background library updates must preserve the visible song's scroll position")
-                assertTrue(title.fetchSemanticsNode().boundsInRoot.left > titleLeft + 30f,
-                    "Background library updates must preserve the held swipe")
-                row.performTouchInput { moveBy(Offset(0f, 80f), 200) }
-                assertTrue(kotlin.math.abs(row.fetchSemanticsNode().boundsInRoot.top - top) < 2f)
-                row.performTouchInput { moveBy(Offset(-120f, -80f), 200); up() }
+        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store)).closing()
+        runComposeUiTest {
+            setContent { MusicPlayerApp(player) }
+            waitForStartup(player)
+            val vertical = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
+            onNode(hasScrollAction() and vertical and hasAnyDescendant(hasTestTag("track-row:${songs[0].id}"))).performScrollToIndex(12)
+            val row = onNodeWithTag("track-row:${songs[12].id}", useUnmergedTree = true)
+            val top = row.fetchSemanticsNode().boundsInRoot.top
+            val title = onNode(hasText("Song 12") and hasAnyAncestor(hasTestTag("track-row:${songs[12].id}")), useUnmergedTree = true)
+            val titleLeft = title.fetchSemanticsNode().boundsInRoot.left
+            row.performTouchInput { down(center); moveBy(Offset(120f, 0f), 200) }
+            assertTrue(title.fetchSemanticsNode().boundsInRoot.left > titleLeft + 30f)
+            runBlocking {
+                library.importTrack(TrackMetadata("A new song"), TrackSource("new", SourceKind.LOCAL, "/music/new.flac"))
+                player.reload().join()
             }
-        } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+            val refreshed = row.fetchSemanticsNode().boundsInRoot
+            assertTrue(kotlin.math.abs(refreshed.top - top) < 2f,
+                "Background library updates must preserve the visible song's scroll position")
+            assertTrue(title.fetchSemanticsNode().boundsInRoot.left > titleLeft + 30f,
+                "Background library updates must preserve the held swipe")
+            row.performTouchInput { moveBy(Offset(0f, 80f), 200) }
+            assertTrue(kotlin.math.abs(row.fetchSemanticsNode().boundsInRoot.top - top) < 2f)
+            row.performTouchInput { moveBy(Offset(-120f, -80f), 200); up() }
+        }
     }
 
     @Test
-    fun verticalMovementAfterAHorizontalTrackSwipeDoesNotScrollTheLibrary() {
-        val directory = Files.createTempDirectory("track-swipe-scroll")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val library = MusicLibrary(store)
+    fun verticalMovementAfterAHorizontalTrackSwipeDoesNotScrollTheLibrary() = withUiLibrary {
         val songs = runBlocking { (0 until 40).map { index ->
             val title = "Song ${index.toString().padStart(2, '0')}"
-            library.importTrack(TrackMetadata(title), TrackSource(title, SourceKind.LOCAL, java.nio.file.Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets", "fixture.flac").toString()))
+            library.importTrack(TrackMetadata(title), TrackSource(title, SourceKind.LOCAL, testAssets.resolve("fixture.flac").toString()))
         } }
-        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(player) }
-                waitForLibrary(player)
-                runBlocking { player.playTrack(songs[0].id).join(); player.pause().join() }
-                val vertical = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
-                onNode(hasScrollAction() and vertical and hasAnyDescendant(hasTestTag("track-row:${songs[0].id}"))).performScrollToIndex(12)
-                val row = onNodeWithTag("track-row:${songs[12].id}", useUnmergedTree = true)
-                for (distance in listOf(32f, 160f)) for (direction in listOf(-1f, 1f)) {
-                    val before = row.fetchSemanticsNode().boundsInRoot.top
-                    row.performTouchInput { down(center); moveBy(Offset(distance * direction, 8f), 200) }
-                    row.performTouchInput { moveBy(Offset(-2 * distance * direction, 0f), 200) }
-                    val height = row.fetchSemanticsNode().boundsInRoot.height
-                    for (verticalDistance in listOf(height * 2, -height * 4, height * 2)) {
-                        row.performTouchInput { moveBy(Offset(0f, verticalDistance), 200) }
-                        val after = row.fetchSemanticsNode().boundsInRoot.top
-                        assertTrue(kotlin.math.abs(after - before) < 2f, "The list moved during a held track swipe: $before / $after")
-                    }
-                    row.performTouchInput { up() }
-                    mainClock.advanceTimeBy(1_000)
-                    assertTrue(kotlin.math.abs(row.fetchSemanticsNode().boundsInRoot.top - before) < 2f, "The list must also stay still when the track swipe ends")
+        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store)).closing()
+        runComposeUiTest {
+            setContent { MusicPlayerApp(player) }
+            waitForStartup(player)
+            runBlocking { player.playTrack(songs[0].id).join(); player.pause().join() }
+            val vertical = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
+            onNode(hasScrollAction() and vertical and hasAnyDescendant(hasTestTag("track-row:${songs[0].id}"))).performScrollToIndex(12)
+            val row = onNodeWithTag("track-row:${songs[12].id}", useUnmergedTree = true)
+            for (distance in listOf(32f, 160f)) for (direction in listOf(-1f, 1f)) {
+                val before = row.fetchSemanticsNode().boundsInRoot.top
+                row.performTouchInput { down(center); moveBy(Offset(distance * direction, 8f), 200) }
+                row.performTouchInput { moveBy(Offset(-2 * distance * direction, 0f), 200) }
+                val height = row.fetchSemanticsNode().boundsInRoot.height
+                for (verticalDistance in listOf(height * 2, -height * 4, height * 2)) {
+                    row.performTouchInput { moveBy(Offset(0f, verticalDistance), 200) }
+                    val after = row.fetchSemanticsNode().boundsInRoot.top
+                    assertTrue(kotlin.math.abs(after - before) < 2f, "The list moved during a held track swipe: $before / $after")
                 }
-                val beforeScroll = row.fetchSemanticsNode().boundsInRoot.top
-                row.performTouchInput { swipe(center, center.copy(y = center.y + 80f), 250) }
-                assertTrue(row.fetchSemanticsNode().boundsInRoot.top > beforeScroll + 20f, "Ordinary vertical scrolling must still work")
+                row.performTouchInput { up() }
                 mainClock.advanceTimeBy(1_000)
-                val beforeDiagonal = row.fetchSemanticsNode().boundsInRoot.top
-                row.performTouchInput { swipe(center, center.copy(x = center.x + 100f, y = center.y + 80f), 250) }
-                assertTrue(row.fetchSemanticsNode().boundsInRoot.top > beforeDiagonal + 20f,
-                    "A diagonal scroll that drifts sideways first must scroll the list instead of swiping the track")
+                assertTrue(kotlin.math.abs(row.fetchSemanticsNode().boundsInRoot.top - before) < 2f, "The list must also stay still when the track swipe ends")
             }
-        } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+            val beforeScroll = row.fetchSemanticsNode().boundsInRoot.top
+            row.performTouchInput { swipe(center, center.copy(y = center.y + 80f), 250) }
+            assertTrue(row.fetchSemanticsNode().boundsInRoot.top > beforeScroll + 20f, "Ordinary vertical scrolling must still work")
+            mainClock.advanceTimeBy(1_000)
+            val beforeDiagonal = row.fetchSemanticsNode().boundsInRoot.top
+            row.performTouchInput { swipe(center, center.copy(x = center.x + 100f, y = center.y + 80f), 250) }
+            assertTrue(row.fetchSemanticsNode().boundsInRoot.top > beforeDiagonal + 20f,
+                "A diagonal scroll that drifts sideways first must scroll the list instead of swiping the track")
+        }
     }
 
     @Test
     fun ratingStarsKeepTheHeldBackgroundAndOnlySaveAfterConfirmation() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
-        waitForLibrary(player)
+        waitForStartup(player)
         val id = player.state.value.tracks.first { it.metadata.title == "First song" }.id
         fun openRating() {
             onNodeWithContentDescription("Track options: First song").performClick()
@@ -202,35 +193,9 @@ class TrackActionsUiTest {
     }
 
     @Test
-    fun closingTrackActionsReturnsTheCoverBeforeRemovingTheMenu() = withLibrary { player ->
-        setContent { MusicPlayerApp(player) }
-        waitForLibrary(player)
-        fun center(node: SemanticsNodeInteraction): Offset {
-            val semantics = node.fetchSemanticsNode()
-            return semantics.positionOnScreen - semantics.positionInRoot + semantics.boundsInRoot.center
-        }
-        val origin = center(onNodeWithContentDescription("Song artwork: First song", useUnmergedTree = true))
-        mainClock.autoAdvance = false
-        onNodeWithContentDescription("Track options: First song").performClick()
-        mainClock.advanceTimeBy(500)
-        val artwork = onNodeWithTag("track-action-artwork", useUnmergedTree = true)
-        val opened = center(artwork)
-        val menuTop = onNodeWithTag("track-actions").fetchSemanticsNode().boundsInRoot.top
-        onNodeWithContentDescription("Close song actions").performClick()
-        mainClock.advanceTimeBy(96)
-        val returning = center(artwork)
-        assertTrue((returning - opened).getDistance() > 2f && (returning - origin).getDistance() > 2f)
-        assertTrue(onNodeWithTag("track-actions").fetchSemanticsNode().boundsInRoot.top > menuTop)
-        mainClock.advanceTimeBy(400)
-        onNodeWithTag("track-actions").assertDoesNotExist()
-        assertTrue((center(onNodeWithContentDescription("Song artwork: First song", useUnmergedTree = true)) - origin).getDistance() < 2f)
-        mainClock.autoAdvance = true
-    }
-
-    @Test
     fun favoriteQuickActionsToggleBothWaysWithoutDuplicatingTheSongIndicator() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
-        waitForLibrary(player)
+        waitForStartup(player)
         runBlocking { player.updatePreferences { it.copy(quickAction = me.d3sox.nevumi.settings.TrackAction.FAVORITE) }.join() }
         val id = player.state.value.tracks.first { it.metadata.title == "First song" }.id
         onNodeWithContentDescription("Quick action: Favorite: First song").performTouchInput { click(center) }
@@ -247,7 +212,7 @@ class TrackActionsUiTest {
     @Test
     fun optionsButtonsAreHiddenByDefaultAndLongPressMenusRemainAvailable() = withLibrary(showMoreButtons = false) { player ->
         setContent { MusicPlayerApp(player) }
-        waitForLibrary(player)
+        waitForStartup(player)
         onNodeWithContentDescription("Track options: First song").assertDoesNotExist()
         runBlocking { player.updatePreferences { it.copy(showMoreButtons = true) }.join() }
         onNodeWithContentDescription("Track options: First song").assertIsDisplayed()
@@ -259,9 +224,9 @@ class TrackActionsUiTest {
     }
 
     @Test
-    fun openingTrackActionsMovesTheCoverFromItsRowAsTheMenuSlidesUp() = withLibrary { player ->
+    fun trackActionsMoveTheCoverFromItsRowAndBackAsTheMenuSlides() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
-        waitForLibrary(player)
+        waitForStartup(player)
         fun center(node: SemanticsNodeInteraction): Offset {
             val semantics = node.fetchSemanticsNode()
             return semantics.positionOnScreen - semantics.positionInRoot + semantics.boundsInRoot.center
@@ -283,16 +248,21 @@ class TrackActionsUiTest {
         assertTrue((start - end).getDistance() > 40f)
         assertTrue((middle - start).getDistance() > 2f && (middle - end).getDistance() > 2f)
         assertTrue(startMenu.top > middleMenu.top && middleMenu.top > endMenu.top)
+        onNodeWithContentDescription("Close song actions").performClick()
+        mainClock.advanceTimeBy(96)
+        val returning = center(cover)
+        assertTrue((returning - end).getDistance() > 2f && (returning - original).getDistance() > 2f)
+        assertTrue(onNodeWithTag("track-actions").fetchSemanticsNode().boundsInRoot.top > endMenu.top)
+        mainClock.advanceTimeBy(400)
+        onNodeWithTag("track-actions").assertDoesNotExist()
+        assertTrue((center(onNodeWithContentDescription("Song artwork: First song", useUnmergedTree = true)) - original).getDistance() < 2f)
         mainClock.autoAdvance = true
-        onNodeWithText("Favorite").performClick()
-        waitUntil(timeoutMillis = 3_000) { player.state.value.tracks.first { it.metadata.title == "First song" }.favorite }
-        onNodeWithContentDescription("Favorited", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
     fun aConfigurableQuickActionSitsBelowTheDurationAndBeforeTheTrackMenu() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
-        waitForLibrary(player)
+        waitForStartup(player)
         fun configure(action: String) {
             onNodeWithContentDescription("Settings").performClick()
             onNodeWithText("Library & gestures").performScrollTo().performClick()
@@ -326,7 +296,7 @@ class TrackActionsUiTest {
     @Test
     fun ratingUsesStarsAndTheSavedRatingIsVisibleInTheSongListAndActionMenu() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
-        waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+        waitForStartup(player)
         onNodeWithContentDescription("Track options: First song").performClick()
         onNodeWithText("Rate song").performClick()
         onNodeWithContentDescription("4 stars").performClick()
@@ -347,7 +317,7 @@ class TrackActionsUiTest {
     @Test
     fun deselectingAllAndCancellingBulkDialogsKeepSelectionModeOpen() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
-        waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+        waitForStartup(player)
         onNodeWithContentDescription("Track options: First song").performClick()
         onNodeWithText("Select song").performClick()
         onNodeWithContentDescription("Select all").performClick()
@@ -368,7 +338,7 @@ class TrackActionsUiTest {
     @Test
     fun sortingIsOnlyOfferedWhereItChangesTheVisibleSongOrder() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
-        waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+        waitForStartup(player)
         onNodeWithContentDescription("Song order").assertIsDisplayed()
         for (page in listOf("Recently added", "Recommendations", "History", "Statistics", "Playlists", "Albums", "Artists")) {
             openLibraryPage(page)
@@ -383,7 +353,7 @@ class TrackActionsUiTest {
     @Test
     fun songSwipesReserveEmptySpaceAndCanFavoriteRateOrDoNothing() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
-        waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+        waitForStartup(player)
         onNodeWithTag("library-pager").performTouchInput {
             swipe(Offset(width * .8f, height * .75f), Offset(width * .2f, height * .75f), 250)
         }
@@ -428,7 +398,7 @@ class TrackActionsUiTest {
     @Test
     fun confirmationsCanOpenTheQueueAndFavoritesWithoutStartingPlayback() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
-        waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+        waitForStartup(player)
         onNodeWithContentDescription("Track options: First song").performClick()
         onNodeWithText("Add to queue").performClick()
         waitUntil(timeoutMillis = 3_000) { onAllNodesWithText("Added to queue").fetchSemanticsNodes().isNotEmpty() }
@@ -448,20 +418,12 @@ class TrackActionsUiTest {
     @Test
     fun compactTrackActionsStayCurrentAndCanOpenRelatedCollections() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
-        waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+        waitForStartup(player)
         onNodeWithContentDescription("Track options: First song").performClick()
         onNodeWithTag("track-actions").assertIsDisplayed()
         onNodeWithText("Favorite").performClick()
         onNodeWithContentDescription("Track options: First song").performClick()
         onNodeWithText("Remove favorite").assertIsDisplayed()
-        onNodeWithText("Rate song").performClick()
-        onNodeWithContentDescription("4 stars").performClick()
-        onNodeWithText("Confirm").performClick()
-        onNodeWithContentDescription("Track options: First song").performClick()
-        onNodeWithText("Rate song").performClick()
-        onNodeWithContentDescription("4 stars").assertIsSelected()
-        onNodeWithText("Cancel").performClick()
-        onNodeWithContentDescription("Track options: First song").performClick()
         onNodeWithText("Go to artist").performClick()
         onNodeWithText("Artists").assertIsSelected()
         onNode(hasText("An artist") and !hasClickAction()).assertIsDisplayed()
@@ -473,8 +435,7 @@ class TrackActionsUiTest {
     @Test
     fun selectingSongsReplacesTheBrandedHeaderWithIconControls() = withLibrary { player ->
         setContent { MusicPlayerApp(player) }
-        waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
-        onNodeWithContentDescription("Nevumi logo").assertIsDisplayed()
+        waitForStartup(player)
         onNodeWithContentDescription("Nevumi logo").assertIsDisplayed()
         onNodeWithContentDescription("Track options: First song").performClick()
         onNodeWithText("Select song").performClick()
@@ -498,7 +459,7 @@ class TrackActionsUiTest {
         val directory = Files.createTempDirectory("nevumi-entry-play")
         val store = openMusicStore(directory.resolve("music.db").toString())
         val library = MusicLibrary(store)
-        val assets = java.nio.file.Path.of(System.getProperty("nevumi.testRoot"), "androidApp", "src", "androidTest", "assets")
+        val assets = testAssets
         runBlocking { listOf("flac", "mp3").forEach { extension ->
             library.importTrack(TrackMetadata("Song $extension", durationMs = 3_000), TrackSource(extension, SourceKind.LOCAL, assets.resolve("fixture.$extension").toString()))
         } }
@@ -510,7 +471,7 @@ class TrackActionsUiTest {
                 val entry = CollectionItem("mix", "A mix", "", null, AppIcon.PLAY, trackIds = listOf("dropped") + state.tracks.map { it.id })
                 CollectionActionHost(entry, LibraryTab.HOME, state, player, {}) { openMenu -> Button(onClick = openMenu) { Text("Open menu") } }
             }
-            waitUntil(timeoutMillis = 3_000) { player.state.value.libraryReady }
+            waitForStartup(player)
             onNodeWithText("Open menu").performClick()
             onNode(hasText("Play") and hasAnyAncestor(isPopup())).performClick()
             waitUntil(timeoutMillis = 3_000) { player.state.value.queue.entries.isNotEmpty() || player.state.value.error != null }

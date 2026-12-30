@@ -187,6 +187,20 @@ class LocalFilesTest {
     }
 
     @Test
+    fun aMusicFolderThatMovedBehindALinkDoesNotKeepItsOldSongs() = withLibrary {
+        val music = Files.createDirectory(directory.resolve("music"))
+        Files.copy(testAssets.resolve("fixture.flac"), music.resolve("song.flac"))
+        val scanner = LocalFiles(library)
+        val before = scanner.scan(music.toString()).single().sources.single()
+        val moved = Files.move(music, directory.resolve("moved"))
+        Files.createSymbolicLink(music, moved)
+        Files.delete(moved.resolve("song.flac"))
+        assertEquals(listOf(music.toString()), scanner.pendingRefreshLocations())
+        scanner.scan(music.toString())
+        assertEquals(false, library.tracks().flatMap { it.sources }.single { it.id == before.id }.available)
+    }
+
+    @Test
     fun rescanningAFolderMarksDeletedAudioUnavailableAndKeepsItsFavorite() = withLibrary {
         val music = Files.createDirectory(directory.resolve("music"))
         val file = music.resolve("Northern Light.flac")

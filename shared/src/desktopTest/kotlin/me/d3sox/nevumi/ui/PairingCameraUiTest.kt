@@ -5,7 +5,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
-import java.awt.image.BufferedImage
 import java.nio.file.Files
 import javax.imageio.ImageIO
 import kotlin.test.*
@@ -15,18 +14,8 @@ class PairingCameraUiTest {
     @Test fun aCapturedQrFrameIsDisplayedAndDeliveredOnceOnTheComposeThread() {
         val directory = Files.createTempDirectory("nevumi-scanner-ui")
         val invitation = "nevumi://pair/fixture-invitation"
-        val matrix = pairingQrMatrix(invitation)
-        val image = BufferedImage(640, 480, BufferedImage.TYPE_INT_RGB)
-        val scale = 360 / matrix.size
-        val left = (640 - matrix.size * scale) / 2
-        val top = (480 - matrix.size * scale) / 2
-        for (y in 0 until 480) for (x in 0 until 640) {
-            val mx = (x - left) / scale; val my = (y - top) / scale
-            val black = x >= left && y >= top && mx in 0 until matrix.size && my in 0 until matrix.size && matrix.modules[my * matrix.size + mx]
-            image.setRGB(x, y, if (black) 0 else 0xFFFFFF)
-        }
         val file = directory.resolve("qr.png").toFile()
-        ImageIO.write(image, "png", file)
+        ImageIO.write(pairingQrImage(invitation), "png", file)
         var capture: DesktopCameraCapture? = null
         try {
             runComposeUiTest {

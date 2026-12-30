@@ -88,9 +88,10 @@ class ListeningQueriesTest {
             assertFailsWith<IllegalArgumentException> { LibraryQuery(lastPlayedWithinDays = 0) }
             store.close(); store = openMusicStore(database)
             assertEquals(listOf(songs[1].id), Playlists(store).get(mostPlayed.id)!!.trackIds)
-            ListeningHistory(store, MusicLibrary(store)).clear()
+            val reopened = ListeningHistory(store, MusicLibrary(store))
+            reopened.clear()
             assertEquals(emptyList(), Playlists(store).get(mostPlayed.id)!!.trackIds)
-            assertEquals(3, filterTracks(MusicLibrary(store).tracks(), LibraryQuery(playCountTo = 0)).size)
+            assertEquals(3, filterTracks(MusicLibrary(store).tracks(), LibraryQuery(playCountTo = 0), reopened.statistics()).size)
         } finally { store.close(); directory.toFile().deleteRecursively() }
     }
 }

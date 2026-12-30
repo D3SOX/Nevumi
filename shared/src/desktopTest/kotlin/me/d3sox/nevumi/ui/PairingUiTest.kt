@@ -36,7 +36,7 @@ class PairingUiTest {
                         TextButton(onClick = { scanned(invitation) }) { Text("Read fixture camera") }
                     }) { MusicPlayerApp(controller) }
                 }
-                waitUntil(timeoutMillis = 5_000) { !controller.state.value.loading }
+                waitForStartup(controller)
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Paired devices").performScrollTo().performClick()
                 onNodeWithText("Create invitation").performScrollTo().performClick()
@@ -87,7 +87,7 @@ class PairingUiTest {
             }
             runComposeUiTest {
                 setContent { MusicPlayerApp(controller) }
-                waitUntil(timeoutMillis = 5_000) { !controller.state.value.loading }
+                waitForStartup(controller)
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Paired devices").performScrollTo().performClick()
                 onNodeWithText("Songs to match").performScrollTo().performClick()
@@ -138,7 +138,7 @@ class PairingUiTest {
             val invitation = runBlocking { phone.createInvitation("127.0.0.1") }
             runComposeUiTest {
                 setContent { MusicPlayerApp(controller) }
-                waitUntil(timeoutMillis = 5_000) { !controller.state.value.loading }
+                waitForStartup(controller)
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Paired devices").performScrollTo().performClick()
                 onNodeWithText("Enter code").performScrollTo().performClick()

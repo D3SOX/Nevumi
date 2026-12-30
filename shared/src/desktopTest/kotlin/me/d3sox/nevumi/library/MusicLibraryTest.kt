@@ -40,7 +40,7 @@ class MusicLibraryTest {
 
     @Test
     fun theCachedLibraryFollowsEditsAdditionsAndRemovalsWithoutRereadingIt() = withLibrary {
-        val writer = library
+        val writer = MusicLibrary(store)
         val bravo = writer.importTrack(TrackMetadata("Bravo"), TrackSource("local:b", SourceKind.LOCAL, "/music/b.flac"))
         val charlie = writer.importTrack(TrackMetadata("Charlie"), TrackSource("server:test:c", SourceKind.SERVER, "c"))
         val first = library.tracks()

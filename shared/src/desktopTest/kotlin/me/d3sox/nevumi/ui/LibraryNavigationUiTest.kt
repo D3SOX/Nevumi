@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
@@ -311,13 +309,6 @@ class LibraryNavigationUiTest {
         onNode(hasText("Recommendations") and hasAnyAncestor(hasTestTag("library-more-pages"))).assertIsDisplayed().assertIsSelected()
     }
 
-    private fun ComposeUiTest.captureNavigation(name: String, tag: String = "library-navigation") {
-        System.getenv("NEVUMI_UI_SNAPSHOTS")?.let { directory ->
-            val pixels = onNodeWithTag(tag).captureToImage().toPixelMap()
-            val image = java.awt.image.BufferedImage(pixels.width, pixels.height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-            for (y in 0 until pixels.height) for (x in 0 until pixels.width) image.setRGB(x, y, pixels[x, y].toArgb())
-            val target = java.nio.file.Path.of(directory).also(java.nio.file.Files::createDirectories).resolve("$name.png")
-            javax.imageio.ImageIO.write(image, "png", target.toFile())
-        }
-    }
+    private fun ComposeUiTest.captureNavigation(name: String, tag: String = "library-navigation") =
+        captureUiSnapshot(name, onNodeWithTag(tag))
 }

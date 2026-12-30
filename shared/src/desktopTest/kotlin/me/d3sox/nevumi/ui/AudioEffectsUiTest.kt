@@ -27,7 +27,7 @@ class AudioEffectsUiTest {
         try {
             runComposeUiTest {
                 setContent { MusicPlayerApp(player) }
-                waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+                waitForStartup(player)
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Playback").performScrollTo().performClick()
                 onNodeWithText("Audio effects").performScrollTo().performClick()
@@ -47,7 +47,7 @@ class AudioEffectsUiTest {
             player = controller()
             runComposeUiTest {
                 setContent { MusicPlayerApp(player) }
-                waitUntil(timeoutMillis = 3_000) { !player.state.value.loading && player.state.value.playback.audioEffects.mono }
+                waitUntil(timeoutMillis = 15_000) { !player.state.value.loading && player.state.value.playback.audioEffects.mono }
                 assertEquals(runBlocking { MusicPreferences(store).load() }.audioEffects, player.state.value.playback.audioEffects)
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Playback").performScrollTo().performClick()

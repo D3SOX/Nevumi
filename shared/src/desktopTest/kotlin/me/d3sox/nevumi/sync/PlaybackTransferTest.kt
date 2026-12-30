@@ -108,8 +108,9 @@ class PlaybackTransferTest {
         players = stores.mapIndexed { index, store -> MusicController(libraries[index], PlaybackQueue(store), MpvPlaybackEngine("null"), pairedDevices = devices[index],
             sourceAccessible = { location ->
                 if (index == 1 && slowTarget.compareAndSet(true, false)) {
-                    Thread.sleep(800)
-                    sourceWhenPrepared.set(players[0].engine.status.value.positionMs)
+                    val source = players[0].engine.status
+                    runBlocking { withTimeoutOrNull(5_000) { source.first { it.positionMs >= 700 } } }
+                    sourceWhenPrepared.set(source.value.positionMs)
                 }
                 FileAudioAccess.available(location)
             }) }

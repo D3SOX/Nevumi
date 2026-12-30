@@ -33,7 +33,7 @@ class LibraryMaintenanceUiTest {
         runBlocking { controller.updatePreferences { it.copy(libraryFilter = LibraryQuery(genre = "Ambient")) }.join() }
         runComposeUiTest {
             setContent { MusicPlayerApp(controller) }
-            waitForLibrary(controller)
+            waitForStartup(controller)
             onNodeWithContentDescription("Settings").performClick()
             onNodeWithText("Backup & restore").performScrollTo().performClick()
             onNodeWithText("Clear ratings").performScrollTo().performClick()
@@ -63,7 +63,7 @@ class LibraryMaintenanceUiTest {
             lateinit var list: LazyListState
             lateinit var grid: LazyGridState
             // Let startup finish reloading the settings before this test saves positions.
-            waitUntil(timeoutMillis = 3_000) { controller.state.value.started }
+            waitForStartup(controller)
             setContent {
                 if (mounted) CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
                     Column {
@@ -114,7 +114,7 @@ class LibraryMaintenanceUiTest {
         runBlocking { controller.updatePreferences { it.copy(libraryTabs = custom, bottomNavigationTabs = bottomTabs) }.join() }
         runComposeUiTest {
             setContent { MusicPlayerApp(controller) }
-            waitForLibrary(controller)
+            waitForStartup(controller)
             onNodeWithContentDescription("Settings").performClick()
             onNodeWithText("Library & gestures").performScrollTo().performClick()
             onNodeWithText("Library tabs").performScrollTo().performClick()

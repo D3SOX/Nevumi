@@ -40,7 +40,7 @@ class StartupPageUiTest {
         try {
             runComposeUiTest {
                 setContent { MusicPlayerApp(player) }
-                waitForLibrary(player)
+                waitForStartup(player)
                 openLibraryPage("Albums")
                 fun open(artist: String) { onNode(hasText(artist, substring = true) and hasClickAction()).performClick() }
                 fun scroll(index: Int) { onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).performScrollToIndex(index) }
@@ -57,7 +57,7 @@ class StartupPageUiTest {
             store = openMusicStore(path); player = controller()
             runComposeUiTest {
                 setContent { MusicPlayerApp(player) }
-                waitForLibrary(player)
+                waitForStartup(player)
                 onNodeWithText("Albums").assertIsSelected()
                 onNode(hasText("Artist A", substring = true) and hasClickAction()).performClick()
                 onNodeWithText("Artist A 24").assertIsDisplayed()
@@ -84,7 +84,7 @@ class StartupPageUiTest {
         try {
             runComposeUiTest {
                 setContent { MusicPlayerApp(player) }
-                waitForLibrary(player)
+                waitForStartup(player)
                 onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).performScrollToIndex(24)
                 onNodeWithText("Song 24").assertIsDisplayed()
                 onNodeWithContentDescription("Search").performClick()
@@ -95,13 +95,15 @@ class StartupPageUiTest {
                 openLibraryPage("Albums")
                 onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).performScrollToIndex(16)
                 onNodeWithText("Album 16").assertIsDisplayed()
+                waitUntil(timeoutMillis = 3_000) { player.state.value.preferences.lastLibraryTab == LibraryTab.ALBUMS }
+                runBlocking { player.reload().join() }
                 waitForIdle()
             }
             runBlocking { player.closeAndJoin() }; store.close()
             store = openMusicStore(path); player = controller()
             runComposeUiTest {
                 setContent { MusicPlayerApp(player) }
-                waitForLibrary(player)
+                waitForStartup(player)
                 onNodeWithText("Albums").assertIsSelected()
                 onNodeWithText("Album 16").assertIsDisplayed()
                 onNodeWithText("Album 00").assertDoesNotExist()
@@ -115,44 +117,7 @@ class StartupPageUiTest {
     }
 
     @Test
-    fun cachedLibraryIsUsableBeforeFileHistoryFinishesLoading() {
-        val directory = Files.createTempDirectory("cached-startup-before-history")
-        val store = openMusicStore(directory.resolve("music.db").toString())
-        val library = MusicLibrary(store)
-        val preferences = MusicPreferences(store)
-        runBlocking {
-            library.importTrack(TrackMetadata("Cached song", artist = "Cached artist"),
-                TrackSource("cached", SourceKind.LOCAL, "/music/cached.flac"))
-            preferences.update { it.copy(lastLibraryTab = LibraryTab.ARTISTS) }
-        }
-        val historyStarted = CompletableDeferred<Unit>()
-        val releaseHistory = CompletableDeferred<Unit>()
-        val files = LocalFileEdits(store, library, directory.resolve("backups").toString())
-        val slowFiles = object : MusicFileEdits by files {
-            override suspend fun history(): List<me.d3sox.nevumi.library.LocalFileEdit> {
-                historyStarted.complete(Unit)
-                releaseHistory.await()
-                return files.history()
-            }
-        }
-        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences, fileEdits = slowFiles)
-        try {
-            runBlocking { withTimeout(3_000) { historyStarted.await() } }
-            runComposeUiTest {
-                setContent { MusicPlayerApp(player) }
-                onNodeWithText("Artists").assertIsSelected()
-                onNodeWithText("Cached artist").assertIsDisplayed()
-                assertFalse(player.state.value.loading)
-            }
-        } finally {
-            releaseHistory.complete(Unit)
-            runBlocking { player.closeAndJoin() }
-            store.close(); directory.toFile().deleteRecursively()
-        }
-    }
-
-    @Test
-    fun cachedLastPageIsVisibleWhileFileRecoveryIsStillPending() {
+    fun cachedLastPageIsVisibleWhileFileRecoveryAndFileHistoryAreStillPending() {
         val directory = Files.createTempDirectory("cached-startup-before-recovery")
         val path = directory.resolve("music.db").toString()
         var store = openMusicStore(path)
@@ -165,12 +130,19 @@ class StartupPageUiTest {
         val library = MusicLibrary(store)
         val recoveryStarted = CompletableDeferred<Unit>()
         val releaseRecovery = CompletableDeferred<Unit>()
+        val historyStarted = CompletableDeferred<Unit>()
+        val releaseHistory = CompletableDeferred<Unit>()
         val edits = LocalFileEdits(store, library, directory.resolve("backups").toString())
         val slowFiles = object : MusicFileEdits by edits {
             override suspend fun recover() {
                 recoveryStarted.complete(Unit)
                 releaseRecovery.await()
                 edits.recover()
+            }
+            override suspend fun history(): List<me.d3sox.nevumi.library.LocalFileEdit> {
+                historyStarted.complete(Unit)
+                releaseHistory.await()
+                return edits.history()
             }
         }
         val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"),
@@ -187,40 +159,21 @@ class StartupPageUiTest {
                 waitUntil(timeoutMillis = 1_000) { player.state.value.preferences.lastLibraryTab == LibraryTab.ALBUMS }
                 kotlin.test.assertEquals(LibraryTab.ALBUMS, runBlocking { MusicPreferences(store).load().lastLibraryTab })
                 releaseRecovery.complete(Unit)
+                runBlocking { withTimeout(3_000) { historyStarted.await() } }
+                waitForIdle()
+                onNodeWithText("Albums").assertIsSelected()
+                onNodeWithText("Cached album").assertIsDisplayed()
+                assertFalse(player.state.value.loading, "Cached library must not wait for the file history")
+                releaseHistory.complete(Unit)
                 waitForIdle()
                 onNodeWithText("Albums").assertIsSelected()
             }
         } finally {
-            releaseRecovery.complete(Unit)
+            releaseRecovery.complete(Unit); releaseHistory.complete(Unit)
             runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively()
         }
     }
 
-    @Test
-    fun reopeningTheAppReturnsToTheLastLibraryPageByDefault() {
-        val directory = Files.createTempDirectory("startup-page")
-        val path = directory.resolve("music.db").toString()
-        var store = openMusicStore(path)
-        fun controller() = MusicController(MusicLibrary(store), PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
-        var player = controller()
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(player) }
-                waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
-                openLibraryPage("Albums")
-                onNodeWithText("Albums").assertIsSelected()
-                waitUntil(timeoutMillis = 3_000) { player.state.value.preferences.lastLibraryTab == me.d3sox.nevumi.library.LibraryTab.ALBUMS }
-                runBlocking { player.reload().join() }
-            }
-            runBlocking { player.closeAndJoin() }; store.close()
-            store = openMusicStore(path); player = controller()
-            runComposeUiTest {
-                setContent { MusicPlayerApp(player) }
-                waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
-                onNodeWithText("Albums").assertIsSelected()
-            }
-        } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
-    }
     @Test
     fun aChosenStartupPageOverridesTheLastPageOnlyWhenOpeningTheApp() {
         val directory = Files.createTempDirectory("chosen-startup-page")
@@ -231,7 +184,7 @@ class StartupPageUiTest {
         try {
             runComposeUiTest {
                 setContent { MusicPlayerApp(player) }
-                waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+                waitForStartup(player)
                 openLibraryPage("Artists")
                 onNodeWithContentDescription("Settings").performClick()
                 onNodeWithText("Library & gestures").performClick()
@@ -246,10 +199,9 @@ class StartupPageUiTest {
             player = controller()
             runComposeUiTest {
                 setContent { MusicPlayerApp(player) }
-                waitUntil(timeoutMillis = 3_000) { !player.state.value.loading }
+                waitForStartup(player)
                 onNodeWithText("Albums").assertIsSelected()
             }
         } finally { runBlocking { player.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
     }
-
 }

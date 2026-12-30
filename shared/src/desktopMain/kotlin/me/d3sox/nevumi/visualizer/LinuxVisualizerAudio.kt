@@ -55,7 +55,7 @@ internal class LinuxVisualizerAudio : DesktopVisualizerAudio {
                 events.set(process)
                 if (isActive) process.inputStream.bufferedReader().forEachLine { if (" on sink" in it) changes.trySend(Unit) }
             } catch (_: java.io.IOException) { /* The search below still looks now and then. */ }
-            finally { events.getAndSet(null)?.destroyForcibly() }
+            finally { events.getAndSet(null)?.destroyForcibly(); changes.trySend(Unit) }
         }
         scope.launch {
             var selected: OwnedAudioStream? = null
@@ -96,8 +96,8 @@ internal class LinuxVisualizerAudio : DesktopVisualizerAudio {
                 catch (_: Exception) {
                     mutableNotice.value = Res.string.sources_visualizer_needs_pulseaudio
                 }
-                // Each search starts three processes, so once the stream is found it waits for a change.
-                if (stream != null) withTimeoutOrNull(30_000) { select { changes.onReceive {}; reader?.onJoin {} } }
+                // Each search starts three processes, so once the stream is found it waits for a change, if those are reported.
+                if (stream != null && events.get() != null) withTimeoutOrNull(30_000) { select { changes.onReceive {}; reader?.onJoin {} } }
                 delay(1_000)
             }
         }

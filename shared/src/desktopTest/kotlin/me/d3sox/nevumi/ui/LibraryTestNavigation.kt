@@ -1,9 +1,19 @@
 package me.d3sox.nevumi.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runComposeUiTest
+import kotlinx.coroutines.runBlocking
 import me.d3sox.nevumi.app.MusicController
+import me.d3sox.nevumi.library.LocalFiles
+import me.d3sox.nevumi.playback.MpvPlaybackEngine
+import me.d3sox.nevumi.queue.PlaybackQueue
+import me.d3sox.nevumi.settings.MusicPreferences
+import me.d3sox.nevumi.testing.*
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
@@ -21,22 +31,28 @@ internal fun ComposeUiTest.assertLibraryTitle(title: String) =
     onNode(hasText(title) and hasAnyAncestor(hasTestTag("library-header")), useUnmergedTree = true).assertIsDisplayed()
 
 /**
- * Startup recovers files, loads the queue and reads the library twice, which can take several seconds on a busy CI runner. If the test
- * shows the app, this also waits until its library is on the screen, which comes a little after the controller has it.
+ * Startup shows the saved library, recovers files, loads the queue and reads the library again, which can take several seconds on a
+ * busy CI runner. The app renders a copy of the controller state, so if the test shows the app, this also waits until its library is on
+ * the screen.
  */
 @OptIn(ExperimentalTestApi::class)
 internal fun ComposeUiTest.waitForStartup(controller: MusicController) = waitUntil(timeoutMillis = 15_000) {
     fun shows(tag: String) = onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
-    !controller.state.value.loading && (!shows("app-window") || shows("library-pager"))
+    controller.state.value.run { started && !loading } && (!shows("app-window") || shows("library-pager"))
 }
 
-/**
- * MusicPlayerApp renders a copy of the controller state that a collector updates, so the controller can report a ready
- * library before the app has composed it. Waiting for the library pager as well keeps the next lookup from racing it.
- */
+/** Runs [test] on the whole app once it shows a library with the fixture songs. [modifier] can make the window smaller. */
 @OptIn(ExperimentalTestApi::class)
-internal fun ComposeUiTest.waitForLibrary(controller: MusicController) = waitUntil(timeoutMillis = 5_000) {
-    controller.state.value.libraryReady && onAllNodesWithTag("library-pager", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+internal fun withMusicApp(modifier: Modifier = Modifier.fillMaxSize(), optionsButtons: Boolean = false,
+    test: ComposeUiTest.(controller: MusicController) -> Unit) = withUiLibrary {
+    runBlocking { LocalFiles(library).scan(fixtureMusic.toString()) }
+    val preferences = MusicPreferences(store).apply { if (optionsButtons) withOptionsButtons() }
+    val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = preferences).closing()
+    runComposeUiTest {
+        setContent { Box(modifier) { MusicPlayerApp(controller) } }
+        waitForStartup(controller)
+        test(controller)
+    }
 }
 
 @OptIn(ExperimentalTestApi::class)

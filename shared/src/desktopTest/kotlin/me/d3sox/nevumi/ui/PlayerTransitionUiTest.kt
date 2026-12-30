@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import me.d3sox.nevumi.testing.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
@@ -17,10 +18,7 @@ import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.queue.PlaybackQueue
 import me.d3sox.nevumi.settings.MusicPreferences
 import me.d3sox.nevumi.settings.TrackAction
-import me.d3sox.nevumi.storage.openMusicStore
 import kotlinx.coroutines.runBlocking
-import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,25 +28,20 @@ import kotlin.test.assertTrue
 class PlayerTransitionUiTest {
     private var windowHeight by mutableStateOf(740.dp)
 
-    private fun withPlayer(test: ComposeUiTest.(MusicController, Track) -> Unit) {
-        val directory = Files.createTempDirectory("nevumi-player-transition")
-        val store = openMusicStore(directory.resolve("library.db").toString())
-        val library = MusicLibrary(store)
-        val audio = Path.of(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/fixture.flac").toString()
+    private fun withPlayer(test: ComposeUiTest.(MusicController, Track) -> Unit) = withUiLibrary {
+        val audio = testAssets.resolve("fixture.flac").toString()
         val track = runBlocking { library.importTrack(TrackMetadata("Transition song", "Artist", durationMs = 3_000),
             TrackSource("transition", SourceKind.LOCAL, audio)) }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store))
-        try {
-            runComposeUiTest {
-                setContent { Box(Modifier.size(1000.dp, windowHeight)) { MusicPlayerApp(controller) } }
-                waitForLibrary(controller)
-                runBlocking {
-                    controller.updatePreferences { it.copy(quickAction = TrackAction.FAVORITE) }.join()
-                    controller.playTrack(track.id).join(); controller.pause().join()
-                }
-                test(controller, track)
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store)).closing()
+        runComposeUiTest {
+            setContent { Box(Modifier.size(1000.dp, windowHeight)) { MusicPlayerApp(controller) } }
+            waitForStartup(controller)
+            runBlocking {
+                controller.updatePreferences { it.copy(quickAction = TrackAction.FAVORITE) }.join()
+                controller.playTrack(track.id).join(); controller.pause().join()
             }
-        } finally { runBlocking { controller.closeAndJoin() }; store.close(); directory.toFile().deleteRecursively() }
+            test(controller, track)
+        }
     }
 
     @Test fun theFavoriteToastFollowsAHeldMiniPlayerDragAndItsReversal() = withPlayer { _, _ ->
