@@ -227,7 +227,7 @@
     <string name="sources_check_tags_before_saving_description">Downloads wait for you to edit their tags, like in sc-gate-dl’s web interface</string>
     <string name="sources_flac_hint">FLAC keeps lossless sources lossless. A lossy source does not gain quality in a FLAC file.</string>
     <string name="sources_browser_view_hint">Watch sc-gate-dl’s browser from a download and take over when a gate needs you.</string>
-    <string name="sources_sc_gate_outdated">sc-gate-dl runs %1$s, but the latest commit is %2$s. Update it and restart the server.</string>
+    <string name="sources_sc_gate_outdated">sc-gate-dl %1$s is outdated, the latest version is %2$s. Update it and restart the server.</string>
     <string name="sources_browser_view_setup_hint">Set BROWSER_VIEW_URL on sc-gate-dl to watch its browser from Nevumi.</string>
 
     <!-- SoundCloudSearch -->
@@ -331,6 +331,7 @@
     <string name="sources_tags_heading">Tags</string>
     <string name="sources_choose_image">Choose an image</string>
     <string name="sources_clean_up_tags">Clean up tags</string>
+    <string name="sources_update_for_cleanup">Update sc-gate-dl to clean up tags and preview the file name</string>
     <string name="sources_undo_cleanup">Undo cleanup</string>
     <string name="sources_chosen_cover">Chosen cover</string>
     <string name="sources_song_cover">Song cover</string>

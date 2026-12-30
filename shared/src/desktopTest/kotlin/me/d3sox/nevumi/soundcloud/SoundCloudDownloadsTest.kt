@@ -125,8 +125,7 @@ class SoundCloudDownloadsTest {
                     "downloading" -> """{"progress":{"stage":"downloading","message":"Downloading","percent":57.5},"browserMode":"headed"}"""
                     "tags" -> """{"progress":{"stage":"waiting_metadata","message":"Check the tags","percent":100},"browserMode":"headed",
                         "defaultMetadata":{"title":"Night Drive [FREE DL]","artist":"Artist","album":"","genre":"House"},
-                        "existingMetadata":{"title":"","artist":"","album":"","genre":""},"hasArtwork":true,"hasExistingArtwork":false,
-                        "downloadFilename":"Night Drive [7].mp3"}"""
+                        "existingMetadata":{"title":"","artist":"","album":"","genre":""},"hasArtwork":true,"hasExistingArtwork":false}"""
                     else -> status("ready", 100, outputFilename = "Artist - Night Drive (Edit).mp3")
                 }, headers = json)
                 "/api/job/j1/metadata" -> {
@@ -160,7 +159,6 @@ class SoundCloudDownloadsTest {
             assertEquals(ScGateTags("Night Drive [FREE DL]", "Artist", "", "House"), review.tags)
             // A file without tags of its own offers nothing to keep.
             assertNull(review.fileTags)
-            assertEquals("Night Drive [7].mp3", review.fileName)
             val completed = async(start = CoroutineStart.UNDISPATCHED) { fixture.downloads.completed.first() }
             fixture.downloads.finishTags(job.id, ScGateTagChoice(ScGateTags("Night Drive (Edit)", "Artist", "Night EP", "House")))
             val finished = withTimeout(10_000) { completed.await() }

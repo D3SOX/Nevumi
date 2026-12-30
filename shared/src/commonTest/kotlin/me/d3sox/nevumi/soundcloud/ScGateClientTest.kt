@@ -19,6 +19,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ScGateClientTest {
@@ -162,7 +163,7 @@ class ScGateClientTest {
                 else -> respond("""{"progress":{"stage":"waiting_metadata","message":"Check the tags","percent":100},
                     "defaultMetadata":{"title":"Night [FREE DL]","artist":"A","album":"","genre":"House"},
                     "existingMetadata":{"title":"Night","artist":"Artist A","album":"Night EP"},"hasArtwork":true,"hasExistingArtwork":true,
-                    "sourceIsLossless":false,"downloadFilename":"Night [123].m4a","outputFormat":"flac","browserMode":"headless"}""", headers = json)
+                    "sourceIsLossless":false,"outputFormat":"flac","browserMode":"headless"}""", headers = json)
             }
         })
         try {
@@ -175,7 +176,6 @@ class ScGateClientTest {
             assertEquals(ScGateTags("Night [FREE DL]", "A", "", "House"), waiting.tags)
             assertEquals(ScGateTags("Night", "Artist A", "Night EP"), waiting.fileTags)
             assertTrue(waiting.hasCover && waiting.hasFileCover && waiting.losslessSource == false)
-            assertEquals("Night [123].m4a", waiting.downloadFilename)
         } finally { http.close() }
     }
 
@@ -203,6 +203,38 @@ class ScGateClientTest {
             val (formType, form) = bodies[1]
             assertTrue(formType?.match(ContentType.MultiPart.FormData) == true)
             assertTrue("name=\"title\"" in form && "Artist A" in form && "filename=\"cover.png\"" in form && "image/png" in form, form)
+        } finally { http.close() }
+    }
+
+    @Test
+    fun aTagThatWasNeverThereIsLeftOutOfTheRequests() = runBlocking {
+        val bodies = mutableMapOf<String, String>()
+        val http = HttpClient(MockEngine { request ->
+            bodies[request.url.encodedPath] = request.body.toByteArray().decodeToString()
+            respond("""{"cleanedMetadata":{"title":"Night","artist":"A","genre":""},"filename":"A - Night [FREE DL] (2).mp3"}""", headers = json)
+        })
+        try {
+            val client = ScGateClient(http, "http://homelan:3000")
+            val original = ScGateTags("Night [FREE DL]", "A", album = "", genre = "House")
+            val preview = client.previewTags("job-1", ScGateTagChoice(original.copy(genre = ""), artistTitleName = false, original = original))
+            assertEquals(ScGateTagPreview(ScGateTags("Night", "A"), "A - Night [FREE DL] (2).mp3"), preview)
+            assertEquals("""{"title":"Night [FREE DL]","artist":"A","genre":"","nameAsArtistTitle":false}""", bodies["/api/job/job-1/metadata/preview"])
+            client.finishTags("job-1", ScGateTagChoice(original.copy(genre = ""), cover = byteArrayOf(1), original = original))
+            val form = bodies.getValue("/api/job/job-1/metadata")
+            assertTrue("name=\"genre\"" in form && "name=\"album\"" !in form, form)
+        } finally { http.close() }
+    }
+
+    @Test
+    fun onlyAServerWithoutThePreviewIsTooOldForIt() = runBlocking {
+        var body = ""
+        val http = HttpClient(MockEngine { respond(body, HttpStatusCode.NotFound) })
+        try {
+            val client = ScGateClient(http, "http://homelan:3000")
+            assertNull(client.previewTags("job-1", ScGateTagChoice(ScGateTags("Night"))))
+            // A current server that forgot the job says so.
+            body = """{"error":"Job not found"}"""
+            assertEquals("Job not found", assertFailsWith<ScGateException> { client.previewTags("job-1", ScGateTagChoice(ScGateTags("Night"))) }.message)
         } finally { http.close() }
     }
 

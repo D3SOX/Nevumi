@@ -78,7 +78,7 @@ internal fun SoundCloudSettings(state: AppState, controller: MusicController, di
                         else stringResource(Res.string.sources_soundcloud_device_destination),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     connected.signInWarning?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-                    update?.let { Text(stringResource(Res.string.sources_sc_gate_outdated, it.commit.take(7), it.latestCommit.take(7)),
+                    update?.let { Text(stringResource(Res.string.sources_sc_gate_outdated, it.version, it.latest),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ActionButton(stringResource(Res.string.sources_test_connection), AppIcon.REFRESH, enabled = !busy, style = ActionStyle.OUTLINED) {

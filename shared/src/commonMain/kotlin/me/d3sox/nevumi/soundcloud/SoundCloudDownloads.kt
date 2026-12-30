@@ -70,8 +70,6 @@ data class SoundCloudProfile(val baseUrl: String, val format: ScGateFormat = ScG
 data class SoundCloudTagReview(val tags: ScGateTags, val fileTags: ScGateTags? = null, val cover: Boolean = false, val fileCover: Boolean = false,
     /** Whether sc-gate-dl found the downloaded source lossless; null when it did not check. */
     val losslessSource: Boolean? = null,
-    /** The downloaded file's name on the server. */
-    val fileName: String? = null,
     /** The downloaded file's size in bytes. */
     val fileSize: Long? = null)
 
@@ -479,6 +477,12 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
         return client(job).cover(requireNotNull(job.remoteId), fromFile)
     }
 
+    /** Cleans up the tags of [id] and names its file for them, without writing anything. */
+    suspend fun previewTags(id: String, choice: ScGateTagChoice): ScGateTagPreview? {
+        val job = job(id)
+        return client(job).previewTags(requireNotNull(job.remoteId), choice)
+    }
+
     /** Writes the checked tags; sc-gate-dl then saves the file like any other download. */
     suspend fun finishTags(id: String, choice: ScGateTagChoice) {
         val job = job(id)
@@ -603,7 +607,7 @@ class SoundCloudDownloads(private val store: MusicStore, private val http: HttpC
                 bandcampTracks = status.bandcampTracks, attention = false, browser = false)
             "waiting_metadata" -> job.copy(state = SoundCloudJobState.NEEDS_TAGS, message = "Check the tags to finish", percent = 100, attention = false,
                 browser = false, review = SoundCloudTagReview(status.tags ?: ScGateTags(job.track.title, job.track.artist), status.fileTags?.takeUnless { it.blank },
-                    status.hasCover, status.hasFileCover, status.losslessSource, status.downloadFilename ?: status.outputFilename, status.fileSize))
+                    status.hasCover, status.hasFileCover, status.losslessSource, status.fileSize))
             "error" -> job.copy(state = SoundCloudJobState.FAILED, message = status.error ?: status.message.ifBlank { "sc-gate-dl could not download this song" },
                 attention = false, browser = false)
             "cancelled" -> job.copy(state = SoundCloudJobState.CANCELLED, message = "Canceled on sc-gate-dl", attention = false, browser = false)

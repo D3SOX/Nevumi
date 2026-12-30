@@ -12,22 +12,24 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.soundcloud.ScGateDestination
 import me.d3sox.nevumi.soundcloud.ScGateFormat
 import me.d3sox.nevumi.soundcloud.ScGateTagChoice
+import me.d3sox.nevumi.soundcloud.ScGateTagPreview
 import me.d3sox.nevumi.soundcloud.ScGateTags
 import me.d3sox.nevumi.soundcloud.SoundCloudJob
 import me.d3sox.nevumi.soundcloud.SoundCloudTagReview
-import me.d3sox.nevumi.soundcloud.taggedFileName
-import me.d3sox.nevumi.soundcloud.withoutPromo
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -46,11 +48,14 @@ private enum class TagField(val label: StringResource, val copy: StringResource,
 
 /**
  * What the tag editor offers for one download: the [original] tags, the tags and cover the downloaded file already has,
- * and how to load covers and save the choice. SoundCloud and YouTube downloads each describe theirs.
+ * and how to load covers and save the choice. SoundCloud and YouTube downloads each describe theirs: sc-gate-dl cleans up the
+ * tags and names the file with [preview], unless it is too old and the answer is null, and Nevumi
+ * names YouTube downloads itself with [fileName].
  */
 internal class DownloadTagReview(val key: String, val intro: String, val original: ScGateTags, val hint: String? = null,
     val fileTags: ScGateTags? = null, val cover: Boolean = false, val fileCover: Boolean = false, val fileSize: Long? = null,
-    val fileName: (artistTitle: Boolean, tags: ScGateTags) -> String,
+    val fileName: ((artistTitle: Boolean, tags: ScGateTags) -> String)? = null,
+    val preview: (suspend (ScGateTagChoice) -> ScGateTagPreview?)? = null,
     val loadCover: suspend (fromFile: Boolean) -> ByteArray?,
     val finish: suspend (ScGateTagChoice) -> Unit)
 
@@ -77,10 +82,16 @@ internal fun SoundCloudTagEditor(job: SoundCloudJob, controller: MusicController
             else Res.string.sources_tags_intro_device, job.track.title), review.tags,
         hint = if (job.format == ScGateFormat.FLAC && review.losslessSource == false) stringResource(Res.string.sources_lossy_flac_hint) else null,
         fileTags = review.fileTags, cover = review.cover, fileCover = review.fileCover, fileSize = review.fileSize,
-        fileName = { artistTitle, tags -> taggedFileName(review.fileName, job.format, artistTitle, tags, review.losslessSource) },
+        preview = { choice -> controller.previewSoundCloudTags(job.id, choice) },
         loadCover = { fromFile -> controller.soundCloudCover(job.id, fromFile) },
         finish = { choice -> controller.finishSoundCloudTags(job.id, choice) }), dismiss)
 }
+
+/** How long the form waits after an edit before it asks sc-gate-dl about the tags. */
+private const val PREVIEW_PAUSE_MS = 400L
+
+/** What [answer] says about the form with [tags] and [artistTitle]. */
+private class TagPreview(val tags: ScGateTags, val artistTitle: Boolean, val answer: ScGateTagPreview)
 
 /** Where the cover in the form comes from. */
 private enum class CoverChoice(val label: StringResource) {
@@ -94,12 +105,17 @@ private enum class CoverChoice(val label: StringResource) {
 @Composable
 internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
     val original = review.original
-    // Promo text like [FREE DL] is almost never wanted, so the form starts without it, like in sc-gate-dl's web interface.
-    val cleanedOriginal = remember(review.key) { original.withoutPromo() }
-    var tags by remember(review.key) { mutableStateOf(cleanedOriginal) }
+    var tags by remember(review.key) { mutableStateOf(original) }
     // The tags before and after the last cleanup, which can be undone while the form still shows its result.
-    var cleanup by remember(review.key) { mutableStateOf(if (cleanedOriginal != original) original to cleanedOriginal else null) }
+    var cleanup by remember(review.key) { mutableStateOf<Pair<ScGateTags, ScGateTags>?>(null) }
     var artistTitle by remember(review.key) { mutableStateOf(true) }
+    var edited by remember(review.key) { mutableStateOf(false) }
+    // Tags the first cleanup left empty. Nobody emptied them, so the file keeps its own until they are filled again.
+    var dropped by remember(review.key) { mutableStateOf(emptySet<TagField>()) }
+    var preview by remember(review.key) { mutableStateOf<TagPreview?>(null) }
+    // Keeps the space of the file name while there is no current one. Null when sc-gate-dl never sent one.
+    var lastFileName by remember(review.key) { mutableStateOf<String?>("") }
+    var outdated by remember(review.key) { mutableStateOf(false) }
     var cover by remember(review.key) { mutableStateOf<ByteArray?>(null) }
     var coverChoice by remember(review.key) { mutableStateOf(CoverChoice.SONG) }
     var coverMenu by remember { mutableStateOf(false) }
@@ -119,9 +135,42 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
     val imageUnavailable = stringResource(Res.string.selected_image_unavailable)
     val written = ScGateTags(tags.title.trim(), tags.artist.trim(), tags.album.trim(), tags.genre.trim())
     val fileTags = review.fileTags
-    fun finish(keepFileTags: Boolean) = action.run(writeFailed) {
-        review.finish(ScGateTagChoice(written, keepFileTags, artistTitle, cover.takeUnless { keepFileTags }))
-        dismiss()
+    fun edit(changed: ScGateTags) {
+        edited = true; tags = changed
+        dropped = dropped.filterTo(mutableSetOf()) { it.of(changed).isBlank() }
+    }
+    fun choice(keepFileTags: Boolean = false) = ScGateTagChoice(written, keepFileTags, artistTitle, cover.takeUnless { keepFileTags },
+        original = dropped.fold(original) { kept, field -> field.set(kept, "") })
+    val currentPreview = preview?.takeIf { it.tags == written && it.artistTitle == artistTitle }?.answer
+    // A change cancels the request for the tags before it.
+    review.preview?.let { ask ->
+        LaunchedEffect(review.key, written, artistTitle) {
+            if (currentPreview != null || outdated) return@LaunchedEffect
+            // The first answers, for the original tags and then for the cleaned ones, should not wait.
+            if (edited || preview?.artistTitle == !artistTitle) delay(PREVIEW_PAUSE_MS)
+            val answer = try { ask(choice()) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                // The tags can be checked and written without the preview.
+                catch (_: Exception) {
+                    if (lastFileName.isNullOrEmpty()) lastFileName = null
+                    return@LaunchedEffect
+                }
+            if (answer == null) { outdated = true; return@LaunchedEffect }
+            preview = TagPreview(written, artistTitle, answer)
+            lastFileName = answer.fileName
+            // Promo text like [FREE DL] is almost never wanted, so an untouched form starts without it, like in sc-gate-dl's web interface.
+            if (!edited && cleanup == null && answer.cleaned != written) {
+                cleanup = tags to answer.cleaned
+                dropped = TagField.entries.filterTo(mutableSetOf()) { it.of(answer.cleaned).isBlank() }
+                tags = answer.cleaned
+            }
+        }
+    }
+    fun finish(keepFileTags: Boolean) {
+        // The tags being written stay in the form, even when an answer arrives now.
+        edited = true
+        val choice = choice(keepFileTags)
+        action.run(writeFailed) { review.finish(choice); dismiss() }
     }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     // Registered after the page's back gesture, so a save in progress keeps the editor open.
@@ -133,11 +182,11 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
         val inFile = fileTags?.let { field.of(it).trim() }?.takeIf { it.isNotEmpty() && it != default.trim() }
         val resetDescription = stringResource(field.reset)
         val copyDescription = stringResource(field.copy)
-        OutlinedTextField(value, { tags = field.set(tags, it) }, modifier, label = { Text(stringResource(field.label)) }, singleLine = true,
+        OutlinedTextField(value, { edit(field.set(tags, it)) }, modifier, label = { Text(stringResource(field.label)) }, singleLine = true,
             enabled = !busy, trailingIcon = if (value == default) null else ({
-                AppIconButton(AppIcon.RESET, resetDescription, enabled = !busy) { tags = field.set(tags, default) }
+                AppIconButton(AppIcon.RESET, resetDescription, enabled = !busy) { edit(field.set(tags, default)) }
             }), supportingText = inFile?.let { ({
-                Row(Modifier.clickable(enabled = !busy, onClickLabel = copyDescription, role = Role.Button) { tags = field.set(tags, inFile) },
+                Row(Modifier.clickable(enabled = !busy, onClickLabel = copyDescription, role = Role.Button) { edit(field.set(tags, inFile)) },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(AppIcon.COPY.vector, null, Modifier.size(14.dp))
                     Text(stringResource(Res.string.sources_in_file, inFile), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -178,13 +227,13 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
                 }
             }
             val undoable = cleanup?.takeIf { it.second == tags }
-            val cleaned = tags.withoutPromo()
+            val cleaned = currentPreview?.cleaned?.takeIf { it != written }
             // The heading keeps the cleanup action in one place, whether it cleans or undoes.
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.sources_tags_heading), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                if (undoable != null) TextButton({ tags = undoable.first; cleanup = null }, enabled = !busy) {
+                if (undoable != null) TextButton({ edit(undoable.first); cleanup = null }, enabled = !busy) {
                     Icon(AppIcon.UNDO.vector, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.sources_undo_cleanup))
-                } else if (cleaned != tags) TextButton({ cleanup = tags to cleaned; tags = cleaned }, enabled = !busy) {
+                } else if (cleaned != null) TextButton({ cleanup = tags to cleaned; edit(cleaned) }, enabled = !busy) {
                     Icon(AppIcon.CLEAN_UP.vector, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.sources_clean_up_tags))
                 }
             }
@@ -199,8 +248,12 @@ internal fun DownloadTagEditor(review: DownloadTagReview, dismiss: () -> Unit) {
                 Checkbox(artistTitle, null, enabled = !busy)
                 Column {
                     Text(stringResource(Res.string.sources_name_file_artist_title))
-                    review.fileName(artistTitle, written).takeIf { it.isNotEmpty() }?.let { name ->
-                        Text(review.fileSize?.let { size -> "$name · ${mebibytes(size)}" } ?: name, style = MaterialTheme.typography.bodyMedium, color = muted)
+                    val current = review.fileName?.invoke(artistTitle, written) ?: currentPreview?.fileName
+                    if (outdated) Text(stringResource(Res.string.sources_update_for_cleanup), style = MaterialTheme.typography.bodyMedium, color = muted)
+                    else (current ?: lastFileName)?.let { name ->
+                        Text(review.fileSize?.let { size -> "$name · ${mebibytes(size)}" } ?: name,
+                            if (current == null) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier,
+                            style = MaterialTheme.typography.bodyMedium, color = muted)
                     }
                 }
             }
