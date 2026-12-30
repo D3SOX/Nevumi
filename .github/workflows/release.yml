@@ -201,8 +201,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cd release
+          previous=$(gh release view --json tagName --jq .tagName)
+          {
+            cat "../.github/release-notes/${GITHUB_REF_NAME#v}.md"
+            printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "$GH_REPO" "$previous" "$GITHUB_REF_NAME"
+          } > notes.md
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "Nevumi ${GITHUB_REF_NAME#v}" \
-            --prerelease=false --notes-file "../.github/release-notes/${GITHUB_REF_NAME#v}.md" --generate-notes \
+            --prerelease=false --notes-file notes.md \
             ./*.apk ./*.AppImage ./*-linux-x86_64.tar.gz ./*.pkg.tar.zst \
             ./*.pkg.tar.zst.sig ./*.msi ./*.zip ./*.dmg ./nevumi-repositories.tar.gz
   website:
