@@ -103,8 +103,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         (queued.sortedBy { upcoming.getValue(it.first) } + rest).map { it.second }
     }
     val prepareWaveforms = state.preferences.precomputeWaveforms && state.libraryReady && !state.loading &&
-        state.localScan == null &&
-        state.downloads.values.none { it.status == me.d3sox.nevumi.downloads.DownloadStatus.DOWNLOADING }
+        state.localScan == null
     LaunchedEffect(waveforms, waveformSources, prepareWaveforms, state.preferences.automix) {
         waveforms.prepare(waveformSources, prepareWaveforms, rhythms = state.preferences.automix)
     }
