@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Require release tags to match the shared app version, and Android releases to raise versionCode."""
+"""Require release tags to match the shared app version and have release notes, and Android releases to raise versionCode."""
 import argparse
 from pathlib import Path
 import re
@@ -16,6 +16,9 @@ if match is None:
 version = re.search(r"(?m)^appVersion=(.+)$", (root / "gradle.properties").read_text())
 if version is None or version[1] != match[1]:
     raise SystemExit("The tag must match appVersion in gradle.properties")
+notes = root / f".github/release-notes/{match[1]}.md"
+if not notes.is_file() or not notes.read_text().strip():
+    raise SystemExit(f"Write the release notes in {notes.relative_to(root)}")
 
 
 def version_key(tag):
