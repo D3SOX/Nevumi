@@ -170,10 +170,13 @@ class MusicStore internal constructor(internal val database: MusicDatabase) {
     internal suspend fun <T> transaction(block: suspend () -> T): T {
         val outer = currentCoroutineContext()[WriterTransaction]
         val current = WriterTransaction()
-        val result = database.useWriterConnection { connection -> connection.immediateTransaction { withContext(current) { block() } } }
-        // A nested transaction can still be rolled back with the one around it.
-        if (outer != null) outer.committed += current.committed else current.committed.forEach { it() }
-        return result
+        return database.useWriterConnection { connection ->
+            val result = connection.immediateTransaction { withContext(current) { block() } }
+            // A nested transaction can still be rolled back with the one around it. The outermost one keeps the writer until its
+            // actions are done, so they run in the order the changes were saved.
+            if (outer != null) outer.committed += current.committed else current.committed.forEach { it() }
+            result
+        }
     }
     /** Runs [action] once the changes of the caller's [transaction] are saved, and never if they are rolled back. */
     internal suspend fun afterCommit(action: () -> Unit) {
