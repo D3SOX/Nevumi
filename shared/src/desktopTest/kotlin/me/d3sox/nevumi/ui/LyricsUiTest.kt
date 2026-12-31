@@ -96,6 +96,24 @@ class LyricsUiTest {
         waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("current-lyrics").fetchSemanticsNodes().isEmpty() }
     }
 
+    @Test fun lyricsLoadWhileAPageCoversThePlayer() = withUiLibrary {
+        val audio = testAssets.resolve("fixture.flac").toString()
+        val track = runBlocking { library.importTrack(TrackMetadata("Lyrics fixture"), TrackSource("lyrics", SourceKind.LOCAL, audio)) }
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        val lyrics = object : LyricsLibrary {
+            override suspend fun lyrics(track: Track, online: Set<LyricsSource>, query: LyricsQuery?): Lyrics? { asked.incrementAndGet(); return null }
+        }
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store), lyrics = lyrics).closing()
+        runComposeUiTest {
+            setContent { Box(Modifier.size(400.dp, 740.dp)) { MusicPlayerApp(controller) } }
+            waitForStartup(controller)
+            onNodeWithContentDescription("Settings").performClick()
+            waitForIdle()
+            runBlocking { controller.playTrack(track.id).join(); controller.pause().join() }
+            waitUntil(timeoutMillis = 3_000) { asked.get() == 1 }
+        }
+    }
+
     @Test fun onlineLyricsAreOffUntilTheListenerTurnsThemOn() = withUiLibrary {
         val lyrics = object : LyricsLibrary { override suspend fun lyrics(track: Track, online: Set<LyricsSource>, query: LyricsQuery?): Lyrics? = null }
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store), lyrics = lyrics).closing()

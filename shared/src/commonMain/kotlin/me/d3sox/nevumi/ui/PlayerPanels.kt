@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.AppState
+import me.d3sox.nevumi.app.LyricsState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.inLibrary
@@ -49,7 +50,7 @@ internal enum class PlayerPanel { MINI, PLAYING, QUEUE }
 /** Moves the [sheet] in [sheetScope], which has to live as long as the sheet: leaving the page must not stop it between two panels. */
 @Composable
 internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: AnchoredDraggableState<PlayerPanel>, sheetScope: CoroutineScope, navigationHeight: androidx.compose.ui.unit.Dp = 80.dp,
-    onPairedDevices: () -> Unit = {}, onAudioEffects: () -> Unit = {}, docked: Boolean = false, savedQueues: (String?) -> Unit) {
+    onPairedDevices: () -> Unit = {}, onAudioEffects: () -> Unit = {}, docked: Boolean = false, lyrics: LyricsState?, savedQueues: (String?) -> Unit) {
     val current = state.tracks.firstOrNull { it.id == (state.playback.trackId ?: state.queue.currentTrackId) } ?: return
     val requested = state.playback.playWhenReady && !state.playback.ended && state.playback.error == null
     val buffering = rememberBuffering(state.playback)
@@ -71,8 +72,6 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
     // Opening the preset keyboard can move the player controls between portrait and landscape layouts.
     var showingMilkDrop by remember { mutableStateOf(false) }
     var showingLyrics by remember { mutableStateOf(false) }
-    // Collected while the player is collapsed too, so the lyrics are there when it opens.
-    val lyrics = if (state.preferences.autoLoadLyrics) controller.lyricsController.run { lyrics.collectWhileVisible(lyrics.value) }.value else null
     var showingPlaybackSettings by remember { mutableStateOf(false) }
     val queueScroll = rememberLazyListState()
     val queueList = rememberQueueListState(state, controller, queueScroll)

@@ -23,14 +23,20 @@ private fun Lyrics.nextChangeAfter(positionMs: Long): Long? =
 /** A reported position can trail the time that has passed since the last one by this much without the listener seeking back. */
 private const val JITTER_MS = 400L
 
+/** After a seek, playback can start this much before the chosen position. Otherwise reports only go forward, so one behind the last is a seek. */
+private const val SEEK_ACCURACY_MS = 100L
+
 /** Follows [lyrics] as they are sung. The engines report their position only a few times a second, so changes in between are timed here. */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun Flow<PlaybackStatus>.lyricsPlace(lyrics: Lyrics): Flow<LyricsPlace> = flow {
     var reached = 0L
+    var reported = 0L
     emitAll(distinctUntilChanged { old, new -> old.positionMs == new.positionMs && old.playing == new.playing && old.speed == new.speed }
         .transformLatest { status ->
             // Without this, a line shown on time could give way to the one before it for a moment.
-            var position = if (status.playing && status.positionMs in reached - JITTER_MS..reached) reached else status.positionMs
+            val early = status.positionMs in reached - JITTER_MS..reached && status.positionMs >= reported - SEEK_ACCURACY_MS
+            var position = if (status.playing && early) reached else status.positionMs
+            reported = status.positionMs
             while (true) {
                 reached = position
                 emit(lyrics.placeAt(position))

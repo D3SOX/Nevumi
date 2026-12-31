@@ -30,8 +30,22 @@ class LyricsPlaceTest {
         status.value = status.value.copy(positionMs = 1_000)
         runCurrent()
         assertEquals(LyricsPlace(0, -1), places.last().second)
+        // Reports only go forward while a song plays, so one behind the last is a seek, even a short one.
+        status.value = status.value.copy(positionMs = 2_050)
+        runCurrent()
+        assertEquals(LyricsPlace(1, 0), places.last().second)
+        status.value = status.value.copy(positionMs = 1_850)
+        runCurrent()
+        assertEquals(LyricsPlace(0, -1), places.last().second)
+        // Seeking to a line can land a little before it, which doesn't take it back either.
+        status.value = status.value.copy(positionMs = 2_000)
+        runCurrent()
+        status.value = status.value.copy(positionMs = 1_975)
+        runCurrent()
+        assertEquals(LyricsPlace(1, 0), places.last().second)
         // A paused song stays where it is.
         status.value = status.value.copy(positionMs = 1_500, playing = false)
+        runCurrent()
         val before = places.size
         advanceTimeBy(5_000)
         assertEquals(before, places.size)

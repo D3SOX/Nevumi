@@ -110,6 +110,8 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         waveforms.prepare(waveformSources, prepareWaveforms, rhythms = state.preferences.automix)
     }
 
+    // Collected here, as pages without the player and the collapsed player still load each song's lyrics.
+    val lyrics = if (state.preferences.autoLoadLyrics) controller.lyricsController.run { lyrics.collectWhileVisible(lyrics.value) } else null
     val hasPlayer = state.playback.trackId != null || state.queue.currentTrackId != null
     val playerSheet = rememberSaveable(saver = AnchoredDraggableState.Saver<PlayerPanel>()) { AnchoredDraggableState(PlayerPanel.MINI) }
     // Expanded windows dock the player beside the pages, where it switches between Now Playing and the queue.
@@ -237,6 +239,14 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         fun openSavedQueues(id: String?) { savedQueue = id; savedQueueRequest++; page = AppPage.SAVED_QUEUES }
         var searchFocus by remember { mutableIntStateOf(0) }
         LaunchedEffect(shortcuts) { shortcuts?.searches?.collect { recapYear = null; openSearch(); searchFocus++ } }
+        val playerNavigationHeight = if (page == AppPage.LIBRARY) navigationHeight else 0.dp
+        // Docking or undocking moves the player, so a dialog or sheet it opened stays open.
+        val movablePlayer = remember { movableContentOf<@Composable () -> Unit> { it() } }
+        val player: @Composable () -> Unit = {
+            PlayerPanels(state, controller, if (docked) dockedSheet else playerSheet, scope, if (docked) 0.dp else playerNavigationHeight,
+                onPairedDevices = { page = AppPage.PAIRED_DEVICES }, onAudioEffects = { page = AppPage.AUDIO_EFFECTS },
+                docked = docked, lyrics = lyrics?.value, savedQueues = ::openSavedQueues)
+        }
         MusicDropTarget(controller) {
         Surface(Modifier.fillMaxSize().testTag("app-window").then(if (recapYear != null) Modifier.clearAndSetSemantics {} else Modifier)) {
             TrackMenuHost {
@@ -280,17 +290,12 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                     }
                 }
                 }
-                val playerNavigationHeight = if (page == AppPage.LIBRARY) navigationHeight else 0.dp
                 // The keyboard covers the library navigation, so the mini player only rises once the keyboard is taller.
                 // An open player has no text fields of its own, so a keyboard typing into a dialog above it must not squeeze it.
                 val playerOpen = playerSheet.settledValue != PlayerPanel.MINI
                 Box(Modifier.fillMaxSize().consumeWindowInsets(PaddingValues(bottom = playerNavigationHeight))
                     .then(if (playerOpen) Modifier else Modifier.imePadding())) {
-                if (!docked && (page == AppPage.LIBRARY || page == AppPage.SEARCH)) {
-                    PlayerPanels(state, controller, playerSheet, scope, playerNavigationHeight,
-                        onPairedDevices = { page = AppPage.PAIRED_DEVICES },
-                        onAudioEffects = { page = AppPage.AUDIO_EFFECTS }, savedQueues = ::openSavedQueues)
-                }
+                if (!docked && (page == AppPage.LIBRARY || page == AppPage.SEARCH)) movablePlayer(player)
                 val noticeInset by animateDpAsState(when (page) {
                     AppPage.LIBRARY -> navigationHeight + if (miniPlayer) 96.dp else 0.dp
                     AppPage.SEARCH -> if (miniPlayer) 96.dp else 0.dp
@@ -316,11 +321,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                 }
                 if (docked) {
                     VerticalDivider()
-                    Box(Modifier.width(paneWidth).fillMaxHeight().testTag("now-playing-pane")) {
-                        PlayerPanels(state, controller, dockedSheet, scope, 0.dp, docked = true,
-                            onPairedDevices = { page = AppPage.PAIRED_DEVICES },
-                            onAudioEffects = { page = AppPage.AUDIO_EFFECTS }, savedQueues = ::openSavedQueues)
-                    }
+                    Box(Modifier.width(paneWidth).fillMaxHeight().testTag("now-playing-pane")) { movablePlayer(player) }
                 }
             }
         }
