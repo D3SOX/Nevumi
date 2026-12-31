@@ -81,16 +81,20 @@ class AudioDownloads(
     }
 
     /**
-     * Cleans up unfinished downloads nothing asks for anymore, such as a failed song of a playlist that stopped downloading.
-     * Run it after [replacePlaylistPins], while no transfer is writing.
+     * Forgets unfinished downloads nothing asks for anymore, such as a failed song of a playlist that stopped downloading.
+     * Run it after [replacePlaylistPins], and [removeUnusedFiles] afterwards for their files. The user may request one of them
+     * at the same time, so one transaction both looks for who asks and forgets the rest.
      */
-    internal suspend fun dropAbandoned() {
+    internal suspend fun dropAbandoned() = store.transaction {
+        // Read as lists, since every other write waits for this transaction.
+        val requested = store.list<OfflineRequest>("offline-requests").mapTo(HashSet()) { it.trackId }
+        val pins = store.list<TrackPins>("pins").associateBy { it.trackId }
         for (record in store.list<DownloadRecord>("downloads")) {
-            if (record.status == DownloadStatus.COMPLETE || store.read<OfflineRequest>("request:${record.trackId}") != null) continue
-            val owners = store.read<TrackPins>("pins:${record.trackId}")?.owners.orEmpty()
+            if (record.status == DownloadStatus.COMPLETE || record.trackId in requested) continue
+            val owners = pins[record.trackId]?.owners.orEmpty()
             // The app stopped while it replaced a finished manual download, which had no request anymore.
             if ("manual" in owners) store.put("request:${record.trackId}", "offline-requests", OfflineRequest(record.trackId))
-            else if (owners.isEmpty()) remove(record.trackId)
+            else if (owners.isEmpty()) forget(record.trackId)
         }
     }
 
@@ -140,11 +144,13 @@ class AudioDownloads(
         FileSystem.SYSTEM.listOrNull(directory.toPath()).orEmpty().filter { it.name.startsWith("$name.") }.forEach {
             FileSystem.SYSTEM.delete(it, mustExist = false)
         }
-        store.transaction {
-            library.removeSource(trackId, "download:$trackId")
-            store.database.records().delete("download:$trackId")
-            if (unpin) store.database.records().delete("pins:$trackId")
-        }
+        forget(trackId, unpin)
+    }
+
+    private suspend fun forget(trackId: String, unpin: Boolean = true) = store.transaction {
+        library.removeSource(trackId, "download:$trackId")
+        store.database.records().delete("download:$trackId")
+        if (unpin) store.database.records().delete("pins:$trackId")
     }
 
     suspend fun download(trackId: String, song: ServerSong): DownloadRecord = withContext(Dispatchers.IO) {
