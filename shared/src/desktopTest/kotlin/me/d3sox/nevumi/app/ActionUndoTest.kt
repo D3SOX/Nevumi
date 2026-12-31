@@ -90,6 +90,32 @@ class ActionUndoTest {
     }
 
     @Test
+    fun downloadingAPlaylistBringsBackItsRemovedSongsUntilThatIsUndone() = withLibrary {
+        val collections = Playlists(store)
+        val song = library.importTrack(TrackMetadata("Server song"), TrackSource("server:test:1", SourceKind.SERVER, "1"))
+        val playlist = collections.create("Offline", listOf(song.id))
+        val offline = me.d3sox.nevumi.downloads.OfflineMusic(store, library, { null }, directory.resolve("audio").toString(),
+            collections, kotlinx.coroutines.flow.MutableStateFlow(me.d3sox.nevumi.downloads.DownloadNetwork(connected = false)))
+        val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), playlists = collections, offline = offline).closing()
+        player.awaitStartup()
+        offline.remove(song.id)
+        suspend fun downloading() = coroutineScope {
+            val notice = async(start = CoroutineStart.UNDISPATCHED) { player.notices.first() }
+            player.setPlaylistDownload(playlist.id, true).join()
+            withTimeout(3_000) { notice.await() }
+        }
+        val first = downloading()
+        assertEquals(emptySet(), offline.excluded.value, "The removed song would stay missing from the playlist")
+        assertNotNull(first.undo)().join()
+        assertEquals(setOf(song.id), offline.excluded.value)
+        assertFalse(collections.get(playlist.id)!!.autoDownload)
+        val second = downloading()
+        player.downloadTracks(listOf(song.id)).join()
+        assertNotNull(second.undo)().join()
+        assertEquals(emptySet(), offline.excluded.value, "The song was requested on its own since")
+    }
+
+    @Test
     fun favoriteRatingAndPlaylistConfirmationsRestoreTheirPreviousValues() = withLibrary {
         val collections = Playlists(store)
         val songs = (0..1).map { library.importTrack(TrackMetadata("Song $it"), TrackSource("local:$it", SourceKind.LOCAL, "/music/$it.flac")) }

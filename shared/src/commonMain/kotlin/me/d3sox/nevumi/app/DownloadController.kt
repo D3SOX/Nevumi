@@ -74,5 +74,5 @@ class DownloadController internal constructor(private val context: ControllerCon
         if (paused) downloads.pause() else downloads.resume()
         loader.refresh()
     }
-    fun retryDownloads() { offline?.retry() }
+    fun retryDownloads() = context.action(serialized = false) { offline?.retryFailed() }
 }

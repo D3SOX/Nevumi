@@ -50,7 +50,8 @@ internal fun ActionDestination.openLabel() = when (this) {
     ActionDestination.QUEUE -> Res.string.player_open_queue
     ActionDestination.FAVORITES -> Res.string.player_open_favorites
     ActionDestination.PLAYLISTS -> Res.string.player_open_playlists
-    ActionDestination.DOWNLOADS, ActionDestination.SOUNDCLOUD_DOWNLOADS, ActionDestination.YOUTUBE_DOWNLOADS -> Res.string.player_open_downloads
+    ActionDestination.DOWNLOADS, ActionDestination.PLAYLIST_DOWNLOADS, ActionDestination.SOUNDCLOUD_DOWNLOADS,
+    ActionDestination.YOUTUBE_DOWNLOADS -> Res.string.player_open_downloads
     ActionDestination.UPLOADS -> Res.string.player_open_uploads
 }
 
@@ -94,7 +95,8 @@ internal fun ActionSnackbar(data: SnackbarData, open: (ActionDestination) -> Uni
                 AppIconButton(when (destination) {
                     ActionDestination.QUEUE, ActionDestination.PLAYLISTS -> AppIcon.QUEUE
                     ActionDestination.FAVORITES -> AppIcon.FAVORITE
-                    ActionDestination.DOWNLOADS, ActionDestination.SOUNDCLOUD_DOWNLOADS, ActionDestination.YOUTUBE_DOWNLOADS -> AppIcon.DOWNLOAD
+                    ActionDestination.DOWNLOADS, ActionDestination.PLAYLIST_DOWNLOADS, ActionDestination.SOUNDCLOUD_DOWNLOADS,
+                    ActionDestination.YOUTUBE_DOWNLOADS -> AppIcon.DOWNLOAD
                     ActionDestination.UPLOADS -> AppIcon.CLOUD
                 }, stringResource(destination.openLabel())) { data.dismiss(); open(destination) }
             }

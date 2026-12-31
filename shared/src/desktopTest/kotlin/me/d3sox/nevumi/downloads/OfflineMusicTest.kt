@@ -13,6 +13,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
@@ -26,6 +27,7 @@ import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.delay
 import me.d3sox.nevumi.queue.PlaybackQueue
@@ -33,6 +35,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
+import okio.ByteString.Companion.encodeUtf8
 
 class OfflineMusicTest {
     private fun TestLibrary.offline(client: NavidromeClient, scheduleWork: ((Boolean, Boolean) -> Unit)? = null) =
@@ -500,7 +503,7 @@ class OfflineMusicTest {
             availableSpace = { Long.MAX_VALUE }, scheduleWork = { _, _ -> }).closing()
         worker.request(listOf(gone.id))
         repeat(2) { worker.runPending() }
-        assertEquals(DownloadStatus.FAILED to null, worker.state.value.getValue(gone.id).let { it.status to it.problem })
+        assertEquals(DownloadStatus.FAILED to DownloadProblem.NOT_ON_SERVER, worker.state.value.getValue(gone.id).let { it.status to it.problem })
         assertEquals(true, worker.settledNow())
     }
 
@@ -538,6 +541,88 @@ class OfflineMusicTest {
     }
 
     @Test
+    fun anOutageLeavesTheOtherSongsQueuedAndRetryingQueuesTheFailedOnesAgainRightAway() = withLibrary {
+        val available = AtomicBoolean(false)
+        val transfers = AtomicInteger()
+        val parallel = AtomicInteger()
+        val three = CompletableDeferred<Unit>()
+        val http = HttpClient(MockEngine { request ->
+            val id = request.url.parameters["id"].orEmpty()
+            when {
+                !available.get() || id == "broken" -> respond("Unavailable", HttpStatusCode.ServiceUnavailable)
+                request.url.encodedPath.endsWith("getSong.view") -> respondSong(id, id)
+                else -> {
+                    if (parallel.accumulateAndGet(transfers.incrementAndGet(), ::maxOf) == 3) three.complete(Unit)
+                    withTimeoutOrNull(5_000) { three.await() }
+                    transfers.decrementAndGet()
+                    respond(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), headers = headersOf(HttpHeaders.ContentType, "audio/flac"))
+                }
+            }
+        }).closing()
+        val client = mockServer(http)
+        val broken = importServerSong(client, "broken", "broken")
+        val songs = List(12) { importServerSong(client, "Song $it", "song$it") }
+        val scheduled = mutableListOf<Pair<Boolean, Boolean>>()
+        val worker = offline(client, scheduleWork = { userInitiated, newWork -> if (userInitiated) scheduled += true to newWork }).closing()
+        fun count(status: DownloadStatus) = worker.state.value.values.count { it.status == status }
+        worker.request(listOf(broken.id) + songs.map { it.id })
+        worker.runPending()
+        // The pass gave up after six failures in a row, which says nothing about the songs it never tried. Two more may have been under way.
+        assertEquals(true, count(DownloadStatus.FAILED) in 6..8)
+        assertEquals(13, count(DownloadStatus.FAILED) + count(DownloadStatus.PENDING))
+        assertEquals(true, worker.awaitingRetry)
+
+        scheduled.clear()
+        worker.retryFailed()
+        assertEquals(13, count(DownloadStatus.PENDING))
+        assertEquals(listOf(true to true), scheduled)
+        available.set(true)
+        worker.runPending()
+        assertEquals(12, count(DownloadStatus.COMPLETE))
+        assertEquals(DownloadStatus.FAILED, worker.state.value.getValue(broken.id).status)
+        assertEquals(3, parallel.get())
+    }
+
+    @Test
+    fun songsAreLookedUpOneByOneWhenTheServersSongListFails() = withLibrary {
+        val lists = AtomicInteger()
+        val client = mockServer(HttpClient(MockEngine { request ->
+            val id = request.url.parameters["id"].orEmpty()
+            when {
+                request.url.encodedPath.endsWith("getSong.view") -> respondSong(id, id)
+                request.url.encodedPath.endsWith("stream.view") || request.url.encodedPath.endsWith("download.view") ->
+                    respond(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), headers = headersOf(HttpHeaders.ContentType, "audio/flac"))
+                else -> { lists.incrementAndGet(); respond("Unavailable", HttpStatusCode.ServiceUnavailable) }
+            }
+        }).closing())
+        // Enough songs that the pass asks for the whole list.
+        val songs = List(31) { importServerSong(client, "Song $it", "song$it") }
+        val worker = offline(client, scheduleWork = { _, _ -> }).closing()
+        worker.request(songs.map { it.id })
+        worker.runPending()
+        assertEquals(true, lists.get() > 0)
+        assertEquals(List(31) { DownloadStatus.COMPLETE }, worker.state.value.values.map { it.status })
+    }
+
+    @Test
+    fun retryingSongsThatCannotOrNeedNotDownloadDoesNotLeaveThemQueued() = withLibrary {
+        val client = mockServer(HttpClient(MockEngine { respond("Unavailable", HttpStatusCode.ServiceUnavailable) }).closing())
+        val elsewhere = library.importTrack(TrackMetadata("Elsewhere"), TrackSource("server:previous:song", SourceKind.SERVER, "song"))
+        val local = importServerSong(client, "Local", "local")
+        val file = Files.write(directory.resolve("local.flac"), byteArrayOf(1, 2, 3))
+        library.importTrack(TrackMetadata("Local"), TrackSource("local:local", SourceKind.LOCAL, file.toString()), linkTo = local.id)
+        val playlists = Playlists(store)
+        playlists.setAutoDownload(playlists.create("Playlist", listOf(local.id)).id, true)
+        val worker = offline(client, scheduleWork = { _, _ -> }).closing()
+        worker.request(listOf(elsewhere.id))
+        for (id in listOf(elsewhere.id, local.id)) store.put("download:$id", "downloads", DownloadRecord(id, DownloadStatus.FAILED))
+        worker.retryFailed()
+        assertEquals(setOf(DownloadStatus.PENDING), worker.state.value.values.map { it.status }.toSet())
+        worker.runPending()
+        assertEquals(mapOf(elsewhere.id to DownloadRecord(elsewhere.id, DownloadStatus.FAILED, problem = DownloadProblem.NOT_ON_SERVER)), worker.state.value)
+    }
+
+    @Test
     fun resumingOrReconnectingRetriesSoonAlthoughEarlierPassesCouldNotDownload() = withLibrary {
         val network = MutableStateFlow(DownloadNetwork())
         val worker = OfflineMusic(store, library, { null }, directory.resolve("audio").toString(), Playlists(store), network,
@@ -571,16 +656,37 @@ class OfflineMusicTest {
         val sourceId = "server:${client.serverId}:song"
         // The server now indexes a larger file for the song than the copy on the device.
         val track = library.importTrack(TrackMetadata("Song"), TrackSource(sourceId, SourceKind.SERVER, "song", indexedSize = 8))
-        val old = Files.write(audio.resolve("old.m4a"), byteArrayOf(1, 2, 3))
+        val old = Files.write(audio.resolve("${track.id.encodeUtf8().sha256().hex()}.m4a"), byteArrayOf(1, 2, 3))
         store.put("download:${track.id}", "downloads", DownloadRecord(track.id, DownloadStatus.COMPLETE, old.toString(), 3, 3, sourceId = sourceId))
         library.importTrack(track.metadata, TrackSource("download:${track.id}", SourceKind.DOWNLOAD, old.toString()), linkTo = track.id)
-        val worker = OfflineMusic(store, library, { client }, audio.toString(), Playlists(store), scheduleWork = { _, _ -> }).closing()
+        val playlists = Playlists(store)
+        val playlist = playlists.create("Playlist", listOf(track.id))
+        playlists.setAutoDownload(playlist.id, true)
+        val worker = OfflineMusic(store, library, { client }, audio.toString(), playlists, scheduleWork = { _, _ -> }).closing()
         // A failed attempt keeps the old copy playable and asks for another.
         worker.runPending()
         assertEquals(true, worker.awaitingRetry)
         assertEquals(DownloadStatus.COMPLETE to 3L, worker.state.value.getValue(track.id).let { it.status to it.sizeBytes })
         assertEquals(true, Files.exists(old))
         assertEquals(old.toString(), library.findTrack(track.id)!!.sources.single { it.kind == SourceKind.DOWNLOAD }.location)
+        // So does an attempt that ended with the app.
+        store.put("download:${track.id}", "downloads", DownloadRecord(track.id, DownloadStatus.DOWNLOADING, bytesDownloaded = 2, sizeBytes = 8, sourceId = sourceId))
+        worker.runPending()
+        assertEquals(DownloadStatus.COMPLETE to 3L, worker.state.value[track.id]?.let { it.status to it.sizeBytes })
+        assertEquals(true, Files.exists(old))
+        // Nor is it lost when the user retries that attempt, or requests a song no playlist downloads and takes that back.
+        suspend fun keepsOldCopyAfterFailure(action: suspend () -> Unit) {
+            store.put("download:${track.id}", "downloads", DownloadRecord(track.id, DownloadStatus.FAILED, sizeBytes = 8, sourceId = sourceId))
+            action()
+            worker.runPending()
+            assertEquals(DownloadStatus.COMPLETE to 3L, worker.state.value[track.id]?.let { it.status to it.sizeBytes })
+            assertEquals(old.toString(), library.findTrack(track.id)!!.sources.single { it.kind == SourceKind.DOWNLOAD }.location)
+            assertEquals(true, Files.exists(old))
+        }
+        keepsOldCopyAfterFailure { worker.retryFailed() }
+        playlists.setAutoDownload(playlist.id, false)
+        worker.runPending()
+        keepsOldCopyAfterFailure { worker.requestUndoable(listOf(track.id))() }
         available.set(true)
         worker.runPending()
         val record = worker.state.value.getValue(track.id)

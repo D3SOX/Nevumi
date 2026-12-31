@@ -24,7 +24,7 @@ import me.d3sox.nevumi.playlists.Playlist
 enum class DownloadStatus { PENDING, DOWNLOADING, COMPLETE, PAUSED, FAILED }
 
 @Serializable
-enum class DownloadProblem { INSUFFICIENT_SPACE }
+enum class DownloadProblem { INSUFFICIENT_SPACE, NOT_ON_SERVER }
 
 @Serializable
 data class DownloadRecord(
@@ -54,6 +54,8 @@ internal suspend fun remapDownloadedTrack(store: MusicStore, from: String, to: S
         if (store.read<OfflineRequest>("$prefix:$from") != null) store.put("$prefix:$to", kind, OfflineRequest(to))
         store.database.records().delete("$prefix:$from")
     }
+    // As when a removed song is requested again. Otherwise the request would wait forever.
+    if ("manual" in owners) store.database.records().delete("excluded:$to")
     return updated
 }
 
@@ -79,6 +81,29 @@ class AudioDownloads(
             if (existing[trackId]?.owners != owners) store.put("pins:$trackId", "pins", TrackPins(trackId, owners))
         }
     }
+
+    /**
+     * Forgets unfinished downloads nothing asks for anymore, such as a failed song of a playlist that stopped downloading, unless
+     * they were to replace a copy that still works.
+     * Run it after [replacePlaylistPins], and [removeUnusedFiles] afterwards for their files. The user may request one of them
+     * at the same time, so one transaction both looks for who asks and forgets the rest.
+     */
+    internal suspend fun dropAbandoned() = store.transaction {
+        // Read as lists, since every other write waits for this transaction.
+        val requested = store.list<OfflineRequest>("offline-requests").mapTo(HashSet()) { it.trackId }
+        val pins = store.list<TrackPins>("pins").associateBy { it.trackId }
+        for (record in store.list<DownloadRecord>("downloads")) {
+            if (record.status == DownloadStatus.COMPLETE) continue
+            val oldCopy = library.oldCopy(record)
+            if (oldCopy != null) store.put("download:${record.trackId}", "downloads", oldCopy)
+            if (oldCopy != null || record.trackId in requested) continue
+            val owners = pins[record.trackId]?.owners.orEmpty()
+            // A finished manual download has no request anymore, so one whose audio is gone needs a new one.
+            if ("manual" in owners) store.put("request:${record.trackId}", "offline-requests", OfflineRequest(record.trackId))
+            else if (owners.isEmpty()) forget(record.trackId)
+        }
+    }
+
     suspend fun enforceCacheBudget(bytes: Long, inUse: Set<String> = emptySet()) = withContext(Dispatchers.IO) {
         require(bytes >= 0)
         val protected = store.list<TrackPins>("pins").filter { it.owners.isNotEmpty() }.map { it.trackId }.toSet()
@@ -125,11 +150,13 @@ class AudioDownloads(
         FileSystem.SYSTEM.listOrNull(directory.toPath()).orEmpty().filter { it.name.startsWith("$name.") }.forEach {
             FileSystem.SYSTEM.delete(it, mustExist = false)
         }
-        store.transaction {
-            library.removeSource(trackId, "download:$trackId")
-            store.database.records().delete("download:$trackId")
-            if (unpin) store.database.records().delete("pins:$trackId")
-        }
+        forget(trackId, unpin)
+    }
+
+    private suspend fun forget(trackId: String, unpin: Boolean = true) = store.transaction {
+        library.removeSource(trackId, "download:$trackId")
+        store.database.records().delete("download:$trackId")
+        if (unpin) store.database.records().delete("pins:$trackId")
     }
 
     suspend fun download(trackId: String, song: ServerSong): DownloadRecord = withContext(Dispatchers.IO) {
@@ -210,10 +237,25 @@ class AudioDownloads(
     }
 }
 
+/**
+ * The finished download that this unfinished [record] was to replace with a newer server file when the app stopped. The song still
+ * has that copy then, which stays until the replacement succeeds.
+ */
+internal suspend fun MusicLibrary.oldCopy(record: DownloadRecord): DownloadRecord? {
+    // Songs that only wait for their turn have no old copy, and there can be thousands of them.
+    if (record.status == DownloadStatus.PENDING) return null
+    val path = findTrack(record.trackId)?.sources?.firstOrNull { it.id == "download:${record.trackId}" }?.location ?: return null
+    val size = FileSystem.SYSTEM.metadataOrNull(path.toPath())?.size ?: return null
+    return DownloadRecord(record.trackId, DownloadStatus.COMPLETE, path, size, size, Clock.System.now().toEpochMilliseconds(), sourceId = record.sourceId)
+}
+
 private class InsufficientDownloadSpace : Exception()
 
-/** Whether another attempt soon could complete this download; one that ran out of space waits until enough is free. */
-internal fun DownloadRecord.retryable() = status != DownloadStatus.COMPLETE && problem != DownloadProblem.INSUFFICIENT_SPACE
+/**
+ * Whether another attempt soon could complete this download. One that ran out of space waits until enough is free, and one the
+ * server lacks for a library change, such as the next server refresh.
+ */
+internal fun DownloadRecord.retryable() = status != DownloadStatus.COMPLETE && problem == null
 
 /** The owners keeping a song's download out of cache eviction, such as "manual" or "playlist:<id>". */
 @Serializable

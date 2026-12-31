@@ -77,7 +77,7 @@ class DownloadUiTest {
             onNodeWithText("Transfers").performScrollTo().performClick()
             onNodeWithText("Not enough storage — free space and retry").assertIsDisplayed()
             available.set(1_073_741_824L)
-            onNodeWithText("Retry failed downloads").performClick()
+            onNodeWithText("Retry failed").performClick()
             waitUntil(timeoutMillis = 5_000) { controller.state.value.downloads[track.id]?.status == DownloadStatus.COMPLETE }
             onNodeWithContentDescription("Remove download: Northern Light").assertIsDisplayed()
             onNodeWithText("Not enough storage — free space and retry").assertDoesNotExist()
@@ -207,6 +207,28 @@ class DownloadUiTest {
             waitUntil(timeoutMillis = 5_000) { controller.state.value.downloads[track.id]?.status == DownloadStatus.COMPLETE }
             val saved = runBlocking { playlists.all().single() }
             assertEquals(true to listOf(track.id), saved.autoDownload to saved.trackIds)
+        }
+    }
+
+    @Test
+    fun downloadingAPlaylistFromItsMenuListsItUnderDownloadedPlaylists() = withUiLibrary {
+        val http = HttpClient(OkHttp).closing()
+        val client = fixtureNavidrome(http)
+        val track = importNorthernLight(library, client)
+        val playlists = Playlists(store)
+        runBlocking { playlists.create("Evening", listOf(track.id)) }
+        val offline = OfflineMusic(store, library, { client }, directory.resolve("audio").toString(), playlists).closing()
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), offline = offline, playlists = playlists).closing()
+        runComposeUiTest {
+            setContent { MusicPlayerApp(controller) }
+            waitForStartup(controller)
+            openLibraryPage("Playlists")
+            onNodeWithText("Evening").performMouseInput { rightClick() }
+            onNodeWithText("Download").performClick()
+            waitUntil(timeoutMillis = 5_000) { controller.state.value.downloads[track.id]?.status == DownloadStatus.COMPLETE }
+            onNodeWithContentDescription("Open downloads").performClick()
+            onNodeWithText("Evening").assertIsDisplayed()
+            onNodeWithText("Playlists · 1").assertIsSelected()
         }
     }
 

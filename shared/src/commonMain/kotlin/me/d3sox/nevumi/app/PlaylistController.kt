@@ -205,8 +205,29 @@ class PlaylistController internal constructor(private val context: ControllerCon
     fun movePlaylistTrack(playlistId: String, from: Int, to: Int) = change { it.moveTrack(playlistId, from, to) }
     fun deletePlaylist(playlistId: String) = change { it.delete(playlistId) }
     fun resolvePlaylistConflict(playlistId: String, keepLocal: Boolean) = change { it.resolveConflict(playlistId, keepLocal) }
-    fun setPlaylistDownload(playlistId: String, enabled: Boolean) = change {
-        it.setAutoDownload(playlistId, enabled)
-        if (enabled) offline?.downloadPlaylists()
+    fun setPlaylistDownload(playlistId: String, enabled: Boolean) = context.action {
+        if (!enabled) { stopPlaylistDownload(playlistId); return@action }
+        var restored = startPlaylistDownload(playlistId)
+        context.confirm(Res.string.notice_playlist_downloading, ActionDestination.PLAYLIST_DOWNLOADS,
+            undo = { stopPlaylistDownload(playlistId, restored) }, redo = { restored = startPlaylistDownload(playlistId) })
+    }
+    /** Downloads the whole playlist, and returns the songs among it that the user had removed from the downloads before. */
+    private suspend fun startPlaylistDownload(playlistId: String): Set<String> {
+        val collections = requireNotNull(playlists) { "Playlists are unavailable" }
+        val playlist = requireNotNull(collections.get(playlistId)) { "Playlist is missing" }
+        val restored = offline?.include(playlist.trackIds).orEmpty()
+        collections.setAutoDownload(playlistId, true)
+        offline?.downloadPlaylists()
+        refreshPlaylists()
+        return restored
+    }
+    private suspend fun stopPlaylistDownload(playlistId: String, removed: Set<String> = emptySet()) {
+        val collections = requireNotNull(playlists) { "Playlists are unavailable" }
+        // Interrupts a running download, which would otherwise go on with the playlist's songs.
+        if (offline != null) offline.withLibraryChanges {
+            offline.exclude(removed)
+            collections.setAutoDownload(playlistId, false)
+        } else collections.setAutoDownload(playlistId, false)
+        refreshPlaylists()
     }
 }

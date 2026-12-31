@@ -144,6 +144,8 @@ class ServerUploadsUiTest {
             onNodeWithText("Could not connect to the SFTP server").assertIsDisplayed()
             // The search covers the list, so it no longer says what failed.
             onNodeWithContentDescription("Search settings").performClick()
+            // Otherwise the upload can fail before the search is on screen.
+            waitForIdle()
             failUpload()
             onNodeWithContentDescription("Back").performClick()
             waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(notice).fetchSemanticsNodes().isEmpty() }

@@ -104,8 +104,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         (queued.sortedBy { upcoming.getValue(it.first) } + rest).map { it.second }
     }
     val prepareWaveforms = state.preferences.precomputeWaveforms && state.libraryReady && !state.loading &&
-        state.localScan == null &&
-        state.downloads.values.none { it.status == me.d3sox.nevumi.downloads.DownloadStatus.DOWNLOADING }
+        state.localScan == null
     LaunchedEffect(waveforms, waveformSources, prepareWaveforms, state.preferences.automix) {
         waveforms.prepare(waveformSources, prepareWaveforms, rhythms = state.preferences.automix)
     }
@@ -190,8 +189,10 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                 }
                 ActionDestination.FAVORITES -> openLibrary(me.d3sox.nevumi.library.LibraryTab.FAVORITES, null)
                 ActionDestination.PLAYLISTS -> openLibrary(me.d3sox.nevumi.library.LibraryTab.PLAYLISTS, null)
-                ActionDestination.DOWNLOADS, ActionDestination.SOUNDCLOUD_DOWNLOADS, ActionDestination.YOUTUBE_DOWNLOADS, ActionDestination.UPLOADS -> {
+                ActionDestination.DOWNLOADS, ActionDestination.PLAYLIST_DOWNLOADS, ActionDestination.SOUNDCLOUD_DOWNLOADS,
+                ActionDestination.YOUTUBE_DOWNLOADS, ActionDestination.UPLOADS -> {
                     val group = when (destination) {
+                        ActionDestination.PLAYLIST_DOWNLOADS -> TransferGroup.PLAYLISTS
                         ActionDestination.SOUNDCLOUD_DOWNLOADS -> TransferGroup.SOUNDCLOUD
                         ActionDestination.YOUTUBE_DOWNLOADS -> TransferGroup.YOUTUBE
                         ActionDestination.UPLOADS -> TransferGroup.UPLOADS

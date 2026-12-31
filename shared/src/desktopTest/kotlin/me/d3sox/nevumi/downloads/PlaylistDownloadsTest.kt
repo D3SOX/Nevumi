@@ -28,7 +28,7 @@ class PlaylistDownloadsTest {
         val playlist = playlists.create("Keep the connected copy", listOf(track.id))
         playlists.setAutoDownload(playlist.id, true)
         val downloads = AudioDownloads(store, library, client, directory.resolve("audio").toString())
-        PlaylistDownloads(playlists, library, downloads, client).synchronize()
+        DownloadQueue(store, downloads, client).download(PlaylistDownloads(playlists, library, downloads, client.serverId).missing())
         val complete = downloads.state(track.id)!!
         assertEquals(54_509L, Files.size(Path.of(complete.path!!)))
         assertEquals("fLaC", Files.newInputStream(Path.of(complete.path)).use { it.readNBytes(4).decodeToString() })
@@ -48,7 +48,7 @@ class PlaylistDownloadsTest {
         playlists.setAutoDownload(playlist.id, true)
         Files.delete(localFile)
         val downloads = AudioDownloads(store, library, client, directory.resolve("audio").toString())
-        PlaylistDownloads(playlists, library, downloads, client).synchronize()
+        DownloadQueue(store, downloads, client).download(PlaylistDownloads(playlists, library, downloads, client.serverId).missing())
         val replacement = downloads.state(track.id)
         assertEquals(DownloadStatus.COMPLETE, replacement?.status)
         assertEquals(song.sizeBytes, replacement?.path?.let { Files.size(Path.of(it)) })
@@ -71,10 +71,14 @@ class PlaylistDownloadsTest {
         val playlists = Playlists(store)
         val playlist = playlists.create("Evening", listOf(manual.id, removed.id))
         playlists.setAutoDownload(playlist.id, true)
-        val automatic = PlaylistDownloads(playlists, library, downloads, client)
-        automatic.synchronize()
+        val automatic = PlaylistDownloads(playlists, library, downloads, client.serverId)
+        suspend fun synchronize() {
+            downloads.replacePlaylistPins(playlists.all())
+            DownloadQueue(store, downloads, client).download(automatic.missing())
+        }
+        synchronize()
         playlists.replaceTracks(playlist.id, listOf(added.id))
-        automatic.synchronize()
+        synchronize()
         downloads.enforceCacheBudget(0)
 
         assertEquals(setOf("Northern Light", "Long Way Home"), library.tracks().filter {
@@ -95,8 +99,8 @@ class PlaylistDownloadsTest {
         val playlists = Playlists(store)
         val playlist = playlists.create("Evening", remote.map { it.id } + local.id)
         playlists.setAutoDownload(playlist.id, true)
-        PlaylistDownloads(playlists, library,
-            AudioDownloads(store, library, client, directory.resolve("audio").toString()), client).synchronize()
+        val downloads = AudioDownloads(store, library, client, directory.resolve("audio").toString())
+        DownloadQueue(store, downloads, client).download(PlaylistDownloads(playlists, library, downloads, client.serverId).missing())
         reopen()
         assertEquals(setOf("Night Walk", "Long Way Home", "Northern Light"), library.tracks()
             .filter { SourceResolver.resolve(it.sources, online = false) != null }.map { it.metadata.title }.toSet())
