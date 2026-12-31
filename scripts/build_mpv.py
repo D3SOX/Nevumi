@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the pinned audio backend: libmpv for CI and AppImages on Linux, and self-contained libmpv and FFmpeg for Windows and macOS."""
+"""Build the pinned audio backend: libmpv and the ffmpeg tool, with the libraries they need linked in."""
 import argparse
 import ctypes
 import hashlib
@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent
 VERSION = "0.42.0"
 SOURCE_URL = "https://codeload.github.com/mpv-player/mpv/tar.gz/b0841e8c4d156b8403dc1876c4cbd9011eb583f3"
 SOURCE_SHA256 = "a4a79fa6ca728762ac407734b0f93dbcbba250c3bb3bf97b77a342042be802e4"
-# Windows and macOS have no system packages to rely on, so these are linked into libmpv and the ffmpeg tool, in this order.
-# Linux only links libplacebo, because Ubuntu's is older than mpv requires:
+# Windows and macOS have no system packages to rely on, and those of the Ubuntu release that the AppImage is built on are too old for mpv,
+# so these are linked into libmpv and the ffmpeg tool, in this order:
 # name, repository, release tag, its commit and the archive's checksum.
 LIBRARIES = [
     ("freetype", "freetype/freetype", "VER-2-15-0", "37515cf56ba3349656049edbed89ffc6f6466f2d", "9efee8b0508e142f38d1c7e2e192d3e5041aa4bbf6c2ab1a901518211f76a914"),
@@ -57,9 +57,9 @@ def download(name, url, checksum):
         with urllib.request.urlopen(url, timeout=60) as source, partial.open("wb") as output:
             shutil.copyfileobj(source, output)
         partial.replace(archive)
-    with archive.open("rb") as source:
-        if hashlib.file_digest(source, "sha256").hexdigest() != checksum:
-            raise RuntimeError(f"{name}: source checksum mismatch")
+    # The AppImage's Ubuntu release has Python 3.10, which lacks hashlib.file_digest.
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != checksum:
+        raise RuntimeError(f"{name}: checksum mismatch")
     return archive
 
 
@@ -67,8 +67,8 @@ def source_archive():
     return download(f"mpv-{VERSION}-source.tar.gz", SOURCE_URL, SOURCE_SHA256)
 
 
-def library_archives(libraries=LIBRARIES):
-    sources = libraries + [(name, repository, commit[:12], commit, checksum) for name, repository, commit, checksum in SUBMODULES]
+def library_archives():
+    sources = LIBRARIES + [(name, repository, commit[:12], commit, checksum) for name, repository, commit, checksum in SUBMODULES]
     return {name: download(f"{name}-{label}-source.tar.gz", f"https://codeload.github.com/{repository}/tar.gz/{commit}", checksum)
             for name, repository, label, commit, checksum in sources}
 
@@ -105,7 +105,8 @@ def build_ffmpeg(source, output, prefix, environment):
     """Builds every decoder, but only the encoders, devices and formats Nevumi reads from the ffmpeg tool."""
     platform = ["--enable-schannel", "--disable-pthreads", "--enable-w32threads", "--extra-ldflags=-static", "--pkg-config-flags=--static",
                 "--enable-indev=dshow"] if WINDOWS \
-        else ["--enable-securetransport", "--enable-avfoundation", "--enable-indev=avfoundation"]
+        else ["--enable-securetransport", "--enable-avfoundation", "--enable-indev=avfoundation"] if MACOS \
+        else ["--enable-version3", "--enable-openssl", "--enable-indev=v4l2"]
     if not shutil.which("nasm"):
         platform.append("--disable-x86asm")
     output.mkdir(exist_ok=True)
@@ -119,12 +120,12 @@ def build_ffmpeg(source, output, prefix, environment):
     subprocess.run(["make", f"-j{JOBS}", "install"], cwd=output, env=environment, check=True)
 
 
-def build_libraries(prefix, libraries):
-    """Builds static [libraries], and the ffmpeg tool with FFmpeg, into [prefix], and returns the environment that finds them."""
+def build_libraries(prefix):
+    """Builds static libraries and the ffmpeg tool into [prefix], and returns the environment that finds them."""
     environment = dict(os.environ, PKG_CONFIG_PATH=str(prefix / "lib/pkgconfig"))
     directory = ROOT / "shared/build/native/mpv/libraries"
-    archives = library_archives(libraries)
-    for name, _, tag, *_ in libraries:
+    archives = library_archives()
+    for name, _, tag, *_ in LIBRARIES:
         work = directory / f"{name}-{tag}"
         done = prefix / "installed" / name
         if done.is_file() and done.read_text() == REVISION:
@@ -168,8 +169,6 @@ def build(prefix):
     directory.mkdir(parents=True, exist_ok=True)
     source = directory / "source"
     unpack(source_archive(), source)
-    # Ubuntu's FFmpeg loads its own libplacebo, so the one in libmpv must not export its functions.
-    libraries, options = [library for library in LIBRARIES if library[0] == "libplacebo"], ["-Dpulse=enabled", "-Dalsa=enabled", "-Dc_link_args=-Wl,--exclude-libs,ALL"]
     if MACOS:
         # mpv only compiles this file for its Cocoa interface, although its Core Audio output uses it as well.
         recipe, coreaudio = source / "meson.build", "sources += files('audio/out/ao_coreaudio.c',"
@@ -178,16 +177,19 @@ def build(prefix):
             if coreaudio not in text:
                 raise RuntimeError("mpv's Core Audio sources changed; update scripts/build_mpv.py")
             recipe.write_text(text.replace(coreaudio, "sources += files('osdep/utils-mac.c', 'audio/out/ao_coreaudio.c',"))
-    if WINDOWS or MACOS:
-        libraries = LIBRARIES
-        options = ["-Dprefer_static=true", "-Dwasapi=enabled", "-Dwin32-threads=enabled", "-Dc_link_args=-static", "-Dcpp_link_args=-static"] if WINDOWS \
-            else ["-Dprefer_static=true", "-Dcoreaudio=enabled"]
-    environment = build_libraries(prefix, libraries)
+    options = ["-Dprefer_static=true", "-Dwasapi=enabled", "-Dwin32-threads=enabled", "-Dc_link_args=-static", "-Dcpp_link_args=-static"] if WINDOWS \
+        else ["-Dprefer_static=true", "-Dcoreaudio=enabled"] if MACOS \
+        else ["-Dpulse=enabled", "-Dalsa=enabled", "-Dc_link_args=-Wl,-Bsymbolic,--exclude-libs,ALL"]
+    environment = build_libraries(prefix)
+    if not (WINDOWS or MACOS):
+        # The static libraries still have to name what they need, but Ubuntu's own libraries, such as OpenSSL, stay shared, so that
+        # each AppImage gets their current version instead of the one that this build was cached with.
+        environment["PKG_CONFIG"] = "pkg-config --static"
     meson(source, directory / "build", prefix, ["-Dauto_features=disabled", "-Dcplayer=false", "-Dlibmpv=true", "-Dgl=disabled", "-Dbuild-date=false",
                                                *options], environment)
-    if MACOS:
+    if not WINDOWS:
         # Java resolves symbols when they are first used, so a missing one would only crash the player later. Python resolves all of them.
-        ctypes.CDLL(str(prefix / "lib/libmpv.2.dylib"))
+        ctypes.CDLL(str(prefix / "lib" / ("libmpv.2.dylib" if MACOS else "libmpv.so.2")), mode=os.RTLD_NOW)
     licenses = prefix / "share/licenses/mpv"
     licenses.mkdir(parents=True, exist_ok=True)
     for name in ["Copyright", "LICENSE.GPL", "LICENSE.LGPL"]:

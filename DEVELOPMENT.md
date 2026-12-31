@@ -14,7 +14,7 @@ Set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to your Android SDK. Gradle detects
 ./gradlew :desktopApp:createDistributable
 ```
 
-The first native build downloads checksum-verified projectM 4.1.8 and its evaluator. Subsequent builds reuse those sources. On Linux, native dependencies remain shared libraries. On Windows and macOS, the first build also compiles FFmpeg, mpv and their dependencies from pinned sources, which takes several minutes, and links them into the libraries it bundles. The Tailscale client in `native/tailscale` builds with Go modules pinned in its `go.sum`.
+The first native build downloads checksum-verified projectM 4.1.8 and its evaluator. Subsequent builds reuse those sources. On Linux, native dependencies remain shared libraries, and the app uses the system's mpv and FFmpeg. On Windows and macOS, the first build also compiles FFmpeg, mpv and their dependencies from pinned sources, which takes several minutes, and links them into the libraries it bundles. The AppImage gets the same pinned mpv and FFmpeg. CI builds them, the AppImage's visualizer and the AppImage itself in the Ubuntu 22.04 image from `scripts/appimage`, because an AppImage only runs with a glibc at least as new as the one it was built with. The Tailscale client in `native/tailscale` builds with Go modules pinned in its `go.sum`.
 
 The acceptance suite uses disposable Navidrome, gonic, SFTP and internet radio fixtures. The gonic fixture also serves a podcast feed to itself. CI runs desktop tests and Android instrumentation on API 31 and API 36 with 16 KB memory pages. Release checks also install the optimized APK and open MilkDrop. Development and release builds test the Arch package and its signed repository in an Arch container. The fixture helpers under `scripts/` can start the same services locally. Use an emulator for instrumentation tests, which clear the app's test data.
 
@@ -68,7 +68,7 @@ The APK from `:androidApp:assembleDevelopment` installs next to a release as **N
 
 ### Third-party sources
 
-Download the exact sources of projectM, its evaluator, SDL2, mpv, FFmpeg and the other libraries built into the Windows and macOS packages, together with Nevumi's projectM patch:
+Download the exact sources of projectM, its evaluator, SDL2, mpv, FFmpeg and the other libraries built into the Windows and macOS packages and the AppImage, together with Nevumi's projectM patch:
 
 ```sh
 python3 scripts/package-native-sources.py --output .test-environment/release-sources
@@ -98,9 +98,9 @@ GitHub Pages uses GitHub Actions as its source, with `nevumi.app` as the custom 
 
 ### Dependency updates
 
-Dependabot updates Gradle dependencies, GitHub Actions, Go modules, the container images in `scripts/compose.yaml` and the F-Droid tooling. That tooling's direct pins are in `scripts/requirements.in`. `scripts/requirements.txt` locks every transitive dependency with its hashes. Regenerate it with the `pip-compile` command in its header.
+Dependabot updates Gradle dependencies, GitHub Actions, Go modules, the container images in `scripts/compose.yaml` and `scripts/appimage`, and the F-Droid tooling. That tooling's direct pins are in `scripts/requirements.in`. `scripts/requirements.txt` locks every transitive dependency with its hashes. Regenerate it with the `pip-compile` command in its header.
 
-`pins.yml` runs `scripts/update-pins.py` weekly for the pins Dependabot can't update: projectM, mpv, the libraries built into the Windows and macOS packages, SDL2, appimagetool, the MilkDrop presets, the Go version, NewPipe Extractor with its checksums in `gradle/verification-metadata.xml`, and the Android SDK packages. It opens a pull request for each update. GitHub starts no checks on these pull requests until you approve their workflows, or close and reopen them. To update a pin locally, run `python3 scripts/update-pins.py <pin>` with an authenticated `gh`. The Android pins also need `sdkmanager`.
+`pins.yml` runs `scripts/update-pins.py` weekly for the pins Dependabot can't update: projectM, mpv, FFmpeg and the other libraries built into mpv, SDL2, appimagetool, the MilkDrop presets, the Go version, NewPipe Extractor with its checksums in `gradle/verification-metadata.xml`, and the Android SDK packages. It opens a pull request for each update. GitHub starts no checks on these pull requests until you approve their workflows, or close and reopen them. To update a pin locally, run `python3 scripts/update-pins.py <pin>` with an authenticated `gh`. The Android pins also need `sdkmanager`.
 
 ### README badges
 

@@ -71,7 +71,7 @@ I started it because I couldn't find a music player with all the features I want
 | Platform | Version | Architecture |
 | --- | --- | --- |
 | Android | 12 or newer | arm64, x86_64 |
-| Linux | Arch Linux, or a distribution as recent as Ubuntu 24.04 for the AppImage | x86_64 |
+| Linux | Arch Linux, or a distribution as recent as Ubuntu 22.04 or Debian 12 for the AppImage | x86_64 |
 | Windows | 10 or newer | x86_64 |
 | macOS | 13 or newer | Apple silicon |
 

@@ -35,3 +35,11 @@ updates:
     directory: /scripts
     schedule:
       interval: weekly
+  - package-ecosystem: docker
+    directory: /scripts/appimage
+    schedule:
+      interval: weekly
+    # A newer Ubuntu release would raise the glibc version that the AppImage needs, so only its digest gets updates.
+    ignore:
+      - dependency-name: ubuntu
+        update-types: [version-update:semver-major, version-update:semver-minor]

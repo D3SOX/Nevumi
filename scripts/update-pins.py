@@ -95,7 +95,7 @@ def mpv():
 
 
 def mpv_library(name: str):
-    """A library that Windows and macOS builds link into mpv and FFmpeg."""
+    """A library that is linked into mpv and FFmpeg."""
     repository, current = re.search(rf'\("{name}", "(\S+)", "(\S+)", "\w+", "\w+"\)', MPV.read_text()).groups()
     # The projects name release tags differently, as in v1.0.18, n9.1 and VER-2-15-0, and mark other tags with a suffix.
     tags = github(f"repos/{repository}/tags?per_page=100", ".[].name").splitlines()
@@ -128,8 +128,7 @@ def sdl2():
 
 
 def appimagetool():
-    text = APPIMAGE.read_text()
-    current = re.search(r'"release", "download", "(\S+)", "--repo", "AppImage/appimagetool"', text)[1]
+    current = re.search(r'^TOOL_VERSION = "(\S+)"', APPIMAGE.read_text(), re.MULTILINE)[1]
     releases = json.loads(github("repos/AppImage/appimagetool/releases", "[.[] | select(.prerelease | not)]"))
     # The project also publishes a moving `continuous` release, which cannot be pinned.
     numbered = [release for release in releases if re.fullmatch(r"\d+(\.\d+)+", release["tag_name"])]
@@ -138,7 +137,7 @@ def appimagetool():
     if version_key(version) <= version_key(current):
         return None
     asset = next(asset for asset in latest["assets"] if asset["name"] == "appimagetool-x86_64.AppImage")
-    edit(APPIMAGE, r'("release", "download", )"\S+"', rf'\g<1>"{version}"')
+    edit(APPIMAGE, r'^TOOL_VERSION = "\S+"', f'TOOL_VERSION = "{version}"')
     edit(APPIMAGE, r'^TOOL_SHA256 = "\w+"', f'TOOL_SHA256 = "{sha256(asset["browser_download_url"])}"')
     return f"appimagetool {current} to {version}"
 

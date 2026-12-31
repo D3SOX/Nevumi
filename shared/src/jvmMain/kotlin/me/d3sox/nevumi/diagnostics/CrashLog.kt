@@ -25,7 +25,9 @@ class CrashLog(private val directory: File, private val describe: () -> String, 
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try { record(thread.name, error) } catch (_: Throwable) {}
-            previous?.uncaughtException(thread, error)
+            // Desktops have no previous handler, and Java only prints a crash when no handler is set.
+            if (previous != null) previous.uncaughtException(thread, error)
+            else { System.err.print("Exception in thread \"${thread.name}\" "); error.printStackTrace() }
         }
     }
 

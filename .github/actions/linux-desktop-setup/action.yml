@@ -20,6 +20,18 @@ runs:
     - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
     - uses: ./.github/actions/apt-install
       with:
-        packages: ${{ inputs.packages }} ffmpeg mpv libmpv-dev libsecret-tools xvfb dbus cmake ninja-build libsdl2-dev libgl1-mesa-dev pulseaudio-utils meson python3-jinja2 pkg-config libavcodec-dev libavfilter-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev libass-dev libpulse-dev libasound2-dev
-    - shell: bash
-      run: python3 scripts/build_mpv.py --prefix .test-environment/mpv-runtime
+        packages: ${{ inputs.packages }} ffmpeg libsecret-tools xvfb dbus cmake ninja-build libsdl2-dev libgl1-mesa-dev pulseaudio-utils
+    # Tests use the mpv that the AppImage ships. Building it takes several minutes, and it only changes with these files.
+    - id: mpv
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .test-environment/mpv-runtime
+        key: mpv-linux-x86_64-${{ hashFiles('scripts/build_mpv.py', 'scripts/appimage/Dockerfile') }}
+    - if: steps.mpv.outputs.cache-hit != 'true'
+      shell: bash
+      run: docker compose -f scripts/compose.yaml run --rm -T -u "$(id -u):$(id -g)" appimage python3 scripts/build_mpv.py --prefix .test-environment/mpv-runtime
+    - if: steps.mpv.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .test-environment/mpv-runtime
+        key: ${{ steps.mpv.outputs.cache-primary-key }}
