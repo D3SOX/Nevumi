@@ -132,6 +132,20 @@ class AdaptiveLayoutUiTest {
         onNodeWithTag("now-playing").assertIsDisplayed()
     }
 
+    @Test fun aSheetOpenedFromThePlayerStaysOpenWhenResizingDocksOrUndocksIt() = withApp(1200.dp) { controller, tracks ->
+        play(controller, tracks)
+        onNodeWithContentDescription("Lyrics").performClick()
+        onNodeWithTag("lyrics-panel").assertIsDisplayed()
+        for (resized in listOf(800.dp, 1200.dp)) {
+            width = resized
+            waitForIdle()
+            onNodeWithTag("lyrics-panel").assertIsDisplayed()
+        }
+        onNodeWithContentDescription("Close lyrics").performClick()
+        onNodeWithTag("lyrics-panel").assertDoesNotExist()
+        onNodeWithTag("now-playing-pane").assertIsDisplayed()
+    }
+
     @Test fun theDockedQueueMenuNavigatesAnOpenSavedQueuesScreen() = withApp(1200.dp) { controller, tracks ->
         runBlocking { controller.playTrack(tracks[10].id, tracks.map { it.id }, 10).join(); controller.pause().join(); controller.saveQueue("Evening").join(); controller.saveQueue("Morning").join() }
         val current = "snapshot-song:${controller.state.value.savedQueues.first { it.name == "Evening" }.snapshot.currentEntryId}"

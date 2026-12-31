@@ -1,0 +1,128 @@
+package me.d3sox.nevumi.ui
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.map
+import me.d3sox.nevumi.app.LyricsState
+import me.d3sox.nevumi.app.MusicController
+import me.d3sox.nevumi.lyrics.LyricLine
+import me.d3sox.nevumi.lyrics.Lyrics
+import me.d3sox.nevumi.lyrics.LyricsPlace
+import me.d3sox.nevumi.lyrics.lyricsPlace
+import me.d3sox.nevumi.lyrics.placeAt
+import me.d3sox.nevumi.resources.*
+import org.jetbrains.compose.resources.stringResource
+
+private val CoverMax = 420.dp
+/** Two lines under the cover must leave it this much, and a single one [CoverMinOneLine], or it keeps all the room. */
+private val CoverMinTwoLines = 160.dp
+private val CoverMinOneLine = 120.dp
+// The cover grows by up to a tenth with the beat, which this gap leaves room for.
+private val LinesGap = 20.dp
+
+/** The [cover] with the line of synced [lyrics] that is sung now below it, and the next one when both fit. */
+@Composable
+internal fun CoverWithLyrics(lyrics: LyricsState?, controller: MusicController, onLyrics: () -> Unit, modifier: Modifier,
+    cover: @Composable (size: Dp) -> Unit) {
+    // While the next song's lyrics load, their place stays, so the cover doesn't grow and shrink between two songs that both have some.
+    val shown = remember { mutableStateOf(false) }
+    if (lyrics != LyricsState.Loading) shown.value = lyrics is LyricsState.Available && lyrics.lyrics.synced
+    BoxWithConstraints(modifier) {
+        val (oneLine, twoLines) = with(LocalDensity.current) { 24.sp.toDp() + 16.dp to 48.sp.toDp() + 16.dp }
+        fun coverWith(lines: Dp) = minOf(maxWidth, maxHeight - LinesGap - lines, CoverMax)
+        val lines = when {
+            coverWith(twoLines) >= CoverMinTwoLines -> twoLines
+            coverWith(oneLine) >= CoverMinOneLine -> oneLine
+            else -> null
+        }
+        val room by animateDpAsState(if (shown.value && lines != null) LinesGap + lines else 0.dp, tween(320), label = "Lyrics below the cover")
+        val size = minOf(maxWidth, maxHeight - room, CoverMax).coerceAtLeast(0.dp)
+        Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+            cover(size)
+            if (room > 0.dp && lines != null) Box(Modifier.fillMaxWidth().height(room).clipToBounds()) {
+                CurrentLyrics((lyrics as? LyricsState.Available)?.lyrics?.takeIf { it.synced }, controller, lines == twoLines, onLyrics,
+                    Modifier.padding(top = LinesGap).fillMaxWidth().requiredHeight(lines))
+            }
+        }
+    }
+}
+
+private data class ShownLines(val current: LyricLine, val next: LyricLine?)
+
+@Composable
+private fun CurrentLyrics(lyrics: Lyrics?, controller: MusicController, twoLines: Boolean, onLyrics: () -> Unit, modifier: Modifier) {
+    val place = lyrics?.let { rememberLyricsPlace(it, controller) } ?: LyricsPlace(-1, -1)
+    val shown = lyrics?.let { ShownLines(it.lines.getOrNull(place.line) ?: LyricLine(0, ""), it.lines.getOrNull(place.line + 1)) }
+    AnimatedContent(shown, modifier.clip(RoundedCornerShape(16.dp)).testTag("current-lyrics")
+        .clickable(enabled = lyrics != null, onClickLabel = stringResource(Res.string.lyrics_open), onClick = onLyrics), transitionSpec = {
+        // The next line moves up into the place of the current one.
+        (slideInVertically(tween(320)) { it / 2 } + fadeIn(tween(320))) togetherWith
+            (slideOutVertically(tween(320)) { -it / 2 } + fadeOut(tween(160))) using SizeTransform(clip = true)
+    }, label = "Current lyrics") { lines ->
+        Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 8.dp).clipToBounds(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (lines == null) return@Column
+            val color = MaterialTheme.colorScheme.onSurface
+            // A long line takes the place of the next one too, or gets smaller when there is only room for one.
+            Text(lyricText(lines.current, place.word.takeIf { lines == shown }, color), textAlign = TextAlign.Center, color = color,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
+                    lineBreak = LineBreak.Heading),
+                autoSize = if (twoLines) null else TextAutoSize.StepBased(12.sp, 18.sp, 1.sp),
+                maxLines = if (twoLines) 2 else 1, overflow = TextOverflow.Ellipsis)
+            if (twoLines && lines.next != null) Text(lyricText(lines.next, null, color), textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 24.sp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+internal fun rememberLyricsPlace(lyrics: Lyrics, controller: MusicController): LyricsPlace {
+    val places = remember(lyrics, controller) { controller.state.map { it.playback }.lyricsPlace(lyrics) }
+    val initial = remember(lyrics, controller) { lyrics.placeAt(controller.state.value.playback.positionMs) }
+    return key(lyrics) { places.collectWhileVisible(initial).value }
+}
+
+/** How much of the text color lines and words that aren't sung now keep. */
+internal const val LYRICS_DIMMED = .5f
+
+/** The [line], with the words after the [sung] one dimmed until they light up. Null shows the whole line alike, like lines without timed words. */
+@Composable
+internal fun lyricText(line: LyricLine, sung: Int?, color: Color): AnnotatedString {
+    if (sung == null || line.words.isEmpty()) return AnnotatedString(line.text.ifBlank { "♪" })
+    val reached by animateFloatAsState(sung + 1f, tween(200), label = "Sung words")
+    return buildAnnotatedString {
+        line.words.forEachIndexed { index, word ->
+            val lit = (reached - index).coerceIn(0f, 1f)
+            if (lit == 1f) append(word.text)
+            else withStyle(SpanStyle(color = lerp(color.copy(alpha = LYRICS_DIMMED), color, lit))) { append(word.text) }
+        }
+    }
+}

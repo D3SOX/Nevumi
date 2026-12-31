@@ -6,6 +6,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.VolumeDown
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Remove
@@ -225,6 +226,7 @@ internal enum class AppIcon(val vector: ImageVector) {
     CROSSFADE(Icons.Rounded.CompareArrows),
     AUTOMIX(Icons.Rounded.JoinFull),
     PITCH(Icons.Rounded.Tune),
+    LYRICS(Icons.Rounded.Lyrics),
     TEXT_SCROLL(Icons.Rounded.TextRotationNone),
     STORAGE(Icons.Rounded.Storage),
     WIFI(Icons.Rounded.Wifi),
