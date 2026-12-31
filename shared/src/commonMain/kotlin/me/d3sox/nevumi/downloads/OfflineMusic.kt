@@ -219,6 +219,16 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
         retry()
     }
 
+    /** Lets playlists download [trackIds] again, and returns those the user had removed for [exclude] to undo it. */
+    suspend fun include(trackIds: List<String>): Set<String> = store.transaction {
+        trackIds.filterTo(HashSet()) { store.read<OfflineRequest>("excluded:$it") != null }
+            .onEach { store.database.records().delete("excluded:$it") }
+    }.also { refresh() }
+
+    suspend fun exclude(trackIds: Set<String>) = store.transaction {
+        trackIds.forEach { store.put("excluded:$it", "offline-exclusions", OfflineRequest(it)) }
+    }
+
     // The user asked for these downloads, so the platform may show the transfer and its progress.
     fun downloadPlaylists() {
         scheduleWork?.invoke(true, true)

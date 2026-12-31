@@ -63,7 +63,7 @@ internal fun CollectionActionHost(entry: CollectionItem, tab: LibraryTab, state:
             if (tracks.any { it.sources.any { source -> source.kind == SourceKind.SERVER } })
                 AppMenuItem(stringResource(Res.string.download), AppIcon.DOWNLOAD) { close {
                     // A downloaded playlist also keeps up with songs added later and shows its progress in Downloads. YouTube playlists
-                    // cannot, and downloading one that already does brings back songs removed from its downloads.
+                    // cannot. Either way, songs removed from the downloads before come back.
                     if (playlist != null && playlist.youTube == null && !playlist.autoDownload) controller.setPlaylistDownload(playlist.id, true)
                     else controller.downloadTracks(trackIds)
                 } }
