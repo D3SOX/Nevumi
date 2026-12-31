@@ -4,7 +4,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
-import kotlin.math.ln1p
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -15,88 +14,51 @@ import kotlin.math.sqrt
  * Listens to a song while a decoder reads it and finds its [SongRhythm]. Samples arrive in mono at [sourceRate] from the
  * start of the song. It keeps a few numbers per 5 ms instead of the audio, so a long song needs little memory.
  */
-internal class RhythmAnalyzer(sourceRate: Int) {
+internal class RhythmAnalyzer(sourceRate: Double) {
     private val decimator = Decimator((sourceRate / ANALYSIS_RATE).roundToInt().coerceAtLeast(1))
-    private val rate = sourceRate.toDouble() / decimator.factor
+    private val rate = sourceRate / decimator.factor
     private val hop = (rate * FRAME_SECONDS).roundToInt()
     private val frameMs = 1_000 * hop / rate
     /** A sound shows as a rise once it reaches the loud middle of the window, so a frame stands for that moment. */
     private val frameOffsetMs = 1_000 * ONSET_IN_WINDOW * WINDOW / rate - 1_000.0 * decimator.delay / sourceRate
 
-    private val window = DoubleArray(WINDOW) { 0.5 - 0.5 * cos(2 * PI * it / (WINDOW - 1)) }
-    private val fourier = Fourier(WINDOW)
-    private val recent = FloatArray(WINDOW)
-    private var received = 0L
-    private val real = DoubleArray(WINDOW)
-    private val imaginary = DoubleArray(WINDOW)
-    private var pending = false
-    private val edges = ONSET_EDGES_HZ.map { (it * WINDOW / rate).roundToInt().coerceAtMost(WINDOW / 2) }
+    private val spectra = Spectra(softWindow(WINDOW), hop, ::measure)
+    private val onsets = Onsets(ONSET_EDGES_HZ.map { (it * WINDOW / rate).roundToInt().coerceAtMost(WINDOW / 2) }, LOUDNESS * 2 / WINDOW, distance = 2)
     private val energyEdges = ENERGY_EDGES_HZ.map { (it * WINDOW / rate).roundToInt().coerceAtMost(WINDOW / 2) }
-    /** The logarithmic spectra of the last two frames; a rise is measured against the one before the last. */
-    private val history = Array(2) { DoubleArray(WINDOW / 2) }
     private var frames = 0
-    private val onsets = Array(3) { GrowingFloats() }
     private val energies = Array(ENERGY_BANDS) { GrowingFloats() }
     private val harmony = KeyListener(rate)
     private var tooLong = false
 
-    fun add(samples: FloatArray, count: Int = samples.size) {
+    /** Takes the [samples] between [from] and [count]. */
+    fun add(samples: FloatArray, count: Int = samples.size, from: Int = 0) {
         if (tooLong) return
-        for (index in 0 until count) if (decimator.add(samples[index])) listen(decimator.value)
-        if (frames * frameMs > MAX_SONG_MS) tooLong = true
-    }
-
-    private fun listen(sample: Float) {
-        harmony.add(sample)
-        recent[(received % WINDOW).toInt()] = sample
-        received++
-        if (received < WINDOW || (received - WINDOW) % hop != 0L) return
-        // A complex transform takes two real frames at once.
-        val target = if (pending) imaginary else real
-        val oldest = (received % WINDOW).toInt()
-        for (index in 0 until WINDOW) target[index] = recent[(oldest + index) % WINDOW] * window[index]
-        if (pending) transformPair(both = true)
-        pending = !pending
-    }
-
-    private fun transformPair(both: Boolean) {
-        if (!both) imaginary.fill(0.0)
-        fourier.transform(real, imaginary)
-        frame { bin -> square(real[bin] + real[(WINDOW - bin) % WINDOW], imaginary[bin] - imaginary[(WINDOW - bin) % WINDOW]) }
-        if (both) frame { bin -> square(imaginary[bin] + imaginary[(WINDOW - bin) % WINDOW], real[(WINDOW - bin) % WINDOW] - real[bin]) }
-    }
-
-    /** The power of one of the two packed frames, whose parts are sums of mirrored bins and so twice too large. */
-    private fun square(a: Double, b: Double) = (a * a + b * b) / 4
-
-    private inline fun frame(power: (Int) -> Double) {
-        val past = history[frames % 2]
-        val energy = DoubleArray(ENERGY_BANDS)
-        val rise = DoubleArray(3)
-        var band = 0
-        var energyBand = 0
-        for (bin in edges.first() until WINDOW / 2) {
-            while (band < 2 && bin >= edges[band + 1]) band++
-            while (energyBand < ENERGY_BANDS - 1 && bin >= energyEdges[energyBand + 1]) energyBand++
-            val value = power(bin)
-            energy[energyBand] += value
-            val level = ln1p(LOUDNESS * 2 / WINDOW * sqrt(value))
-            if (frames >= 2 && level > past[bin]) rise[band] += level - past[bin]
-            past[bin] = level
+        for (index in from until count) if (decimator.add(samples[index])) {
+            harmony.add(decimator.value)
+            spectra.add(decimator.value)
         }
-        for (index in 0..2) onsets[index].add((rise[index] / (edges[index + 1] - edges[index]).coerceAtLeast(1)).toFloat())
-        if (frames % 2 == 0) for (index in 0 until ENERGY_BANDS) energies[index].add(energy[index].toFloat())
+        if (frames * frameMs > MAX_RHYTHM_MS) tooLong = true
+    }
+
+    /** Takes in the [powers] of one frame. */
+    private fun measure(powers: DoubleArray) {
+        onsets.add(powers)
+        if (frames % 2 == 0) for (band in 0 until ENERGY_BANDS) {
+            var energy = 0.0
+            for (bin in energyEdges[band] until energyEdges[band + 1]) energy += powers[bin]
+            energies[band].add(energy.toFloat())
+        }
         frames++
     }
 
     fun finish(): SongRhythm {
-        if (pending) { transformPair(both = false); pending = false }
+        spectra.finish()
         if (tooLong || frames * frameMs < MIN_SONG_MS) return SongRhythm()
         return SongRhythm(harmony.key(), beats())
     }
 
     private fun beats(): BeatGrid? {
-        val parts = onsets.map { evenedOut(it.toDoubles()) }
+        val parts = onsets.bands.map { evenedOut(it.toDoubles()) }
         val pulse = DoubleArray(frames) { parts[0][it] / 2 + parts[1][it] + parts[2][it] }
         val tempo = TempoSearch(pulse, 1_000 / frameMs).best() ?: return null
         if (tempo.steadiness < MIN_STEADINESS) return null
@@ -125,14 +87,14 @@ internal class RhythmAnalyzer(sourceRate: Int) {
         val ONSET_EDGES_HZ = listOf(31.25, 156.25, 1_031.25, 4_000.0)
         val ENERGY_EDGES_HZ = listOf(31.25, 156.25, 500.0, 2_000.0, 4_000.0)
         const val MIN_SONG_MS = 30_000.0
-        /** Longer files are mixes or recordings of a whole show, which end by themselves. */
-        const val MAX_SONG_MS = 20 * 60_000.0
         /** How much of a song's rhythm has to follow one unchanging tempo before its beat counts as steady. */
         const val MIN_STEADINESS = 0.085
     }
 }
 
 internal const val ENERGY_BANDS = 4
+/** Longer files are mixes or recordings of a whole show, which end by themselves, so they get no rhythm. */
+internal const val MAX_RHYTHM_MS = 20 * 60_000L
 
 internal class GrowingFloats {
     private var values = FloatArray(4_096)
@@ -156,6 +118,28 @@ internal fun movingMean(values: DoubleArray, reach: Int): DoubleArray {
     }
 }
 
+/** The median of the values up to [reach] places away on both sides, of which there are more than [reach]. */
+internal fun movingMedian(values: DoubleArray, reach: Int): DoubleArray {
+    val sorted = values.copyOf(2 * reach + 1)
+    sorted.sort(0, reach)
+    var count = reach
+    return DoubleArray(values.size) { index ->
+        if (index > reach) {
+            var place = 0
+            while (sorted[place] != values[index - reach - 1]) place++
+            count--
+            for (later in place until count) sorted[later] = sorted[later + 1]
+        }
+        if (index + reach < values.size) {
+            val added = values[index + reach]
+            var place = count++
+            while (place > 0 && sorted[place - 1] > added) { sorted[place] = sorted[place - 1]; place-- }
+            sorted[place] = added
+        }
+        sorted[count / 2]
+    }
+}
+
 /** Keeps every [factor]th sample after a low-pass filter that removes what the lower rate cannot hold. */
 internal class Decimator(val factor: Int) {
     private val taps = if (factor == 1) floatArrayOf(1f) else FloatArray(8 * factor + 1).also { filter ->
@@ -171,7 +155,8 @@ internal class Decimator(val factor: Int) {
     }
     /** How many incoming samples a sound comes out late. */
     val delay = taps.size / 2
-    private val recent = FloatArray(taps.size)
+    /** The last samples, as many as [taps], stored twice so that they are always in one piece. */
+    private val recent = FloatArray(2 * taps.size)
     private var next = 0
     private var skipped = factor - 1
     var value = 0f
@@ -179,16 +164,20 @@ internal class Decimator(val factor: Int) {
 
     /** Takes one sample and tells whether [value] holds a new one. */
     fun add(sample: Float): Boolean {
-        recent[next] = if (sample.isFinite()) sample else 0f
-        next = if (next == recent.lastIndex) 0 else next + 1
+        val heard = if (sample.isFinite()) sample else 0f
+        val taps = taps
+        val recent = recent
+        val size = taps.size
+        recent[next] = heard
+        recent[next + size] = heard
+        next = if (next == size - 1) 0 else next + 1
         if (++skipped < factor) return false
         skipped = 0
-        var sum = 0f
-        var from = next
-        for (tap in taps) {
-            sum += tap * recent[from]
-            from = if (from == recent.lastIndex) 0 else from + 1
-        }
+        // The filter mirrors itself, so each half needs only one multiplication for two samples.
+        val from = next
+        val middle = size / 2
+        var sum = taps[middle] * recent[from + middle]
+        for (index in 0 until middle) sum += taps[index] * (recent[from + index] + recent[from + size - 1 - index])
         value = sum
         return true
     }
@@ -228,17 +217,36 @@ internal class TempoSearch(private val pulse: DoubleArray, private val framesPer
         return buildList { for (tempo in related) if (isEmpty() || tempo / last() > 1.008) add(tempo) }
     }
 
+    /** Compares the song with itself piece by piece, as only short distances matter and small transforms are much faster than one of the whole song. */
     private fun autocorrelation(): DoubleArray {
         val longest = (framesPerSecond * 8.1).toInt()
         var size = 2
-        while (size < pulse.size + longest) size *= 2
-        val real = pulse.copyOf(size)
-        val imaginary = DoubleArray(size)
+        while (size < 2 * longest) size *= 2
+        val piece = size - longest
         val fourier = Fourier(size)
-        fourier.transform(real, imaginary)
-        for (index in 0 until size) { real[index] = real[index] * real[index] + imaginary[index] * imaginary[index]; imaginary[index] = 0.0 }
-        fourier.transform(real, imaginary)
-        return DoubleArray(minOf(longest, pulse.size)) { real[it] / real[0].coerceAtLeast(1e-12) }
+        val real = DoubleArray(size)
+        val imaginary = DoubleArray(size)
+        val sumReal = DoubleArray(size)
+        val sumImaginary = DoubleArray(size)
+        for (start in pulse.indices step piece) {
+            // A piece and the same with what follows it, which share one transform.
+            real.fill(0.0)
+            imaginary.fill(0.0)
+            pulse.copyInto(real, 0, start, minOf(start + piece, pulse.size))
+            pulse.copyInto(imaginary, 0, start, minOf(start + size, pulse.size))
+            fourier.transform(real, imaginary)
+            for (index in 0 until size) {
+                val mirror = -index and size - 1
+                val pieceReal = real[index] + real[mirror]
+                val pieceImaginary = imaginary[index] - imaginary[mirror]
+                val longReal = imaginary[index] + imaginary[mirror]
+                val longImaginary = real[mirror] - real[index]
+                sumReal[index] += pieceReal * longReal + pieceImaginary * longImaginary
+                sumImaginary[index] += pieceImaginary * longReal - pieceReal * longImaginary
+            }
+        }
+        fourier.transform(sumReal, sumImaginary)
+        return DoubleArray(minOf(longest, pulse.size)) { sumReal[it] / sumReal[0].coerceAtLeast(1e-12) }
     }
 
     /**
@@ -258,9 +266,16 @@ internal class TempoSearch(private val pulse: DoubleArray, private val framesPer
             val inner = 2 * PI * bpm / 60 * harmonic / framesPerSecond
             val cosines = DoubleArray(BLOCK) { cos(inner * it) }
             val sines = DoubleArray(BLOCK) { -sin(inner * it) }
-            for (index in pulse.indices) {
-                real[index / BLOCK] += pulse[index] * cosines[index % BLOCK]
-                imaginary[index / BLOCK] += pulse[index] * sines[index % BLOCK]
+            for (block in 0 until blocks) {
+                val start = block * BLOCK
+                var blockReal = 0.0
+                var blockImaginary = 0.0
+                for (index in 0 until minOf(BLOCK, pulse.size - start)) {
+                    blockReal += pulse[start + index] * cosines[index]
+                    blockImaginary += pulse[start + index] * sines[index]
+                }
+                real[block] = blockReal
+                imaginary[block] = blockImaginary
             }
             for (tempo in 0 until steps) {
                 // Rotates from block to block instead of computing a sine each time.
@@ -307,10 +322,7 @@ internal fun peakOffset(values: DoubleArray, peak: Int, wraps: Boolean): Double 
 internal class KeyListener(rate: Double) {
     private val decimator = Decimator(2)
     private val halfRate = rate / 2
-    private val fourier = Fourier(SIZE)
-    private val window = DoubleArray(SIZE) { 0.42 - 0.5 * cos(2 * PI * it / (SIZE - 1)) + 0.08 * cos(4 * PI * it / (SIZE - 1)) }
-    private val recent = FloatArray(SIZE)
-    private var received = 0L
+    private val spectra = Spectra(DoubleArray(SIZE) { 0.42 - 0.5 * cos(2 * PI * it / (SIZE - 1)) + 0.08 * cos(4 * PI * it / (SIZE - 1)) }, SIZE / 2, ::measure)
     /** Three places per semitone over six octaves from C1, so a song tuned a little high or low still lands on its notes. */
     private val sums = DoubleArray(PLACES)
     private val bins = List(PLACES) { place ->
@@ -322,25 +334,20 @@ internal class KeyListener(rate: Double) {
     }
 
     fun add(sample: Float) {
-        if (!decimator.add(sample)) return
-        recent[(received % SIZE).toInt()] = decimator.value
-        received++
-        if (received < SIZE || received % (SIZE / 2) != 0L) return
-        val oldest = (received % SIZE).toInt()
-        val real = DoubleArray(SIZE) { recent[(oldest + it) % SIZE] * window[it] }
-        val imaginary = DoubleArray(SIZE)
-        fourier.transform(real, imaginary)
-        val levels = DoubleArray(PLACES) { place -> bins[place].maxOfOrNull { sqrt(real[it] * real[it] + imaginary[it] * imaginary[it]) } ?: 0.0 }
+        if (decimator.add(sample)) spectra.add(decimator.value)
+    }
+
+    private fun measure(powers: DoubleArray) {
+        val levels = DoubleArray(PLACES) { place -> sqrt(bins[place].maxOfOrNull { powers[it] } ?: 0.0) }
         // A note stands out from its surroundings, while drums and noise fill them evenly.
-        val notes = DoubleArray(PLACES) { place ->
-            val around = levels.copyOfRange(maxOf(0, place - 9), minOf(PLACES, place + 10)).also { it.sort() }
-            (levels[place] - around[around.size / 2]).coerceAtLeast(0.0)
-        }
+        val around = movingMedian(levels, 9)
+        val notes = DoubleArray(PLACES) { place -> (levels[place] - around[place]).coerceAtLeast(0.0) }
         val length = sqrt(notes.sumOf { it * it })
         if (length > 1e-6) for (place in notes.indices) sums[place] += notes[place] / length
     }
 
     fun key(): MusicalKey? {
+        spectra.finish()
         val tuning = (0..2).maxBy { place -> (place until PLACES step 3).sumOf { sums[it] } }
         val classes = DoubleArray(12)
         for (note in 0 until PLACES / 3) classes[note % 12] += sums[note * 3 + tuning] * OCTAVE_WEIGHTS[note / 12]

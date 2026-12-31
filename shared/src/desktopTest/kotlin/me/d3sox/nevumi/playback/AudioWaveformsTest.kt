@@ -85,22 +85,30 @@ class AudioWaveformsTest {
         val directory = Files.createTempDirectory("mp3-loudness").toFile()
         fun mp3(name: String) = directory.resolve("$name.mp3")
         // A tone under beats of noise, which need short blocks. It starts after a second, gets louder and ends before the file.
-        val beats = "between(t,1,18)*(.05+.4*gt(t,9))*(sin(2*PI*220*t)+(random(0)-.5)*lt(mod(t,.5),.05))"
+        val beats = "between(t,1,58)*(.05+.4*gt(t,29))*(sin(2*PI*220*t)+(random(0)-.5)*lt(mod(t,.5),.05))"
         val encodings = mapOf("cbr" to "-b:a 320k", "joint" to "-b:a 128k -ar 44100", "vbr" to "-q:a 5 -ar 32000", "mono" to "-ac 1 -b:a 96k",
             "untagged" to "-b:a 192k -write_xing 0", "low" to "-ar 22050", "short" to "-t 2")
         try {
-            val encoder = ProcessBuilder(listOf("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "aevalsrc='$beats|.5*$beats':s=48000:d=20") +
+            val encoder = ProcessBuilder(listOf("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "aevalsrc='$beats|.5*$beats':s=48000:d=60") +
                 encodings.flatMap { (name, options) -> options.split(" ") + mp3(name).path }).redirectErrorStream(true).start()
             val error = encoder.inputStream.bufferedReader().readText()
             assertEquals(0, encoder.waitFor(), error)
             // Only some frames of a song this long are read.
             val long = java.io.File(System.getProperty("nevumi.testRoot"), "androidApp/src/androidTest/assets/waveform-four-minutes.mp3")
-            for ((file, durationMs) in (encodings.keys - "low" - "short").map { mp3(it) to 20_000L } + (long to 240_000L)) {
-                val measured = assertNotNull(file.inputStream().use { mp3Loudness(it, durationMs) }, "${file.name} must not need a decoder")
-                val source = TrackSource(file.name, SourceKind.LOCAL, file.path)
+            for ((file, durationMs) in (encodings.keys - "low" - "short").map { mp3(it) to 60_000L } + (long to 240_000L)) {
+                val measured = assertNotNull(mp3Analysis(durationMs, rhythm = true, usualDelay = 0) { file.inputStream() }, "${file.name} must not need a decoder")
+                // The reader takes the same shortcut for MP3s, so it gets what FFmpeg makes of them.
+                val wav = directory.resolve("${file.name}.wav")
+                val conversion = ProcessBuilder("ffmpeg", "-v", "error", "-i", file.path, wav.path).redirectErrorStream(true).start()
+                val problem = conversion.inputStream.bufferedReader().readText()
+                assertEquals(0, conversion.waitFor(), problem)
+                val source = TrackSource(file.name, SourceKind.LOCAL, wav.path)
                 val reader = FfmpegAudioWaveforms(directory.resolve("cache").path)
-                // Finding the rhythm always decodes the song and keeps the waveform with it.
-                reader.rhythm(source, durationMs)
+                val beats = reader.rhythm(source, durationMs)?.beats
+                if (file != long) {
+                    assertEquals(assertNotNull(beats).beatMs, assertNotNull(measured.rhythm?.beats, "${file.name} has a beat").beatMs, .02, "${file.name} tempo")
+                    assertEquals(beats.introMs, measured.rhythm.beats.introMs, 3.0, "${file.name} beat")
+                }
                 val decoded = assertNotNull(reader.cached(source))
                 // FFmpeg halves the energy of mono when it makes it stereo.
                 val level = if (file == mp3("mono")) kotlin.math.sqrt(2f) else 1f
@@ -114,8 +122,8 @@ class AudioWaveformsTest {
                 val likeness = sound.rhythm.indices.sumOf { (sound.rhythm[it] * heard.rhythm[it]).toDouble() }
                 assertTrue(likeness > .98, "${file.name} has another rhythm: $likeness")
             }
-            assertNull(mp3("low").inputStream().use { mp3Loudness(it, 20_000) }, "MPEG-2 needs a decoder")
-            assertNull(mp3("low").inputStream().use { mp3Sound(it, 20_000) }, "MPEG-2 needs a decoder")
+            assertNull(mp3("low").inputStream().use { mp3Loudness(it, 60_000) }, "MPEG-2 needs a decoder")
+            assertNull(mp3("low").inputStream().use { mp3Sound(it, 60_000) }, "MPEG-2 needs a decoder")
             assertNull(mp3("short").inputStream().use { mp3Loudness(it, 2_000) }, "A short song has too few frames for its bars")
         } finally { directory.deleteRecursively() }
     }

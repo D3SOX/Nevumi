@@ -10,6 +10,18 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
+ * Learns what [AudioAnalysis] holds of an MP3 many times faster than decoding it, with the [rhythm] when asked for. [open] opens the file,
+ * once for each of the two. Returns null for files that need a real decoder, which are those that [mp3Loudness] cannot measure.
+ *
+ * Players skip [usualDelay] samples of files that do not tell what their encoder added before the song.
+ */
+internal suspend fun mp3Analysis(durationMs: Long, rhythm: Boolean, usualDelay: Int, open: () -> InputStream?): AudioAnalysis? {
+    val measured = open()?.use { mp3Loudness(it, durationMs) } ?: return null
+    if (!rhythm) return measured
+    return open()?.use { mp3Rhythm(it, durationMs, usualDelay) }?.let { measured.copy(rhythm = it) }
+}
+
+/**
  * Listens to the excerpt of an MP3 many times faster than a decoder for the whole sound. A [SoundListener] hears nothing above 4 kHz, which
  * is the first sixth of an MP3's spectrum, so only that part is read and turned into a sound with a low sample rate.
  *
@@ -22,27 +34,58 @@ internal suspend fun mp3Sound(file: InputStream, durationMs: Long): SoundProfile
     val rate = first.rate
     // Frames differ in size when the bitrate varies, so only counting them leads to the middle of the song.
     repeat(((durationMs - SOUND_EXCERPT_MS).coerceAtLeast(0) / 2 * rate / 1_000 / FRAME_SAMPLES).toInt()) { input.nextFrame(rate) ?: return null }
-    val bands = (32 * 8_000.0 / rate).roundToInt()
-    val granules = Mp3Granules(first, bands * 18)
-    val synthesis = LowSynthesis(bands)
-    val listener = SoundListener((rate * bands / 32.0).roundToInt())
+    val listener = SoundListener(first.lowRate.roundToInt())
     val wanted = (minOf(durationMs, SOUND_EXCERPT_MS) * rate / 1_000 / FRAME_SAMPLES).toInt()
+    return if (input.listen(first, wanted, wanted * 9 / 10, excerpt = true, listener::add)) listener.finish() else null
+}
+
+/** Finds the rhythm of an MP3 from the same part of its spectrum as [mp3Sound], but of the whole song. Returns null for the same files. */
+private suspend fun mp3Rhythm(file: InputStream, durationMs: Long, usualDelay: Int): SongRhythm? {
+    // Nothing is mixed into or out of a recording this long, so there is no need to read it.
+    if (durationMs > MAX_RHYTHM_MS) return SongRhythm()
+    val input = Mp3Input(file, currentCoroutineContext()::ensureActive)
+    val first = input.firstFrame() ?: return null
+    // Beats have to lie where players hear them, and those skip what the encoder added before the song.
+    var skipped = ((input.skippedSamples(first) ?: usualDelay) * first.lowRate / first.rate).roundToInt()
+    if (input.describesSong(first)) input.read(first.length)
+    val analyzer = RhythmAnalyzer(first.lowRate)
+    val needed = (durationMs * first.rate / 1_000 / FRAME_SAMPLES * 9 / 10).toInt()
+    val complete = input.listen(first, Int.MAX_VALUE, needed, excerpt = false) { samples, count ->
+        val from = minOf(skipped, count)
+        skipped -= from
+        analyzer.add(samples, count, from)
+    }
+    return if (complete) analyzer.finish() else null
+}
+
+/** How many of the 32 bands of the spectrum hold what lies below 4 kHz. */
+private val Mp3Header.lowBands get() = (32 * 8_000.0 / rate).roundToInt()
+/** The sample rate of the sound that only these bands make up. */
+private val Mp3Header.lowRate get() = rate * lowBands / 32.0
+
+/**
+ * Turns the next frames, at most [wanted], into sound with the [lowRate] and hands it to [take]. Returns whether at least [needed] of them were
+ * there and nearly all could be read. An [excerpt] begins with the first frame that can be read, while a whole song keeps its time.
+ */
+private fun Mp3Input.listen(first: Mp3Header, wanted: Int, needed: Int, excerpt: Boolean, take: (samples: FloatArray, count: Int) -> Unit): Boolean {
+    val granules = Mp3Granules(first, first.lowBands * 18)
+    val synthesis = LowSynthesis(first.lowBands)
     var read = 0
     var unreadable = 0
     while (read < wanted) {
-        val header = input.nextFrame(rate) ?: break
-        if (header.intensityStereo) return null
+        val header = nextFrame(first.rate) ?: break
+        if (header.intensityStereo) return false
         val scale = if (header.sumStereo) SUM_SCALE else 1f / header.channels
-        if (!granules.spectra(input.bytes, input.start, header) { half, block, lines -> synthesis.add(half, block, lines, scale) }) {
+        if (!granules.spectra(bytes, start, header) { half, block, lines -> synthesis.add(half, block, lines, scale) }) {
             synthesis.silence()
             // The first frames may lack the data that earlier ones hold for them.
-            if (read == 0) continue
+            if (excerpt && read == 0) continue
             unreadable++
         }
         read++
-        synthesis.finish(listener)
+        synthesis.finish(take)
     }
-    return if (read >= wanted * 9 / 10 && unreadable * 10 < read) listener.finish() else null
+    return read >= needed && unreadable * 10 < read
 }
 
 /** Half the sum of both channels, which an MP3 stores divided by √2. */
@@ -152,8 +195,8 @@ private class LowSynthesis(private val bands: Int) {
         }
     }
 
-    /** Hands the sound of the frame to [listener]. */
-    fun finish(listener: SoundListener) {
+    /** Hands the sound of the frame to [take]. */
+    fun finish(take: (samples: FloatArray, count: Int) -> Unit) {
         transform()
         var written = 0
         for (part in 0..1) for (slot in 0 until 18) {
@@ -161,7 +204,7 @@ private class LowSynthesis(private val bands: Int) {
             mix(sound[part], slot)
             for (sample in 0 until bands) output[written++] = filtered(sample * 16, sample * 64 + step)
         }
-        listener.add(output, written)
+        take(output, written)
         sound[2].copyInto(sound[0])
         sound[1].fill(0f)
         sound[2].fill(0f)

@@ -19,9 +19,8 @@ internal actual fun waveformPreparationParallelism(): Int = (Runtime.getRuntime(
 
 class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
     private val cached = CachedAudioWaveforms(context.filesDir.resolve("waveforms").path) { location, durationMs, rhythm ->
-        // Only the rhythm needs the sound itself.
-        val measured = if (rhythm) null else context.contentResolver.openInputStream(uri(location))?.use { mp3Loudness(it, durationMs) }
-        measured ?: decode(location, durationMs, rhythm)
+        // Android's decoder leaves out its own delay in every file.
+        mp3Analysis(durationMs, rhythm, usualDelay = DECODER_DELAY) { context.contentResolver.openInputStream(uri(location)) } ?: decode(location, durationMs, rhythm)
     }
     private fun uri(location: String) = Uri.parse(location).let { if (it.scheme == null) Uri.fromFile(java.io.File(location)) else it }
     override suspend fun load(source: TrackSource, durationMs: Long) = cached.load(source, durationMs)
@@ -46,7 +45,7 @@ class AndroidAudioWaveforms(private val context: Context) : AudioWaveforms {
     private suspend fun decode(location: String, durationMs: Long, rhythm: Boolean): AudioAnalysis {
         var analyzer: RhythmAnalyzer? = null
         val analysis = decode(location, durationMs, listen = if (!rhythm) null else { rate, samples, count ->
-            (analyzer ?: RhythmAnalyzer(rate).also { analyzer = it }).add(samples, count)
+            (analyzer ?: RhythmAnalyzer(rate.toDouble()).also { analyzer = it }).add(samples, count)
         })
         return analysis.copy(rhythm = analyzer?.finish())
     }

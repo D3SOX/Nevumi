@@ -17,9 +17,7 @@ internal actual fun waveformPreparationParallelism(): Int = (Runtime.getRuntime(
 /** Waveforms, sound edges and rhythms cached in the user's cache directory, shared by the waveform view, crossfades and Automix. */
 class FfmpegAudioWaveforms(directory: String = File(cacheDirectory(), "waveforms").path) : AudioWaveforms {
     private val cached = CachedAudioWaveforms(directory) { location, durationMs, rhythm ->
-        // Only the rhythm needs the sound itself.
-        val measured = if (rhythm) null else File(location).takeIf { it.isFile }?.inputStream()?.use { mp3Loudness(it, durationMs) }
-        measured ?: decode(location, durationMs, rhythm)
+        mp3Analysis(durationMs, rhythm, usualDelay = 0) { File(location).takeIf { it.isFile }?.inputStream() } ?: decode(location, durationMs, rhythm)
     }
     override suspend fun load(source: TrackSource, durationMs: Long) = cached.load(source, durationMs)
     override suspend fun cached(source: TrackSource) = cached.cached(source)
@@ -54,7 +52,7 @@ class FfmpegAudioWaveforms(directory: String = File(cacheDirectory(), "waveforms
             val energy = DoubleArray(128)
             val counts = LongArray(128)
             val envelope = SoundEnvelope()
-            val analyzer = if (rhythm) RhythmAnalyzer(SAMPLE_RATE) else null
+            val analyzer = if (rhythm) RhythmAnalyzer(SAMPLE_RATE.toDouble()) else null
             val mono = FloatArray(8 * 1024)
             var left = 0f
             val total = (durationMs * 16).coerceAtLeast(1)
