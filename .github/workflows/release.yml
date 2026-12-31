@@ -101,13 +101,16 @@ jobs:
               useradd --uid "$NEVUMI_BUILD_UID" --create-home builder
               runuser -u builder -- bash scripts/ci-package-linux.sh'
       - name: Create the AppImage
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/package-appimage.py --image desktopApp/build/compose/binaries/main/app/nevumi --output .test-environment/release --version "${GITHUB_REF_NAME#v}" --mpv-library .test-environment/mpv-runtime/lib/libmpv.so.2
+        run: >-
+          docker compose -f scripts/compose.yaml run --rm -T -u "$(id -u):$(id -g)" appimage python3 scripts/package-appimage.py
+          --image desktopApp/build/compose/binaries/main/app/nevumi --output .test-environment/release
+          --version "${GITHUB_REF_NAME#v}" --mpv-prefix .test-environment/mpv-runtime
+      # Runs as root, because D-Bus only accepts users that the container knows.
       - name: Check the AppImage without FUSE
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: '1'
-        run: NEVUMI_TEST_APP="$GITHUB_WORKSPACE/.test-environment/release/nevumi-${GITHUB_REF_NAME#v}-x86_64.AppImage" python3 scripts/test-linux-player.py LinuxPlayerTest.test_packaged_player_registers_desktop_media_controls
+        run: >-
+          docker compose -f scripts/compose.yaml run --rm -T -e APPIMAGE_EXTRACT_AND_RUN=1
+          -e "NEVUMI_TEST_APP=/workspace/.test-environment/release/nevumi-${GITHUB_REF_NAME#v}-x86_64.AppImage"
+          appimage python3 scripts/test-linux-player.py LinuxPlayerTest.test_packaged_player_registers_desktop_media_controls
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-linux

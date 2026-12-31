@@ -29,7 +29,7 @@ def build(output: Path, build_type: str):
     output.mkdir(parents=True, exist_ok=True)
     components = ["projectm", "projectm_eval"]
     if WINDOWS or MACOS:
-        # Linux packages use the system's mpv, FFmpeg and SDL, or copy them into the AppImage.
+        # Linux packages use the system's mpv, FFmpeg and SDL. scripts/package-appimage.py adds them to the AppImage.
         prefix = ROOT / "shared/build/native/mpv/prefix"
         build_mpv.build_once(prefix)
         libraries = [directory / name for name in (["nevumi_visualizer.dll", "nevumi_system.dll"] if WINDOWS
