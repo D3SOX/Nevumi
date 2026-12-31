@@ -8,6 +8,7 @@
     <string name="lyrics_none">No lyrics for this song</string>
     <string name="lyrics_none_online_hint">Turn on Find lyrics online in Playback settings to search LRCLIB.</string>
     <string name="lyrics_seek_line">Play from this line</string>
+    <string name="lyrics_follow">Back to current line</string>
     <string name="lyrics_source_embedded">Lyrics from the song’s tags</string>
     <string name="lyrics_source_sidecar">Lyrics from a file next to the song</string>
     <string name="lyrics_source_server">Lyrics from your music server</string>

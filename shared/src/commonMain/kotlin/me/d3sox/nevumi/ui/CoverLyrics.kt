@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -26,9 +27,11 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.map
 import me.d3sox.nevumi.app.LyricsState
@@ -47,6 +50,11 @@ private val CoverMinTwoLines = 160.dp
 private val CoverMinOneLine = 120.dp
 // The cover grows by up to a tenth with the beat, which this gap leaves room for.
 private val LinesGap = 20.dp
+private val LinesPadding = 6.dp
+private val LineSize = 18.sp
+/** Lines that are too long get smaller down to this, which fits one row more than [LineSize]. Not in sp, so that large system fonts fit too. */
+private val LineSizeMin = 12.dp
+private const val LINE_HEIGHT = 4 / 3f
 
 /** The [cover] with the line of synced [lyrics] that is sung now below it, and the next one when both fit. */
 @Composable
@@ -56,7 +64,11 @@ internal fun CoverWithLyrics(lyrics: LyricsState?, controller: MusicController, 
     val shown = remember { mutableStateOf(false) }
     if (lyrics != LyricsState.Loading) shown.value = lyrics is LyricsState.Available && lyrics.lyrics.synced
     BoxWithConstraints(modifier) {
-        val (oneLine, twoLines) = with(LocalDensity.current) { 24.sp.toDp() + 16.dp to 48.sp.toDp() + 16.dp }
+        val (oneLine, twoLines) = with(LocalDensity.current) {
+            // The last 4 dp are for line heights that round up to whole pixels, which would otherwise cost a whole row.
+            fun room(rows: Int) = maxOf(LineSize.toDp() * rows, LineSizeMin * (rows + 1)) * LINE_HEIGHT + LinesPadding * 2 + 4.dp
+            room(1) to room(2)
+        }
         fun coverWith(lines: Dp) = minOf(maxWidth, maxHeight - LinesGap - lines, CoverMax)
         val lines = when {
             coverWith(twoLines) >= CoverMinTwoLines -> twoLines
@@ -87,20 +99,27 @@ private fun CurrentLyrics(lyrics: Lyrics?, controller: MusicController, twoLines
         (slideInVertically(tween(320)) { it / 2 } + fadeIn(tween(320))) togetherWith
             (slideOutVertically(tween(320)) { -it / 2 } + fadeOut(tween(160))) using SizeTransform(clip = true)
     }, label = "Current lyrics") { lines ->
-        Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 8.dp).clipToBounds(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = LinesPadding).clipToBounds(),
+            if (twoLines) Arrangement.Top else Arrangement.Center, Alignment.CenterHorizontally) {
             if (lines == null) return@Column
             val color = MaterialTheme.colorScheme.onSurface
-            // A long line takes the place of the next one too, or gets smaller when there is only room for one.
+            val smallest = with(LocalDensity.current) { LineSizeMin.toSp() }
+            // A long line takes the place of the next one too, and gets smaller when that isn't enough.
             Text(lyricText(lines.current, place.word.takeIf { lines == shown }, color), textAlign = TextAlign.Center, color = color,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = LineSize, lineHeight = LINE_HEIGHT.em, fontWeight = FontWeight.SemiBold,
                     lineBreak = LineBreak.Heading),
-                autoSize = if (twoLines) null else TextAutoSize.StepBased(12.sp, 18.sp, 1.sp),
-                maxLines = if (twoLines) 2 else 1, overflow = TextOverflow.Ellipsis)
-            if (twoLines && lines.next != null) Text(lyricText(lines.next, null, color), textAlign = TextAlign.Center,
+                autoSize = TextAutoSize.StepBased(smallest, LineSize, 1.sp), overflow = TextOverflow.Ellipsis)
+            if (twoLines && lines.next != null) Text(lyricText(lines.next, null, color), Modifier.hiddenUnlessItFits(), textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 24.sp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** Leaves the content out instead of cutting it off when there is less height left than it needs. */
+private fun Modifier.hiddenUnlessItFits() = layout { measurable, constraints ->
+    val content = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
+    if (content.height > constraints.maxHeight) layout(0, 0) {} else layout(content.width, content.height) { content.place(0, 0) }
 }
 
 @Composable

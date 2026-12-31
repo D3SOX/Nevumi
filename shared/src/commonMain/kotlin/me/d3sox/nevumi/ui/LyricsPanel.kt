@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import androidx.compose.animation.*
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -125,11 +126,13 @@ private fun SyncedLyrics(lyrics: Lyrics, controller: MusicController) {
         }
     }
     LaunchedEffect(list, active, paused) {
-        if (paused || active < 0) return@LaunchedEffect
+        if (paused) return@LaunchedEffect
+        // Before the first line is sung, the lyrics rest at their start.
+        val line = active.coerceAtLeast(0)
         autoScrolling = true
         try {
-            val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == active }
-            if (item != null) list.animateScrollBy(item.offset.toFloat(), tween(600, easing = FastOutSlowInEasing)) else list.animateScrollToItem(active)
+            val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == line }
+            if (item != null) list.animateScrollBy(item.offset.toFloat(), tween(600, easing = FastOutSlowInEasing)) else list.animateScrollToItem(line)
         } finally { autoScrolling = false }
     }
     val seekLabel = stringResource(Res.string.lyrics_seek_line)
@@ -153,6 +156,10 @@ private fun SyncedLyrics(lyrics: Lyrics, controller: MusicController) {
                     },
                     style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 32.sp), fontWeight = FontWeight.Bold, color = color.copy(alpha = shade))
             }
+        }
+        AnimatedVisibility(paused, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 }) {
+            Button({ paused = false }) { Text(stringResource(Res.string.lyrics_follow)) }
         }
     }
 }
