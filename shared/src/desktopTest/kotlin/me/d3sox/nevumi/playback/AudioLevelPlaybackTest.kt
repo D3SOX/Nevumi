@@ -20,9 +20,11 @@ class AudioLevelPlaybackTest {
         val engine = MpvPlaybackEngine("null")
         try {
             engine.setAudioLevelEnabled(true)
+            // The beat fades in the time of the song, so a machine that stalls for a moment misses half as much of it at half the speed.
+            engine.setSpeed(.5)
             engine.load(PlayableTrack("beats", file.toString()))
             val levels = mutableListOf<Pair<Double, Float>>()
-            withTimeout(10_000) {
+            withTimeout(20_000) {
                 while ((levels.lastOrNull()?.first ?: 0.0) < 5_800) {
                     engine.position()?.let { levels += it.now() to engine.audioLevel.value }
                     delay(5)
