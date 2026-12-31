@@ -55,6 +55,8 @@ class AudioLevelProcessor internal constructor(private val beats: BeatMeter) : B
             frames += inputBuffer.remaining() / inputAudioFormat.bytesPerFrame
             windowFrames = 0
             energy = 0.0
+            // The last beat would otherwise show again once measuring goes on, however long ago it was.
+            beats.clear()
         }
         replaceOutputBuffer(inputBuffer.remaining()).put(inputBuffer).flip()
     }
