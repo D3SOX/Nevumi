@@ -334,6 +334,8 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
             return if (downloadsPaused) PassResult.PAUSED else if (paused) PassResult.RETRY else PassResult.FINISHED
         }
         val replaced = replaceChangedDownloads(downloads, connection)
+        // Read before the requests, so a song requested from here on keeps waiting for the next pass.
+        val waiting = store.list<DownloadRecord>("downloads").filter { it.status != DownloadStatus.COMPLETE && it.status != DownloadStatus.FAILED }
         // Requested songs come first, then what automatically downloaded playlists lack.
         val songs = linkedMapOf<String, String>()
         for (request in store.list<OfflineRequest>("offline-requests")) {
@@ -342,11 +344,21 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
             songs[track.id] = track.sources.firstOrNull { it.isOnServer(connection.serverId) }?.location ?: continue
         }
         songs += PlaylistDownloads(playlists, library, downloads, connection.serverId, sourceAccessible).missing(excluded)
+        settleWaiting(downloads, waiting.filter { it.trackId !in songs }, connection.serverId)
         val serverSongs = library.tracks().count { track -> track.sources.any { it.isOnServer(connection.serverId) } }
         val catalogue = if (catalogueCheaper(songs.size, serverSongs)) connection.songs().associateBy { it.id } else null
         val completed = DownloadQueue(store, downloads, connection, catalogue).download(songs) && replaced
         downloads.enforceCacheBudget(preferences.load().cacheBytes, inUseTracks())
         return if (completed) PassResult.FINISHED else PassResult.RETRY
+    }
+
+    /** Ends the wait of [records] that this pass does not download, or they would stay queued forever. */
+    private suspend fun settleWaiting(downloads: AudioDownloads, records: List<DownloadRecord>, serverId: String) {
+        for (record in records) {
+            // The server has the song, so it is only left out because the device has it too or the user removed it.
+            if (library.findTrack(record.trackId)?.sources.orEmpty().any { it.isOnServer(serverId) }) downloads.remove(record.trackId, unpin = false)
+            else store.put("download:${record.trackId}", "downloads", record.copy(status = DownloadStatus.FAILED, problem = DownloadProblem.NOT_ON_SERVER))
+        }
     }
 
     // A song whose server file is on the device needs no download; this also drops copies made before it was linked to that file.

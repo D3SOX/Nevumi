@@ -583,6 +583,24 @@ class OfflineMusicTest {
     }
 
     @Test
+    fun retryingSongsThatCannotOrNeedNotDownloadDoesNotLeaveThemQueued() = withLibrary {
+        val client = mockServer(HttpClient(MockEngine { respond("Unavailable", HttpStatusCode.ServiceUnavailable) }).closing())
+        val elsewhere = library.importTrack(TrackMetadata("Elsewhere"), TrackSource("server:previous:song", SourceKind.SERVER, "song"))
+        val local = importServerSong(client, "Local", "local")
+        val file = Files.write(directory.resolve("local.flac"), byteArrayOf(1, 2, 3))
+        library.importTrack(TrackMetadata("Local"), TrackSource("local:local", SourceKind.LOCAL, file.toString()), linkTo = local.id)
+        val playlists = Playlists(store)
+        playlists.setAutoDownload(playlists.create("Playlist", listOf(local.id)).id, true)
+        val worker = offline(client, scheduleWork = { _, _ -> }).closing()
+        worker.request(listOf(elsewhere.id))
+        for (id in listOf(elsewhere.id, local.id)) store.put("download:$id", "downloads", DownloadRecord(id, DownloadStatus.FAILED))
+        worker.retryFailed()
+        assertEquals(setOf(DownloadStatus.PENDING), worker.state.value.values.map { it.status }.toSet())
+        worker.runPending()
+        assertEquals(mapOf(elsewhere.id to DownloadRecord(elsewhere.id, DownloadStatus.FAILED, problem = DownloadProblem.NOT_ON_SERVER)), worker.state.value)
+    }
+
+    @Test
     fun resumingOrReconnectingRetriesSoonAlthoughEarlierPassesCouldNotDownload() = withLibrary {
         val network = MutableStateFlow(DownloadNetwork())
         val worker = OfflineMusic(store, library, { null }, directory.resolve("audio").toString(), Playlists(store), network,
