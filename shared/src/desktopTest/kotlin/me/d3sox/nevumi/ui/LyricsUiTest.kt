@@ -4,15 +4,20 @@ import me.d3sox.nevumi.testing.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.runBlocking
@@ -34,7 +39,7 @@ class LyricsUiTest {
     private val lines = listOf(LyricLine(0, "First line"), LyricLine(2_000, "Second line", listOf(LyricWord(2_000, "Second "), LyricWord(3_000, "line"))),
         LyricLine(4_000, "Third line"))
 
-    private fun withSyncedLyrics(test: ComposeUiTest.(controller: MusicController, resize: (DpSize) -> Unit) -> Unit) = withUiLibrary {
+    private fun withSyncedLyrics(lines: List<LyricLine> = this.lines, density: Density = Density(1f), test: ComposeUiTest.(controller: MusicController, resize: (DpSize) -> Unit) -> Unit) = withUiLibrary {
         val audio = testAssets.resolve("fixture.flac").toString()
         val track = runBlocking { library.importTrack(TrackMetadata("Lyrics fixture", durationMs = 10_000), TrackSource("lyrics", SourceKind.LOCAL, audio)) }
         val lyrics = object : LyricsLibrary {
@@ -43,7 +48,7 @@ class LyricsUiTest {
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store), lyrics = lyrics).closing()
         runComposeUiTest {
             var window by mutableStateOf(DpSize(820.dp, 420.dp))
-            setContent { Box(Modifier.size(window)) { MusicPlayerApp(controller) } }
+            setContent { CompositionLocalProvider(LocalDensity provides density) { Box(Modifier.size(window)) { MusicPlayerApp(controller) } } }
             waitForStartup(controller)
             runBlocking { controller.playTrack(track.id).join(); controller.pause().join(); controller.seek(2_500).join() }
             onNodeWithTag("mini-player").performTouchInput { click(Offset(width * .15f, centerY)) }
@@ -94,6 +99,38 @@ class LyricsUiTest {
         onNodeWithContentDescription("Close lyrics").performClick()
         runBlocking { controller.updatePreferences { it.copy(autoLoadLyrics = false) }.join() }
         waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("current-lyrics").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test fun aLongLineUnderTheCoverIsNotCutOff() {
+        val long = "A line that is too long for one row below the cover wraps or shrinks"
+        val wide = DpSize(820.dp, 420.dp)
+        // Fractional densities round the line height up, and the narrow window only has room for one line.
+        for ((density, windows) in listOf(Density(1f) to listOf(wide, DpSize(400.dp, 740.dp)), Density(1.1f) to listOf(wide), Density(1f, 1.3f) to listOf(wide)))
+            withSyncedLyrics(listOf(LyricLine(0, long), LyricLine(9_000, "Next line")), density) { _, resize ->
+            for (window in windows) {
+                resize(window)
+                waitUntil(timeoutMillis = 3_000) { shows(long) }
+                val layout = mutableListOf<TextLayoutResult>()
+                onNode(hasText(long) and hasAnyAncestor(hasTestTag("current-lyrics")), useUnmergedTree = true)
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+                assertFalse(layout.single().hasVisualOverflow || layout.single().isLineEllipsized(layout.single().lineCount - 1), "$window at $density")
+            }
+        }
+    }
+
+    @Test fun aButtonReturnsToTheCurrentLineAfterScrolling() = withSyncedLyrics(List(40) { LyricLine(it * 1_000L, "Line $it") }) { _, _ ->
+        onNodeWithContentDescription("Lyrics").performClick()
+        onNodeWithTag("lyrics-line-2").assertIsDisplayed()
+        onNodeWithText("Back to current line").assertDoesNotExist()
+        // Following the song again on its own takes three seconds, which the stopped clock never reaches.
+        mainClock.autoAdvance = false
+        onNodeWithTag("lyrics-panel").performTouchInput { swipeUp(startY = centerY) }
+        mainClock.advanceTimeBy(500)
+        onNodeWithTag("lyrics-line-2").assertDoesNotExist()
+        onNodeWithText("Back to current line").performClick()
+        mainClock.advanceTimeBy(1_500)
+        onNodeWithTag("lyrics-line-2").assertIsDisplayed()
+        onNodeWithText("Back to current line").assertDoesNotExist()
     }
 
     @Test fun lyricsLoadWhileAPageCoversThePlayer() = withUiLibrary {
