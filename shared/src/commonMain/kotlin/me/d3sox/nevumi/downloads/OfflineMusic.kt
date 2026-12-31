@@ -350,7 +350,8 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
         songs += PlaylistDownloads(playlists, library, downloads, connection.serverId, sourceAccessible).missing(excluded)
         settleWaiting(downloads, waiting.filter { it.trackId !in songs }, connection.serverId)
         val serverSongs = library.tracks().count { track -> track.sources.any { it.isOnServer(connection.serverId) } }
-        val catalogue = if (catalogueCheaper(songs.size, serverSongs)) connection.songs().associateBy { it.id } else null
+        // If the server's song list fails, single lookups may still work.
+        val catalogue = if (catalogueCheaper(songs.size, serverSongs)) orNull { connection.songs().associateBy { it.id } } else null
         val completed = DownloadQueue(store, downloads, connection, catalogue).download(songs) && replaced
         downloads.enforceCacheBudget(preferences.load().cacheBytes, inUseTracks())
         return if (completed) PassResult.FINISHED else PassResult.RETRY

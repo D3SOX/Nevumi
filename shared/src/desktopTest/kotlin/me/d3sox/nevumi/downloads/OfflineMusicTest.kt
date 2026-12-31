@@ -584,6 +584,27 @@ class OfflineMusicTest {
     }
 
     @Test
+    fun songsAreLookedUpOneByOneWhenTheServersSongListFails() = withLibrary {
+        val lists = AtomicInteger()
+        val client = mockServer(HttpClient(MockEngine { request ->
+            val id = request.url.parameters["id"].orEmpty()
+            when {
+                request.url.encodedPath.endsWith("getSong.view") -> respondSong(id, id)
+                request.url.encodedPath.endsWith("stream.view") || request.url.encodedPath.endsWith("download.view") ->
+                    respond(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), headers = headersOf(HttpHeaders.ContentType, "audio/flac"))
+                else -> { lists.incrementAndGet(); respond("Unavailable", HttpStatusCode.ServiceUnavailable) }
+            }
+        }).closing())
+        // Enough songs that the pass asks for the whole list.
+        val songs = List(31) { importServerSong(client, "Song $it", "song$it") }
+        val worker = offline(client, scheduleWork = { _, _ -> }).closing()
+        worker.request(songs.map { it.id })
+        worker.runPending()
+        assertEquals(true, lists.get() > 0)
+        assertEquals(List(31) { DownloadStatus.COMPLETE }, worker.state.value.values.map { it.status })
+    }
+
+    @Test
     fun retryingSongsThatCannotOrNeedNotDownloadDoesNotLeaveThemQueued() = withLibrary {
         val client = mockServer(HttpClient(MockEngine { respond("Unavailable", HttpStatusCode.ServiceUnavailable) }).closing())
         val elsewhere = library.importTrack(TrackMetadata("Elsewhere"), TrackSource("server:previous:song", SourceKind.SERVER, "song"))
