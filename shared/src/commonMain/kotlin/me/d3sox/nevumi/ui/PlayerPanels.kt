@@ -70,6 +70,9 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
     var choosingOutput by remember { mutableStateOf(false) }
     // Opening the preset keyboard can move the player controls between portrait and landscape layouts.
     var showingMilkDrop by remember { mutableStateOf(false) }
+    var showingLyrics by remember { mutableStateOf(false) }
+    // Collected while the player is collapsed too, so the lyrics are there when it opens.
+    val lyrics = if (state.preferences.autoLoadLyrics) controller.lyricsController.run { lyrics.collectWhileVisible(lyrics.value) }.value else null
     var showingPlaybackSettings by remember { mutableStateOf(false) }
     val queueScroll = rememberLazyListState()
     val queueList = rememberQueueListState(state, controller, queueScroll)
@@ -262,16 +265,16 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                             val sideControlsWidth = maxOf((maxWidth - 32.dp) / 2, 288.dp)
                             val side = maxWidth > contentHeight && maxWidth - 32.dp - sideControlsWidth >= minimumCover
                             // Above the controls, the cover shrinks to the room they leave. In a short window, such as split screen,
-                            // it gives that room up when too little is left. A new size tries it again; lyrics the listener opened keep their place.
+                            // it gives that room up when too little is left. A new size tries it again.
                             var coverless by remember(maxWidth, maxHeight) { mutableStateOf(false) }
                             // Switching between these layouts moves the cover and controls, so a dialog or sheet they opened stays open.
                             val movableCover = remember { movableContentOf<@Composable () -> Unit> { it() } }
                             val movableControls = remember { movableContentOf<@Composable () -> Unit> { it() } }
-                            val cover: @Composable (Modifier) -> Unit = { modifier -> movableCover { PlayerCover(state, controller, current, modifier, motion) } }
+                            val cover: @Composable (Modifier) -> Unit = { modifier -> movableCover { PlayerCover(state, controller, current, lyrics, modifier, motion) { showingLyrics = true } } }
                             val controls: @Composable (Modifier) -> Unit = { modifier -> movableControls {
-                                PlayerControls(state, controller, current, requested, buffering, modifier, motion, controlsVisible, artworkSwipe, onOutput = { choosingOutput = true }, onVisualizer = { showingMilkDrop = true }, onAudioEffects = onAudioEffects, onPlaybackSettings = { showingPlaybackSettings = true }, onRepeatCount = { repeatCount = (state.queue.repeatPlays ?: 2).toString(); showRepeatCount = true }, onQueue = { show(PlayerPanel.QUEUE) }, onTitle = openSongOrigin, onArtist = openArtist)
+                                PlayerControls(state, controller, current, requested, buffering, modifier, motion, controlsVisible, artworkSwipe, onOutput = { choosingOutput = true }, onVisualizer = { showingMilkDrop = true }, onAudioEffects = onAudioEffects, onPlaybackSettings = { showingPlaybackSettings = true }, onRepeatCount = { repeatCount = (state.queue.repeatPlays ?: 2).toString(); showRepeatCount = true }, onLyrics = { showingLyrics = true }, onQueue = { show(PlayerPanel.QUEUE) }, onTitle = openSongOrigin, onArtist = openArtist)
                             } }
-                            if (!side && coverless && !PlayerLyrics.visible) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            if (!side && coverless) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 // The moving artwork shrinks into this empty anchor instead of covering the controls.
                                 Box(Modifier.align(Alignment.TopCenter).size(0.dp).then(motion.anchor(PlayerPanel.PLAYING, PlayerElement.ARTWORK)))
                                 controls(Modifier.fillMaxWidth())
@@ -282,10 +285,7 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                             } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                                 cover(Modifier.weight(1f).fillMaxWidth().padding(top = 24.dp)
                                     .onSizeChanged { if (it.height < minimumCoverPx) coverless = true })
-                                // Lyrics in the cover's place keep about a third of the height, and at least the cover's minimum, so their
-                                // footer and a whole line fit. The controls scroll instead, but always keep half the height to stay reachable.
-                                controls(Modifier.fillMaxWidth().then(if (PlayerLyrics.visible) Modifier.heightIn(max = minOf(contentHeight * .65f + 48.dp,
-                                    contentHeight + 24.dp - minimumCover).coerceAtLeast((contentHeight + 48.dp) / 2)) else Modifier))
+                                controls(Modifier.fillMaxWidth())
                             }
                         }
 
@@ -321,6 +321,7 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
     if (showingMilkDrop) MilkDropVisualizer(state, controller) { showingMilkDrop = false }
     if (showingPlaybackSettings) PlaybackQuickSettings(state, controller,
         audioEffects = { showingPlaybackSettings = false; onAudioEffects() }, close = { showingPlaybackSettings = false })
+    if (showingLyrics) LyricsSheet(state, controller, current, requested, buffering) { showingLyrics = false }
     QueueDialogs(state, controller, queueList, catalog)
     if (showRepeatCount) {
         val plays = repeatCount.toIntOrNull()?.takeIf { it > 0 }

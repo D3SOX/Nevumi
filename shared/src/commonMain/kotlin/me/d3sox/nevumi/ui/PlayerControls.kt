@@ -15,12 +15,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -30,6 +24,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.AppState
+import me.d3sox.nevumi.app.LyricsState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.isRadio
@@ -47,10 +42,9 @@ import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun PlayerCover(state: AppState, controller: MusicController, track: Track, modifier: Modifier, motion: PlayerMotion) {
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        if (PlayerLyrics.visible) LyricsCover(state, controller, motion.anchor(PlayerPanel.PLAYING, PlayerElement.ARTWORK)) else
-        Surface(Modifier.size(minOf(maxWidth, maxHeight, 420.dp)).then(motion.anchor(PlayerPanel.PLAYING, PlayerElement.ARTWORK)), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+internal fun PlayerCover(state: AppState, controller: MusicController, track: Track, lyrics: LyricsState?, modifier: Modifier, motion: PlayerMotion, onLyrics: () -> Unit) {
+    CoverWithLyrics(lyrics, controller, onLyrics, modifier) { size ->
+        Surface(Modifier.size(size).then(motion.anchor(PlayerPanel.PLAYING, PlayerElement.ARTWORK)), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
             MusicArtwork(state, track.id, stringResource(Res.string.player_album_artwork, track.metadata.title), maxDimension = 1024)
         }
     }
@@ -60,7 +54,7 @@ internal fun PlayerCover(state: AppState, controller: MusicController, track: Tr
 @Composable
 internal fun PlayerControls(state: AppState, controller: MusicController, current: Track, requested: Boolean, buffering: Boolean,
     modifier: Modifier, motion: PlayerMotion, visible: Boolean, artworkSwipe: PlayingArtworkSwipe,
-    onRepeatCount: () -> Unit, onQueue: () -> Unit, onTitle: () -> Unit, onArtist: (() -> Unit)?, onOutput: () -> Unit, onVisualizer: () -> Unit, onAudioEffects: () -> Unit, onPlaybackSettings: () -> Unit) {
+    onRepeatCount: () -> Unit, onQueue: () -> Unit, onTitle: () -> Unit, onArtist: (() -> Unit)?, onOutput: () -> Unit, onVisualizer: () -> Unit, onAudioEffects: () -> Unit, onPlaybackSettings: () -> Unit, onLyrics: () -> Unit) {
     var seeking by remember(state.playback.entryId) { mutableStateOf<Float?>(null) }
     var seekRequest by remember(state.playback.entryId) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -86,12 +80,8 @@ internal fun PlayerControls(state: AppState, controller: MusicController, curren
     }
     val controlsScroll = rememberScrollState()
     // Controls that don't fit fade out at the scrolling edge instead of ending in a hard cut.
-    Column(modifier.widthIn(max = 640.dp).fillMaxWidth().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-        drawContent()
-        val edge = 24.dp.toPx()
-        if (controlsScroll.canScrollBackward) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, edge), blendMode = BlendMode.DstIn)
-        if (controlsScroll.canScrollForward) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - edge, size.height), blendMode = BlendMode.DstIn)
-    }.verticalScroll(controlsScroll, enabled = controlsScroll.maxValue > 0).padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+    Column(modifier.widthIn(max = 640.dp).fillMaxWidth().fadingEdges(controlsScroll)
+        .verticalScroll(controlsScroll, enabled = controlsScroll.maxValue > 0).padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PlayingTrackDetails(state, controller, current, motion, visible, artworkSwipe, onTitle, onArtist)
         if (current.isRadio) LiveIndicator(Modifier.fillMaxWidth())
@@ -155,7 +145,7 @@ internal fun PlayerControls(state: AppState, controller: MusicController, curren
             PlayerRepeatControl(state.queue, controller, onRepeatCount, Modifier.size(48.dp))
         }
         PlayerToolbar(if (state.preferences.showAudioInfo) state.playback.audioInfo?.let { audioInfoLabel(it, state.playback) }.orEmpty() else null,
-            onOutput, onVisualizer, onAudioEffects, onPlaybackSettings, onQueue)
+            onOutput, onVisualizer, onAudioEffects, onPlaybackSettings, onLyrics, onQueue)
         AppVolume(controller)
     }
 }
@@ -164,7 +154,7 @@ internal fun PlayerControls(state: AppState, controller: MusicController, curren
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PlayerToolbar(audioInfo: String?, onOutput: () -> Unit, onVisualizer: () -> Unit,
-    onAudioEffects: () -> Unit, onPlaybackSettings: () -> Unit, onQueue: () -> Unit, modifier: Modifier = Modifier) {
+    onAudioEffects: () -> Unit, onPlaybackSettings: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelMedium
     val density = LocalDensity.current
@@ -175,7 +165,7 @@ internal fun PlayerToolbar(audioInfo: String?, onOutput: () -> Unit, onVisualize
     }
     val rightButtons: @Composable () -> Unit = {
         AppIconButton(AppIcon.SETTINGS, stringResource(Res.string.player_playback_settings), onClick = onPlaybackSettings)
-        LyricsButton()
+        AppIconButton(AppIcon.LYRICS, stringResource(Res.string.lyrics_title), onClick = onLyrics)
         AppIconButton(AppIcon.QUEUE, stringResource(Res.string.queue), onClick = onQueue)
     }
     val info: @Composable (Int, Modifier) -> Unit = { width, textModifier ->

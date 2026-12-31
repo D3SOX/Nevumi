@@ -90,6 +90,7 @@ internal object SettingDefs {
     val showAudioInfo = SettingDef(Res.string.settings_show_audio_info, SettingsPage.PLAYBACK, AppIcon.INFO, Res.string.settings_keywords_show_audio_info)
     val songAnalysis = SettingDef(Res.string.settings_song_analysis, SettingsPage.PLAYBACK, AppIcon.WAVEFORM, Res.string.settings_keywords_song_analysis,
         opens = SettingsPage.SONG_ANALYSIS)
+    val lyricsAuto = SettingDef(Res.string.lyrics_setting_auto, SettingsPage.PLAYBACK, AppIcon.LYRICS, Res.string.lyrics_keywords_auto)
     val lyricsOnline = SettingDef(Res.string.lyrics_setting_online, SettingsPage.PLAYBACK, AppIcon.NETWORK, Res.string.lyrics_keywords_online)
     val lyricsNetEase = SettingDef(Res.string.lyrics_setting_netease, SettingsPage.PLAYBACK, AppIcon.NETWORK, Res.string.lyrics_keywords_netease)
     val smartShuffle = SettingDef(Res.string.settings_smart_shuffle, SettingsPage.PLAYBACK, AppIcon.SHUFFLE, Res.string.settings_keywords_smart_shuffle)
@@ -186,7 +187,7 @@ internal object SettingDefs {
     val all = listOf(theme, amoledBlack, colors, titleScrollSpeed, bounceCover, scanMusic, minimumSongLength, includeFolders, excludeFolders,
         onLaunch, rememberScrollPositions, splitArtists, customizeHome, libraryTabs, swipeRight, swipeLeft, quickAction, showOptionsButtons,
         bitPerfect, speed, pitch, automix, crossfade, crossfadeOnSkip, gapless, fadePlayPause, skipSilence, replayGain, replayGainPreamp, audioEffects,
-        showAudioInfo, songAnalysis, lyricsOnline, lyricsNetEase, smartShuffle, resumeLongSongs, showPreviousTracks, previousTrackLimit,
+        showAudioInfo, songAnalysis, lyricsAuto, lyricsOnline, lyricsNetEase, smartShuffle, resumeLongSongs, showPreviousTracks, previousTrackLimit,
         confirmQueueJumps, confirmUpNext, resumeOnHeadphones, pauseAtZeroVolume, keepPlaying, trayIcon,
         prepareAutomatically, prepareAllSongs,
         streamQuality, meteredStreamQuality, playbackCache, downloadOnMetered, sourcePriority, transfers,

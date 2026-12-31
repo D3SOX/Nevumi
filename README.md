@@ -41,7 +41,7 @@ I started it because I couldn't find a music player with all the features I want
 - **Transitions.** Play albums without gaps, crossfade songs, or turn on Automix to match their tempo and beats like a DJ.
 - **Sound.** Use an equalizer with AutoEQ headphone profiles, ReplayGain, speed and pitch control, and bit-perfect output to USB DACs on Android 14 or newer.
 - **Song radio.** Open a list of songs similar to any song to browse, play or save as a playlist. Nevumi finds them in your library on your device, from what you play together, your playlists, artists, genres and how the songs sound. If you use YouTube, you can let it add songs you don't have.
-- **Lyrics.** Show synced and plain lyrics from tags, `.lrc` files and your music server, or [look them up online](#online-lyrics).
+- **Lyrics.** Follow the current line under the album cover, or open the full lyrics. They come from tags, `.lrc` files and your music server, or [from online services](#online-lyrics) if you turn that on.
 - **Visualizer.** Watch over 10,000 MilkDrop presets. On Android, they can also run behind Now playing.
 - **Sleep timer.** Fade the music out after a set time, or stop at the end of the song.
 
@@ -150,7 +150,7 @@ Nevumi is not notarized by Apple yet, so macOS blocks the first launch. Open **S
 
 ## Online lyrics
 
-Online lookups are off by default. When you turn them on, Nevumi sends the artist, title, album and length of songs without lyrics to [LRCLIB](https://lrclib.net).
+Online lookups are off by default. When you turn them on, Nevumi sends the artist, title, album and length of songs without lyrics to [LRCLIB](https://lrclib.net) as they play. To only look up songs whose lyrics you open, turn off **Load lyrics automatically**.
 
 You can also turn on NetEase Cloud Music, which gets the artist and title. Nevumi then searches both and uses NetEase's lyrics when they are timed more precisely. NetEase has no documented API for this, so lookups can stop working at any time.
 

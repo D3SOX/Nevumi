@@ -149,7 +149,7 @@ class PlayerDetailsUiTest {
                 CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                     MaterialTheme {
                         PlayerToolbar(audioInfo, onOutput = {}, onVisualizer = {},
-                            onAudioEffects = { effectsOpened++ }, onPlaybackSettings = {}, onQueue = {}, modifier = Modifier.width(width).testTag("test-toolbar"))
+                            onAudioEffects = { effectsOpened++ }, onPlaybackSettings = {}, onLyrics = {}, onQueue = {}, modifier = Modifier.width(width).testTag("test-toolbar"))
                     }
                 }
             }

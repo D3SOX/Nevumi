@@ -1,101 +1,81 @@
 package me.d3sox.nevumi.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.LyricsState
 import me.d3sox.nevumi.app.MusicController
-import me.d3sox.nevumi.lyrics.LyricLine
 import me.d3sox.nevumi.lyrics.Lyrics
 import me.d3sox.nevumi.lyrics.LyricsQuery
 import me.d3sox.nevumi.lyrics.LyricsSource
 import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-/** Whether Now Playing shows lyrics in place of the artwork, kept while the app runs. */
-internal object PlayerLyrics {
-    var visible by mutableStateOf(false)
-}
-
-@Composable
-internal fun LyricsButton() {
-    val label = stringResource(Res.string.lyrics_title)
-    IconToggleButton(PlayerLyrics.visible, { PlayerLyrics.visible = it }, Modifier.semantics { selected = PlayerLyrics.visible }) {
-        Icon(Icons.Rounded.Lyrics, label)
-    }
-}
-
-/** The lyrics in the artwork's place, keeping an empty [artworkAnchor] so the moving artwork shrinks into it instead of covering them. */
-@Composable
-internal fun LyricsCover(state: AppState, controller: MusicController, artworkAnchor: Modifier) {
-    Box(Modifier.fillMaxSize()) {
-        LyricsPanel(state, controller, Modifier.fillMaxSize())
-        Box(Modifier.align(Alignment.Center).size(0.dp).then(artworkAnchor))
-    }
-}
-
 @Composable
 internal fun LyricsPanel(state: AppState, controller: MusicController, modifier: Modifier = Modifier) {
-    val lyrics by controller.lyricsController.lyrics.collectAsState()
+    val lyrics by controller.lyricsController.run { lyrics.collectWhileVisible(lyrics.value) }
     // A search only reaches the online services, so it is offered while they may be asked.
     val track = state.playback.trackId?.takeIf { state.preferences.fetchLyricsOnline }?.let { id -> state.tracks.firstOrNull { it.id == id } }
     // The dialog closes when the song changes, so a search written for one song is never kept for the next.
     var searching by remember(track?.id) { mutableStateOf(false) }
-    Surface(modifier.testTag("lyrics-panel"), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+    Box(modifier.testTag("lyrics-panel")) {
         when (val current = lyrics) {
             LyricsState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val loading = stringResource(Res.string.lyrics_loading)
-                CircularProgressIndicator(Modifier.semantics { contentDescription = loading },
-                    color = MaterialTheme.colorScheme.onSecondaryContainer)
+                CircularProgressIndicator(Modifier.semantics { contentDescription = loading })
             }
-            LyricsState.None -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally) {
+            LyricsState.None -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(AppIcon.LYRICS.vector, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(stringResource(Res.string.lyrics_none), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                 if (!state.preferences.fetchLyricsOnline) Text(stringResource(Res.string.lyrics_none_online_hint),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer, textAlign = TextAlign.Center)
-                val colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton({ controller.lyricsController.refresh() }, colors = colors) { Text(stringResource(Res.string.retry)) }
-                    if (track != null) TextButton({ searching = true }, colors = colors) { Text(stringResource(Res.string.lyrics_edit_search)) }
+                    TextButton({ controller.lyricsController.refresh() }) { Text(stringResource(Res.string.retry)) }
+                    if (track != null) TextButton({ searching = true }) { Text(stringResource(Res.string.lyrics_edit_search)) }
                 }
             }
             is LyricsState.Available -> Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (current.lyrics.synced) SyncedLyrics(current.lyrics, controller)
-                    else Text(current.lyrics.plain, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-                        style = MaterialTheme.typography.titleMedium)
+                    else {
+                        val scroll = rememberScrollState()
+                        Text(current.lyrics.plain, Modifier.fillMaxSize().fadingEdges(scroll, 48.dp).verticalScroll(scroll).padding(24.dp),
+                            style = MaterialTheme.typography.titleLarge.copy(lineHeight = 34.sp))
+                    }
                 }
-                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 24.dp), Arrangement.Center, Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 24.dp), Arrangement.Center, Alignment.CenterVertically) {
                     Text(stringResource(current.lyrics.source.label()), style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer, textAlign = TextAlign.Center)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     // Lyrics from the song's own files or server can only be fixed there, so only an online match can be searched again.
                     if (track != null && current.lyrics.source in setOf(LyricsSource.LRCLIB, LyricsSource.NETEASE))
                         IconButton({ searching = true }) { Icon(AppIcon.EDIT.vector, stringResource(Res.string.lyrics_edit_search), Modifier.size(18.dp)) }
@@ -131,13 +111,11 @@ private fun LyricsSearchDialog(initial: LyricsQuery, dismiss: () -> Unit, search
 
 @Composable
 private fun SyncedLyrics(lyrics: Lyrics, controller: MusicController) {
-    val positionFlow = remember(controller) { controller.state.map { it.playback.positionMs }.distinctUntilChanged() }
-    val position by positionFlow.collectAsState(controller.state.value.playback.positionMs)
     val lines = lyrics.lines
-    val active by remember(lines) { derivedStateOf { lines.indexOfLast { it.startMs <= position } } }
-    // The last word reached in the current line, when the lyrics are timed word by word.
-    val sung by remember(lines) { derivedStateOf { lines.getOrNull(active)?.words?.indexOfLast { it.startMs <= position } ?: -1 } }
-    val list = rememberLazyListState()
+    val place = rememberLyricsPlace(lyrics, controller)
+    val active = place.line
+    // Opens at the current line instead of scrolling there from the first one.
+    val list = remember(lyrics) { LazyListState(active.coerceAtLeast(0)) }
     var autoScrolling by remember { mutableStateOf(false) }
     var paused by remember { mutableStateOf(false) }
     // A scroll the panel didn't start is the listener reading ahead, so following the song waits until they've stopped for a moment.
@@ -146,31 +124,37 @@ private fun SyncedLyrics(lyrics: Lyrics, controller: MusicController) {
             if (reading) paused = true else if (paused) { delay(3_000); paused = false }
         }
     }
-    LaunchedEffect(active, paused) {
+    LaunchedEffect(list, active, paused) {
         if (paused || active < 0) return@LaunchedEffect
         autoScrolling = true
-        try { list.animateScrollToItem(active, -list.layoutInfo.viewportSize.height / 3) } finally { autoScrolling = false }
+        try {
+            val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == active }
+            if (item != null) list.animateScrollBy(item.offset.toFloat(), tween(600, easing = FastOutSlowInEasing)) else list.animateScrollToItem(active)
+        } finally { autoScrolling = false }
     }
     val seekLabel = stringResource(Res.string.lyrics_seek_line)
+    val color = MaterialTheme.colorScheme.onSurface
+    val start = TransformOrigin(if (LocalLayoutDirection.current == LayoutDirection.Ltr) 0f else 1f, .5f)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(horizontal = 24.dp, vertical = maxHeight / 3)) {
+        // The padding keeps the current line at a quarter of the height, even the last one.
+        LazyColumn(Modifier.fillMaxSize().fadingEdges(list, 48.dp), list,
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = maxHeight / 4, bottom = maxHeight * 2 / 3)) {
             itemsIndexed(lines) { index, line ->
                 val current = index == active
-                val color = MaterialTheme.colorScheme.onSecondaryContainer
-                // Only the current line follows its words, so the others don't change as the song plays.
-                val text = if (current && line.words.isNotEmpty()) sungWords(line, sung, color.copy(alpha = 0.5f))
-                    else AnnotatedString(line.text.ifBlank { "♪" })
-                Text(text, Modifier.fillMaxWidth().clickable(onClickLabel = seekLabel) { controller.seek(line.startMs) }
-                    .padding(vertical = 8.dp).testTag("lyrics-line-$index").semantics { selected = current },
-                    style = MaterialTheme.typography.titleLarge, fontWeight = if (current) FontWeight.Bold else FontWeight.Normal, color = color)
+                val shade by animateFloatAsState(if (current) 1f else LYRICS_DIMMED, tween(300), label = "Lyrics line color")
+                val scale = animateFloatAsState(if (current) 1f else .94f, tween(300), label = "Lyrics line size")
+                Text(lyricText(line, place.word.takeIf { current }, color), Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .clickable(onClickLabel = seekLabel) { controller.seek(line.startMs) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp).testTag("lyrics-line-$index").semantics { selected = current }
+                    .graphicsLayer {
+                        scaleX = scale.value
+                        scaleY = scale.value
+                        transformOrigin = start
+                    },
+                    style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 32.sp), fontWeight = FontWeight.Bold, color = color.copy(alpha = shade))
             }
         }
     }
-}
-
-/** The [line]'s words, with those after the [sung] one in the [upcoming] color. */
-private fun sungWords(line: LyricLine, sung: Int, upcoming: Color) = buildAnnotatedString {
-    line.words.forEachIndexed { index, word -> if (index <= sung) append(word.text) else withStyle(SpanStyle(color = upcoming)) { append(word.text) } }
 }
 
 private fun LyricsSource.label() = when (this) {

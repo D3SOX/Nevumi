@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Lyrics in Now Playing and their setting. -->
+<!-- Lyrics in Now Playing and their settings. -->
 <resources>
     <string name="lyrics_title">Lyrics</string>
+    <string name="lyrics_open">Open lyrics</string>
+    <string name="lyrics_close">Close lyrics</string>
     <string name="lyrics_loading">Loading lyrics</string>
     <string name="lyrics_none">No lyrics for this song</string>
     <string name="lyrics_none_online_hint">Turn on Find lyrics online in Playback settings to search LRCLIB.</string>
@@ -13,6 +15,9 @@
     <string name="lyrics_source_netease">Lyrics from NetEase Cloud Music</string>
     <string name="lyrics_edit_search">Edit lyrics search</string>
     <string name="lyrics_edit_search_description">Asks the online lyrics services for this title, artist and album instead of the song’s tags. Lyrics found are kept for this song.</string>
+    <string name="lyrics_setting_auto">Load lyrics automatically</string>
+    <string name="lyrics_setting_auto_description">Shows the current line under the album cover in Now Playing. When off, lyrics only load when you open them.</string>
+    <string name="lyrics_keywords_auto">lyrics synced words text karaoke current line now playing cover</string>
     <string name="lyrics_setting_online">Find lyrics online</string>
     <string name="lyrics_keywords_online">lyrics lrclib netease 163 cloud music synced words text karaoke internet</string>
     <string name="lyrics_keywords_netease">lyrics chinese 163 cloud music timed synced</string>

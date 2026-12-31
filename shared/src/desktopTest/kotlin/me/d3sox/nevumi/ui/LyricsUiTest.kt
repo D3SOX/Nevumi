@@ -34,69 +34,66 @@ class LyricsUiTest {
     private val lines = listOf(LyricLine(0, "First line"), LyricLine(2_000, "Second line", listOf(LyricWord(2_000, "Second "), LyricWord(3_000, "line"))),
         LyricLine(4_000, "Third line"))
 
-    @Test fun nowPlayingShowsSyncedLyricsInPlaceOfTheArtworkHighlightsTheCurrentLineAndSeeksOnTap() = withUiLibrary {
+    private fun withSyncedLyrics(test: ComposeUiTest.(controller: MusicController, resize: (DpSize) -> Unit) -> Unit) = withUiLibrary {
         val audio = testAssets.resolve("fixture.flac").toString()
         val track = runBlocking { library.importTrack(TrackMetadata("Lyrics fixture", durationMs = 10_000), TrackSource("lyrics", SourceKind.LOCAL, audio)) }
         val lyrics = object : LyricsLibrary {
             override suspend fun lyrics(track: Track, online: Set<LyricsSource>, query: LyricsQuery?) = Lyrics(LyricsSource.EMBEDDED, lines)
         }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store), lyrics = lyrics)
-        PlayerLyrics.visible = false
-        try {
-            runComposeUiTest {
-                setContent { MusicPlayerApp(controller) }
-                waitForStartup(controller)
-                runBlocking { controller.playTrack(track.id).join(); controller.pause().join(); controller.seek(2_500).join() }
-                onNodeWithTag("mini-player").performClick()
-                onNodeWithContentDescription("Lyrics").performClick()
-                waitUntil(timeoutMillis = 3_000) { onAllNodesWithText("Second line").fetchSemanticsNodes().isNotEmpty() }
-                onNodeWithText("Lyrics from the song’s tags").assertExists()
-                waitUntil(timeoutMillis = 3_000) {
-                    onNodeWithTag("lyrics-line-1").fetchSemanticsNode().config.getOrElse(SemanticsProperties.Selected) { false }
-                }
-                onNodeWithTag("lyrics-line-0").assertIsNotSelected()
-                // The current line sets its words still to come apart until they are sung.
-                fun upcoming() = onNodeWithTag("lyrics-line-1").fetchSemanticsNode().config[SemanticsProperties.Text].single().spanStyles
-                    .map { it.start until it.end }
-                assertEquals(listOf(7 until 11), upcoming())
-                runBlocking { controller.seek(3_200).join() }
-                waitUntil(timeoutMillis = 3_000) { upcoming().isEmpty() }
-                onNodeWithText("Third line").performClick()
-                waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.positionMs == 4_000L }
-                onNodeWithContentDescription("Lyrics").performClick()
-                waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("lyrics-panel").fetchSemanticsNodes().isEmpty() }
-            }
-        } finally { PlayerLyrics.visible = false; runBlocking { controller.closeAndJoin() } }
+        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store), lyrics = lyrics).closing()
+        runComposeUiTest {
+            var window by mutableStateOf(DpSize(820.dp, 420.dp))
+            setContent { Box(Modifier.size(window)) { MusicPlayerApp(controller) } }
+            waitForStartup(controller)
+            runBlocking { controller.playTrack(track.id).join(); controller.pause().join(); controller.seek(2_500).join() }
+            onNodeWithTag("mini-player").performTouchInput { click(Offset(width * .15f, centerY)) }
+            waitUntil(timeoutMillis = 3_000) { onAllNodesWithContentDescription("Lyrics").fetchSemanticsNodes().isNotEmpty() }
+            test(controller) { window = it; waitForIdle() }
+        }
     }
 
-    @Test fun lyricsKeepRoomAboveTheControlsInASplitScreenWindow() = withUiLibrary {
-        val audio = testAssets.resolve("fixture.flac").toString()
-        val track = runBlocking { library.importTrack(TrackMetadata("Lyrics fixture", durationMs = 10_000), TrackSource("lyrics", SourceKind.LOCAL, audio)) }
-        val lyrics = object : LyricsLibrary {
-            override suspend fun lyrics(track: Track, online: Set<LyricsSource>, query: LyricsQuery?) = Lyrics(LyricsSource.EMBEDDED, lines)
+    private fun ComposeUiTest.shows(line: String) =
+        onAllNodes(hasText(line, substring = true) and hasTestTag("current-lyrics")).fetchSemanticsNodes().any { it.size.height > 0 }
+
+    @Test fun theLyricsSheetHighlightsTheCurrentLineAndSeeksOnTap() = withSyncedLyrics { controller, _ ->
+        onNodeWithContentDescription("Lyrics").performClick()
+        waitUntil(timeoutMillis = 3_000) {
+            onAllNodesWithTag("lyrics-line-1").fetchSemanticsNodes().any { it.config.getOrElse(SemanticsProperties.Selected) { false } }
         }
-        val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store), lyrics = lyrics)
-        PlayerLyrics.visible = false
-        try {
-            runComposeUiTest {
-                var window by mutableStateOf(DpSize(560.dp, 420.dp))
-                setContent { Box(Modifier.size(window)) { MusicPlayerApp(controller) } }
-                waitForStartup(controller)
-                runBlocking { controller.playTrack(track.id).join(); controller.pause().join() }
-                // The narrow mini-player has its volume slider in the middle, so the player opens before the window shrinks.
-                onNodeWithTag("mini-player").performTouchInput { click(Offset(width * .15f, centerY)) }
-                waitUntil(timeoutMillis = 3_000) { onAllNodesWithContentDescription("Lyrics").fetchSemanticsNodes().isNotEmpty() }
-                window = DpSize(384.dp, 380.dp)
-                onNodeWithContentDescription("Lyrics").performScrollTo().performClick()
-                waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("lyrics-panel").fetchSemanticsNodes().isNotEmpty() }
-                waitForIdle()
-                assertTrue(onNodeWithTag("lyrics-panel").fetchSemanticsNode().size.height >= with(density) { 120.dp.roundToPx() })
-                // Too short for both, the controls keep half the height so the lyrics can still be turned off.
-                window = DpSize(384.dp, 200.dp)
-                onNodeWithContentDescription("Play").performScrollTo().assertIsDisplayed()
-                onNodeWithContentDescription("Lyrics").performScrollTo().assertIsDisplayed()
-            }
-        } finally { PlayerLyrics.visible = false; runBlocking { controller.closeAndJoin() } }
+        onNodeWithText("Lyrics from the song’s tags").assertIsDisplayed()
+        onNodeWithTag("lyrics-line-0").assertIsNotSelected()
+        // The current line sets its words still to come apart until they are sung.
+        fun upcoming() = onNodeWithTag("lyrics-line-1").fetchSemanticsNode().config[SemanticsProperties.Text].single().spanStyles
+            .map { it.start until it.end }
+        assertEquals(listOf(7 until 11), upcoming())
+        runBlocking { controller.seek(3_200).join() }
+        waitUntil(timeoutMillis = 3_000) { upcoming().isEmpty() }
+        onNodeWithTag("lyrics-line-2").performClick()
+        waitUntil(timeoutMillis = 3_000) { controller.state.value.playback.positionMs == 4_000L }
+        // The cover stays in Now Playing behind the sheet.
+        onNodeWithContentDescription("Album artwork: Lyrics fixture").assertExists()
+        onNodeWithContentDescription("Close lyrics").performClick()
+        waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("lyrics-panel").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test fun theCurrentLineShowsUnderTheCoverWithTheNextOneWhereBothFitUntilTurnedOff() = withSyncedLyrics { controller, resize ->
+        waitUntil(timeoutMillis = 3_000) { shows("Second line") }
+        assertTrue(shows("Third line"))
+        val cover = onNodeWithContentDescription("Album artwork: Lyrics fixture").fetchSemanticsNode().boundsInRoot
+        assertTrue(onNodeWithTag("current-lyrics").fetchSemanticsNode().boundsInRoot.top >= cover.bottom)
+        runBlocking { controller.seek(4_500).join() }
+        waitUntil(timeoutMillis = 3_000) { shows("Third line") && !shows("Second line") }
+        runBlocking { controller.seek(2_500).join() }
+        waitUntil(timeoutMillis = 3_000) { shows("Second line") }
+        // A narrow window has the controls below the cover too, which only leaves room for the current line.
+        resize(DpSize(400.dp, 740.dp))
+        assertTrue(shows("Second line") && !shows("Third line"))
+        resize(DpSize(820.dp, 420.dp))
+        onNodeWithTag("current-lyrics").performClick()
+        onNodeWithTag("lyrics-panel").assertIsDisplayed()
+        onNodeWithContentDescription("Close lyrics").performClick()
+        runBlocking { controller.updatePreferences { it.copy(autoLoadLyrics = false) }.join() }
+        waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("current-lyrics").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test fun onlineLyricsAreOffUntilTheListenerTurnsThemOn() = withUiLibrary {
@@ -105,6 +102,7 @@ class LyricsUiTest {
         runComposeUiTest {
             setContent { MaterialTheme { androidx.compose.foundation.layout.Column { LyricsSettings(controller.state.collectAsState().value.preferences, controller) } } }
             waitForStartup(controller)
+            onNodeWithContentDescription("Load lyrics automatically").assertIsOn()
             assertFalse(controller.state.value.preferences.fetchLyricsOnline)
             onNodeWithContentDescription("Also search NetEase Cloud Music").assertIsNotEnabled()
             onNodeWithText("Sends the artist, title, album and length of songs without lyrics to LRCLIB.").assertExists()

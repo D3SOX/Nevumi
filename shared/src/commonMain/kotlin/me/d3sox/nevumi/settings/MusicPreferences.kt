@@ -115,6 +115,8 @@ data class MusicSettings(
     val queueRecoveryIntervalMinutes: Int = 5,
     val precomputeWaveforms: Boolean = true,
     val showAudioInfo: Boolean = true,
+    /** Finds the lyrics of each song as it plays and shows the current line in Now Playing. Otherwise, they load once opened. */
+    val autoLoadLyrics: Boolean = true,
     /** Off by default because searching LRCLIB sends the song's artist, title, album and length to a third party. */
     val fetchLyricsOnline: Boolean = false,
     /** Also off by default, and asked together with LRCLIB, as NetEase Cloud Music's lyrics search is not a documented API. */
