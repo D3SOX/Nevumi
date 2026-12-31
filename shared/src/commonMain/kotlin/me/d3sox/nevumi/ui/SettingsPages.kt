@@ -65,6 +65,9 @@ internal fun AppearanceSettings(settings: MusicSettings, controller: MusicContro
             format = { value -> "${(value * 100).roundToInt() / 100.0}×" }) { value ->
             controller.updatePreferences { it.copy(marqueeSpeed = (value * 4).roundToInt() / 4.0) }
         }
+        SettingsToggle(SettingDefs.bounceCover, stringResource(Res.string.settings_bounce_cover_description), settings.bounceCover) { enabled ->
+            controller.updatePreferences { it.copy(bounceCover = enabled) }
+        }
     }
 }
 

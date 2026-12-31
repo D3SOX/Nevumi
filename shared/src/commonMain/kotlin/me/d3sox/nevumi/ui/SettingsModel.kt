@@ -51,6 +51,7 @@ internal object SettingDefs {
     val colors = SettingDef(Res.string.colors, SettingsPage.APPEARANCE, AppIcon.ARTWORK_COLORS, Res.string.settings_keywords_colors)
     val titleScrollSpeed = SettingDef(Res.string.settings_title_scroll_speed, SettingsPage.APPEARANCE, AppIcon.TEXT_SCROLL,
         Res.string.settings_keywords_title_scroll_speed)
+    val bounceCover = SettingDef(Res.string.settings_bounce_cover, SettingsPage.APPEARANCE, AppIcon.ALBUM, Res.string.settings_keywords_bounce_cover)
 
     val scanMusic = SettingDef(Res.string.settings_scan_music, SettingsPage.LOCAL_MUSIC, AppIcon.REFRESH, Res.string.settings_keywords_scan_music)
     val minimumSongLength = SettingDef(Res.string.settings_minimum_song_length, SettingsPage.LOCAL_MUSIC, AppIcon.RECENT,
@@ -182,7 +183,7 @@ internal object SettingDefs {
     val about = SettingDef(Res.string.about_nevumi, SettingsPage.ABOUT, AppIcon.INFO, Res.string.settings_keywords_about_nevumi)
 
     /** Every setting, in the order search lists them. */
-    val all = listOf(theme, amoledBlack, colors, titleScrollSpeed, scanMusic, minimumSongLength, includeFolders, excludeFolders,
+    val all = listOf(theme, amoledBlack, colors, titleScrollSpeed, bounceCover, scanMusic, minimumSongLength, includeFolders, excludeFolders,
         onLaunch, rememberScrollPositions, splitArtists, customizeHome, libraryTabs, swipeRight, swipeLeft, quickAction, showOptionsButtons,
         bitPerfect, speed, pitch, automix, crossfade, crossfadeOnSkip, gapless, fadePlayPause, skipSilence, replayGain, replayGainPreamp, audioEffects,
         showAudioInfo, songAnalysis, lyricsOnline, lyricsNetEase, smartShuffle, resumeLongSongs, showPreviousTracks, previousTrackLimit,

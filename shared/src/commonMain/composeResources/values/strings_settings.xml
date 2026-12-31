@@ -50,6 +50,8 @@
     <string name="settings_colors_artwork">Artwork colors</string>
     <string name="settings_colors_custom">Custom</string>
     <string name="settings_title_scroll_speed">Title scroll speed</string>
+    <string name="settings_bounce_cover">Bounce cover to the beat</string>
+    <string name="settings_bounce_cover_description">Move the album cover in Now Playing with the music</string>
     <string name="settings_custom_color">Custom color</string>
     <string name="settings_custom_color_named">Custom color: %1$s</string>
     <string name="settings_color_red">Red</string>
@@ -287,6 +289,7 @@
     <string name="settings_keywords_amoled_black">dark background oled</string>
     <string name="settings_keywords_colors">system artwork material you dynamic</string>
     <string name="settings_keywords_title_scroll_speed">marquee scrolling long song names artist text animation</string>
+    <string name="settings_keywords_bounce_cover">album artwork animation motion pulse player bouncing</string>
     <string name="settings_keywords_on_launch">startup start page last opened</string>
     <string name="settings_keywords_swipe_right">gesture play next after favorite rate none</string>
     <string name="settings_keywords_swipe_left">gesture add queue none</string>

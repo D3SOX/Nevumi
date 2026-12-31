@@ -14,6 +14,8 @@ import kotlin.math.sqrt
 /** Measures the bass of our decoded PCM for [beats]; no microphone or AudioRecord permission is involved. */
 @UnstableApi
 class AudioLevelProcessor internal constructor(private val beats: BeatMeter) : BaseAudioProcessor() {
+    /** Whether anything shows the beat. The audio passes through unmeasured otherwise. */
+    @Volatile internal var measuring = false
     private var bufferUs = 0L
     private var frames = 0L
     private var windowFrames = 0
@@ -49,6 +51,17 @@ class AudioLevelProcessor internal constructor(private val beats: BeatMeter) : B
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return
+        if (measuring) measure(inputBuffer) else {
+            frames += inputBuffer.remaining() / inputAudioFormat.bytesPerFrame
+            windowFrames = 0
+            energy = 0.0
+            // The last beat would otherwise show again once measuring goes on, however long ago it was.
+            beats.clear()
+        }
+        replaceOutputBuffer(inputBuffer.remaining()).put(inputBuffer).flip()
+    }
+
+    private fun measure(inputBuffer: ByteBuffer) {
         val samples = inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         val channels = inputAudioFormat.channelCount
         val window = (inputAudioFormat.sampleRate * BEAT_WINDOW_MS / 1_000).coerceAtLeast(1)
@@ -65,6 +78,5 @@ class AudioLevelProcessor internal constructor(private val beats: BeatMeter) : B
                 energy = 0.0
             }
         }
-        replaceOutputBuffer(inputBuffer.remaining()).put(inputBuffer).flip()
     }
 }
