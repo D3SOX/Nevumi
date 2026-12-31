@@ -626,6 +626,11 @@ class OfflineMusicTest {
         assertEquals(DownloadStatus.COMPLETE to 3L, worker.state.value.getValue(track.id).let { it.status to it.sizeBytes })
         assertEquals(true, Files.exists(old))
         assertEquals(old.toString(), library.findTrack(track.id)!!.sources.single { it.kind == SourceKind.DOWNLOAD }.location)
+        // So does an attempt that ended with the app.
+        store.put("download:${track.id}", "downloads", DownloadRecord(track.id, DownloadStatus.DOWNLOADING, bytesDownloaded = 2, sizeBytes = 8, sourceId = sourceId))
+        worker.runPending()
+        assertEquals(DownloadStatus.COMPLETE to 3L, worker.state.value[track.id]?.let { it.status to it.sizeBytes })
+        assertEquals(true, Files.exists(old))
         available.set(true)
         worker.runPending()
         val record = worker.state.value.getValue(track.id)

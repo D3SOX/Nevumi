@@ -83,7 +83,8 @@ class AudioDownloads(
     }
 
     /**
-     * Forgets unfinished downloads nothing asks for anymore, such as a failed song of a playlist that stopped downloading.
+     * Forgets unfinished downloads nothing asks for anymore, such as a failed song of a playlist that stopped downloading, unless
+     * they were to replace a copy that still works.
      * Run it after [replacePlaylistPins], and [removeUnusedFiles] afterwards for their files. The user may request one of them
      * at the same time, so one transaction both looks for who asks and forgets the rest.
      */
@@ -92,9 +93,12 @@ class AudioDownloads(
         val requested = store.list<OfflineRequest>("offline-requests").mapTo(HashSet()) { it.trackId }
         val pins = store.list<TrackPins>("pins").associateBy { it.trackId }
         for (record in store.list<DownloadRecord>("downloads")) {
-            if (record.status == DownloadStatus.COMPLETE || record.trackId in requested) continue
+            if (record.status == DownloadStatus.COMPLETE) continue
+            val oldCopy = library.oldCopy(record)
+            if (oldCopy != null) store.put("download:${record.trackId}", "downloads", oldCopy)
+            if (oldCopy != null || record.trackId in requested) continue
             val owners = pins[record.trackId]?.owners.orEmpty()
-            // The app stopped while it replaced a finished manual download, which had no request anymore.
+            // A finished manual download has no request anymore, so one whose audio is gone needs a new one.
             if ("manual" in owners) store.put("request:${record.trackId}", "offline-requests", OfflineRequest(record.trackId))
             else if (owners.isEmpty()) forget(record.trackId)
         }
@@ -231,6 +235,18 @@ class AudioDownloads(
             record
         }
     }
+}
+
+/**
+ * The finished download that this unfinished [record] was to replace with a newer server file when the app stopped. The song still
+ * has that copy then, which stays until the replacement succeeds.
+ */
+private suspend fun MusicLibrary.oldCopy(record: DownloadRecord): DownloadRecord? {
+    // Songs that only wait for their turn have no old copy, and there can be thousands of them.
+    if (record.status == DownloadStatus.PENDING) return null
+    val path = findTrack(record.trackId)?.sources?.firstOrNull { it.id == "download:${record.trackId}" }?.location ?: return null
+    val size = FileSystem.SYSTEM.metadataOrNull(path.toPath())?.size ?: return null
+    return DownloadRecord(record.trackId, DownloadStatus.COMPLETE, path, size, size, Clock.System.now().toEpochMilliseconds(), sourceId = record.sourceId)
 }
 
 private class InsufficientDownloadSpace : Exception()
