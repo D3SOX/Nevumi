@@ -54,6 +54,8 @@ internal suspend fun remapDownloadedTrack(store: MusicStore, from: String, to: S
         if (store.read<OfflineRequest>("$prefix:$from") != null) store.put("$prefix:$to", kind, OfflineRequest(to))
         store.database.records().delete("$prefix:$from")
     }
+    // As when a removed song is requested again. Otherwise the request would wait forever.
+    if ("manual" in owners) store.database.records().delete("excluded:$to")
     return updated
 }
 
