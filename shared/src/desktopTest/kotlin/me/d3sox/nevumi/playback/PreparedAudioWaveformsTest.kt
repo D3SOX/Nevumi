@@ -226,6 +226,7 @@ class PreparedAudioWaveformsTest {
                 if (source == long) { longDecodes++; finish.await() }
                 return List(128) { .5f }
             }
+            override suspend fun cached(source: TrackSource) = if (source.id.startsWith("cached")) List(128) { .5f } else null
         }, idleDelayMs = 0, parallelism = 2)
         try {
             var songs = listOf(long to 7_200_000L)
@@ -238,9 +239,43 @@ class PreparedAudioWaveformsTest {
                 prepared.prepare(songs, allowed = index % 2 == 0)
                 withTimeout(5_000) { prepared.preparation.first { it.total == index + 1 && it.prepared == index } }
             }
+            // A song that was prepared before counts right away, although no worker has anything to do for it.
+            prepared.prepare(songs + (TrackSource("cached", SourceKind.LOCAL, "/cached.mp3") to 1_000L), allowed = true)
+            withTimeout(5_000) { prepared.preparation.first { it.total == 7 && it.prepared == 6 && it.running } }
             finish.complete(Unit)
-            withTimeout(5_000) { prepared.preparation.first { it.prepared == 6 && it.analyzed == 6 && !it.running } }
+            withTimeout(5_000) { prepared.preparation.first { it.prepared == 7 && it.analyzed == 7 && !it.running } }
             assertEquals(1, longDecodes, "Each finished download started the long song over")
+        } finally { prepared.close() }
+    }
+
+    @Test fun aSongAddedDuringALongAnalysisGetsItsWaveformRightAway() = runBlocking {
+        val long = TrackSource("long", SourceKind.LOCAL, "/two-hour-mix.m4a")
+        val added = TrackSource("added", SourceKind.DOWNLOAD, "/added.mp3")
+        val analyze = CompletableDeferred<Unit>()
+        val decode = CompletableDeferred<Unit>()
+        val analyses = mutableListOf<String>()
+        val prepared = PreparedAudioWaveforms(object : AudioWaveforms {
+            override suspend fun load(source: TrackSource, durationMs: Long): List<Float> {
+                if (source == added) decode.await()
+                return List(128) { .5f }
+            }
+            override suspend fun rhythm(source: TrackSource, durationMs: Long?): SongRhythm? {
+                if (durationMs == null) return null
+                synchronized(analyses) { analyses += source.id }
+                if (source == long) analyze.await()
+                return SongRhythm(MusicalKey(9, minor = true), BeatGrid(500.0, 0.0, 120_000.0))
+            }
+        }, idleDelayMs = 0, parallelism = 2)
+        try {
+            prepared.prepare(listOf(long to 7_200_000L), allowed = true, rhythms = true)
+            withTimeout(5_000) { prepared.preparation.first { it.analyzing } }
+            prepared.prepare(listOf(long, added).map { it to 1_000L }, allowed = true, rhythms = true)
+            withTimeout(5_000) { prepared.preparation.first { it.total == 2 && it.prepared == 1 && it.running && !it.analyzing } }
+            decode.complete(Unit)
+            withTimeout(5_000) { prepared.preparation.first { it.prepared == 2 && it.analyzed == 1 && it.analyzing } }
+            analyze.complete(Unit)
+            withTimeout(5_000) { prepared.preparation.first { it.analyzed == 2 && !it.running } }
+            assertEquals(listOf("long", "added"), analyses, "The new song must not start the long analysis over")
         } finally { prepared.close() }
     }
 

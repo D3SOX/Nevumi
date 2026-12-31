@@ -81,16 +81,24 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
         checked += source
     }
 
-    /** Works through the current songs in two steps: their waveforms, then the analysis of the songs that have one. */
+    /**
+     * Prepares the waveforms of the current songs, and analyzes the songs that have one once no waveform is left. Songs that arrive
+     * during the analysis get their waveforms from the next free worker, next to the analyses already running.
+     */
     private inner class Pass(private val rhythms: Boolean) {
         private var list = Work(emptyList(), false)
         private var members = emptySet<TrackSource>()
         private var preparedCount = 0
         private var failedCount = 0
         private var analyzedCount = 0
+        private val waveforms = Songs { it !in completed && it !in failed }
+        private val analyses = Songs { it in completed && it !in analyzed }
+        /** How many of the songs in [decoding] get their waveform. */
+        private var preparing = 0
+        private var analyzing = false
 
-        fun publish(running: Boolean, analyzing: Boolean = false) {
-            progress.value = WaveformPreparation(members.size, preparedCount, failedCount, analyzedCount, running, analyzing,
+        fun publish(running: Boolean) {
+            progress.value = WaveformPreparation(members.size, preparedCount, failedCount, analyzedCount, running, running && analyzing,
                 decoding.value.keys.firstOrNull()?.id)
         }
 
@@ -108,70 +116,64 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
             }
         }
 
-        private fun missing(source: TrackSource, analyzing: Boolean) = if (analyzing) source in completed && source !in analyzed
-            else source !in completed && source !in failed
-
-        private fun anyMissing(analyzing: Boolean) = list.sources.any { missing(it.first, analyzing) }
-
-        suspend fun run() {
-            // Songs that arrive during the analysis get their waveforms before it goes on.
-            do { step(analyzing = false); step(analyzing = true) } while (anyMissing(false) || anyMissing(true))
+        suspend fun run() = coroutineScope {
+            // Songs can arrive while every worker is busy with a long one.
+            val counts = launch { work.drop(1).collect { refresh(); publish(true) } }
+            List(parallelism) { launch { work() } }.joinAll()
+            counts.cancel()
         }
 
-        private suspend fun step(analyzing: Boolean) {
-            val songs = Songs(analyzing)
-            coroutineScope { repeat(parallelism) { launch { work(songs, analyzing) } } }
-        }
-
-        /** Hands the songs of one step to its workers. It runs on the single coordinator thread, so they share the cursor safely. */
-        private inner class Songs(private val analyzing: Boolean) {
+        /** Hands out the songs that are [missing] something. It runs on the single coordinator thread, so workers share the cursor safely. */
+        private inner class Songs(private val missing: (TrackSource) -> Boolean) {
             private var ordered: Work? = null
-            private var remaining = emptyList<Pair<TrackSource, Long>>()
             private var next = 0
 
-            suspend fun take(): Pair<TrackSource, Long>? {
-                refresh()
-                if (list !== ordered) {
-                    ordered = list
-                    remaining = if (analyzing && anyMissing(false)) emptyList() else list.sources.filter { missing(it.first, analyzing) }
-                    next = 0
-                }
+            fun take(): Pair<TrackSource, Long>? {
+                if (list !== ordered) { ordered = list; next = 0 }
                 while (true) {
-                    val candidate = remaining.getOrNull(next++) ?: return null
-                    if (missing(candidate.first, analyzing) && candidate.first !in decoding.value) return candidate
+                    val candidate = list.sources.getOrNull(next) ?: return null
+                    next++
+                    if (missing(candidate.first) && candidate.first !in decoding.value) return candidate
                 }
             }
         }
 
-        private suspend fun work(songs: Songs, analyzing: Boolean) {
+        private suspend fun work() {
             while (true) {
                 // Playback goes first; it also cancels this pass.
                 foreground.first { it == 0 }
                 // Coordination runs on one dispatcher; blocking decodes run in the pool.
-                val song = songs.take()
+                refresh()
+                val waveform = waveforms.take()
+                analyzing = waveform == null && preparing == 0
+                val song = waveform ?: if (analyzing) analyses.take() else null
                 if (song != null) {
-                    process(song.first, song.second, analyzing)
+                    process(song.first, song.second, analyze = waveform == null)
                     yield()
-                } else if (decoding.value.isEmpty()) break
-                else {
-                    // While another worker is busy with a long song, this one takes the songs that arrive meanwhile.
-                    val seen = list
-                    combine(work, decoding) { current, busy -> current !== seen || busy.isEmpty() }.first { it }
+                    continue
                 }
+                val busy = decoding.value
+                if (busy.isEmpty()) break
+                publish(true)
+                // While the other workers are busy, this one takes the songs that arrive, or the analysis once the last waveform is done.
+                val seen = list
+                combine(work, decoding) { current, decodes -> current !== seen || decodes !== busy }.first { it }
             }
         }
 
-        private suspend fun process(source: TrackSource, durationMs: Long, analyzing: Boolean) {
+        private suspend fun process(source: TrackSource, durationMs: Long, analyze: Boolean) {
             val request = CompletableDeferred<List<Float>>()
             decoding.value = decoding.value + (source to request)
-            publish(true, analyzing)
+            if (!analyze) preparing++
+            publish(true)
             try {
-                if (analyzing) analyze(source, durationMs) else request.complete(prepare(source, durationMs))
+                if (analyze) analyze(source, durationMs) else request.complete(prepare(source, durationMs))
             } finally {
                 request.complete(emptyList())
+                if (!analyze) preparing--
                 decoding.value = decoding.value - source
             }
-            publish(true, analyzing)
+            publish(true)
         }
 
         private suspend fun prepare(source: TrackSource, durationMs: Long): List<Float> {
