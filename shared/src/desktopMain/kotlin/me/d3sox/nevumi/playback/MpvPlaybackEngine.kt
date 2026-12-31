@@ -103,12 +103,12 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
     private var closed = false
     private var tracks = emptyList<PlayableTrack>()
     private var pausedSeekPosition: Long? = null
-    private var resuming: Resuming? = null
+    private var pendingSeek: PendingSeek? = null
     /** The paused position mpv already went to, see [cue]. */
     private var cuedPosition: Long? = null
     private data class PendingLoad(val nativeEntryId: Long, val positionMs: Long, val play: Boolean, val entryId: String)
-    /** A resume at [positionMs] while mpv, which seeks a moment after it starts to play, still reports the position [from]. */
-    private data class Resuming(val from: Double, val positionMs: Long)
+    /** A seek to [positionMs] that mpv accepted but runs a moment later. Until its seek event, mpv reports the position [from] and the audio buffered there. */
+    private data class PendingSeek(val from: Double, val positionMs: Long)
     private data class FailedLoad(val track: PlayableTrack, val error: String, val positionMs: Long, val durationMs: Long)
     private var pendingLoad: PendingLoad? = null
     /** mpv started the current file but has not loaded it yet, so it rejects seeks; [seekAfterLoad] holds one until it has. */
@@ -164,12 +164,15 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                         val duration = if (currentTrack?.live == true) 0.0 else doubleProperty("duration")
                         val idle = flagProperty("idle-active")
                         val paused = flagProperty("pause")
+                        val timePos = doubleProperty("time-pos")
+                        // Streams that cannot seek send no event, but play on.
+                        if (timePos != pendingSeek?.from) pendingSeek = null
                         val audioPts = doublePropertyOrNull("audio-pts")
                         // Gapless looping can decode the next pass while the previous pass is still audible.
                         // Its negative audio timestamp describes the old pass's remaining buffered samples.
                         // A song paused there resumes with a seek into the old pass, so what is still buffered must not count as a repeat.
                         val bufferedRepeat = repeatMode == RepeatMode.ONE && duration > 0 && audioPts != null && audioPts < -0.002 &&
-                            pausedSeekPosition == null
+                            pausedSeekPosition == null && pendingSeek == null
                         if (bufferedRepeat && bufferedRepeatId == null) bufferedRepeatId = Uuid.random().toString()
                         val completedRepeat = !bufferedRepeat && !paused && bufferedRepeatId != null
                         if (completedRepeat) bufferedRepeatId?.let {
@@ -177,8 +180,6 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                             bufferedRepeatId = null
                             repeatPlays = repeatPlays?.let { remaining -> (remaining - 1).coerceAtLeast(1) }
                         }
-                        val timePos = doubleProperty("time-pos")
-                        if (timePos != resuming?.from) resuming = null
                         val position = if (bufferedRepeat) duration + audioPts else timePos
                         val atEnd = flagProperty("eof-reached") && paused &&
                             (playWhenReady || mutableStatus.value.ended) &&
@@ -196,7 +197,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                             // mpv stays unpaused while it opens a stream, starts or seeks it, or refills its cache. Like ExoPlayer's isPlaying, that is not playing.
                             playing = failure == null && !idle && !paused && !atEnd && !loadingFile &&
                                 !flagProperty("seeking") && !flagProperty("paused-for-cache"),
-                            positionMs = failure?.positionMs ?: pausedSeekPosition ?: resuming?.positionMs ?: (position * 1_000).toLong().coerceAtLeast(0),
+                            positionMs = failure?.positionMs ?: pausedSeekPosition ?: pendingSeek?.positionMs ?: (position * 1_000).toLong().coerceAtLeast(0),
                             durationMs = failure?.durationMs ?: (duration * 1_000).toLong(),
                             ended = failure == null && atEnd, entryId = currentTrack?.entryId, error = failure?.error,
                             volume = doubleProperty("volume") / 100, speed = doubleProperty("speed"),
@@ -236,7 +237,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         failedLoad = null
         bufferedRepeatId = null
         pausedSeekPosition = null
-        resuming = null
+        pendingSeek = null
         cuedPosition = null
         seekAfterLoad = null
         checked(native.mpv_set_property_string(handle, "pause", "yes"))
@@ -255,6 +256,8 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
     override fun play() = synchronized(lock) {
         check(!closed)
         commanded()
+        // A repeat that mpv started to buffer sent a seek event too, which must not count for the seek below.
+        drainEvents()
         playWhenReady = true
         pendingLoad = pendingLoad?.copy(play = true)
         if (pendingLoad == null) {
@@ -336,7 +339,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         // The status may already show the next song while mpv is still opening it.
         drainEvents()
         bufferedRepeatId = null
-        resuming = null
+        pendingSeek = null
         if (pendingLoad != null) {
             pendingLoad = pendingLoad?.copy(positionMs = positionMs.coerceAtLeast(0))
             return@synchronized
@@ -347,12 +350,11 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
             mutableStatus.update { it.copy(positionMs = positionMs.coerceAtLeast(0), ended = false, playWhenReady = playWhenReady) }
         } else {
             // mpv may start the next file between the event check and the command; then the seek waits for it as well.
-            val result = if (loadingFile) -1 else native.mpv_command(handle, StringArray(arrayOf("seek",
-                (positionMs.coerceAtLeast(0) / 1_000.0).toString(), "absolute+exact"), MPV_ENCODING))
+            val result = if (loadingFile) -1 else seekPlaying(positionMs.coerceAtLeast(0))
             if (result < 0) {
                 if (!loadingFile) drainEvents()
                 // The next file may also have finished loading meanwhile, so it accepts the seek now.
-                if (!loadingFile) command("seek", (positionMs.coerceAtLeast(0) / 1_000.0).toString(), "absolute+exact")
+                if (!loadingFile) checked(seekPlaying(positionMs.coerceAtLeast(0)))
                 else {
                     seekAfterLoad = positionMs.coerceAtLeast(0)
                     mutableStatus.update { it.copy(positionMs = positionMs.coerceAtLeast(0)) }
@@ -508,11 +510,15 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
 
     private fun command(vararg arguments: String) = checked(native.mpv_command(handle, StringArray(arguments, MPV_ENCODING)))
     private fun resumeAt(positionMs: Long) {
+        // Run both numeric commands together so EOF handling cannot discard a short buffered tail between them.
+        checked(seekPlaying(positionMs, "no-osd set pause no; "))
+    }
+    private fun seekPlaying(positionMs: Long, before: String = ""): Int {
+        // mpv already used up a repeat whose start it has buffered, but the seek goes back into the pass before it.
         if (repeatMode == RepeatMode.ONE && repeatPlays != null)
             checked(native.mpv_set_property_string(handle, "loop-file", if (repeatPlays == 1) "no" else (repeatPlays!! - 1).toString()))
-        resuming = Resuming(doubleProperty("time-pos"), positionMs)
-        // Run both numeric commands together so EOF handling cannot discard a short buffered tail between them.
-        checked(native.mpv_command_string(handle, "no-osd set pause no; no-osd seek ${positionMs / 1_000.0} absolute+exact"))
+        val seek = PendingSeek(doubleProperty("time-pos"), positionMs)
+        return native.mpv_command_string(handle, "${before}no-osd seek ${positionMs / 1_000.0} absolute+exact").also { if (it >= 0) pendingSeek = seek }
     }
     private fun drainEvents() {
         while (true) {
@@ -522,7 +528,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                 6 -> {
                     loadingFile = true
                     seekAfterLoad = null
-                    resuming = null
+                    pendingSeek = null
                     startedNativeEntryId = event.data?.let { MpvStartFile(it).playlistEntryId }
                     if (pendingLoad == null) playbackId = Uuid.random().toString()
                 }
@@ -545,7 +551,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                     loadingFile = false
                     seekAfterLoad?.let { position ->
                         seekAfterLoad = null
-                        if (pendingLoad == null) command("seek", (position / 1_000.0).toString(), "absolute+exact")
+                        if (pendingLoad == null) checked(seekPlaying(position))
                     }
                     pendingLoad?.let { pending -> if (pending.nativeEntryId == startedNativeEntryId) {
                         if (pending.play) {
@@ -558,6 +564,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                         pendingLoad = null
                     } }
                 }
+                20 -> pendingSeek = null
                 21 -> filterGains = null
             }
         }

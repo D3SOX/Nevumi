@@ -82,6 +82,19 @@ class LinuxPlaybackTest {
     }
 
     @Test
+    fun seekingBackWhileTheRepeatIsBufferedStillPlaysTheRepeat() = runBlocking {
+        MpvPlaybackEngine("null").use { engine ->
+            engine.setRepeat(RepeatMode.ONE, 2)
+            engine.load(PlayableTrack("loop-tail", northernLight.toString()), positionMs = 2_600)
+            val first = withTimeout(2_000) { engine.status.first { it.playing && it.positionMs >= 2_550 } }
+            engine.seek(2_600)
+            val repeated = withTimeout(4_000) { engine.status.first { it.ended || it.playbackId != first.playbackId } }
+            assertTrue(!repeated.ended && repeated.positionMs < 1_000, "Repeat after a seek: $repeated")
+            assertEquals(1, repeated.repeatPlays)
+        }
+    }
+
+    @Test
     fun theBufferedTailOfASongRemainsPlayingAndCanBePausedBeforeItActuallyEnds() = runBlocking {
         val engine = MpvPlaybackEngine("null")
         try {
