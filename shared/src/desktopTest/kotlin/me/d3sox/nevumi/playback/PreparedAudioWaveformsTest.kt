@@ -279,6 +279,44 @@ class PreparedAudioWaveformsTest {
         } finally { prepared.close() }
     }
 
+    @Test fun aSongWhoseDiskCheckOverlapsItsDecodeIsStillCounted() = runBlocking {
+        val long = TrackSource("long", SourceKind.LOCAL, "/two-hour-mix.m4a")
+        val added = TrackSource("added", SourceKind.DOWNLOAD, "/added.mp3")
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val checked = CompletableDeferred<Unit>()
+        val decoded = CompletableDeferred<Unit>()
+        val checks = AtomicInteger()
+        val prepared = PreparedAudioWaveforms(object : AudioWaveforms {
+            override suspend fun load(source: TrackSource, durationMs: Long): List<Float> {
+                if (source == long) { started.complete(Unit); finish.await() }
+                if (source == added) decoded.await()
+                return List(128) { .5f }
+            }
+            // Only the first look at the added song is slow, and it ends once the waveform is saved.
+            override suspend fun cached(source: TrackSource): List<Float>? {
+                if (source != added || checks.getAndIncrement() > 0) return null
+                checked.await()
+                return List(128) { .5f }
+            }
+        }, idleDelayMs = 0, parallelism = 3)
+        try {
+            val songs = listOf(long, added, TrackSource("last", SourceKind.DOWNLOAD, "/last.mp3")).map { it to 1_000L }
+            prepared.prepare(songs.take(1), allowed = true)
+            withTimeout(5_000) { started.await() }
+            for (count in 2..3) {
+                prepared.prepare(songs.take(count), allowed = true)
+                // Another worker must not go ahead with the list during the slow look.
+                assertNull(withTimeoutOrNull(200) { prepared.preparation.first { it.total == count } })
+            }
+            checked.complete(Unit)
+            delay(50)
+            decoded.complete(Unit); finish.complete(Unit)
+            withTimeout(5_000) { prepared.preparation.first { it.prepared == 3 && it.analyzed == 3 && !it.running } }
+            assertEquals(1, checks.get(), "Every worker checked the disk for the same song")
+        } finally { prepared.close() }
+    }
+
     @Test fun aSongThatFailedOnceIsTriedAgain() = runBlocking {
         val source = TrackSource("song", SourceKind.LOCAL, "/song.flac")
         var waveforms = 0

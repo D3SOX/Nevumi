@@ -3,6 +3,8 @@ package me.d3sox.nevumi.playback
 import me.d3sox.nevumi.library.TrackSource
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** How many of the [total] songs have a waveform, and how many of those were [analyzed]. [analyzing] tells which of the two is [running]. */
 data class WaveformPreparation(val total: Int = 0, val prepared: Int = 0, val failed: Int = 0, val analyzed: Int = 0,
@@ -95,6 +97,7 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
         private val analyses = Songs { it in completed && it !in analyzed }
         /** How many of the songs in [decoding] get their waveform. */
         private var preparing = 0
+        private val refreshing = Mutex()
         private var analyzing = false
 
         fun publish(running: Boolean) {
@@ -102,8 +105,11 @@ class PreparedAudioWaveforms(private val reader: AudioWaveforms, private val idl
                 decoding.value.keys.firstOrNull()?.id)
         }
 
-        /** Reads the current list. The disk is checked once per song, and workers then update the counts in constant time. */
-        suspend fun refresh() {
+        /**
+         * Reads the current list. The disk is checked once per song, and workers then update the counts in constant time. One
+         * coroutine does it for all, or a song could be decoded and counted while another one is still checking the disk for it.
+         */
+        suspend fun refresh() = refreshing.withLock {
             while (list !== work.value) {
                 val current = work.value
                 for ((source, _) in current.sources) if (source !in checked) check(source)
