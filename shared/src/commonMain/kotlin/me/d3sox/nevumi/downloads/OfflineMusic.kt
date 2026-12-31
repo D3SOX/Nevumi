@@ -168,8 +168,12 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
         if (record == null || record.status == DownloadStatus.COMPLETE) {
             library.removeSource(id, "download:$id")
             store.put("download:$id", "downloads", DownloadRecord(id, DownloadStatus.PENDING))
-        } else if (record.status == DownloadStatus.FAILED) store.put("download:$id", "downloads", record.queued())
+        } else if (record.status == DownloadStatus.FAILED) queueAgain(record)
     }
+
+    // An old copy that a failed download was to replace stays playable; the next pass tries to replace it again.
+    private suspend fun queueAgain(failed: DownloadRecord) =
+        store.put("download:${failed.trackId}", "downloads", library.oldCopy(failed) ?: failed.queued())
 
     suspend fun requestUndoable(trackIds: List<String>): suspend () -> Unit {
         val before = store.transaction { trackIds.distinct().associateWith { id ->
@@ -210,7 +214,7 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
     suspend fun retryFailed() {
         store.transaction {
             store.list<DownloadRecord>("downloads").filter { it.status == DownloadStatus.FAILED }.forEach {
-                store.put("download:${it.trackId}", "downloads", it.queued())
+                queueAgain(it)
             }
         }
         fruitlessPasses = 0

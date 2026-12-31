@@ -241,7 +241,7 @@ class AudioDownloads(
  * The finished download that this unfinished [record] was to replace with a newer server file when the app stopped. The song still
  * has that copy then, which stays until the replacement succeeds.
  */
-private suspend fun MusicLibrary.oldCopy(record: DownloadRecord): DownloadRecord? {
+internal suspend fun MusicLibrary.oldCopy(record: DownloadRecord): DownloadRecord? {
     // Songs that only wait for their turn have no old copy, and there can be thousands of them.
     if (record.status == DownloadStatus.PENDING) return null
     val path = findTrack(record.trackId)?.sources?.firstOrNull { it.id == "download:${record.trackId}" }?.location ?: return null

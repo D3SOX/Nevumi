@@ -35,6 +35,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
+import okio.ByteString.Companion.encodeUtf8
 
 class OfflineMusicTest {
     private fun TestLibrary.offline(client: NavidromeClient, scheduleWork: ((Boolean, Boolean) -> Unit)? = null) =
@@ -634,10 +635,13 @@ class OfflineMusicTest {
         val sourceId = "server:${client.serverId}:song"
         // The server now indexes a larger file for the song than the copy on the device.
         val track = library.importTrack(TrackMetadata("Song"), TrackSource(sourceId, SourceKind.SERVER, "song", indexedSize = 8))
-        val old = Files.write(audio.resolve("old.m4a"), byteArrayOf(1, 2, 3))
+        val old = Files.write(audio.resolve("${track.id.encodeUtf8().sha256().hex()}.m4a"), byteArrayOf(1, 2, 3))
         store.put("download:${track.id}", "downloads", DownloadRecord(track.id, DownloadStatus.COMPLETE, old.toString(), 3, 3, sourceId = sourceId))
         library.importTrack(track.metadata, TrackSource("download:${track.id}", SourceKind.DOWNLOAD, old.toString()), linkTo = track.id)
-        val worker = OfflineMusic(store, library, { client }, audio.toString(), Playlists(store), scheduleWork = { _, _ -> }).closing()
+        val playlists = Playlists(store)
+        val playlist = playlists.create("Playlist", listOf(track.id))
+        playlists.setAutoDownload(playlist.id, true)
+        val worker = OfflineMusic(store, library, { client }, audio.toString(), playlists, scheduleWork = { _, _ -> }).closing()
         // A failed attempt keeps the old copy playable and asks for another.
         worker.runPending()
         assertEquals(true, worker.awaitingRetry)
@@ -649,6 +653,19 @@ class OfflineMusicTest {
         worker.runPending()
         assertEquals(DownloadStatus.COMPLETE to 3L, worker.state.value[track.id]?.let { it.status to it.sizeBytes })
         assertEquals(true, Files.exists(old))
+        // Nor is it lost when the user retries that attempt, or requests a song no playlist downloads and takes that back.
+        suspend fun keepsOldCopyAfterFailure(action: suspend () -> Unit) {
+            store.put("download:${track.id}", "downloads", DownloadRecord(track.id, DownloadStatus.FAILED, sizeBytes = 8, sourceId = sourceId))
+            action()
+            worker.runPending()
+            assertEquals(DownloadStatus.COMPLETE to 3L, worker.state.value[track.id]?.let { it.status to it.sizeBytes })
+            assertEquals(old.toString(), library.findTrack(track.id)!!.sources.single { it.kind == SourceKind.DOWNLOAD }.location)
+            assertEquals(true, Files.exists(old))
+        }
+        keepsOldCopyAfterFailure { worker.retryFailed() }
+        playlists.setAutoDownload(playlist.id, false)
+        worker.runPending()
+        keepsOldCopyAfterFailure { worker.requestUndoable(listOf(track.id))() }
         available.set(true)
         worker.runPending()
         val record = worker.state.value.getValue(track.id)
