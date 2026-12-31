@@ -103,9 +103,12 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
     private var closed = false
     private var tracks = emptyList<PlayableTrack>()
     private var pausedSeekPosition: Long? = null
+    private var resuming: Resuming? = null
     /** The paused position mpv already went to, see [cue]. */
     private var cuedPosition: Long? = null
     private data class PendingLoad(val nativeEntryId: Long, val positionMs: Long, val play: Boolean, val entryId: String)
+    /** A resume at [positionMs] while mpv, which seeks a moment after it starts to play, still reports the position [from]. */
+    private data class Resuming(val from: Double, val positionMs: Long)
     private data class FailedLoad(val track: PlayableTrack, val error: String, val positionMs: Long, val durationMs: Long)
     private var pendingLoad: PendingLoad? = null
     /** mpv started the current file but has not loaded it yet, so it rejects seeks; [seekAfterLoad] holds one until it has. */
@@ -174,7 +177,9 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                             bufferedRepeatId = null
                             repeatPlays = repeatPlays?.let { remaining -> (remaining - 1).coerceAtLeast(1) }
                         }
-                        val position = if (bufferedRepeat) duration + audioPts else doubleProperty("time-pos")
+                        val timePos = doubleProperty("time-pos")
+                        if (timePos != resuming?.from) resuming = null
+                        val position = if (bufferedRepeat) duration + audioPts else timePos
                         val atEnd = flagProperty("eof-reached") && paused &&
                             (playWhenReady || mutableStatus.value.ended) &&
                             (duration <= 0 || pausedSeekPosition == null || pausedSeekPosition!! / 1_000.0 >= duration - 0.002)
@@ -191,7 +196,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                             // mpv stays unpaused while it opens a stream, starts or seeks it, or refills its cache. Like ExoPlayer's isPlaying, that is not playing.
                             playing = failure == null && !idle && !paused && !atEnd && !loadingFile &&
                                 !flagProperty("seeking") && !flagProperty("paused-for-cache"),
-                            positionMs = failure?.positionMs ?: pausedSeekPosition ?: (position * 1_000).toLong().coerceAtLeast(0),
+                            positionMs = failure?.positionMs ?: pausedSeekPosition ?: resuming?.positionMs ?: (position * 1_000).toLong().coerceAtLeast(0),
                             durationMs = failure?.durationMs ?: (duration * 1_000).toLong(),
                             ended = failure == null && atEnd, entryId = currentTrack?.entryId, error = failure?.error,
                             volume = doubleProperty("volume") / 100, speed = doubleProperty("speed"),
@@ -231,6 +236,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         failedLoad = null
         bufferedRepeatId = null
         pausedSeekPosition = null
+        resuming = null
         cuedPosition = null
         seekAfterLoad = null
         checked(native.mpv_set_property_string(handle, "pause", "yes"))
@@ -330,6 +336,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         // The status may already show the next song while mpv is still opening it.
         drainEvents()
         bufferedRepeatId = null
+        resuming = null
         if (pendingLoad != null) {
             pendingLoad = pendingLoad?.copy(positionMs = positionMs.coerceAtLeast(0))
             return@synchronized
@@ -503,6 +510,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
     private fun resumeAt(positionMs: Long) {
         if (repeatMode == RepeatMode.ONE && repeatPlays != null)
             checked(native.mpv_set_property_string(handle, "loop-file", if (repeatPlays == 1) "no" else (repeatPlays!! - 1).toString()))
+        resuming = Resuming(doubleProperty("time-pos"), positionMs)
         // Run both numeric commands together so EOF handling cannot discard a short buffered tail between them.
         checked(native.mpv_command_string(handle, "no-osd set pause no; no-osd seek ${positionMs / 1_000.0} absolute+exact"))
     }
@@ -514,6 +522,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
                 6 -> {
                     loadingFile = true
                     seekAfterLoad = null
+                    resuming = null
                     startedNativeEntryId = event.data?.let { MpvStartFile(it).playlistEntryId }
                     if (pendingLoad == null) playbackId = Uuid.random().toString()
                 }
