@@ -99,15 +99,20 @@ class ActionUndoTest {
         val player = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), playlists = collections, offline = offline).closing()
         player.awaitStartup()
         offline.remove(song.id)
-        val downloading = coroutineScope {
+        suspend fun downloading() = coroutineScope {
             val notice = async(start = CoroutineStart.UNDISPATCHED) { player.notices.first() }
             player.setPlaylistDownload(playlist.id, true).join()
             withTimeout(3_000) { notice.await() }
         }
+        val first = downloading()
         assertEquals(emptySet(), offline.excluded.value, "The removed song would stay missing from the playlist")
-        assertNotNull(downloading.undo)().join()
+        assertNotNull(first.undo)().join()
         assertEquals(setOf(song.id), offline.excluded.value)
         assertFalse(collections.get(playlist.id)!!.autoDownload)
+        val second = downloading()
+        player.downloadTracks(listOf(song.id)).join()
+        assertNotNull(second.undo)().join()
+        assertEquals(emptySet(), offline.excluded.value, "The song was requested on its own since")
     }
 
     @Test

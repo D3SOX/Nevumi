@@ -225,8 +225,10 @@ class OfflineMusic(private val store: MusicStore, private val library: MusicLibr
             .onEach { store.database.records().delete("excluded:$it") }
     }.also { refresh() }
 
+    /** Takes [include] back, except for songs the user requested on their own since. */
     suspend fun exclude(trackIds: Set<String>) = store.transaction {
-        trackIds.forEach { store.put("excluded:$it", "offline-exclusions", OfflineRequest(it)) }
+        trackIds.filterNot { store.read<TrackPins>("pins:$it")?.owners.orEmpty().contains("manual") }
+            .forEach { store.put("excluded:$it", "offline-exclusions", OfflineRequest(it)) }
     }
 
     // The user asked for these downloads, so the platform may show the transfer and its progress.
