@@ -24,7 +24,7 @@
     <string name="settings_status_last_backup">Last backup %1$s</string>
 
     <!-- Settings overview -->
-    <string name="settings_appearance_description">Theme, system colors and artwork colors</string>
+    <string name="settings_appearance_description">Theme, colors and the Now playing screen</string>
     <string name="settings_local_music_summary">Scan music, include folders and exclusions</string>
     <string name="settings_library_gestures_description">Tabs and swipe actions</string>
     <string name="settings_playback_description">Speed, pitch, crossfade and audio effects</string>
@@ -52,6 +52,7 @@
     <string name="settings_title_scroll_speed">Title scroll speed</string>
     <string name="settings_bounce_cover">Bounce cover to the beat</string>
     <string name="settings_bounce_cover_description">Move the album cover in Now Playing with the music</string>
+    <string name="settings_customize_now_playing_description">Layout, buttons and details of the player</string>
     <string name="settings_custom_color">Custom color</string>
     <string name="settings_custom_color_named">Custom color: %1$s</string>
     <string name="settings_color_red">Red</string>
@@ -100,6 +101,26 @@
     <string name="settings_clear_all_favorites">Clear all favorites?</string>
     <string name="settings_clear_all_favorites_message">Remove all %1$s from favorites, including songs hidden by filters. Your music files will stay in your library.</string>
     <string name="settings_section_gestures">Gestures</string>
+
+    <!-- Now playing customization -->
+    <string name="player_layout_standard">Standard</string>
+    <string name="player_layout_standard_description">The title and controls below the cover.</string>
+    <string name="player_layout_centered">Centered</string>
+    <string name="player_layout_centered_description">Like Standard, with the title in the middle.</string>
+    <string name="player_layout_title_on_top">Title on top</string>
+    <string name="player_layout_title_on_top_description">The title above the cover. In wide windows, it stays with the controls.</string>
+    <string name="player_layout_full_cover">Full cover</string>
+    <string name="player_layout_full_cover_description">The cover reaches to the edges and fades into the controls.</string>
+    <string name="player_layout_disc">Disc</string>
+    <string name="player_layout_disc_description">A round cover that turns while music plays.</string>
+    <string name="player_layout_lyrics">Lyrics</string>
+    <string name="player_layout_lyrics_description">The full lyrics with a small cover beside the title. Songs without lyrics look like Standard.</string>
+    <string name="player_buttons">Buttons</string>
+    <string name="player_buttons_note">Up to %1$d buttons fit below the playback controls. Drag them into your preferred order.</string>
+    <string name="player_add_button">Add button</string>
+    <string name="player_add_button_full">Remove a button first</string>
+    <string name="player_remove_button">Remove button: %1$s</string>
+    <string name="settings_section_details">Details</string>
 
     <!-- Home customization -->
     <string name="settings_home_description">Choose the sections to show and drag them into your preferred order.</string>
@@ -289,6 +310,7 @@
     <string name="settings_keywords_amoled_black">dark background oled</string>
     <string name="settings_keywords_colors">system artwork material you dynamic</string>
     <string name="settings_keywords_title_scroll_speed">marquee scrolling long song names artist text animation</string>
+    <string name="settings_keywords_customize_now_playing">player screen layout design buttons toolbar quick actions reorder centered full cover disc vinyl lyrics</string>
     <string name="settings_keywords_bounce_cover">album artwork animation motion pulse player bouncing</string>
     <string name="settings_keywords_on_launch">startup start page last opened</string>
     <string name="settings_keywords_swipe_right">gesture play next after favorite rate none</string>

@@ -37,9 +37,6 @@ import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun MilkDropButton(open: () -> Unit) = AppIconButton(AppIcon.VISUALIZER, stringResource(Res.string.sources_milkdrop_visualizer), onClick = open)
-
-@Composable
 internal expect fun MilkDropVisualizer(state: AppState, controller: MusicController, close: () -> Unit)
 
 /** Whether this platform can draw the visualizer behind the now playing screen. */

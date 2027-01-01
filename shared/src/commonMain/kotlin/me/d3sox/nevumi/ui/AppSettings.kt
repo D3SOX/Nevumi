@@ -102,7 +102,8 @@ private fun SettingsPageContent(page: SettingsPage, state: AppState, controller:
     showInSongs: (String) -> Unit, open: (SettingsPage) -> Unit, back: () -> Unit) {
     val settings = state.preferences
     when (page) {
-        SettingsPage.APPEARANCE -> AppearanceSettings(settings, controller, back)
+        SettingsPage.APPEARANCE -> AppearanceSettings(settings, controller, open, back)
+        SettingsPage.CUSTOMIZE_PLAYER -> PlayerCustomization(settings, controller, back)
         SettingsPage.LOCAL_MUSIC -> LocalMusicSettings(state, controller, onAddMusic, folderPicker, back)
         SettingsPage.LIBRARY -> LibrarySettings(settings, controller, open, back)
         SettingsPage.CUSTOMIZE_HOME -> HomeCustomization(settings.homeSections, controller, back)
@@ -131,10 +132,10 @@ private fun SettingsPageContent(page: SettingsPage, state: AppState, controller:
 
 /** A Settings page of rows in titled sections. */
 @Composable
-internal fun SettingsCategory(page: SettingsPage, back: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsCategory(page: SettingsPage, back: () -> Unit, actions: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     SettingsScreen(onDismissRequest = back, title = { Text(stringResource(page.title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-    })
+    }, actions = actions)
 }
 
 @Composable

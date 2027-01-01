@@ -22,12 +22,14 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.LyricsState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.isRadio
+import me.d3sox.nevumi.settings.PlayerButton
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.map
@@ -50,11 +52,12 @@ internal fun PlayerCover(state: AppState, controller: MusicController, track: Tr
     }
 }
 
+/** The seek bar, transport and buttons, below the song's [details] unless the layout shows those elsewhere. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlayerControls(state: AppState, controller: MusicController, current: Track, requested: Boolean, buffering: Boolean,
-    modifier: Modifier, motion: PlayerMotion, visible: Boolean, artworkSwipe: PlayingArtworkSwipe,
-    onRepeatCount: () -> Unit, onQueue: () -> Unit, onTitle: () -> Unit, onArtist: (() -> Unit)?, onOutput: () -> Unit, onVisualizer: () -> Unit, onAudioEffects: () -> Unit, onPlaybackSettings: () -> Unit, onLyrics: () -> Unit) {
+    modifier: Modifier, motion: PlayerMotion, visible: Boolean, onRepeatCount: () -> Unit, button: @Composable (PlayerButton) -> Unit,
+    details: (@Composable () -> Unit)?) {
     var seeking by remember(state.playback.entryId) { mutableStateOf<Float?>(null) }
     var seekRequest by remember(state.playback.entryId) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -83,7 +86,7 @@ internal fun PlayerControls(state: AppState, controller: MusicController, curren
     Column(modifier.widthIn(max = 640.dp).fillMaxWidth().fadingEdges(controlsScroll)
         .verticalScroll(controlsScroll, enabled = controlsScroll.maxValue > 0).padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PlayingTrackDetails(state, controller, current, motion, visible, artworkSwipe, onTitle, onArtist)
+        details?.invoke()
         if (current.isRadio) LiveIndicator(Modifier.fillMaxWidth())
         else Column(Modifier.fillMaxWidth()) {
             val playbackPosition = stringResource(Res.string.player_playback_position)
@@ -145,58 +148,51 @@ internal fun PlayerControls(state: AppState, controller: MusicController, curren
             PlayerRepeatControl(state.queue, controller, onRepeatCount, Modifier.size(48.dp))
         }
         PlayerToolbar(if (state.preferences.showAudioInfo) state.playback.audioInfo?.let { audioInfoLabel(it, state.playback) }.orEmpty() else null,
-            onOutput, onVisualizer, onAudioEffects, onPlaybackSettings, onLyrics, onQueue)
+            state.preferences.playerButtons, button = button)
         AppVolume(controller)
     }
 }
 
 /** Hides the audio info when [audioInfo] is null. While it is still unknown, pass an empty text to keep its space, so the controls don't move. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PlayerToolbar(audioInfo: String?, onOutput: () -> Unit, onVisualizer: () -> Unit,
-    onAudioEffects: () -> Unit, onPlaybackSettings: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PlayerToolbar(audioInfo: String?, buttons: List<PlayerButton>, modifier: Modifier = Modifier, button: @Composable (PlayerButton) -> Unit) {
+    if (audioInfo == null && buttons.isEmpty()) return
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelMedium
     val density = LocalDensity.current
-    val leftButtons: @Composable () -> Unit = {
-        AppIconButton(AppIcon.DEVICES, stringResource(Res.string.audio_output), onClick = onOutput)
-        MilkDropButton(onVisualizer)
-        AppIconButton(AppIcon.EQUALIZER, stringResource(Res.string.audio_effects), onClick = onAudioEffects)
-    }
-    val rightButtons: @Composable () -> Unit = {
-        AppIconButton(AppIcon.SETTINGS, stringResource(Res.string.player_playback_settings), onClick = onPlaybackSettings)
-        AppIconButton(AppIcon.LYRICS, stringResource(Res.string.lyrics_title), onClick = onLyrics)
-        AppIconButton(AppIcon.QUEUE, stringResource(Res.string.queue), onClick = onQueue)
-    }
+    val half = (buttons.size + 1) / 2
     val info: @Composable (Int, Modifier) -> Unit = { width, textModifier ->
         if (audioInfo != null) Text(measurer.wrapAudioInfo(audioInfo, style, width), style = style,
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             minLines = if (measurer.lineWidth(LONG_AUDIO_INFO, style) <= width) 1 else 2, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = textModifier.testTag("playing-audio-info"))
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val groupWidth = 48.dp * 3
+        val groupWidth = 48.dp * half
         val fullWidth = constraints.maxWidth
         val infoWidth = with(density) { fullWidth - groupWidth.roundToPx() * 2 - 8.dp.roundToPx() * 2 }
         // The tempo and key can arrive while a song plays, so this and the info's minLines reserve space for them. Rare codecs can still be longer.
         val inline = audioInfo != null && maxOf(measurer.lineWidth(LONG_AUDIO_INFO, style), measurer.lineWidth(audioInfo, style)) <= infoWidth
-        val actionsPerRow = if (maxWidth < groupWidth * 2) 3 else 6
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (inline) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.width(groupWidth)) { leftButtons() }
+                    Row(Modifier.width(groupWidth)) { buttons.take(half).forEach { button(it) } }
                     info(infoWidth, Modifier.weight(1f).padding(horizontal = 8.dp))
-                    Row(Modifier.width(groupWidth), horizontalArrangement = Arrangement.End) { rightButtons() }
+                    Row(Modifier.width(groupWidth), horizontalArrangement = Arrangement.End) { buttons.drop(half).forEach { button(it) } }
                 }
-            } else {
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp),
-                    maxItemsInEachRow = actionsPerRow) {
-                    leftButtons()
-                    rightButtons()
-                }
-            }
+            } else PlayerButtonRow(buttons, this@BoxWithConstraints.maxWidth, button)
             if (!inline) info(fullWidth, Modifier.fillMaxWidth())
         }
     }
+}
+
+/** Two rows of buttons only where not even the narrowest spacing fits them next to each other. A few would look lost at the edges. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlayerButtonRow(buttons: List<PlayerButton>, width: Dp, button: @Composable (PlayerButton) -> Unit) {
+    if (buttons.isNotEmpty()) FlowRow(Modifier.fillMaxWidth(),
+        horizontalArrangement = if (buttons.size > 3) Arrangement.SpaceBetween else Arrangement.SpaceEvenly,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        maxItemsInEachRow = if (width < 48.dp * buttons.size) (buttons.size + 1) / 2 else buttons.size) { buttons.forEach { button(it) } }
 }
 
 private const val LONG_AUDIO_INFO = "FLAC · 9216 kb/s · 176.4 kHz · 188 BPM · G♯m"

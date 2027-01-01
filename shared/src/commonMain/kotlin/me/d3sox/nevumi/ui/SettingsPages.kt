@@ -46,7 +46,8 @@ internal fun ColorMode.displayName() = stringResource(when (this) {
 })
 
 @Composable
-internal fun AppearanceSettings(settings: MusicSettings, controller: MusicController, back: () -> Unit) = SettingsCategory(SettingsPage.APPEARANCE, back) {
+internal fun AppearanceSettings(settings: MusicSettings, controller: MusicController, open: (SettingsPage) -> Unit, back: () -> Unit) =
+    SettingsCategory(SettingsPage.APPEARANCE, back) {
     SettingsSection(null) {
         SettingSegmented(SettingDefs.theme, settings.themeMode, listOf(ThemeMode.SYSTEM to stringResource(Res.string.settings_theme_system),
             ThemeMode.LIGHT to stringResource(Res.string.settings_theme_light), ThemeMode.DARK to stringResource(Res.string.settings_theme_dark))) { mode ->
@@ -65,9 +66,7 @@ internal fun AppearanceSettings(settings: MusicSettings, controller: MusicContro
             format = { value -> "${(value * 100).roundToInt() / 100.0}×" }) { value ->
             controller.updatePreferences { it.copy(marqueeSpeed = (value * 4).roundToInt() / 4.0) }
         }
-        SettingsToggle(SettingDefs.bounceCover, stringResource(Res.string.settings_bounce_cover_description), settings.bounceCover) { enabled ->
-            controller.updatePreferences { it.copy(bounceCover = enabled) }
-        }
+        SettingsLink(SettingDefs.customizePlayer, stringResource(Res.string.settings_customize_now_playing_description)) { open(SettingsPage.CUSTOMIZE_PLAYER) }
     }
 }
 
@@ -161,9 +160,6 @@ internal fun PlaybackSettings(settings: MusicSettings, controller: MusicControll
     PlaybackSoundSection(settings, controller, sound = !bitPerfect, open)
     if (bitPerfect) SettingsNote(stringResource(Res.string.settings_bit_perfect_on_note))
     SettingsSection(stringResource(Res.string.now_playing)) {
-        SettingsToggle(SettingDefs.showAudioInfo, stringResource(Res.string.settings_show_audio_info_description), settings.showAudioInfo) {
-            enabled -> controller.updatePreferences { it.copy(showAudioInfo = enabled) }
-        }
         SettingsLink(SettingDefs.songAnalysis, stringResource(Res.string.settings_song_analysis_description)) { open(SettingsPage.SONG_ANALYSIS) }
         LyricsSettings(settings, controller)
     }

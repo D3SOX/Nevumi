@@ -79,6 +79,7 @@
     <string name="saved_queues">Saved queues</string>
     <string name="audio_effects">Audio effects</string>
     <string name="customize_home">Customize Home</string>
+    <string name="customize_now_playing">Customize Now playing</string>
     <string name="library_tabs">Library tabs</string>
     <string name="server_files_sftp">Server files (SFTP)</string>
     <string name="paired_devices">Paired devices</string>

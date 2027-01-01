@@ -29,6 +29,7 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.settings.ColorMode
+import me.d3sox.nevumi.settings.PlayerLayout
 import me.d3sox.nevumi.playback.PlaybackStatus
 import me.d3sox.nevumi.queue.QueueSnapshot
 import me.d3sox.nevumi.app.AppState
@@ -45,7 +46,7 @@ internal val LocalSteadyState = staticCompositionLocalOf<StateFlow<AppState>?> {
 private fun AppState.withoutProgress() = copy(queue = queue.copy(positionMs = 0), playback = playback.copy(positionMs = 0))
 
 /** Pages above the library. Settings shows its own pages; the others here also open from outside Settings, such as from the player. */
-private enum class AppPage { LIBRARY, SETTINGS, TRANSFERS, SAVED_QUEUES, AUDIO_EFFECTS, PAIRED_DEVICES, SEARCH }
+private enum class AppPage { LIBRARY, SETTINGS, TRANSFERS, SAVED_QUEUES, AUDIO_EFFECTS, CUSTOMIZE_PLAYER, PAIRED_DEVICES, SEARCH }
 
 @Composable
 fun MusicPlayerApp(controller: MusicController, onAddMusic: (() -> Unit)? = null, artworkPicker: ArtworkPicker? = null,
@@ -110,7 +111,8 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
     }
 
     // Collected here, as pages without the player and the collapsed player still load each song's lyrics.
-    val lyrics = if (state.preferences.autoLoadLyrics) controller.lyricsController.run { lyrics.collectWhileVisible(lyrics.value) } else null
+    val loadLyrics = state.preferences.autoLoadLyrics || state.preferences.playerLayout == PlayerLayout.LYRICS
+    val lyrics = if (loadLyrics) controller.lyricsController.run { lyrics.collectWhileVisible(lyrics.value) } else null
     val hasPlayer = state.playback.trackId != null || state.queue.currentTrackId != null
     val playerSheet = rememberSaveable(saver = AnchoredDraggableState.Saver<PlayerPanel>()) { AnchoredDraggableState(PlayerPanel.MINI) }
     // Expanded windows dock the player beside the pages, where it switches between Now Playing and the queue.
@@ -246,6 +248,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
         val player: @Composable () -> Unit = {
             PlayerPanels(state, controller, if (docked) dockedSheet else playerSheet, scope, if (docked) 0.dp else playerNavigationHeight,
                 onPairedDevices = { page = AppPage.PAIRED_DEVICES }, onAudioEffects = { page = AppPage.AUDIO_EFFECTS },
+                onCustomize = { page = AppPage.CUSTOMIZE_PLAYER },
                 docked = docked, lyrics = lyrics?.value, savedQueues = ::openSavedQueues)
         }
         MusicDropTarget(controller) {
@@ -268,6 +271,7 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
                         showInSongs = { openLibrary(me.d3sox.nevumi.library.LibraryTab.SONGS, null, it) }, dismiss = ::closePage)
                     AppPage.SAVED_QUEUES -> SavedQueuesScreen(state, controller, ::closePage, savedQueue, savedQueueRequest)
                     AppPage.AUDIO_EFFECTS -> AudioEffectsScreen(state, controller, ::closePage)
+                    AppPage.CUSTOMIZE_PLAYER -> PlayerCustomization(state.preferences, controller, ::closePage)
                     AppPage.PAIRED_DEVICES -> controller.pairedDevices?.let { PairingSettings(it, state.tracks, ::closePage, state.artwork) }
                     AppPage.SETTINGS -> AppSettings(state, controller,
                         pageState = settingsPage, onAddMusic = onAddMusic, folderPicker = folders,

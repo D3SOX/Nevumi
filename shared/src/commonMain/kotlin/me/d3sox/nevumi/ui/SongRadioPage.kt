@@ -94,8 +94,12 @@ private fun YouTubeRadioSwitch(seedId: String, radio: SongRadio?, state: AppStat
 /** Adds "Go to song radio" to a song's menu; stations and podcast episodes have no similar songs. */
 @Composable
 internal fun MutableList<TrackOption>.songRadioOption(track: Track) {
-    if (!track.isRadio && !track.isPodcastEpisode) songRadioOption(track.youTubeVideoId?.takeIf { !track.inLibrary }?.let { YOUTUBE_SOURCE + it } ?: track.id)
+    track.songRadioSeed?.let { songRadioOption(it) }
 }
+
+/** What this song's radio starts from, or null for stations and episodes, which have none. */
+internal val Track.songRadioSeed: String?
+    get() = if (isRadio || isPodcastEpisode) null else youTubeVideoId?.takeIf { !inLibrary }?.let { YOUTUBE_SOURCE + it } ?: id
 
 /** Adds "Go to song radio" for the song [seedId], the ID of a track or of a song's source. */
 @Composable
