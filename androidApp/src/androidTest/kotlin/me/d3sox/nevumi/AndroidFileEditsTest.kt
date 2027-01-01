@@ -196,7 +196,7 @@ class AndroidFileEditsTest {
             assertEquals("fixture.flac", name())
             assertEquals(true, restoredLibrary.findTrack(track.id)!!.favorite)
             assertTrue(requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }.contentEquals(bytes))
-        } finally { store.close(); context.deleteDatabase(database); resolver.delete(uri, null, null); backups.deleteRecursively() }
+        } finally { store.close(); context.deleteDatabase(database); instrumentation.deleteDeviceSong(uri); backups.deleteRecursively() }
     }
 
     @Test

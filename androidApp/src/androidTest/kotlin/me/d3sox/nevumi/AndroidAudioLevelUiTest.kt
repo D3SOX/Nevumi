@@ -1,5 +1,9 @@
 package me.d3sox.nevumi
 
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -42,11 +46,12 @@ class AndroidAudioLevelUiTest {
                     InstrumentationRegistry.getInstrumentation().context.assets.open("cover.png").use { it.readBytes() })
                 app.controller.reload().join()
             }
-            ActivityScenario.launch(MainActivity::class.java).use {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 runBlocking { app.controller.playTrack(tracks.first().id, tracks.map { it.id }).join() }
                 compose.onNodeWithTag("mini-player").performClick()
                 val level = app.controller.engine.audioLevel
                 fun width() = compose.onNodeWithTag("player-artwork").fetchSemanticsNode().boundsInRoot.width
+                val root = compose.onNodeWithTag("player-artwork").fetchSemanticsNode().root as ViewRootForTest
                 val beats = ConcurrentHashMap<String, Int>()
                 // A beat passes too quickly for the waits below to see each one on a slow emulator.
                 val counting = CoroutineScope(Dispatchers.Default).launch {
@@ -57,17 +62,25 @@ class AndroidAudioLevelUiTest {
                     }
                 }
                 var largest = 0f
+                // The wait below looks at it too rarely to be sure to meet a beat, so this measures the cover in every frame.
+                scenario.onActivity {
+                    root.view.viewTreeObserver.addOnPreDrawListener {
+                        root.semanticsOwner.getAllSemanticsNodes(false).find { it.config.getOrNull(SemanticsProperties.TestTag) == "player-artwork" }
+                            ?.let { largest = maxOf(largest, it.boundsInRoot.width) }
+                        true
+                    }
+                }
                 // The second song follows without a gap, so its beats are measured while the first one still plays.
                 try {
                     compose.waitUntil(30_000) {
-                        largest = maxOf(largest, width())
                         app.controller.state.value.playback.run { trackId == tracks.last().id && positionMs > 6_000 }
                     }
                 } finally { counting.cancel() }
                 // Both have a beat each half second, of which a slow emulator misses some.
                 for (track in tracks) assertTrue("The cover must keep bouncing in every song: $beats", (beats[track.id] ?: 0) >= 3)
                 runBlocking { app.controller.pause().join() }
-                compose.waitUntil(5_000) { level.value == 0f && width() < largest - 8f }
+                compose.waitUntil("the level is 0", 5_000) { level.value == 0f }
+                compose.waitUntil("the cover rests after it was up to $largest wide", 5_000) { width() < largest - 8f }
             }
         } finally { runBlocking { app.controller.pause().join() }; file.delete(); next.delete() }
     }

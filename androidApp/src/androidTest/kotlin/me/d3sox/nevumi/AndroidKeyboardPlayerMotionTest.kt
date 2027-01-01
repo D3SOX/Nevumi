@@ -65,7 +65,7 @@ class AndroidKeyboardPlayerMotionTest {
                 waitForStablePlayer()
                 compose.onNodeWithContentDescription("Search").performClick()
                 compose.onNodeWithContentDescription("Search your library").performTextInput("Keyboard")
-                compose.waitUntil(5_000) { keyboardVisible() }
+                compose.waitUntil(KEYBOARD_TIMEOUT_MS) { keyboardVisible() }
                 waitForStablePlayer()
                 val keyboardStart = miniTop()
                 compose.onNodeWithTag("mini-player").performTouchInput { down(center); moveBy(Offset(0f, -200f), 300) }
@@ -138,7 +138,7 @@ class AndroidKeyboardPlayerMotionTest {
                 compose.onNodeWithContentDescription("Search").performClick()
                 compose.onNodeWithContentDescription("Search your library").performTextInput("Keyboard")
                 var keyboardVisible = false
-                compose.waitUntil(5_000) {
+                compose.waitUntil(KEYBOARD_TIMEOUT_MS) {
                     scenario.onActivity { keyboardVisible = ViewCompat.getRootWindowInsets(it.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
                     keyboardVisible
                 }

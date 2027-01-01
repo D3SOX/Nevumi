@@ -54,6 +54,15 @@ internal fun Instrumentation.fixtureFile(asset: String): File =
         context.assets.open(asset).use { input -> file.outputStream().use(input::copyTo) }
     }
 
+/** How long a keyboard that is not running yet may take to appear. On a busy CI emulator it took almost five seconds. */
+internal const val KEYBOARD_TIMEOUT_MS = 15_000L
+
+/** Deletes a song of the test. Android can refuse that to the app after it renamed the file and undid it, so then the shell does it. */
+internal fun Instrumentation.deleteDeviceSong(uri: Uri) {
+    try { targetContext.contentResolver.delete(uri, null, null) }
+    catch (_: SecurityException) { shell("content delete --uri $uri") }
+}
+
 internal fun Instrumentation.connectMediaController(): MediaController {
     lateinit var connection: ListenableFuture<MediaController>
     runOnMainSync { connection = MediaController.Builder(targetContext,

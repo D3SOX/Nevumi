@@ -65,7 +65,7 @@ class AndroidMilkDropUiTest {
                 val preset = compose.onNodeWithText("Flexi + Rovastar - postcard from Fractopia")
                 // The dialog moves above the keyboard as it opens, so tap the preset once it stops moving.
                 val dialog = (preset.fetchSemanticsNode().root as ViewRootForTest).view
-                compose.waitUntil(5_000) { ViewCompat.getRootWindowInsets(dialog)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
+                compose.waitUntil(KEYBOARD_TIMEOUT_MS) { ViewCompat.getRootWindowInsets(dialog)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
                 var presetBounds = preset.fetchSemanticsNode().boundsInRoot
                 var stableSince = android.os.SystemClock.uptimeMillis()
                 compose.waitUntil(5_000) {
