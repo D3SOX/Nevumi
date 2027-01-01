@@ -73,7 +73,7 @@ class PlayerCustomizationUiTest {
             val player = hasAnyAncestor(hasTestTag("now-playing-pane"))
             fun saved() = controller.state.value.preferences.playerButtons
             onNodeWithContentDescription("Playback settings").performClick()
-            onNodeWithText("Customize Now playing").performClick()
+            onNodeWithText("Customize").performClick()
             onNodeWithText("Add button").performScrollTo().assertIsNotEnabled()
             onNodeWithContentDescription("Remove button: MilkDrop visualizer").performScrollTo().performClick()
             waitUntil(timeoutMillis = 3_000) { PlayerButton.VISUALIZER !in saved() }

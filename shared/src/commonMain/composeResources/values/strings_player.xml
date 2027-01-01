@@ -80,12 +80,28 @@
     <string name="player_repeat_song">Song</string>
     <string name="player_repeat_count">Repeat count</string>
     <string name="player_playback_settings">Playback settings</string>
+    <!-- Opens the page for the layout and buttons of Now playing -->
+    <string name="player_customize">Customize</string>
+    <string name="player_speed_and_pitch">Speed and pitch</string>
+    <!-- 1 is the speed, such as 1.25×, and 2 the pitch in semitones, such as +2 -->
+    <string name="player_speed_with_pitch">%1$s, pitch %2$s</string>
+    <string name="player_between_songs">Between songs</string>
+    <string name="player_transition_this_song">This song</string>
+    <string name="player_transition_next_song">Next song</string>
+    <string name="player_transition_gapless">Gapless</string>
+    <string name="player_transition_gapless_description">The next song starts right away</string>
+    <string name="player_transition_pause_description">A short break between songs</string>
+    <string name="player_transition_without_automix">For songs that Automix can’t blend</string>
+    <string name="player_automix_description">Blend songs on the beat when they match. Other songs use the choice above.</string>
     <string name="player_visualizer_background">Visualizer background</string>
     <string name="player_visualizer_background_text">Show the MilkDrop visualizer behind the now playing screen.</string>
     <string name="player_dim_background">Dim background</string>
     <string name="player_blur_background">Blur background</string>
     <string name="player_sleep_timer">Sleep timer</string>
     <string name="player_playback_stops_in">Playback stops in %1$s</string>
+    <!-- Time until the sleep timer stops the music, such as 24:42 left -->
+    <string name="player_time_left">%1$s left</string>
+    <string name="player_after_this_song">After this song</string>
     <string name="player_minutes_short">%1$d min</string>
     <string name="player_cancel_timer">Cancel timer</string>
     <string name="player_playback_stops_after_song">Playback stops after this song</string>
