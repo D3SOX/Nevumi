@@ -56,6 +56,12 @@ internal object SettingDefs {
         Res.string.settings_keywords_customize_now_playing, opens = SettingsPage.CUSTOMIZE_PLAYER)
     val showAudioInfo = SettingDef(Res.string.settings_show_audio_info, SettingsPage.CUSTOMIZE_PLAYER, AppIcon.INFO, Res.string.settings_keywords_show_audio_info)
     val bounceCover = SettingDef(Res.string.settings_bounce_cover, SettingsPage.CUSTOMIZE_PLAYER, AppIcon.ALBUM, Res.string.settings_keywords_bounce_cover)
+    val visualizerBackground = SettingDef(Res.string.player_visualizer_background, SettingsPage.CUSTOMIZE_PLAYER, AppIcon.VISUALIZER,
+        Res.string.settings_keywords_visualizer_background, available = { milkDropBackgroundSupported })
+    val dimBackground = SettingDef(Res.string.player_dim_background, SettingsPage.CUSTOMIZE_PLAYER, AppIcon.DARK_THEME,
+        Res.string.settings_keywords_visualizer_background, available = { milkDropBackgroundSupported && it.state.value.preferences.milkDrop.background })
+    val blurBackground = SettingDef(Res.string.player_blur_background, SettingsPage.CUSTOMIZE_PLAYER, AppIcon.THEME,
+        Res.string.settings_keywords_visualizer_background, available = { milkDropBackgroundSupported && it.state.value.preferences.milkDrop.background })
 
     val scanMusic = SettingDef(Res.string.settings_scan_music, SettingsPage.LOCAL_MUSIC, AppIcon.REFRESH, Res.string.settings_keywords_scan_music)
     val minimumSongLength = SettingDef(Res.string.settings_minimum_song_length, SettingsPage.LOCAL_MUSIC, AppIcon.RECENT,

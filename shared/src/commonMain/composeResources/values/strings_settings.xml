@@ -310,6 +310,7 @@
     <string name="settings_keywords_amoled_black">dark background oled</string>
     <string name="settings_keywords_colors">system artwork material you dynamic</string>
     <string name="settings_keywords_title_scroll_speed">marquee scrolling long song names artist text animation</string>
+    <string name="settings_keywords_visualizer_background">milkdrop player screen backdrop animation</string>
     <string name="settings_keywords_customize_now_playing">player screen layout design buttons toolbar quick actions reorder centered full cover disc vinyl lyrics</string>
     <string name="settings_keywords_bounce_cover">album artwork animation motion pulse player bouncing</string>
     <string name="settings_keywords_on_launch">startup start page last opened</string>

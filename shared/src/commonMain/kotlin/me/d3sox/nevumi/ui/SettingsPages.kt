@@ -23,6 +23,7 @@ import me.d3sox.nevumi.settings.ThemeMode
 import me.d3sox.nevumi.settings.TrackAction
 import me.d3sox.nevumi.settings.bitPerfect
 import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.log2
@@ -184,13 +185,30 @@ internal fun PlaybackSettings(settings: MusicSettings, controller: MusicControll
 }
 
 @Composable
-internal fun automixDescription(settings: MusicSettings) = stringResource(
-    if (speedKeepsBeat(settings.speed, settings.pitch)) Res.string.settings_automix_description else Res.string.settings_automix_speed_description)
+internal fun automixDescription(settings: MusicSettings, normal: StringResource = Res.string.settings_automix_description) = stringResource(
+    if (speedKeepsBeat(settings.speed, settings.pitch)) normal else Res.string.settings_automix_speed_description)
 
 @Composable
 internal fun crossfadeLabel(value: Float) = when (val seconds = value.roundToInt()) {
     0 -> stringResource(Res.string.off)
     else -> pluralStringResource(Res.plurals.settings_seconds, seconds, seconds)
+}
+
+internal fun speedLabel(value: Float) = "${(value * 100).roundToInt() / 100.0}×"
+
+internal fun pitchSemitones(pitch: Double) = (12 * log2(pitch)).toFloat()
+
+/** Belongs in a [SettingsGroup]. */
+@Composable
+internal fun SpeedAndPitchSliders(settings: MusicSettings, controller: MusicController, enabled: Boolean = true) {
+    SettingsSlider(SettingDefs.speed, settings.speed.toFloat(), 0.5f..2f, 29, enabled = enabled,
+        format = { speedLabel(it) }) { controller.setSpeed(it.toDouble()) }
+    SettingsSlider(SettingDefs.pitch, pitchSemitones(settings.pitch), -12f..12f, 23, enabled = enabled,
+        format = { value -> when (val semitones = value.roundToInt()) {
+            0 -> stringResource(Res.string.settings_original_pitch)
+            else -> if (semitones > 0) pluralStringResource(Res.plurals.settings_semitones_up, semitones, semitones)
+                else pluralStringResource(Res.plurals.settings_semitones_down, -semitones, -semitones)
+        } }) { controller.setPitch(2.0.pow(it.roundToInt() / 12.0)) }
 }
 
 /** Playback's Sound section. Bit-perfect output plays files unchanged, so while it is on, the settings that change the sound wait ([sound] is false). */
@@ -199,14 +217,7 @@ private fun PlaybackSoundSection(settings: MusicSettings, controller: MusicContr
     SettingsSection(stringResource(Res.string.settings_section_sound)) {
         if (SettingDefs.bitPerfect.available(controller)) SettingsToggle(SettingDefs.bitPerfect, stringResource(Res.string.settings_bit_perfect_description),
             settings.bitPerfectOutput) { enabled -> controller.updatePreferences { it.copy(bitPerfectOutput = enabled) } }
-        SettingsSlider(SettingDefs.speed, settings.speed.toFloat(), 0.5f..2f, 29, enabled = sound,
-            format = { value -> "${(value * 100).roundToInt() / 100.0}×" }) { controller.setSpeed(it.toDouble()) }
-        SettingsSlider(SettingDefs.pitch, (12 * log2(settings.pitch)).toFloat(), -12f..12f, 23, enabled = sound,
-            format = { value -> when (val semitones = value.roundToInt()) {
-                0 -> stringResource(Res.string.settings_original_pitch)
-                else -> if (semitones > 0) pluralStringResource(Res.plurals.settings_semitones_up, semitones, semitones)
-                    else pluralStringResource(Res.plurals.settings_semitones_down, -semitones, -semitones)
-            } }) { controller.setPitch(2.0.pow(it.roundToInt() / 12.0)) }
+        SpeedAndPitchSliders(settings, controller, sound)
         SettingsToggle(SettingDefs.automix, automixDescription(settings), settings.automix, enabled = sound) {
             enabled -> controller.updatePreferences { it.copy(automix = enabled) }
         }

@@ -33,8 +33,10 @@ import me.d3sox.nevumi.settings.MAX_PLAYER_BUTTONS
 import me.d3sox.nevumi.settings.MusicSettings
 import me.d3sox.nevumi.settings.PlayerButton
 import me.d3sox.nevumi.settings.PlayerLayout
+import me.d3sox.nevumi.visualizer.MilkDropSettings
 import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableColumn
+import kotlin.math.roundToInt
 
 private val PlayerLayout.label get() = when (this) {
     PlayerLayout.STANDARD -> Res.string.player_layout_standard
@@ -77,7 +79,8 @@ internal fun PlayerCustomization(settings: MusicSettings, controller: MusicContr
             saveButtons(DEFAULT_PLAYER_BUTTONS) {
                 val defaults = MusicSettings()
                 it.copy(playerLayout = defaults.playerLayout, playerButtons = defaults.playerButtons, showAudioInfo = defaults.showAudioInfo,
-                    bounceCover = defaults.bounceCover)
+                    bounceCover = defaults.bounceCover, milkDrop = it.milkDrop.copy(background = defaults.milkDrop.background,
+                        backgroundDim = defaults.milkDrop.backgroundDim, backgroundBlur = defaults.milkDrop.backgroundBlur))
             }
         }
     }) {
@@ -95,7 +98,23 @@ internal fun PlayerCustomization(settings: MusicSettings, controller: MusicContr
             SettingsToggle(SettingDefs.bounceCover, stringResource(Res.string.settings_bounce_cover_description), settings.bounceCover) { enabled ->
                 controller.updatePreferences { it.copy(bounceCover = enabled) }
             }
+            if (milkDropBackgroundSupported) VisualizerBackgroundSettings(settings.milkDrop) { change ->
+                controller.updatePreferences { it.copy(milkDrop = change(it.milkDrop)) }
+            }
         }
+    }
+}
+
+@Composable
+private fun VisualizerBackgroundSettings(settings: MilkDropSettings, update: ((MilkDropSettings) -> MilkDropSettings) -> Unit) {
+    SettingsToggle(SettingDefs.visualizerBackground, stringResource(Res.string.player_visualizer_background_text), settings.background) { enabled ->
+        update { it.copy(background = enabled) }
+    }
+    if (settings.background) {
+        SettingsSlider(SettingDefs.dimBackground, settings.backgroundDim, 0f..1f, 19, input = SliderInput.Percent,
+            format = { "${(it * 100).roundToInt()}%" }) { dim -> update { it.copy(backgroundDim = dim) } }
+        SettingsSlider(SettingDefs.blurBackground, settings.backgroundBlur, 0f..1f, 19, input = SliderInput.Percent,
+            format = { "${(it * 100).roundToInt()}%" }) { blur -> update { it.copy(backgroundBlur = blur) } }
     }
 }
 
