@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -58,15 +59,17 @@ private val PlayerLayout.description get() = when (this) {
 internal fun PlayerCustomization(settings: MusicSettings, controller: MusicController, back: () -> Unit) {
     // The latest buttons while they are being saved, so that a dropped row stays in its new place. A failed save returns to the saved buttons.
     var pending by remember { mutableStateOf<List<PlayerButton>?>(null) }
+    var latestSave by remember { mutableStateOf<Job?>(null) }
     val saved by rememberUpdatedState(settings.playerButtons)
     val scope = rememberCoroutineScope()
     fun saveButtons(next: List<PlayerButton>, change: (MusicSettings) -> MusicSettings) {
         pending = next
         val saving = controller.updatePreferences(change)
+        latestSave = saving
         scope.launch {
             saving.join()
             withTimeoutOrNull(1_000) { snapshotFlow { saved }.first { it == next } }
-            if (pending === next) pending = null
+            if (latestSave === saving) pending = null
         }
     }
     SettingsCategory(SettingsPage.CUSTOMIZE_PLAYER, back, actions = {
