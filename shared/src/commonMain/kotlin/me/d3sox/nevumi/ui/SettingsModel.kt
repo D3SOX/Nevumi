@@ -194,6 +194,7 @@ internal object SettingDefs {
 
     /** Every setting, in the order search lists them. */
     val all = listOf(theme, amoledBlack, colors, titleScrollSpeed, customizePlayer, showAudioInfo, bounceCover,
+        visualizerBackground, dimBackground, blurBackground,
         scanMusic, minimumSongLength, includeFolders, excludeFolders,
         onLaunch, rememberScrollPositions, splitArtists, customizeHome, libraryTabs, swipeRight, swipeLeft, quickAction, showOptionsButtons,
         bitPerfect, speed, pitch, automix, crossfade, crossfadeOnSkip, gapless, fadePlayPause, skipSilence, replayGain, replayGainPreamp, audioEffects,
