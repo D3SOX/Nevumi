@@ -229,12 +229,8 @@ class AndroidFileEditingUiTest {
                 assertTrue(requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }.contentEquals(bytes))
             }
         } finally {
-            // After Nevumi renames the file and undoes it, Android can refuse the test's own delete. A leftover file
-            // duplicates the track in a retry, so let the shell remove it instead.
-            try { resolver.delete(uri, null, null) }
-            catch (_: SecurityException) {
-                instrumentation.shell("content delete --uri $uri")
-            }
+            // A leftover file would duplicate the track in a retry.
+            instrumentation.deleteDeviceSong(uri)
         }
     }
 
@@ -282,7 +278,7 @@ class AndroidFileEditingUiTest {
                 year.performScrollTo().performClick()
                 fun keyboardTop() = ViewCompat.getRootWindowInsets(dialog)?.takeIf { it.isVisible(WindowInsetsCompat.Type.ime()) }
                     ?.let { dialog.rootView.height - it.getInsets(WindowInsetsCompat.Type.ime()).bottom }
-                compose.waitUntil(5_000) { keyboardTop() != null }
+                compose.waitUntil(KEYBOARD_TIMEOUT_MS) { keyboardTop() != null }
                 fun yearBounds() = year.fetchSemanticsNode().boundsInWindow
                 var settled = yearBounds()
                 var settledSince = android.os.SystemClock.uptimeMillis()

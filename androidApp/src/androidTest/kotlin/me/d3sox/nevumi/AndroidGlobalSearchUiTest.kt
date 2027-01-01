@@ -22,7 +22,7 @@ class AndroidGlobalSearchUiTest {
             compose.openLibraryPage("Home")
             val bounds = compose.onNodeWithTag("app-navigation").fetchSemanticsNode().boundsInRoot
             compose.onNodeWithContentDescription("Search").performClick()
-            compose.waitUntil(5_000) {
+            compose.waitUntil(KEYBOARD_TIMEOUT_MS) {
                 var visible = false
                 scenario.onActivity { visible = it.window.decorView.rootWindowInsets.isVisible(WindowInsets.Type.ime()) }
                 visible
