@@ -30,7 +30,7 @@ class PlaybackSettingsUiTest {
         try {
             runComposeUiTest {
                 setContent { MaterialTheme { PlaybackQuickSettings(controller.state.collectAsState().value,
-                    controller, { openedEffects = true }, {}) } }
+                    controller, { openedEffects = true }, {}, {}) } }
                 waitForStartup(controller)
                 onNodeWithContentDescription("Increase Crossfade").performClick()
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.preferences.crossfadeDurationMs == 1_000L }

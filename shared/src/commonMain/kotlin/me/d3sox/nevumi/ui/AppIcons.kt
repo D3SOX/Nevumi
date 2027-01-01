@@ -3,7 +3,9 @@ package me.d3sox.nevumi.ui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.VolumeDown
 import androidx.compose.material.icons.rounded.Lyrics
@@ -290,7 +292,9 @@ internal enum class AppIcon(val vector: ImageVector) {
     SHARE(Icons.Rounded.Share),
     FADE(Icons.Rounded.VolumeDown),
     SKIP_SILENCE(Icons.Rounded.FastForward),
-    BOOKMARK(Icons.Rounded.Bookmark);
+    BOOKMARK(Icons.Rounded.Bookmark),
+    SLEEP_TIMER(Icons.Rounded.Bedtime),
+    LAYOUT(Icons.Rounded.Dashboard);
 }
 
 internal fun me.d3sox.nevumi.queue.QueueAction.icon() = when (this) {

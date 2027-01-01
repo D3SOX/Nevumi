@@ -21,7 +21,7 @@ import me.d3sox.nevumi.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun PlaybackQuickSettings(state: AppState, controller: MusicController, audioEffects: () -> Unit, close: () -> Unit) {
+internal fun PlaybackQuickSettings(state: AppState, controller: MusicController, audioEffects: () -> Unit, customize: () -> Unit, close: () -> Unit) {
     // Opt out of the platform's narrow default width so the sliders get room on phones.
     AlertDialog(onDismissRequest = close, modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).fillMaxWidth(),
         properties = DialogProperties(usePlatformDefaultWidth = false), title = { Text(stringResource(Res.string.player_playback_settings)) }, text = {
@@ -30,6 +30,11 @@ internal fun PlaybackQuickSettings(state: AppState, controller: MusicController,
                 Icon(AppIcon.EQUALIZER.vector, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Text(stringResource(Res.string.audio_effects))
+            }
+            OutlinedButton(onClick = customize, modifier = Modifier.fillMaxWidth()) {
+                Icon(AppIcon.LAYOUT.vector, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(Res.string.customize_now_playing))
             }
             if (!state.preferences.bitPerfect(controller.engine.supportsBitPerfectOutput)) {
                 SettingsToggle(SettingDefs.automix, automixDescription(state.preferences),
@@ -56,9 +61,20 @@ internal fun PlaybackQuickSettings(state: AppState, controller: MusicController,
                         input = SliderInput.Percent, format = { "${(it * 100).roundToInt()}%" }) { blur -> visualizer { it.copy(backgroundBlur = blur) } }
                 }
             }
-            SleepTimerControls(state, controller)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(Res.string.player_sleep_timer), style = MaterialTheme.typography.titleSmall)
+                SleepTimerControls(state, controller)
+            }
         }
     }, confirmButton = { TextButton(onClick = close) { Text(stringResource(Res.string.done)) } })
+}
+
+@Composable
+internal fun SleepTimerDialog(state: AppState, controller: MusicController, close: () -> Unit) {
+    AlertDialog(onDismissRequest = close, modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).fillMaxWidth(),
+        properties = DialogProperties(usePlatformDefaultWidth = false), title = { Text(stringResource(Res.string.player_sleep_timer)) },
+        text = { SleepTimerControls(state, controller) },
+        confirmButton = { TextButton(onClick = close) { Text(stringResource(Res.string.done)) } })
 }
 
 @Composable
@@ -74,7 +90,6 @@ private fun SleepTimerControls(state: AppState, controller: MusicController) {
     // Fixed rows of equal buttons fit a phone's dialog without wrapping.
     val compact = PaddingValues(horizontal = 4.dp)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(Res.string.player_sleep_timer), style = MaterialTheme.typography.titleSmall)
         when {
             deadline != null -> Text(stringResource(Res.string.player_playback_stops_in, playbackTime(remaining)), style = MaterialTheme.typography.bodyMedium)
             state.sleepAfterSong -> Text(stringResource(Res.string.player_playback_stops_after_song), style = MaterialTheme.typography.bodyMedium)

@@ -14,12 +14,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.MusicController
+import me.d3sox.nevumi.settings.DEFAULT_PLAYER_BUTTONS
 import me.d3sox.nevumi.settings.MusicPreferences
+import me.d3sox.nevumi.settings.PlayerButton
 import me.d3sox.nevumi.library.*
 import me.d3sox.nevumi.playback.MpvPlaybackEngine
 import me.d3sox.nevumi.playlists.Playlists
 import me.d3sox.nevumi.queue.PlaybackQueue
 import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.stringResource
 import kotlin.test.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toPixelMap
@@ -125,8 +128,10 @@ class PlayerDetailsUiTest {
             onNodeWithContentDescription("App volume").assertIsDisplayed()
             onNodeWithContentDescription("Collapse").performClick()
             onNodeWithContentDescription("Settings").performClick()
-            onNodeWithText("Playback").performScrollTo().performClick()
+            onNodeWithText("Appearance").performClick()
+            onNodeWithText("Now playing").performScrollTo().performClick()
             onNodeWithContentDescription("Show audio info").performScrollTo().performClick()
+            onNodeWithContentDescription("Back").performClick()
             onNodeWithContentDescription("Back").performClick()
             onNodeWithContentDescription("Back").performClick()
             onNodeWithTag("mini-player").performClick()
@@ -148,8 +153,9 @@ class PlayerDetailsUiTest {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                     MaterialTheme {
-                        PlayerToolbar(audioInfo, onOutput = {}, onVisualizer = {},
-                            onAudioEffects = { effectsOpened++ }, onPlaybackSettings = {}, onLyrics = {}, onQueue = {}, modifier = Modifier.width(width).testTag("test-toolbar"))
+                        PlayerToolbar(audioInfo, DEFAULT_PLAYER_BUTTONS, Modifier.width(width).testTag("test-toolbar")) { button ->
+                            AppIconButton(button.icon(), stringResource(button.label())) { if (button == PlayerButton.AUDIO_EFFECTS) effectsOpened++ }
+                        }
                     }
                 }
             }

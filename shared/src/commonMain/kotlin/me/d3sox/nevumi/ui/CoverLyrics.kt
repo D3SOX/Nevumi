@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
@@ -64,11 +65,7 @@ internal fun CoverWithLyrics(lyrics: LyricsState?, controller: MusicController, 
     val shown = remember { mutableStateOf(false) }
     if (lyrics != LyricsState.Loading) shown.value = lyrics is LyricsState.Available && lyrics.lyrics.synced
     BoxWithConstraints(modifier) {
-        val (oneLine, twoLines) = with(LocalDensity.current) {
-            // The last 4 dp are for line heights that round up to whole pixels, which would otherwise cost a whole row.
-            fun room(rows: Int) = maxOf(LineSize.toDp() * rows, LineSizeMin * (rows + 1)) * LINE_HEIGHT + LinesPadding * 2 + 4.dp
-            room(1) to room(2)
-        }
+        val (oneLine, twoLines) = LocalDensity.current.run { lyricsRoom(1) to lyricsRoom(2) }
         fun coverWith(lines: Dp) = minOf(maxWidth, maxHeight - LinesGap - lines, CoverMax)
         val lines = when {
             coverWith(twoLines) >= CoverMinTwoLines -> twoLines
@@ -86,6 +83,23 @@ internal fun CoverWithLyrics(lyrics: LyricsState?, controller: MusicController, 
         }
     }
 }
+
+/** The height [rows] of lyrics need. The last 4 dp are for line heights that round up to whole pixels, which would otherwise cost a whole row. */
+private fun Density.lyricsRoom(rows: Int) = maxOf(LineSize.toDp() * rows, LineSizeMin * (rows + 1)) * LINE_HEIGHT + LinesPadding * 2 + 4.dp
+
+/** The line of synced [lyrics] that is sung now and the next one, at the lower edge of a cover that is drawn elsewhere. */
+@Composable
+internal fun LyricsOverCover(lyrics: LyricsState?, controller: MusicController, onLyrics: () -> Unit, modifier: Modifier) {
+    val synced = (lyrics as? LyricsState.Available)?.lyrics?.takeIf { it.synced } ?: return
+    Box(modifier, contentAlignment = Alignment.BottomCenter) {
+        CurrentLyrics(synced, controller, twoLines = true, onLyrics, Modifier.fillMaxWidth().height(lyricsOverCoverHeight(lyrics)))
+    }
+}
+
+/** The height [LyricsOverCover] takes, which is none without synced lyrics. */
+@Composable
+internal fun lyricsOverCoverHeight(lyrics: LyricsState?): Dp =
+    if ((lyrics as? LyricsState.Available)?.lyrics?.synced == true) LocalDensity.current.lyricsRoom(2) else 0.dp
 
 private data class ShownLines(val current: LyricLine, val next: LyricLine?)
 

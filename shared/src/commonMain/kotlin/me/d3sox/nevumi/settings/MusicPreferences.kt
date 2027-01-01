@@ -73,6 +73,9 @@ data class MusicSettings(
     val customColor: Long = 0xFF6750A4,
     val marqueeSpeed: Double = 1.0,
     val bounceCover: Boolean = true,
+    val playerLayout: PlayerLayout = PlayerLayout.STANDARD,
+    /** The buttons under the playback controls of Now Playing, from left to right. */
+    val playerButtons: List<PlayerButton> = DEFAULT_PLAYER_BUTTONS,
     val swipeRight: TrackAction = TrackAction.PLAY_NEXT,
     val swipeLeft: TrackAction = TrackAction.APPEND,
     val quickAction: TrackAction = TrackAction.ADD_TO_PLAYLIST,
@@ -218,6 +221,9 @@ class MusicPreferences(private val store: MusicStore) {
         require(settings.streamBitRate in STREAM_BIT_RATES && settings.meteredStreamBitRate in STREAM_BIT_RATES) { "Choose a listed streaming quality" }
         require(settings.libraryTabs.isNotEmpty() && settings.libraryTabs.distinct().size == settings.libraryTabs.size) {
             "Choose at least one library tab and include each tab once"
+        }
+        require(settings.playerButtons.size <= MAX_PLAYER_BUTTONS && settings.playerButtons.distinct().size == settings.playerButtons.size) {
+            "Choose up to $MAX_PLAYER_BUTTONS player buttons and include each once"
         }
         require(settings.collectionLayouts.values.all { it.columns == null || it.columns in 2..6 }) { "Choose automatic or between 2 and 6 columns" }
         require(settings.homeSections.size == HomeSectionId.entries.size && settings.homeSections.toSet() == HomeSectionId.entries.toSet()) {
