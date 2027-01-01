@@ -20,7 +20,6 @@ import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.app.ServerMedia
 import me.d3sox.nevumi.app.channelArtworkKey
-import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.library.isRadio
 import me.d3sox.nevumi.navidrome.PodcastChannel
@@ -28,26 +27,10 @@ import me.d3sox.nevumi.navidrome.PodcastEpisode
 import me.d3sox.nevumi.navidrome.PodcastStatus
 import me.d3sox.nevumi.navidrome.RadioStation
 import me.d3sox.nevumi.resources.*
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
 
 /** The host of [address], which names a station better than its whole stream address. */
 private fun host(address: String) = address.substringAfter("://").substringBefore('/').substringBefore('?').substringAfterLast('@')
-
-/**
- * The source ID of the station or episode that plays now, if one does. Library pages get a state without playback, which
- * changes many times a second, so this follows only the playing song.
- */
-@Composable
-private fun playingSource(controller: MusicController, kind: SourceKind): String? {
-    val source = remember(controller, kind) {
-        controller.state.map { it.playback.trackId to it.tracks }.distinctUntilChanged { old, new -> old.first == new.first && old.second === new.second }
-            .map { (id, tracks) -> id?.let { tracks.firstOrNull { track -> track.id == it } }?.sources?.firstOrNull { it.kind == kind }?.id }
-            .distinctUntilChanged()
-    }
-    return source.collectAsState(null).value
-}
 
 /** Stands in for a Home section without content; [open] runs on a tap. */
 @Composable
@@ -63,12 +46,10 @@ internal fun MediaHint(text: String, icon: AppIcon, modifier: Modifier = Modifie
 @Composable
 private fun MediaCard(title: String, subtitle: String, artwork: String?, icon: AppIcon, openLabel: String, playing: Boolean = false,
     modifier: Modifier = Modifier, open: () -> Unit) {
-    Card(modifier.width(152.dp).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = openLabel, onClick = open)) {
+    Card(modifier.width(152.dp).clip(RoundedCornerShape(16.dp)).playingState(playing).clickable(onClickLabel = openLabel, onClick = open)) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // What plays shows the equalizer, in place of the icon or on top of a cover.
-            CollectionArtwork(artwork, if (playing) AppIcon.EQUALIZER else icon, Modifier.fillMaxWidth().aspectRatio(1f),
-                badge = if (playing) AppIcon.EQUALIZER else null)
-            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CollectionArtwork(artwork, icon, Modifier.fillMaxWidth().aspectRatio(1f))
+            SongTitle(title, playing, MaterialTheme.typography.titleSmall)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -79,13 +60,13 @@ private fun MediaCard(title: String, subtitle: String, artwork: String?, icon: A
 @Composable
 internal fun HomeRadio(title: String, media: ServerMedia, controller: MusicController, all: () -> Unit) {
     val stations = media.stations.orEmpty()
-    val playing = playingSource(controller, SourceKind.RADIO)
+    val playing = LocalPlayingIds.current
     HomeSection(title, all) {
         if (stations.isEmpty()) MediaHint(stringResource(Res.string.radio_none_admin), AppIcon.RADIO)
         else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(stations, key = { it.id }) { station ->
                 MediaCard(station.name, host(station.homepageUrl.ifBlank { station.streamUrl }), null, AppIcon.RADIO,
-                    stringResource(Res.string.radio_play_named, station.name), playing == "radio:${media.serverId}:${station.id}",
+                    stringResource(Res.string.radio_play_named, station.name), "radio:${media.serverId}:${station.id}" in playing,
                     Modifier.testTag("home-station:${station.id}")) { controller.serverMediaController.playStation(station) }
             }
         }
@@ -127,7 +108,7 @@ internal fun RadioPage(media: ServerMedia, controller: MusicController, back: ()
     var editing by remember(media.serverId) { mutableStateOf<RadioStation?>(null) }
     var adding by remember(media.serverId) { mutableStateOf(false) }
     var deleting by remember(media.serverId) { mutableStateOf<RadioStation?>(null) }
-    val playing = playingSource(controller, SourceKind.RADIO)
+    val playing = LocalPlayingIds.current
     val openLink = rememberLinkOpener(controller)
     SettingsScreen(back, title = { Text(stringResource(Res.string.radio_title)) }, actions = {
         if (media.roles.admin) AppIconButton(AppIcon.PLUS, stringResource(Res.string.radio_add_station)) { adding = true }
@@ -141,14 +122,14 @@ internal fun RadioPage(media: ServerMedia, controller: MusicController, back: ()
             }
             items(media.stations.orEmpty(), key = { it.id }) { station ->
                 var menu by remember { mutableStateOf(false) }
-                val current = playing == "radio:${media.serverId}:${station.id}"
+                val current = "radio:${media.serverId}:${station.id}" in playing
                 val description = stringResource(Res.string.radio_play_named, station.name)
-                ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = description) { radio.playStation(station) }
+                ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium).playingState(current).clickable(onClickLabel = description) { radio.playStation(station) }
                     .testTag("station:${station.id}"),
-                    colors = if (current) ListItemDefaults.colors(headlineColor = MaterialTheme.colorScheme.primary) else ListItemDefaults.colors(),
-                    headlineContent = { Text(station.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    colors = ListItemDefaults.colors(containerColor = playingRowColor(current)),
+                    headlineContent = { SongTitle(station.name, current) },
                     supportingContent = { Text(host(station.homepageUrl.ifBlank { station.streamUrl }), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingContent = { Icon((if (current) AppIcon.EQUALIZER else AppIcon.RADIO).vector, null, tint = MaterialTheme.colorScheme.primary) },
+                    leadingContent = { Icon(AppIcon.RADIO.vector, null, tint = MaterialTheme.colorScheme.primary) },
                     trailingContent = if (media.roles.admin || station.homepageUrl.isNotBlank()) { {
                         Box {
                             AppIconButton(AppIcon.MORE, stringResource(Res.string.options_for, station.name)) { menu = true }
@@ -294,7 +275,7 @@ internal fun PodcastChannelPage(state: AppState, media: ServerMedia, channel: Po
 private fun EpisodeRow(episode: PodcastEpisode, media: ServerMedia, controller: MusicController, showChannel: Boolean) {
     val podcasts = controller.serverMediaController
     var menu by remember { mutableStateOf(false) }
-    val current = playingSource(controller, SourceKind.PODCAST) == "podcast:${media.serverId}:${episode.id}"
+    val current = "podcast:${media.serverId}:${episode.id}" in LocalPlayingIds.current
     val resume = episode.streamId?.let { media.bookmarks[it] }?.takeIf { it > 0 }
     val details = listOfNotNull(
         episode.channelTitle.takeIf { showChannel && it.isNotBlank() },
@@ -306,10 +287,10 @@ private fun EpisodeRow(episode: PodcastEpisode, media: ServerMedia, controller: 
             PodcastStatus.COMPLETED -> resume?.let { stringResource(Res.string.podcasts_resume_at, playbackTime(it)) }
             else -> stringResource(Res.string.podcasts_status_not_downloaded)
         }).joinToString(" · ")
-    ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium)
+    ListItem(modifier = Modifier.clip(MaterialTheme.shapes.medium).playingState(current)
         .then(if (episode.playable) Modifier.clickable { podcasts.playEpisode(episode) } else Modifier).testTag("episode:${episode.id}"),
-        colors = if (current) ListItemDefaults.colors(headlineColor = MaterialTheme.colorScheme.primary) else ListItemDefaults.colors(),
-        headlineContent = { Text(episode.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        colors = ListItemDefaults.colors(containerColor = playingRowColor(current)),
+        headlineContent = { SongTitle(episode.title, current, maxLines = 2) },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(details, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -322,7 +303,7 @@ private fun EpisodeRow(episode: PodcastEpisode, media: ServerMedia, controller: 
                 when {
                     episode.status == PodcastStatus.DOWNLOADING -> CircularProgressIndicator(Modifier.size(24.dp))
                     episode.playable -> FilledTonalIconButton({ podcasts.playEpisode(episode) }) {
-                        Icon((if (current) AppIcon.EQUALIZER else AppIcon.PLAY).vector, stringResource(Res.string.podcasts_play_episode))
+                        Icon(AppIcon.PLAY.vector, stringResource(Res.string.podcasts_play_episode))
                     }
                     media.roles.podcast -> AppIconButton(AppIcon.DOWNLOAD, stringResource(Res.string.podcasts_download_episode)) { podcasts.downloadEpisode(media.serverId, episode.id) }
                     else -> Icon(AppIcon.PODCAST.vector, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

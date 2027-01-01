@@ -270,8 +270,9 @@ private fun HomeSongs(title: String, songs: List<Track>, state: AppState, contro
         LazyRow(Modifier.testTag("home-songs:$title"), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(songs, key = { _, track -> track.id }) { index, track ->
                 var bounds by remember(track.id) { mutableStateOf<Rect?>(null) }
+                val playing = track.id in LocalPlayingIds.current
                 SongActionHost(track, state, controller, artworkOrigin = { bounds }) { _, _, menu, menuOpen ->
-                    Card(Modifier.width(152.dp).testTag("home-song:$title:${track.id}").clip(RoundedCornerShape(16.dp))
+                    Card(Modifier.width(152.dp).testTag("home-song:$title:${track.id}").clip(RoundedCornerShape(16.dp)).playingState(playing)
                         .combinedClickable(onClick = { controller.playTrack(track.id, ids, index, title, origin = QueueOrigin(LibraryTab.HOME), preserveManualQueue = true) }, onLongClick = menu)) {
                         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             CollectionArtwork(state.artwork[track.id], AppIcon.MUSIC,
@@ -279,8 +280,7 @@ private fun HomeSongs(title: String, songs: List<Track>, state: AppState, contro
                                     .graphicsLayer { alpha = if (menuOpen) 0f else 1f })
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(track.metadata.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    SongTitle(track.metadata.title, playing, MaterialTheme.typography.titleSmall)
                                     Text(track.metadata.artist.ifBlank { stringResource(Res.string.unknown_artist) }, style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }

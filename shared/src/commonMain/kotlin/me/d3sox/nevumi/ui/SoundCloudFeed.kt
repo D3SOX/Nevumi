@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.app.SoundCloudFeed
+import me.d3sox.nevumi.app.sourceId
 import me.d3sox.nevumi.library.SourceKind
 import me.d3sox.nevumi.library.Track
 import me.d3sox.nevumi.releases.releaseDate
@@ -86,11 +87,12 @@ internal fun HomeSoundCloudFeed(title: String, state: AppState, controller: Musi
 @Composable
 private fun SoundCloudFeedCard(item: SoundCloudFeedItem, controller: MusicController, options: () -> Unit, play: () -> Unit) {
     val track = item.track
-    Card(Modifier.width(152.dp).clip(RoundedCornerShape(16.dp))
+    val playing = track.sourceId in LocalPlayingIds.current
+    Card(Modifier.width(152.dp).clip(RoundedCornerShape(16.dp)).playingState(playing)
         .combinedClickable(onClickLabel = stringResource(Res.string.play), onClick = play, onLongClick = options).onSecondaryClick(options).testTag("home-soundcloud:${track.id}")) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SoundCloudCover(track, controller, Modifier.fillMaxWidth().aspectRatio(1f))
-            Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            SongTitle(track.title, playing, MaterialTheme.typography.titleSmall)
             Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Blank rather than missing, so the cards stay equally high.

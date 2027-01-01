@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
+import me.d3sox.nevumi.app.YOUTUBE_SOURCE
 import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.youtube.*
@@ -455,6 +456,7 @@ private fun YouTubeCardContent(item: YouTubeItem, controller: MusicController, m
     val open = LocalOpenYouTubePage.current
     val page = LocalYouTubePage.current
     val wide = item is YouTubeTrack && !item.song
+    val playing = item is YouTubeTrack && YOUTUBE_SOURCE + item.videoId in LocalPlayingIds.current
     val (title, subtitle) = when (item) {
         is YouTubeTrack -> item.title to item.artist
         is YouTubeCollection -> item.title to item.subtitle
@@ -462,7 +464,7 @@ private fun YouTubeCardContent(item: YouTubeItem, controller: MusicController, m
     val label = if (item is YouTubeCollection) item.openLabel() else stringResource(Res.string.play)
     val artist = item is YouTubeCollection && item.kind == YouTubeCollectionKind.ARTIST
     // A grid sizes its cards; in a carousel, videos are wider than the square covers.
-    Column((modifier ?: Modifier.width(if (wide) 256.dp else 160.dp)).clip(RoundedCornerShape(12.dp))
+    Column((modifier ?: Modifier.width(if (wide) 256.dp else 160.dp)).clip(RoundedCornerShape(12.dp)).playingState(playing)
         .combinedClickable(onClick = { if (item is YouTubeTrack) controller.playYouTube(item, page = page) else open(item as YouTubeCollection) },
             onLongClick = openMenu, onClickLabel = label)
         // The press highlight is rounded; space below the text keeps its corners from clipping the subtitle's first letter.
@@ -471,8 +473,8 @@ private fun YouTubeCardContent(item: YouTubeItem, controller: MusicController, m
         YouTubeImage(item.artworkUrl()?.let { sizedArtwork(it, 400) }, controller, Modifier.fillMaxWidth().aspectRatio(if (wide) 16 / 9f else 1f),
             kind?.shape() ?: RoundedCornerShape(12.dp), kind?.icon() ?: AppIcon.YOUTUBE, 320)
         Spacer(Modifier.height(6.dp))
-        Text(title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            textAlign = if (artist) TextAlign.Center else TextAlign.Start)
+        SongTitle(title, playing, MaterialTheme.typography.titleSmall.copy(textAlign = if (artist) TextAlign.Center else TextAlign.Start), maxLines = 2,
+            modifier = Modifier.fillMaxWidth())
         if (subtitle.isNotEmpty()) Text(subtitle, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, maxLines = 2,
             overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = if (artist) TextAlign.Center else TextAlign.Start)
     }

@@ -1,5 +1,6 @@
 package me.d3sox.nevumi.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -55,7 +56,7 @@ internal fun PlaylistRearrangeList(playlist: Playlist, state: AppState, controll
             val track = catalog[row.trackId] ?: return@itemsIndexed
             val reorderDescription = reorderTemplate.withArgs(track.metadata.title, index + 1)
             ReorderableItem(reorderable, row.key) { _ ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().background(playingRowColor(track.id in LocalPlayingIds.current)), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.padding(start = 8.dp).size(48.dp).testTag("playlist-reorder:${row.key}")
                         .semantics { contentDescription = reorderDescription }
                         .holdDrag().draggableHandle(enabled = !committing, onDragStarted = { from = index; dragging = true },
