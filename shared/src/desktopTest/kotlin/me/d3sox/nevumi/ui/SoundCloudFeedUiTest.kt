@@ -151,6 +151,9 @@ class SoundCloudFeedUiTest {
             assertTrue(songs.none { it.inLibrary })
             waitUntil(timeoutMillis = 5_000) { songs.all { it.id in controller.state.value.artwork } }
 
+            onNode(songRow("Sunrise", "Artist 3") and hasAnyAncestor(hasTestTag("soundcloud-feed"))).assert(hasStateDescription("Now playing"))
+            snapshot("soundcloud-feed-playing")
+
             // Once SoundCloud rejects the sign-in, the feed page asks for a new one.
             server.rejected = true
             runBlocking { controller.soundCloudController.refreshFeed(force = true) }

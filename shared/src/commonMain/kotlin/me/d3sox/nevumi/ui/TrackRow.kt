@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
@@ -50,6 +51,7 @@ internal fun TrackRow(track: Track, controller: MusicController, contextTrackIds
     }
     val state by rowState.collectAsState(appState.value)
     val origin = LocalLibraryOrigin.current
+    val playing = track.id in LocalPlayingIds.current
     var artworkBounds by remember(track.id) { mutableStateOf<Rect?>(null) }
     val availableOffline = track.sources.any { it.kind == SourceKind.LOCAL && it.available }
     val lastEdit = state.fileEdits.lastOrNull { it.trackId == track.id && it.applied && !it.undone }
@@ -59,8 +61,8 @@ internal fun TrackRow(track: Track, controller: MusicController, contextTrackIds
     fun label(action: TrackAction) = strings.actionLabel(action, track.favorite, availableOffline)
     SwipeActionRow(track.id, state.preferences.swipeRight, state.preferences.swipeLeft, !selectionMode, available, perform,
         icon = { it.icon(track.favorite, track.rating, track.id in state.playlistTrackIds, availableOffline) }, label = ::label,
-        modifier = Modifier.testTag("track-row:${track.id}").semantics { this.selected = selected }) {
-            Row(Modifier.combinedClickable(onClick = {
+        modifier = Modifier.testTag("track-row:${track.id}").semantics { this.selected = selected }, color = playingRowColor(playing)) {
+            Row(Modifier.playingState(playing).combinedClickable(onClick = {
                 if (selectionMode) onSelect?.invoke() else controller.playTrack(track.id, contextTrackIds, contextIndex, contextName,
                     shuffleContext = shuffleContext, origin = origin, preserveManualQueue = true)
             }, onLongClick = openMenu).padding(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
@@ -73,7 +75,7 @@ internal fun TrackRow(track: Track, controller: MusicController, contextTrackIds
                     MusicArtwork(state, track.id, strings.artworkTemplate.withArgs(track.metadata.title))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(track.metadata.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    SongTitle(track.metadata.title, playing, MaterialTheme.typography.titleMedium)
                     Text(track.metadata.artist.ifBlank { strings.unknownArtist }, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -153,6 +155,7 @@ internal fun TrackRow(track: Track, controller: MusicController, contextTrackIds
 @Composable
 internal fun SwipeActionRow(key: Any, swipeRight: TrackAction, swipeLeft: TrackAction, enabled: Boolean, available: (TrackAction) -> Boolean,
     perform: (TrackAction) -> Boolean, icon: (TrackAction) -> AppIcon, label: (TrackAction) -> String, modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.surface,
     content: @Composable () -> Unit) {
     var offset by remember(key) { mutableFloatStateOf(0f) }
     var settling by remember { mutableStateOf<Job?>(null) }
@@ -191,6 +194,6 @@ internal fun SwipeActionRow(key: Any, swipeRight: TrackAction, swipeLeft: TrackA
                 customActions = TrackAction.entries.filter { available(it) }.map { action ->
                     CustomAccessibilityAction(label(action)) { perform(action) }
                 }
-            }, color = MaterialTheme.colorScheme.surface, content = content)
+            }, color = color, content = content)
     }
 }

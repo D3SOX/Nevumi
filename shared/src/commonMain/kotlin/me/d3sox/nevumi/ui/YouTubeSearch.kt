@@ -226,6 +226,7 @@ internal fun YouTubeTrackRow(track: YouTubeTrack, owned: Set<String>, state: App
     val actions = rememberYouTubeTrackActions(track, controller, state, select)
     val inLibrary = songKey(track.artist, track.title) in owned
     val playLabel = stringResource(Res.string.play)
+    val playing = YOUTUBE_SOURCE + track.videoId in LocalPlayingIds.current
     var menu by remember { mutableStateOf(false) }
     var artworkPlaced by remember { mutableStateOf(false) }
     var artworkBounds by remember { mutableStateOf<Rect?>(null) }
@@ -235,9 +236,10 @@ internal fun YouTubeTrackRow(track: YouTubeTrack, owned: Set<String>, state: App
         TrackAction.SELECT).associateWith { it.displayLabel() }
     SwipeActionRow(track.videoId, state.preferences.swipeRight, state.preferences.swipeLeft, !selecting, actions::available,
         actions::perform, { it.icon() }, { labels[it].orEmpty() }, Modifier.onSecondaryClick(openMenu).semantics { this.selected = selected }) {
-        ListItem(modifier = Modifier.combinedClickable(onClickLabel = playLabel.takeUnless { selecting },
+        ListItem(modifier = Modifier.playingState(playing).combinedClickable(onClickLabel = playLabel.takeUnless { selecting },
             onClick = { if (selecting) select?.invoke() else play() }, onLongClick = openMenu),
-            headlineContent = { Text(track.title, maxLines = 2) },
+            colors = ListItemDefaults.colors(containerColor = playingRowColor(playing)),
+            headlineContent = { SongTitle(track.title, playing, maxLines = 2) },
             supportingContent = {
                 Text(listOfNotNull(track.artist.ifBlank { null }, track.durationMs.takeIf { it > 0 }?.let(::playbackTime),
                     if (track.song) null else stringResource(Res.string.sources_youtube_video)).joinToString(" · "), maxLines = 1)

@@ -166,7 +166,10 @@ private fun MusicPlayerScreen(controller: MusicController, onAddMusic: (() -> Un
     val artworkColor by produceState<Color?>(null, cover) {
         value = if (cover == null) null else withContext(Dispatchers.Default) { cover.themeColor(Color(0xFF6750A4)) }
     }
-    CompositionLocalProvider(LocalSteadyState provides steadyState, LocalAudioWaveforms provides waveforms, LocalArtworkPicker provides picker, LocalPlaylistFiles provides files, LocalEqualizerFiles provides equalizerDocuments,
+    CompositionLocalProvider(LocalSteadyState provides steadyState, LocalPlayingIds provides rememberPlayingIds(state),
+        // The opened player covers the pages.
+        LocalMusicPlaying provides (state.playback.playing && (!miniPlayer || playerSheet.settledValue == PlayerPanel.MINI)),
+        LocalAudioWaveforms provides waveforms, LocalArtworkPicker provides picker, LocalPlaylistFiles provides files, LocalEqualizerFiles provides equalizerDocuments,
         LocalBackupFiles provides backups,
         LocalArtworkPending provides !state.started,
         LocalMarqueeSpeed provides state.preferences.marqueeSpeed.toFloat(),

@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
+import me.d3sox.nevumi.app.sourceId
 import me.d3sox.nevumi.queue.QueueAction
 import me.d3sox.nevumi.soundcloud.ScGateDestination
 import me.d3sox.nevumi.soundcloud.SoundCloudDestination
@@ -117,8 +118,10 @@ internal fun rememberSoundCloudJobs(state: AppState): Map<String, List<SoundClou
 internal fun SoundCloudTrackRow(track: SoundCloudTrack, jobs: List<SoundCloudJob>?, owned: Set<String>, controller: MusicController,
     detail: String? = null, optionsIcon: AppIcon = AppIcon.DOWNLOAD, options: () -> Unit, click: () -> Unit) {
     val job = jobs?.firstOrNull()?.takeIf { !it.finished }
-    ListItem(modifier = Modifier.combinedClickable(onClick = click, onLongClick = options).onSecondaryClick(options),
-        headlineContent = { Text(track.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+    val playing = track.sourceId in LocalPlayingIds.current
+    ListItem(modifier = Modifier.playingState(playing).combinedClickable(onClick = click, onLongClick = options).onSecondaryClick(options),
+        colors = ListItemDefaults.colors(containerColor = playingRowColor(playing)),
+        headlineContent = { SongTitle(track.title, playing, maxLines = 2) },
         supportingContent = {
             Column {
                 Text(listOfNotNull(track.artist, track.durationMs.takeIf { it > 0 }?.let(::playbackTime), when (track.source) {

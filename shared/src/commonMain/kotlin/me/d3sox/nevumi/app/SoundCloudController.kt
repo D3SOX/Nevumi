@@ -22,6 +22,9 @@ import kotlin.time.Clock
 data class SoundCloudFeed(val items: List<SoundCloudFeedItem> = emptyList(), val nextCursor: String? = null, val loadedAt: Long? = null,
     val loading: Boolean = false, val error: String? = null)
 
+/** The ID of the source that streams this song. */
+internal val SoundCloudTrack.sourceId: String get() = "soundcloud:$id"
+
 /** Searches, streams and shows SoundCloud's feed through sc-gate-dl, and follows its downloads until the songs join the library. */
 class SoundCloudController internal constructor(private val context: ControllerContext, private val server: ServerController,
     private val library: MusicLibrary, private val libraryController: LibraryController, private val queueController: QueueController,
@@ -68,7 +71,7 @@ class SoundCloudController internal constructor(private val context: ControllerC
                 val trackId = job.trackId
                 // Nothing separates linked songs again, so one that may only share the download's tags keeps streaming on its own.
                 if (trackId != null && library.findTrack(trackId)?.let(job::savedAs) == true)
-                    streamed.linkTo(trackId, sourceId(job.track)) { libraryController.linkTracks(trackId, it).join() }
+                    streamed.linkTo(trackId, job.track.sourceId) { libraryController.linkTracks(trackId, it).join() }
                 context.mutableNotices.tryEmit(if (trackId != null) ActionNotice(Res.string.notice_soundcloud_added, arguments = listOf(job.track.title),
                     play = { queueController.playTrack(trackId, listOf(trackId), 0, "SoundCloud") })
                     else ActionNotice(Res.string.notice_soundcloud_saved_outside, ActionDestination.SOUNDCLOUD_DOWNLOADS, arguments = listOf(job.track.title),
@@ -180,7 +183,7 @@ class SoundCloudController internal constructor(private val context: ControllerC
     }
 
     private fun SoundCloudTrack.streamed() = StreamedSong(TrackMetadata(title, artist, durationMs = durationMs, genres = listOfNotNull(genre)),
-        TrackSource(sourceId(this), SourceKind.SOUNDCLOUD, url), artworkUrl)
+        TrackSource(sourceId, SourceKind.SOUNDCLOUD, url), artworkUrl)
 
     /** Streams [tracks], such as the feed, starting at [index]. */
     fun playSoundCloud(tracks: List<SoundCloudTrack>, index: Int, name: String): kotlinx.coroutines.Job {
@@ -258,6 +261,5 @@ class SoundCloudController internal constructor(private val context: ControllerC
     private companion object {
         const val FEED_FRESH_MS = 5 * 60_000L
         const val SIGN_IN_POLL_MS = 2_000L
-        fun sourceId(track: SoundCloudTrack) = "soundcloud:${track.id}"
     }
 }
