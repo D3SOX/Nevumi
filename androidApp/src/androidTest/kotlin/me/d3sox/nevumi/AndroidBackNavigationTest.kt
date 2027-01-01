@@ -159,27 +159,30 @@ class AndroidBackNavigationTest {
     @Test
     fun collectionBackPreviewsCancelsAndReturnsToTheList(): Unit = runBlocking {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MusicApplication
+        val tabs = app.controller.state.value.preferences.libraryTabs
         app.controller.updatePreferences { it.copy(libraryTabs = listOf(LibraryTab.ALBUMS, LibraryTab.ARTISTS)) }.join()
         app.controller.library.importTrack(TrackMetadata("Back test song", album = "Album"),
             TrackSource("back-test", SourceKind.LOCAL, "/missing.flac"))
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            compose.waitUntil(5_000) { !app.controller.state.value.loading }
-            compose.onNodeWithText("Albums").performClick()
-            compose.onNodeWithText("Album").performClick()
-            compose.onNodeWithContentDescription("Track options: Back test song").assertIsDisplayed()
-            val heading = compose.onNode(hasText("Album") and !hasClickAction())
-            val original = heading.fetchSemanticsNode().boundsInRoot
-            scenario.startBack(.4f)
-            compose.waitUntil("The collection follows the back gesture", 5_000) { heading.slidFrom(original) }
-            scenario.onActivity { it.onBackPressedDispatcher.dispatchOnBackCancelled() }
-            compose.waitForIdle()
-            assertTrue(heading.fetchSemanticsNode().boundsInRoot.matches(original))
-            compose.onNodeWithContentDescription("Back").assertIsDisplayed()
-            scenario.commitBack()
-            compose.onNodeWithContentDescription("Track options: Back test song").assertDoesNotExist()
-            compose.onNodeWithText("Album").assertIsDisplayed()
-            compose.onNodeWithContentDescription("Back").assertDoesNotExist()
-        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                compose.waitUntil(5_000) { !app.controller.state.value.loading }
+                compose.onNodeWithText("Albums").performClick()
+                compose.onNodeWithText("Album").performClick()
+                compose.onNodeWithContentDescription("Track options: Back test song").assertIsDisplayed()
+                val heading = compose.onNode(hasText("Album") and !hasClickAction())
+                val original = heading.fetchSemanticsNode().boundsInRoot
+                scenario.startBack(.4f)
+                compose.waitUntil("The collection follows the back gesture", 5_000) { heading.slidFrom(original) }
+                scenario.onActivity { it.onBackPressedDispatcher.dispatchOnBackCancelled() }
+                compose.waitForIdle()
+                assertTrue(heading.fetchSemanticsNode().boundsInRoot.matches(original))
+                compose.onNodeWithContentDescription("Back").assertIsDisplayed()
+                scenario.commitBack()
+                compose.onNodeWithContentDescription("Track options: Back test song").assertDoesNotExist()
+                compose.onNodeWithText("Album").assertIsDisplayed()
+                compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+            }
+        } finally { app.controller.updatePreferences { it.copy(libraryTabs = tabs) }.join() }
     }
 
     @Test
