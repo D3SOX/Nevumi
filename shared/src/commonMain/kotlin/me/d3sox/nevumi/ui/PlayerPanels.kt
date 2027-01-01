@@ -315,8 +315,8 @@ internal fun PlayerPanels(state: AppState, controller: MusicController, sheet: A
                             val sideControlsWidth = maxOf((maxWidth - 32.dp) / 2, 288.dp)
                             val side = maxWidth > contentHeight && maxWidth - 32.dp - sideControlsWidth >= minimumCover
                             // Above the controls, the cover shrinks to the room they leave. In a short window, such as split screen,
-                            // it gives that room up when too little is left. A new size or layout tries it again.
-                            var coverless by remember(maxWidth, maxHeight, layout, coverForm) { mutableStateOf(false) }
+                            // it gives that room up when too little is left. A new size or layout, or other controls, try it again.
+                            var coverless by remember(maxWidth, maxHeight, layout, coverForm, state.preferences.playerButtons.size, state.preferences.showAudioInfo) { mutableStateOf(false) }
                             SideEffect { coverBeside = side }
                             // Switching between these layouts moves the cover and controls, so a dialog or sheet they opened stays open.
                             val movableCover = remember { movableContentOf<@Composable () -> Unit> { it() } }

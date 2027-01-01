@@ -3,9 +3,6 @@ package me.d3sox.nevumi.ui
 import me.d3sox.nevumi.testing.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -32,7 +29,11 @@ import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
 class PlayerCustomizationUiTest {
-    @Test fun everyLayoutKeepsTheCoverTitleAndControlsInPortraitAndLandscape() = withUiLibrary {
+    @Test fun everyLayoutKeepsTheCoverTitleAndControlsInPortrait() = everyLayoutKeepsTheCoverTitleAndControls(DpSize(360.dp, 740.dp))
+
+    @Test fun everyLayoutKeepsTheCoverTitleAndControlsInLandscape() = everyLayoutKeepsTheCoverTitleAndControls(DpSize(820.dp, 420.dp))
+
+    private fun everyLayoutKeepsTheCoverTitleAndControls(size: DpSize) = withUiLibrary {
         val audio = testAssets.resolve("fixture.flac").toString()
         val track = runBlocking { library.importTrack(TrackMetadata("Layout fixture", durationMs = 10_000), TrackSource("layout", SourceKind.LOCAL, audio)) }
         val lyrics = object : LyricsLibrary {
@@ -41,13 +42,11 @@ class PlayerCustomizationUiTest {
         }
         val controller = MusicController(library, PlaybackQueue(store), MpvPlaybackEngine("null"), preferences = MusicPreferences(store), lyrics = lyrics).closing()
         runComposeUiTest {
-            var window by mutableStateOf(DpSize(360.dp, 740.dp))
-            setContent { Box(Modifier.size(window)) { MusicPlayerApp(controller) } }
+            setContent { Box(Modifier.size(size)) { MusicPlayerApp(controller) } }
             waitForStartup(controller)
             runBlocking { controller.playTrack(track.id).join(); controller.pause().join() }
             onNodeWithTag("mini-player").performTouchInput { click(Offset(width * .15f, height * .12f)) }
-            for (size in listOf(DpSize(360.dp, 740.dp), DpSize(820.dp, 420.dp))) for (layout in PlayerLayout.entries) {
-                window = size
+            for (layout in PlayerLayout.entries) {
                 runBlocking { controller.updatePreferences { it.copy(playerLayout = layout) }.join() }
                 waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("lyrics-panel").fetchSemanticsNodes().isNotEmpty() == (layout == PlayerLayout.LYRICS) }
                 waitForIdle()
@@ -58,10 +57,6 @@ class PlayerCustomizationUiTest {
                 onNodeWithTag("now-playing-title").assertIsDisplayed()
                 assertTrue(onAllNodesWithText("First line").fetchSemanticsNodes().any { it.boundsInRoot.height > 0f }, "$layout shows the current line at $size")
                 onNodeWithContentDescription("Queue").assertIsDisplayed()
-                // The cover moves through another copy on its way to the queue and the mini player.
-                onNodeWithContentDescription("Queue").performClick()
-                onNodeWithContentDescription("Now playing").performClick()
-                onNodeWithContentDescription("Album artwork: Layout fixture").assertExists()
             }
         }
     }

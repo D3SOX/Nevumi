@@ -103,6 +103,14 @@ private fun rememberDiscRotation(spinning: Boolean): FloatState {
     return rotation
 }
 
+/** Turns a disc and draws its [hole]. It turns back to upright on its way to the mini player or the queue. */
+private fun Modifier.disc(form: CoverForm, open: Float, hole: Color, rotation: () -> Float) = if (form != CoverForm.DISC) this else
+    graphicsLayer { rotationZ = rotation() * open }.drawWithContent {
+        drawContent()
+        drawCircle(Color.Black.copy(alpha = .25f * open), size.minDimension * .09f)
+        drawCircle(hole.copy(alpha = open), size.minDimension * .055f)
+    }
+
 private const val DISC_DEGREES_PER_SECOND = 24f
 
 @Composable
@@ -124,13 +132,7 @@ internal fun PlayingArtwork(state: AppState, current: Track, swipe: PlayingArtwo
             Surface(Modifier.fillMaxSize().graphicsLayer {
                 translationX = swipe.offset + direction * size.width
                 alpha = (1f - abs(translationX) / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                // A disc turns back to upright on its way to the mini player or the queue.
-                if (direction == 0) rotationZ = rotation.value * open
-            }.then(if (form == CoverForm.DISC) Modifier.drawWithContent {
-                drawContent()
-                drawCircle(Color.Black.copy(alpha = .25f * open), size.minDimension * .09f)
-                drawCircle(hole.copy(alpha = open), size.minDimension * .055f)
-            } else Modifier), shape = shape, color = MaterialTheme.colorScheme.secondaryContainer) {
+            }.disc(form, open, hole) { if (direction == 0) rotation.value else 0f }, shape = shape, color = MaterialTheme.colorScheme.secondaryContainer) {
                 MusicArtwork(state, track.id, when {
                     direction < 0 -> stringResource(Res.string.player_previous_artwork, track.metadata.title)
                     direction > 0 -> stringResource(Res.string.player_next_artwork, track.metadata.title)

@@ -22,6 +22,10 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.resources.*
 import me.d3sox.nevumi.settings.MAX_PLAYER_BUTTONS
@@ -63,7 +67,7 @@ internal fun PlayerCustomization(settings: MusicSettings, controller: MusicContr
     }) {
         PlayerLayoutChoice(settings.playerLayout) { layout -> controller.updatePreferences { it.copy(playerLayout = layout) } }
         SettingsNote(stringResource(settings.playerLayout.description))
-        PlayerButtonsEditor(settings.playerButtons) { buttons -> controller.updatePreferences { it.copy(playerButtons = buttons) } }
+        PlayerButtonsEditor(settings.playerButtons) { edit -> controller.updatePreferences { it.copy(playerButtons = edit(it.playerButtons)) } }
         SettingsNote(stringResource(Res.string.player_buttons_note, MAX_PLAYER_BUTTONS))
         SettingsSection(stringResource(Res.string.settings_section_details)) {
             SettingsToggle(SettingDefs.showAudioInfo, stringResource(Res.string.settings_show_audio_info_description), settings.showAudioInfo) { enabled ->
@@ -151,13 +155,27 @@ private fun DrawScope.previewControls(text: Color, faint: Color, accent: Color) 
 }
 
 @Composable
-private fun PlayerButtonsEditor(saved: List<PlayerButton>, save: (List<PlayerButton>) -> Unit) {
-    // Kept here as well, since a dropped row must stay in its new place while the change is being saved.
-    var buttons by remember(saved) { mutableStateOf(saved) }
-    fun change(next: List<PlayerButton>) { buttons = next; save(next) }
+private fun PlayerButtonsEditor(saved: List<PlayerButton>, save: ((List<PlayerButton>) -> List<PlayerButton>) -> Job) {
+    // The latest change while it is being saved, so that a dropped row stays in its new place. A failed save returns to the saved buttons.
+    var pending by remember { mutableStateOf<List<PlayerButton>?>(null) }
+    val buttons = pending ?: saved
+    val latest by rememberUpdatedState(saved)
+    val scope = rememberCoroutineScope()
+    // Each change edits the saved buttons rather than replacing them, so quick changes in a row cannot undo each other.
+    fun change(edit: (List<PlayerButton>) -> List<PlayerButton>) {
+        val next = edit(buttons)
+        pending = next
+        val saving = save(edit)
+        scope.launch {
+            saving.join()
+            withTimeoutOrNull(1_000) { snapshotFlow { latest }.first { it == next } }
+            if (pending === next) pending = null
+        }
+    }
     fun move(from: Int, to: Int): Boolean {
         if (to !in buttons.indices) return false
-        change(buttons.toMutableList().apply { add(to, removeAt(from)) })
+        val button = buttons[from]
+        change { current -> if (button in current) (current - button).toMutableList().apply { add(to.coerceAtMost(size), button) } else current }
         return true
     }
     val moveUp = stringResource(Res.string.move_up)
@@ -173,7 +191,7 @@ private fun PlayerButtonsEditor(saved: List<PlayerButton>, save: (List<PlayerBut
                     SettingsCard(button.icon()) {
                         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Row {
-                            AppIconButton(AppIcon.MINUS, remove) { change(buttons - button) }
+                            AppIconButton(AppIcon.MINUS, remove) { change { it - button } }
                             Box(Modifier.size(48.dp).holdDrag().draggableHandle().semantics {
                                 contentDescription = reorder
                                 customActions = listOf(CustomAccessibilityAction(moveUp) { move(index, index - 1) },
@@ -184,7 +202,7 @@ private fun PlayerButtonsEditor(saved: List<PlayerButton>, save: (List<PlayerBut
                 }
             }
         }
-        AddPlayerButton(PlayerButton.entries - buttons.toSet(), full = buttons.size >= MAX_PLAYER_BUTTONS) { change(buttons + it) }
+        AddPlayerButton(PlayerButton.entries - buttons.toSet(), full = buttons.size >= MAX_PLAYER_BUTTONS) { added -> change { it + added } }
     }
 }
 

@@ -73,7 +73,7 @@ internal fun PlaybackQuickSettings(state: AppState, controller: MusicController,
 internal fun SleepTimerDialog(state: AppState, controller: MusicController, close: () -> Unit) {
     AlertDialog(onDismissRequest = close, modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).fillMaxWidth(),
         properties = DialogProperties(usePlatformDefaultWidth = false), title = { Text(stringResource(Res.string.player_sleep_timer)) },
-        text = { SleepTimerControls(state, controller) },
+        text = { Box(Modifier.verticalScroll(rememberScrollState())) { SleepTimerControls(state, controller) } },
         confirmButton = { TextButton(onClick = close) { Text(stringResource(Res.string.done)) } })
 }
 
