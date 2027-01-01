@@ -22,12 +22,12 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.d3sox.nevumi.app.MusicController
 import me.d3sox.nevumi.resources.*
+import me.d3sox.nevumi.settings.DEFAULT_PLAYER_BUTTONS
 import me.d3sox.nevumi.settings.MAX_PLAYER_BUTTONS
 import me.d3sox.nevumi.settings.MusicSettings
 import me.d3sox.nevumi.settings.PlayerButton
@@ -56,9 +56,22 @@ private val PlayerLayout.description get() = when (this) {
 /** Chooses how Now Playing looks. Changes apply at once, so wide windows show them in the player beside this page. */
 @Composable
 internal fun PlayerCustomization(settings: MusicSettings, controller: MusicController, back: () -> Unit) {
+    // The latest buttons while they are being saved, so that a dropped row stays in its new place. A failed save returns to the saved buttons.
+    var pending by remember { mutableStateOf<List<PlayerButton>?>(null) }
+    val saved by rememberUpdatedState(settings.playerButtons)
+    val scope = rememberCoroutineScope()
+    fun saveButtons(next: List<PlayerButton>, change: (MusicSettings) -> MusicSettings) {
+        pending = next
+        val saving = controller.updatePreferences(change)
+        scope.launch {
+            saving.join()
+            withTimeoutOrNull(1_000) { snapshotFlow { saved }.first { it == next } }
+            if (pending === next) pending = null
+        }
+    }
     SettingsCategory(SettingsPage.CUSTOMIZE_PLAYER, back, actions = {
         ActionButton(stringResource(Res.string.reset), AppIcon.RESET, style = ActionStyle.OUTLINED) {
-            controller.updatePreferences {
+            saveButtons(DEFAULT_PLAYER_BUTTONS) {
                 val defaults = MusicSettings()
                 it.copy(playerLayout = defaults.playerLayout, playerButtons = defaults.playerButtons, showAudioInfo = defaults.showAudioInfo,
                     bounceCover = defaults.bounceCover)
@@ -67,7 +80,10 @@ internal fun PlayerCustomization(settings: MusicSettings, controller: MusicContr
     }) {
         PlayerLayoutChoice(settings.playerLayout) { layout -> controller.updatePreferences { it.copy(playerLayout = layout) } }
         SettingsNote(stringResource(settings.playerLayout.description))
-        PlayerButtonsEditor(settings.playerButtons) { edit -> controller.updatePreferences { it.copy(playerButtons = edit(it.playerButtons)) } }
+        // Each change edits the saved buttons rather than replacing them, so quick changes in a row cannot undo each other.
+        PlayerButtonsEditor(pending ?: settings.playerButtons) { edit ->
+            saveButtons(edit(pending ?: saved)) { it.copy(playerButtons = edit(it.playerButtons)) }
+        }
         SettingsNote(stringResource(Res.string.player_buttons_note, MAX_PLAYER_BUTTONS))
         SettingsSection(stringResource(Res.string.settings_section_details)) {
             SettingsToggle(SettingDefs.showAudioInfo, stringResource(Res.string.settings_show_audio_info_description), settings.showAudioInfo) { enabled ->
@@ -155,23 +171,7 @@ private fun DrawScope.previewControls(text: Color, faint: Color, accent: Color) 
 }
 
 @Composable
-private fun PlayerButtonsEditor(saved: List<PlayerButton>, save: ((List<PlayerButton>) -> List<PlayerButton>) -> Job) {
-    // The latest change while it is being saved, so that a dropped row stays in its new place. A failed save returns to the saved buttons.
-    var pending by remember { mutableStateOf<List<PlayerButton>?>(null) }
-    val buttons = pending ?: saved
-    val latest by rememberUpdatedState(saved)
-    val scope = rememberCoroutineScope()
-    // Each change edits the saved buttons rather than replacing them, so quick changes in a row cannot undo each other.
-    fun change(edit: (List<PlayerButton>) -> List<PlayerButton>) {
-        val next = edit(buttons)
-        pending = next
-        val saving = save(edit)
-        scope.launch {
-            saving.join()
-            withTimeoutOrNull(1_000) { snapshotFlow { latest }.first { it == next } }
-            if (pending === next) pending = null
-        }
-    }
+private fun PlayerButtonsEditor(buttons: List<PlayerButton>, change: ((List<PlayerButton>) -> List<PlayerButton>) -> Unit) {
     fun move(from: Int, to: Int): Boolean {
         if (to !in buttons.indices) return false
         val button = buttons[from]
