@@ -93,8 +93,9 @@ class LyricsControllerTest {
             withTimeout(3_000) { while (player.lyricsController.query(songs[1]) != LyricsQuery("Song 1", "")) delay(10) }
             player.skip(1).join()
             watching = launch { player.lyricsController.lyrics.collect {} }
-            awaitCalls(searched + 4)
-            assertEquals(songs[1].id to null, calls.last().first to queries.last())
+            // The cancelled watcher may still have looked up the song in between.
+            withTimeout(3_000) { while (calls.size < searched + 4 || calls.last().first != songs[1].id) delay(10) }
+            assertEquals(null, queries.last())
         } finally { watching.cancel(); player.closeAndJoin() }
     }
 }
