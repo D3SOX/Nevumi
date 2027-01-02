@@ -273,7 +273,7 @@ class CrossfadeQueueTest {
         PlayableTrack("song-$index", writeWav(directory.resolve("silent-$index.wav"), 8_000 * seconds).toString())
     }
 
-    /** 72 beats at 120 BPM, so a mix of 16 beats lasts from 28 to 36 seconds. */
+    /** 72 beats at 120 BPM, so a mix of 16 beats lasts from 28 to 36 seconds and its echo 3 more. */
     private val steadyBeat = SongRhythm(beats = BeatGrid(500.0, 0.0, 36_000.0, opensLoud = true, endsLoud = true))
 
     @Test fun automixMakesTheNextSongTheCurrentOneHalfwayThroughTheMix() = runBlocking {
@@ -290,7 +290,7 @@ class CrossfadeQueueTest {
             assertEquals(4_000.0, switched.positionMs.toDouble(), 400.0, "The songs must be four seconds into the mix: $switched")
             assertEquals(120.0, switched.bpm)
             val alone = withTimeout(8_000) { engine.status.first { it.entryId == "song-1" && it.fadingOut == null } }
-            assertEquals(8_000.0, alone.positionMs.toDouble(), 500.0)
+            assertEquals(11_000.0, alone.positionMs.toDouble(), 500.0)
             assertTrue(alone.playing && alone.volume == 1.0 && alone.speed == 1.0)
         } finally { engine.close(); directory.toFile().deleteRecursively() }
     }
@@ -396,7 +396,7 @@ class CrossfadeQueueTest {
             withTimeout(3_000) { while (players.count { it.status.value.playing } < 2) delay(25) }
         }
         val alone = withTimeout(10_000) { status.first { it.entryId == "song-1" && it.fadingOut == null } }
-        assertEquals(8_000.0, alone.positionMs.toDouble(), 700.0, "The songs lost each other while they were paused")
+        assertEquals(11_000.0, alone.positionMs.toDouble(), 700.0, "The songs lost each other while they were paused")
     }
 
     @Test fun skippingAndSeekingEndAMix() = inAMix { tracks, players ->

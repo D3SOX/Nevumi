@@ -43,6 +43,9 @@ internal class SongLookup<T : Any>(private val scope: CoroutineScope, private va
         return answer?.value
     }
 
+    /** Whether the search for [track] is over, even if it found nothing. */
+    fun answered(track: PlayableTrack): Boolean = track in answers
+
     /** The answer without asking for one. */
     fun known(track: PlayableTrack): T? = answers[track]?.value
 

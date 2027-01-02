@@ -11,7 +11,7 @@ import kotlin.math.roundToInt
 
 @UnstableApi
 internal class EffectsAudioProcessor(private val effects: () -> AudioEffects, private val replayGainDb: () -> Double = { 0.0 },
-    private val mix: () -> Pair<Double, Double> = { 1.0 to 1.0 }) : BaseAudioProcessor() {
+    private val mix: () -> MixSound = { MixSound.WHOLE }) : BaseAudioProcessor() {
     private var applied: Pair<AudioEffects, Double>? = null
     private var processor: AudioFrameProcessor? = null
     private var mixer: MixFilter? = null
@@ -39,7 +39,14 @@ internal class EffectsAudioProcessor(private val effects: () -> AudioEffects, pr
         frame = DoubleArray(inputAudioFormat.channelCount.coerceAtLeast(0))
     }
 
-    override fun onQueueEndOfStream() { drained = true }
+    override fun onQueueEndOfStream() {
+        drained = true
+        // A change of speed ends the stream as well, but by then the song is whole again and plays on.
+        val filter = mixer?.takeIf { mix() != MixSound.WHOLE } ?: return
+        val output = replaceOutputBuffer(filter.echoFrames * 2 * frame.size).order(ByteOrder.LITTLE_ENDIAN)
+        while (output.hasRemaining()) { filter.ringOut(frame); output.putFrame() }
+        output.flip()
+    }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val settings = effects() to replayGainDb()
@@ -47,16 +54,18 @@ internal class EffectsAudioProcessor(private val effects: () -> AudioEffects, pr
             processor = AudioFrameProcessor(inputAudioFormat.sampleRate, inputAudioFormat.channelCount, settings.first, settings.second)
             applied = settings
         }
-        val (level, bass) = mix()
-        val filter = mixer ?: MixFilter(inputAudioFormat.sampleRate, inputAudioFormat.channelCount).also { it.reset(level, bass); mixer = it }
+        val sound = mix()
+        val filter = mixer ?: MixFilter(inputAudioFormat.sampleRate, inputAudioFormat.channelCount).also { it.reset(sound); mixer = it }
         val output = replaceOutputBuffer(inputBuffer.remaining()).order(ByteOrder.LITTLE_ENDIAN)
         inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
         while (inputBuffer.hasRemaining()) {
             for (channel in frame.indices) frame[channel] = inputBuffer.short / 32768.0
             requireNotNull(processor).process(frame)
-            filter.process(frame, level, bass)
-            for (sample in frame) output.putShort((sample * 32768).roundToInt().coerceIn(-32768, 32767).toShort())
+            filter.process(frame, sound)
+            output.putFrame()
         }
         output.flip()
     }
+
+    private fun ByteBuffer.putFrame() { for (sample in frame) putShort((sample * 32768).roundToInt().coerceIn(-32768, 32767).toShort()) }
 }

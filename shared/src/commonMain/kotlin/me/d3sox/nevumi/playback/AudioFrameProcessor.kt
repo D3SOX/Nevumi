@@ -26,55 +26,107 @@ internal class AudioFrameProcessor(sampleRateHz: Int, private val channels: Int,
 }
 
 /**
- * What brings a song to [level] and its bass to the level [bass]: a volume and what the shelves then take from the bass or
- * from the rest. Nothing is ever raised, as a song at full scale would clip.
+ * What a mix makes of a song, as on the mixer of a DJ: how loud its [bass], its [middle] with voices and melodies, and its [treble]
+ * with hi-hats and claps are, as factors up to 1. The bass ends at [bassHz], so a song without bass loses more the higher that
+ * goes. [echo] is how much of the song goes into an echo that repeats every [echoMs] of the song and dies away by itself.
  */
-internal data class MixGains(private val level: Double, private val bass: Double) {
-    val volume: Double get() = maxOf(level, bass)
-    val bassDb: Double get() = shelfDb(bass)
-    val restDb: Double get() = shelfDb(level)
-    // Deeper shelves would reach far beyond the bass and thin out voices as well.
+data class MixSound(val bass: Double, val middle: Double, val treble: Double, val bassHz: Double = MIX_BASS_HZ, val echo: Double = 0.0,
+    val echoMs: Double = 0.0) {
+    companion object {
+        /** A song outside a mix. */
+        val WHOLE = MixSound(1.0, 1.0, 1.0)
+        val SILENT = MixSound(0.0, 0.0, 0.0)
+    }
+}
+
+/**
+ * What brings a song to its [MixSound]: the volume of its loudest part and three shelves. One takes away the bass, one everything above
+ * it, and the last one sets the treble apart from the middle. So a part that stays is left alone while the others go.
+ */
+internal data class MixGains(private val sound: MixSound) {
+    val volume: Double = maxOf(sound.bass, sound.middle, sound.treble)
+    val bassDb: Double = shelfDb(sound.bass)
+    val middleDb: Double = shelfDb(sound.middle)
+    val trebleDb: Double = shelfDb(sound.treble) - middleDb
     private fun shelfDb(part: Double) = if (volume <= 0) 0.0 else 20 * log10((part / volume).coerceAtLeast(DEEPEST_SHELF))
     private companion object {
-        /** −24 dB. */
+        /** −24 dB. Deeper shelves would reach far beyond their part of the sound. */
         const val DEEPEST_SHELF = 0.063
     }
 }
 
-/** Sets the levels of a song and its bass in steps too small to hear. */
-internal class MixFilter(sampleRateHz: Int, channels: Int) {
-    private var level = 1.0
-    private var bass = 1.0
-    private var volume = 1.0
+/** How loud each repeat of the echo in a mix is. They start low, as the next song is heard as well. */
+internal val ECHO_LEVELS = listOf(0.45, 0.35, 0.27, 0.2, 0.14, 0.08)
+
+/** Brings a song to its [MixSound] in steps too small to hear. */
+internal class MixFilter(private val sampleRateHz: Int, private val channels: Int) {
+    private var sound = MixSound.WHOLE
+    private var gains = MixGains(sound)
     private var frames = 0
-    private val low = Biquad(band(EqualizerKind.LOW_SHELF, 0.0), sampleRateHz, channels)
-    private val high = Biquad(band(EqualizerKind.HIGH_SHELF, 0.0), sampleRateHz, channels)
-    private fun band(kind: EqualizerKind, gainDb: Double) = EqualizerBand(MIX_BASS_HZ, gainDb, MIX_BASS_Q, kind)
+    private val low = Biquad(band(EqualizerKind.LOW_SHELF, 0.0, MIX_BASS_HZ), sampleRateHz, channels)
+    private val upper = Biquad(band(EqualizerKind.HIGH_SHELF, 0.0, MIX_BASS_HZ), sampleRateHz, channels)
+    private val high = Biquad(band(EqualizerKind.HIGH_SHELF, 0.0, MIX_TREBLE_HZ), sampleRateHz, channels)
+    private var echo: Echo? = null
+    private fun band(kind: EqualizerKind, gainDb: Double, frequencyHz: Double) = EqualizerBand(frequencyHz, gainDb, MIX_SHELF_Q, kind)
 
-    /** Jumps to the levels, for a song that is not heard yet. */
-    fun reset(level: Double, bass: Double) { this.level = level; this.bass = bass; tune() }
+    /** Jumps to [sound], for a song that is not heard yet. */
+    fun reset(sound: MixSound) { this.sound = sound; tune() }
 
-    fun process(frame: DoubleArray, targetLevel: Double, targetBass: Double) {
-        val settled = level == targetLevel && bass == targetBass
-        if (settled && level == 1.0 && bass == 1.0) return
-        if (!settled && frames++ % STEP_FRAMES == 0) {
-            level += (targetLevel - level).coerceIn(-STEP, STEP)
-            bass += (targetBass - bass).coerceIn(-STEP, STEP)
+    fun process(frame: DoubleArray, target: MixSound) {
+        if (sound == target && target == MixSound.WHOLE && echo == null) return
+        if (sound != target && frames++ % STEP_FRAMES == 0) {
+            sound = MixSound(step(sound.bass, target.bass), step(sound.middle, target.middle), step(sound.treble, target.treble),
+                target.bassHz.coerceIn(sound.bassHz * (1 - STEP), sound.bassHz * (1 + STEP)), step(sound.echo, target.echo), target.echoMs)
             tune()
         }
-        for (channel in frame.indices) frame[channel] = volume * high.process(low.process(frame[channel], channel), channel)
+        if (echo == null && sound.echo > 0) echo = Echo((sound.echoMs * sampleRateHz / 1_000).toInt().coerceAtLeast(1), channels)
+        for (channel in frame.indices) frame[channel] = gains.volume * high.process(upper.process(low.process(frame[channel], channel), channel), channel)
+        echo?.process(frame, sound.echo)
+        if (echo?.left == 0) echo = null
     }
 
+    /** For how many frames the echo still sounds. */
+    val echoFrames get() = echo?.left ?: 0
+
+    /** Turns [frame] into what is left of the echo after the song. */
+    fun ringOut(frame: DoubleArray) {
+        frame.fill(0.0)
+        echo?.process(frame, 0.0)
+    }
+
+    private fun step(from: Double, to: Double) = from + (to - from).coerceIn(-STEP, STEP)
+
     private fun tune() {
-        val gains = MixGains(level, bass)
-        volume = gains.volume
-        low.tune(band(EqualizerKind.LOW_SHELF, gains.bassDb))
-        high.tune(band(EqualizerKind.HIGH_SHELF, gains.restDb))
+        gains = MixGains(sound)
+        low.tune(band(EqualizerKind.LOW_SHELF, gains.bassDb, sound.bassHz))
+        upper.tune(band(EqualizerKind.HIGH_SHELF, gains.middleDb, MIX_BASS_HZ))
+        high.tune(band(EqualizerKind.HIGH_SHELF, gains.trebleDb, MIX_TREBLE_HZ))
     }
 
     private companion object {
         const val STEP_FRAMES = 32
         const val STEP = 0.005
+    }
+}
+
+/** Repeats what it is given every [delay] frames, quieter each time. */
+private class Echo(private val delay: Int, private val channels: Int) {
+    private val past = FloatArray(delay * ECHO_LEVELS.size * channels)
+    private var next = 0
+    /** For how many frames there is something to repeat. */
+    var left = 0
+        private set
+
+    /** Adds the repeats to [frame] and takes [share] of it for later ones. */
+    fun process(frame: DoubleArray, share: Double) {
+        for (channel in frame.indices) {
+            val dry = frame[channel]
+            for ((repeat, level) in ECHO_LEVELS.withIndex())
+                frame[channel] += level * past[(next - (repeat + 1) * delay * channels).mod(past.size) + channel]
+            past[next + channel] = (share * dry).toFloat()
+        }
+        next = (next + channels) % past.size
+        left = if (share > 0) delay * ECHO_LEVELS.size else left - 1
     }
 }
 

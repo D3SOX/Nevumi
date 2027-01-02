@@ -65,7 +65,7 @@ internal class RhythmAnalyzer(sourceRate: Double) {
         val beatFrames = 60_000 / tempo.bpm / frameMs
         val sections = SongSections(energies.map { it.toDoubles() }, beatFrames / 2)
         val phase = BeatPhase(parts, beatFrames).find(sections) ?: return null
-        return sections.grid(phase, frameMs, frameOffsetMs, parts)
+        return sections.grid(phase, frameMs, frameOffsetMs, parts, onsets.bands.last().toDoubles())
     }
 
     /** Removes slow loudness changes, so quiet and loud parts count the same. */

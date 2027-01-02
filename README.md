@@ -38,7 +38,7 @@ I started it because I couldn't find a music player with all the features I want
 ### Playback
 
 - **Queue.** Songs you add to Up next play before the rest of the queue. Save queues and switch between them, or continue on another device through your music server.
-- **Transitions.** Play albums without gaps, crossfade songs, or turn on Automix to match their tempo and beats like a DJ.
+- **Transitions.** Play albums without gaps, crossfade songs, or turn on Automix to blend them like a DJ, on the beat when their tempo fits.
 - **Sound.** Use an equalizer with AutoEQ headphone profiles, ReplayGain, speed and pitch control, and bit-perfect output to USB DACs on Android 14 or newer.
 - **Song radio.** Open a list of songs similar to any song to browse, play or save as a playlist. Nevumi finds them in your library on your device, from what you play together, your playlists, artists, genres and how the songs sound. If you use YouTube, you can let it add songs you don't have.
 - **Lyrics.** Follow the current line under the album cover, or open the full lyrics. They come from tags, `.lrc` files and your music server, or [from online services](#online-lyrics) if you turn that on.

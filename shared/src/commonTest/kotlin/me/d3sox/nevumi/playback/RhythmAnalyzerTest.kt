@@ -61,6 +61,14 @@ class RhythmAnalyzerTest {
         assertEquals(0, assertNotNull(analyze(danceTrack({ 126.0 }, bars = 56, calmBars = 0)).beats).outroBeats, "A song that stays full has no outro")
     }
 
+    @Test fun findsAnIntroWithoutDrums() {
+        val drums = danceTrack({ 120.0 }, calmBars = 0)
+        val pad = FloatArray(8_000 * 16) { (0.06 * (sin(2 * PI * 220 * it / 8_000) + sin(2 * PI * 330 * it / 8_000)) * (1 + 0.3 * sin(2 * PI * it / 16_000))).toFloat() }
+        val beats = assertNotNull(analyze(pad + drums).beats)
+        assertEquals(32, beats.drumlessBeats, "$beats")
+        assertEquals(0, assertNotNull(analyze(danceTrack({ 126.0 })).beats).drumlessBeats, "Kicks and hi-hats without a bass line are drums")
+    }
+
     @Test fun endsAfterALongQuietEndingButNotAfterAnEcho() {
         val track = danceTrack({ 120.0 }, bars = 32)
         fun ending(seconds: Int) = track + FloatArray(8_000 * seconds) { 0.03f * sin(2 * PI * 440 * it / 8_000).toFloat() }

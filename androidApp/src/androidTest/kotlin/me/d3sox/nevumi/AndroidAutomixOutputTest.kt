@@ -8,8 +8,10 @@ import me.d3sox.nevumi.playback.AndroidExoPlaybackEngine
 import me.d3sox.nevumi.playback.AudioEffects
 import me.d3sox.nevumi.playback.EqualizerBand
 import me.d3sox.nevumi.playback.EqualizerKind
+import me.d3sox.nevumi.playback.MixSound
 import me.d3sox.nevumi.playback.PlayableTrack
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -74,6 +76,29 @@ class AndroidAutomixOutputTest {
         } finally { file.delete() }
     }
 
+    @Test
+    fun theEchoOfAMixPlaysOnAfterTheSongButNotInTheMiddleOfIt() = runBlocking {
+        val file = File(context.cacheDir, "echo.wav").apply { writeBass(seconds = 4) }
+        try {
+            val echoing = MixSound(1.0, 1.0, 1.0, echo = 1.0, echoMs = 300.0)
+            val sound = play(file) { engine, parts ->
+                engine.setMix(echoing)
+                parts.await(0.3)
+                // A change of tempo also lets the processors finish what they have.
+                engine.setMix(MixSound.WHOLE)
+                engine.setTempo(1.01)
+                withTimeout(5_000) { while (parts.size < 2) delay(5) }
+                engine.setTempo(1.0)
+                withTimeout(5_000) { while (parts.size < 3) delay(5) }
+                engine.setMix(echoing)
+                withTimeout(15_000) { engine.status.first { it.ended } }
+            }.flatMap { it.toList() }
+            val echoSeconds = 0.3 * ECHO_REPEATS
+            assertEquals("The echo must follow the song once", 4 + echoSeconds, sound.size / 44_100.0, 0.05)
+            assertTrue("The echo is silent", sound.takeLast((44_100 * echoSeconds).toInt()).take(4_410).maxOf { abs(it.toInt()) } > 5_000)
+        } finally { file.delete() }
+    }
+
     /** How long a player plays before the first click when it starts at [startMs], or when it goes there while it already plays with [seek]. */
     private suspend fun firstClickMs(file: File, startMs: Long, seek: Boolean): Double {
         val sound = play(file, if (seek) 0 else startMs) { engine, parts ->
@@ -116,5 +141,8 @@ class AndroidAutomixOutputTest {
      */
     private fun File.writeBass(seconds: Int) = writeWav(44_100, seconds) { frame, _ -> 29_490 * sin(2 * PI * 57 * frame / 44_100) }
 
-    private companion object { const val FRAME_MS = 1_152 / 44.1 }
+    private companion object {
+        const val FRAME_MS = 1_152 / 44.1
+        const val ECHO_REPEATS = 6
+    }
 }

@@ -8,6 +8,7 @@ import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 private const val BINS = 96
@@ -30,6 +31,16 @@ private fun courseOfBeat(values: DoubleArray, beatFrames: Double, range: IntRang
 }
 
 private val SMOOTHING = doubleArrayOf(0.25 / 3, 0.75 / 3, 1.0 / 3, 0.75 / 3, 0.25 / 3)
+
+/** How much [energy] repeats with each beat of [beatBlocks] values or half a beat, from 0 to 1. */
+private fun pulse(energy: DoubleArray, beatBlocks: Double): Double {
+    val levels = DoubleArray(energy.size) { log10(energy[it] + 1e-7) }
+    val mean = levels.average()
+    val spread = levels.sumOf { (it - mean).pow(2) }.coerceAtLeast(1e-9)
+    return listOf(beatBlocks, beatBlocks / 2).map { it.roundToInt() }.maxOf { lag ->
+        (lag until levels.size).sumOf { (levels[it] - mean) * (levels[it - lag] - mean) } / spread
+    }
+}
 
 /** Finds where in the beat the kick drum falls. [parts] are the new sounds in the bass, the middle and the treble. */
 internal class BeatPhase(private val parts: List<DoubleArray>, private val beatFrames: Double) {
@@ -112,8 +123,11 @@ internal class SongSections(private val energies: List<DoubleArray>, private val
         return sums.map { sum -> DoubleArray(beats) { beat -> (sum[edge(beat + 1)] - sum[edge(beat)]) / (edge(beat + 1) - edge(beat)).coerceAtLeast(1) } }
     }
 
-    /** The grid of a song whose first beat is at [firstBeatFrame], or null when the beat drifts away from it at either end. */
-    fun grid(firstBeatFrame: Double, frameMs: Double, frameOffsetMs: Double, parts: List<DoubleArray>): BeatGrid? {
+    /**
+     * The grid of a song whose first beat is at [firstBeatFrame], or null when the beat drifts away from it at either end. [strikes] tell
+     * how strongly new sounds set in in the treble, where drums stand out most.
+     */
+    fun grid(firstBeatFrame: Double, frameMs: Double, frameOffsetMs: Double, parts: List<DoubleArray>, strikes: DoubleArray): BeatGrid? {
         val beatFrames = beatBlocks * 2
         val beats = beatEnergies(firstBeatFrame / 2)
         val count = beats[0].size
@@ -134,7 +148,14 @@ internal class SongSections(private val energies: List<DoubleArray>, private val
         val end = bar.first + 4 * ceil((last - bar.first) / 4.0).toInt()
         if (end - firstSound < 64) return null
         val calm = calm(beats, firstBar, end)
-        val phrases = Phrases(beats, intro, end, usual)
+        val phrases = Phrases(beats, intro, end, usual, pulse = { beat ->
+            val first = firstBeatFrame / 2 + beat * beatBlocks
+            val from = first.toInt().coerceAtLeast(0)
+            pulse(energies.last().copyOfRange(from, (first + PHRASE * beatBlocks).toInt().coerceIn(from, blocks)), beatBlocks)
+        }) { beat ->
+            val from = (firstBeatFrame + (beat - 0.125) * beatFrames).toInt().coerceAtLeast(0)
+            (from until min(from + beatFrames.toInt(), strikes.size)).maxOfOrNull { strikes[it] } ?: 0.0
+        }
         val pickup = firstBar - intro
         val introShift = shift(parts, beatFrames, frameRange(firstBeatFrame, beatFrames, firstSound, firstSound + 64)) ?: return null
         val outroShift = shift(parts, beatFrames, frameRange(firstBeatFrame, beatFrames, end - 64, end)) ?: return null
@@ -143,7 +164,7 @@ internal class SongSections(private val energies: List<DoubleArray>, private val
         return BeatGrid(beatMs, time(intro, introShift), time(end, outroShift), max(calm.intro + pickup, phrases.thinIntro), max(calm.outro, phrases.thinOutro),
             calm.bassIn + pickup, calm.bassOut, outroPhraseBeats = (end - bar.phrase).mod(PHRASE),
             opensLoud = (0 until minOf(10, blocks)).sumOf { total[it] } / 10 > edge,
-            endsLoud = (maxOf(0, blocks - 10) until blocks).sumOf { total[it] } / 10 > edge, bareBeats = phrases.bare).takeIf { it.valid() }
+            endsLoud = (maxOf(0, blocks - 10) until blocks).sumOf { total[it] } / 10 > edge, bareBeats = phrases.bare, drumlessBeats = phrases.drumless).takeIf { it.valid() }
     }
 
     private fun frameRange(firstBeatFrame: Double, beatFrames: Double, from: Int, to: Int) =
@@ -195,7 +216,7 @@ internal class SongSections(private val energies: List<DoubleArray>, private val
      * Compares the phrases from beat [from], on which one starts, to [to]. Extended mixes begin and end with parts for DJs, which
      * keep the bass and the drums but leave out a little of everything else, too little to tell from a single bar.
      */
-    private class Phrases(beats: List<DoubleArray>, from: Int, to: Int, usual: Double) {
+    private class Phrases(beats: List<DoubleArray>, from: Int, to: Int, usual: Double, pulse: (Int) -> Double, strike: (Int) -> Double) {
         /** Where each phrase starts; a rest of at least half a phrase at the end counts as one. */
         private val starts = (from..to - PHRASE / 2 step PHRASE).toList()
         private val bands = beats.map { band -> DoubleArray(starts.size) { phrase ->
@@ -210,6 +231,15 @@ internal class SongSections(private val energies: List<DoubleArray>, private val
         val thinOutro = thin(starts.lastIndex downTo 1, step = -1) { to - starts[it] }
         /** How many beats pass before the first phrase that is less than 6 dB below the usual level, bass or not. */
         val bare = starts.indices.firstOrNull { hasBass[it] || rest[it] > rest.sortedArray()[(0.7 * rest.lastIndex).toInt()] - 6 }?.let { it * PHRASE } ?: 0
+        /**
+         * How many beats pass before the first phrase with drums or a bass. Hi-hats and claps strike far harder than voices and melodies.
+         * Shakers and soft hi-hats do not, but they keep the beat.
+         */
+        val drumless = starts.map { start -> (start until start + PHRASE).sumOf(strike) }.let { struck ->
+            val drums = struck.sorted()[(0.7 * struck.lastIndex).toInt()]
+            val treble = bands.last().let { it.sortedArray()[(0.7 * it.lastIndex).toInt()] }
+            starts.indices.takeWhile { !hasBass[it] && struck[it] < 0.4 * drums && (bands.last()[it] < treble - 10 || pulse(starts[it]) < 0.5) }.size * PHRASE
+        }
 
         /**
          * The longest stretch at one end of the song in which the music never gets as full as next to it. The phrases just inside have
