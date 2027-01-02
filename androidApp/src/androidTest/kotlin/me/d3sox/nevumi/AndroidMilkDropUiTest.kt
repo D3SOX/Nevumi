@@ -103,7 +103,10 @@ class AndroidMilkDropUiTest {
                 compose.onNodeWithContentDescription("MilkDrop visualization").assertDoesNotExist()
                 compose.waitUntil(15_000) { !VisualizerPcm.enabled }
             }
-        } finally { runBlocking { app.controller.pause().join() }; file.delete() }
+        } finally {
+            runBlocking { app.controller.pause().join(); app.controller.setQueueRepeat(me.d3sox.nevumi.playback.RepeatMode.OFF).join() }
+            file.delete()
+        }
     }
 
     @Test fun theVisualizerCanAnimateBehindTheNowPlayingScreenOnlyWhileItIsVisible() {
@@ -156,8 +159,11 @@ class AndroidMilkDropUiTest {
                 compose.waitUntil(15_000) { !VisualizerPcm.enabled }
             }
         } finally {
-            runBlocking { app.controller.pause().join(); app.controller.updatePreferences { it.copy(
-                milkDrop = me.d3sox.nevumi.visualizer.MilkDropSettings()) }.join() }
+            runBlocking {
+                app.controller.pause().join()
+                app.controller.setQueueRepeat(me.d3sox.nevumi.playback.RepeatMode.OFF).join()
+                app.controller.updatePreferences { it.copy(milkDrop = me.d3sox.nevumi.visualizer.MilkDropSettings()) }.join()
+            }
             file.delete()
         }
     }
