@@ -98,15 +98,15 @@ internal fun PlayerCustomization(settings: MusicSettings, controller: MusicContr
             SettingsToggle(SettingDefs.bounceCover, stringResource(Res.string.settings_bounce_cover_description), settings.bounceCover) { enabled ->
                 controller.updatePreferences { it.copy(bounceCover = enabled) }
             }
-            if (milkDropBackgroundSupported) VisualizerBackgroundSettings(settings.milkDrop) { change ->
-                controller.updatePreferences { it.copy(milkDrop = change(it.milkDrop)) }
-            }
+            if (milkDropBackgroundSupported) VisualizerBackgroundSettings(settings.milkDrop, controller)
         }
     }
 }
 
+/** Also in the quick playback settings, so that the background can change without leaving the player. */
 @Composable
-private fun VisualizerBackgroundSettings(settings: MilkDropSettings, update: ((MilkDropSettings) -> MilkDropSettings) -> Unit) {
+internal fun VisualizerBackgroundSettings(settings: MilkDropSettings, controller: MusicController) {
+    fun update(change: (MilkDropSettings) -> MilkDropSettings) = controller.updatePreferences { it.copy(milkDrop = change(it.milkDrop)) }
     SettingsToggle(SettingDefs.visualizerBackground, stringResource(Res.string.player_visualizer_background_text), settings.background) { enabled ->
         update { it.copy(background = enabled) }
     }

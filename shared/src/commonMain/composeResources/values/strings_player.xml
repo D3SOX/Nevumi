@@ -86,8 +86,6 @@
     <!-- 1 is the speed, such as 1.25×, and 2 the pitch in semitones, such as +2 -->
     <string name="player_speed_with_pitch">%1$s, pitch %2$s</string>
     <string name="player_between_songs">Between songs</string>
-    <string name="player_transition_this_song">This song</string>
-    <string name="player_transition_next_song">Next song</string>
     <string name="player_transition_gapless">Gapless</string>
     <string name="player_transition_gapless_description">The next song starts right away</string>
     <string name="player_transition_pause_description">A short break between songs</string>

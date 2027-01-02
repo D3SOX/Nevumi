@@ -1,18 +1,12 @@
 package me.d3sox.nevumi.ui
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import me.d3sox.nevumi.app.AppState
 import me.d3sox.nevumi.app.MusicController
@@ -23,11 +17,7 @@ import me.d3sox.nevumi.settings.bitPerfect
 import me.d3sox.nevumi.settings.forEngine
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /** What the listener hears between two songs that Automix doesn't blend. Gapless playback only works without a crossfade. */
 private enum class Transition(val label: StringResource) {
@@ -64,11 +54,6 @@ internal fun TransitionSection(state: AppState, controller: MusicController) {
     SettingsSection(stringResource(Res.string.player_between_songs)) {
         Surface(shape = RoundedCornerShape(4.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
             Column(Modifier.padding(16.dp).animateContentSize()) {
-                TransitionPreview(transition, crossfade, blends)
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), Arrangement.SpaceBetween) {
-                    Text(stringResource(Res.string.player_transition_this_song), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text(stringResource(Res.string.player_transition_next_song), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
-                }
                 val choices = if (bitPerfect) Transition.entries - Transition.CROSSFADE else Transition.entries
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     choices.forEachIndexed { index, choice ->
@@ -99,54 +84,3 @@ private fun CrossfadeLength(seconds: Int, controller: MusicController) {
         controller.updatePreferences { it.copy(crossfadeDurationMs = value.roundToInt() * 1_000L) }
     })
 }
-
-private const val PREVIEW_BARS = 56
-
-/** Draws the end of one song and the start of the next: apart, touching, or fading into each other, on shared beats when Automix [blends] them. */
-@Composable
-private fun TransitionPreview(transition: Transition, crossfadeSeconds: Int, blends: Boolean) {
-    val outgoing = MaterialTheme.colorScheme.primary
-    val incoming = MaterialTheme.colorScheme.tertiary
-    val beat = MaterialTheme.colorScheme.onSurfaceVariant
-    // In bars: how far the songs overlap, or how far they are apart when negative.
-    val overlap by animateFloatAsState(when {
-        blends -> 20f
-        transition == Transition.CROSSFADE -> 4f + 2 * crossfadeSeconds
-        transition == Transition.GAPLESS -> 0f
-        else -> -8f
-    })
-    val beats by animateFloatAsState(if (blends) 1f else 0f)
-    Canvas(Modifier.fillMaxWidth().height(76.dp)) {
-        val pitch = size.width / PREVIEW_BARS
-        val width = pitch * .44f
-        val waveHeight = 60.dp.toPx()
-        fun bar(x: Float, level: Float, color: Color) {
-            val height = level * waveHeight
-            if (height > 0) drawRoundRect(color, Offset(x, (waveHeight - height) / 2), Size(width, height), CornerRadius(width / 2))
-        }
-        repeat(PREVIEW_BARS) { index ->
-            val progress = previewProgress(index + .5f - PREVIEW_BARS / 2f, overlap)
-            val x = index * pitch
-            bar(x, previewVolume(progress) * previewLevel(index), outgoing)
-            bar(x + pitch / 2, previewVolume(1 - progress) * previewLevel(index + 40), incoming)
-            if (index % 4 == 1) drawCircle(beat, 2.dp.toPx(), Offset(x + width / 2, size.height - 3.dp.toPx()), alpha = beats)
-        }
-    }
-}
-
-/** How far the transition has come at a bar: up to 0 only the outgoing song plays, from 1 only the next one, and NaN is the silence between them. */
-private fun previewProgress(fromCenter: Float, overlap: Float) = when {
-    overlap > 0 -> fromCenter / overlap + .5f
-    abs(fromCenter) < -overlap / 2 -> Float.NaN
-    fromCenter < 0 -> 0f
-    else -> 1f
-}
-
-/** A song's volume once its part of the fade has come to [progress]. */
-private fun previewVolume(progress: Float) = when {
-    progress.isNaN() || progress >= 1 -> 0f
-    else -> cos(progress.coerceAtLeast(0f) * PI.toFloat() / 2)
-}
-
-/** An even mix of loud and quiet bars that looks like music and stays the same each time. */
-private fun previewLevel(index: Int) = .42f + .58f * abs(sin(index * 1.7f) * cos(index * .53f + 1))
