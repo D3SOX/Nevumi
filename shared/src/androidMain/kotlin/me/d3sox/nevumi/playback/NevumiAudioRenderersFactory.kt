@@ -34,7 +34,7 @@ private val noReplayGain = ReplayGain()
 @UnstableApi
 class NevumiAudioRenderersFactory(context: Context, private val outputMonitor: AudioProcessor? = null,
     private val effects: () -> AudioEffects = { flatEffects }, private val energyMonitor: AudioLevelProcessor? = null,
-    private val replayGain: () -> ReplayGain = { noReplayGain }, private val mix: () -> Pair<Double, Double> = { 1.0 to 1.0 }, private val bitPerfect: Boolean = false,
+    private val replayGain: () -> ReplayGain = { noReplayGain }, private val mix: () -> MixSound = { MixSound.WHOLE }, private val bitPerfect: Boolean = false,
     private val bitPerfectOutput: (Context) -> AudioOutputProvider = ::usbBitPerfectOutput,
     private val clock: OutputClock = OutputClock(), private val exactPositions: () -> Boolean = { false }) : DefaultRenderersFactory(context) {
     override fun buildAudioRenderers(context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector,
@@ -54,7 +54,8 @@ class NevumiAudioRenderersFactory(context: Context, private val outputMonitor: A
         // The renderer configures the sink when a track's first decoded audio arrives, after the previous track's audio
         // has passed the effects processor, so the gain switches exactly at the track boundary.
         val tags = AtomicReference<ReplayGainTags?>()
-        val effectsProcessor = EffectsAudioProcessor(effects, { replayGain().gainDb(tags.get()) }, mix)
+        var songEnds = false
+        val effectsProcessor = EffectsAudioProcessor(effects, { replayGain().gainDb(tags.get()) }, mix, { songEnds })
         val processing = DefaultAudioSink.DefaultAudioProcessorChain(*listOfNotNull(effectsProcessor, energyMonitor).toTypedArray())
         val visualizer = VisualizerAudioProcessor()
         val tempoSteps = TempoStepProcessor()
@@ -98,8 +99,11 @@ class NevumiAudioRenderersFactory(context: Context, private val outputMonitor: A
                 val first = firstTimeUs ?: presentationTimeUs.also { firstTimeUs = it }
                 val timeUs = if (presentationTimeUs == first) first else presentationTimeUs - paddingUs
                 energyMonitor?.startBuffer(timeUs)
-                return super.handleBuffer(buffer, timeUs, encodedAccessUnitCount)
+                songEnds = false
+                // What goes through the processors now is heard once all that is buffered before it has played.
+                return super.handleBuffer(buffer, timeUs, encodedAccessUnitCount).also { taken -> if (taken) clock.measure(timeUs, playbackParameters.speed) }
             }
+            override fun playToEndOfStream() { songEnds = true; super.playToEndOfStream() }
             override fun flush() { super.flush(); paddingUs = 0; firstTimeUs = null }
         }
     }
@@ -113,6 +117,15 @@ class OutputClock {
     @Volatile internal var read: (() -> Long?)? = null
     /** The same on the output's own timeline, which goes on from song to song. */
     @Volatile internal var readOutput: (() -> Long?)? = null
+    /** How long it takes until a change of the filters is heard, which depends on the device. */
+    @Volatile internal var latencyMs = 700L
+        private set
+
+    /** What was just processed is at [processedUs] of a song that plays at [speed]. */
+    internal fun measure(processedUs: Long, speed: Float) {
+        val heardUs = readOutput?.invoke() ?: return
+        latencyMs = ((processedUs - heardUs) / speed / 1_000).toLong().coerceIn(100, 1_000)
+    }
 }
 
 @UnstableApi

@@ -395,19 +395,26 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
         check(!closed)
         if (mixFilter != enabled) { mixFilter = enabled; applyAudioFilters() }
     }
-    override fun setMix(level: Double, bass: Double) = synchronized(lock) {
+    override fun setMix(sound: MixSound) = synchronized(lock) {
         check(!closed)
-        val gains = MixGains(level, bass)
+        val gains = MixGains(sound)
         if (!mixFilter || gains == filterGains) return@synchronized
         // Unlike a new chain, commands reach a filter without interrupting the audio. Before its first audio it refuses them, so the
         // next call tries again.
-        val steps = listOf(Triple("bass", "gain", "${gains.bassDb}"), Triple("treble", "gain", "${gains.restDb}"), Triple("volume", "volume", gliding(gains.volume)))
+        val steps = buildList {
+            // An echo that is still heard must not move, and the delay only matters for what goes into the echo.
+            if (sound.echo > 0) add(Triple("adelay", "delays", "${sound.echoMs}|${sound.echoMs}"))
+            add(Triple("bass", "frequency", "${sound.bassHz}"))
+            add(Triple("bass", "gain", "${gains.bassDb}"))
+            add(Triple("treble@middle", "gain", "${gains.middleDb}"))
+            add(Triple("treble@treble", "gain", "${gains.trebleDb}"))
+            add(Triple("volume@song", "volume", gliding(gains.volume)))
+            add(Triple("volume@echo", "volume", gliding(sound.echo)))
+        }
         filterGains = gains.takeIf { steps.all { (filter, option, value) ->
             native.mpv_command(handle, StringArray(arrayOf("af-command", "nevumi-mix", option, value, filter), MPV_ENCODING)) >= 0
         } }
     }
-    /** A volume that moves to [target] in inaudible steps, one for each small piece of audio, however late the commands arrive. */
-    private fun gliding(target: Double) = "if(isnan(volume),$target,volume+clip($target-volume,-0.005,0.005))"
     override suspend fun position(): PlaybackPosition? = synchronized(lock) {
         if (!loaded() || flagProperty("pause")) return null
         val before = TimeSource.Monotonic.markNow()
@@ -483,8 +490,7 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
             // Floating point first, so a song at full scale has room for what the shelves do to its peaks. The volume glides in small
             // pieces of audio, which are too short to measure the loudness of. As long as neither the text nor the format it gets changes,
             // mpv keeps the filter with its levels when the effects before it change during a mix.
-            if (mixFilter) add("format=floatp,@nevumi-mix:lavfi=[asetnsamples=n=64:p=0,bass=f=$MIX_BASS_HZ:t=q:w=$MIX_BASS_Q:g=0," +
-                "treble=f=$MIX_BASS_HZ:t=q:w=$MIX_BASS_Q:g=0,volume='${gliding(1.0)}':eval=frame,asetnsamples=n=1024:p=0]")
+            if (mixFilter) add("format=floatp,@nevumi-mix:lavfi=[$MIX_FILTER]")
             beats?.let { add("@nevumi-level:lavfi=[${it.filter}]") }
         }.joinToString(",")
         filterGains = null
@@ -593,6 +599,23 @@ class MpvPlaybackEngine(audioOutput: String = "auto", pcmOutputFile: String? = n
             beats?.close()
         }
     }
+}
+
+/** A volume that moves to [target] in inaudible steps, one for each small piece of audio, however late the commands arrive. */
+private fun gliding(target: Double) = "if(isnan(volume),$target,volume+clip($target-volume,-0.005,0.005))"
+
+/**
+ * Sets the volume of a song and of its parts, as [MixGains] says, and adds an echo of what volume@echo lets through. FFmpeg's own echo cannot
+ * change while it plays, so each repeat is a delay of its own. They start at 0, as a later delay would come on top of the first one.
+ */
+private val MIX_FILTER = buildString {
+    append("asetnsamples=n=64:p=0,bass=f=$MIX_BASS_HZ:t=q:w=$MIX_SHELF_Q:g=0,")
+    append("treble@middle=f=$MIX_BASS_HZ:t=q:w=$MIX_SHELF_Q:g=0,treble@treble=f=$MIX_TREBLE_HZ:t=q:w=$MIX_SHELF_Q:g=0,")
+    append("volume@song=volume='${gliding(1.0)}':eval=frame,asplit[song][send];[send]volume@echo=volume='${gliding(0.0)}':eval=frame[repeat0];")
+    val repeats = ECHO_LEVELS.size
+    for (repeat in 1..repeats) append("[repeat${repeat - 1}]adelay=delays=0:all=1${if (repeat < repeats) ",asplit[repeat$repeat]" else ""}[heard$repeat];")
+    append("[song]${(1..repeats).joinToString("") { "[heard$it]" }}amix=inputs=${repeats + 1}:normalize=0:dropout_transition=0:")
+    append("weights='1 ${ECHO_LEVELS.joinToString(" ")}',asetnsamples=n=1024:p=0")
 }
 
 /** 80 dB below full level: silent, and within the 96 dB mpv allows. */

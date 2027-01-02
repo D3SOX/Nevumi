@@ -89,8 +89,8 @@
     <string name="player_transition_gapless">Gapless</string>
     <string name="player_transition_gapless_description">The next song starts right away</string>
     <string name="player_transition_pause_description">A short break between songs</string>
-    <string name="player_transition_without_automix">For songs that Automix can’t blend</string>
-    <string name="player_automix_description">Blend songs on the beat when they match. Other songs use the choice above.</string>
+    <string name="player_transition_without_automix">For songs without a steady beat</string>
+    <string name="player_automix_description">Mix songs like a DJ, on the beat when their tempo fits. Songs without a steady beat use the choice above.</string>
     <string name="player_visualizer_background">Visualizer background</string>
     <string name="player_visualizer_background_text">Show the MilkDrop visualizer behind the now playing screen.</string>
     <string name="player_dim_background">Dim background</string>

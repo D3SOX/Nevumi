@@ -88,8 +88,8 @@ interface PlaybackEngine : AutoCloseable {
     fun setTempo(factor: Double) {}
     /** Lowers the volume to [level] at once for a crossfade, apart from the listener's volume. */
     fun setFade(level: Double) {}
-    /** Plays the song at [level] and its bass at the level [bass]. Only works with [setAutomix] on, as it may need a filter. */
-    fun setMix(level: Double, bass: Double) {}
+    /** Plays only some of the song, as [sound] says. Only works with [setAutomix] on, as it may need a filter. */
+    fun setMix(sound: MixSound) {}
     fun setReplayGain(replayGain: ReplayGain) {}
     /** Whether [setBitPerfectOutput] can reach a bit-perfect output on this device. */
     val supportsBitPerfectOutput: Boolean get() = false

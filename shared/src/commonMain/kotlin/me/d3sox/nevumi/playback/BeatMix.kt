@@ -14,14 +14,14 @@ internal class BeatMix(val plan: MixPlan, val playing: String, val next: Playabl
     var positionMs = plan.startMs
         private set
     /** Where the outgoing song was when the incoming one could first be heard. */
-    private var openedAtMs: Double? = null
+    private var openedAtMs: Double? = plan.startMs.takeIf { !plan.matched }
     /**
      * Whether the incoming song got to the part that can be heard. A decoder prepares its first sound before it learns about
      * the levels, so until then the volume is off.
      */
     val heard: Boolean get() = openedAtMs?.let { positionMs >= it } == true
     /** Whether the beats still belong together, which ends when the listener moves one of the songs. */
-    private var matched = true
+    private var matched = plan.matched
     private var lock: BeatLock? = null
     private var soughtAtMs = 0.0
 
@@ -31,6 +31,9 @@ internal class BeatMix(val plan: MixPlan, val playing: String, val next: Playabl
     val levels: MixLevels get() = plan.levels(positionMs + leadMs, openedAtMs)
     /** How far ahead the incoming song was when it started, once that is measured. */
     val startErrorMs: Double? get() = lock?.firstErrorMs.takeIf { soughtAtMs == 0.0 }
+
+    /** What is left of the [leader] before the incoming song starts to play along. */
+    fun before(leader: PlaybackEngine, positionMs: Double, speed: Double): MixSound = plan.levels(positionMs + leader.latencyMs * speed, openedAtMs = null).outgoing
 
     fun join(follower: PlaybackEngine, speed: Double, nowMs: Double) {
         joined = true

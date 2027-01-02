@@ -139,7 +139,7 @@
     <string name="settings_show_audio_info">Show audio info</string>
     <string name="settings_show_audio_info_description">Format, bitrate and sample rate in Now Playing</string>
     <string name="settings_audio_effects_description">Equalizer, headphone profiles and mono audio</string>
-    <string name="settings_automix_description">Blend songs on the beat like a DJ, except streams and songs without a steady beat</string>
+    <string name="settings_automix_description">Mix songs like a DJ, except streams and songs without a steady beat</string>
     <!-- Replaces the description of Automix while the listener changed the speed or the pitch of the music -->
     <string name="settings_automix_speed_description">Blends songs again once playback speed and pitch match, as they do at their normal settings</string>
     <string name="settings_crossfade_on_skip">Crossfade when skipping</string>

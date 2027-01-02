@@ -48,8 +48,8 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
     private val main = Handler(Looper.getMainLooper())
     private val effects = AtomicReference(AudioEffects())
     private val replayGain = AtomicReference(ReplayGain())
-    /** The levels of the song and of its bass in a mix. */
-    @Volatile private var mix = 1.0 to 1.0
+    /** What is heard of the song in a mix. */
+    @Volatile private var mix = MixSound.WHOLE
     private val clock = OutputClock()
     @Volatile private var automix = false
     override fun setAutomix(enabled: Boolean) { automix = enabled }
@@ -308,7 +308,7 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
     }
     override fun setFade(level: Double) = command { fade = level.coerceIn(0.0, 1.0); applyVolume() }
     private fun ExoPlayer.applyVolume() { volume = (this@AndroidExoPlaybackEngine.volume * fade).toFloat() }
-    override fun setMix(level: Double, bass: Double) { mix = level to bass }
+    override fun setMix(sound: MixSound) { mix = sound }
     override fun setSpeed(speed: Double) {
         require(speed in 0.5..2.0)
         command { this@AndroidExoPlaybackEngine.speed = speed; applyTempo() }
@@ -320,7 +320,7 @@ class AndroidExoPlaybackEngine(context: Context, private val outputMonitor: Audi
     override fun setTempo(factor: Double) = command { tempo = factor; applyTempo() }
     override val startLatencyMs get() = 60L
     /** What the audio track has buffered still plays at the old tempo. */
-    override val latencyMs get() = 700L
+    override val latencyMs get() = clock.latencyMs
     // Media3 only resamples while speed and pitch are the same, which keeps every beat in place.
     private fun ExoPlayer.applyTempo() {
         val parameters = PlaybackParameters((speed * tempo).toFloat(), (pitch * tempo).toFloat())

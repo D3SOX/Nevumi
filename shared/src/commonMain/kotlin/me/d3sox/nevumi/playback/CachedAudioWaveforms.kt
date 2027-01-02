@@ -79,8 +79,8 @@ class CachedAudioWaveforms(private val directory: String, private val decode: su
     }
 }
 
-/** Raised whenever the analysis finds something else in the same song. Version 1 also finds outros and intros that are only a little calmer. */
-private const val RHYTHM_VERSION = 1
+/** Raised whenever the analysis finds something else in the same song. Version 2 also finds intros without drums. */
+private const val RHYTHM_VERSION = 2
 
 private fun AudioAnalysis.valid(): Boolean {
     val validEdges = edges == null || edges.startMs in 0 until edges.endMs
