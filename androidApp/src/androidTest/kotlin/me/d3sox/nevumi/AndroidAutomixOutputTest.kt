@@ -80,17 +80,14 @@ class AndroidAutomixOutputTest {
     fun theEchoOfAMixPlaysOnAfterTheSongButNotInTheMiddleOfIt() = runBlocking {
         val file = File(context.cacheDir, "echo.wav").apply { writeBass(seconds = 4) }
         try {
-            val echoing = MixSound(1.0, 1.0, 1.0, echo = 1.0, echoMs = 300.0)
             val sound = play(file) { engine, parts ->
-                engine.setMix(echoing)
+                engine.setMix(MixSound(1.0, 1.0, 1.0, echo = 1.0, echoMs = 300.0))
                 parts.await(0.3)
                 // A change of tempo also lets the processors finish what they have.
-                engine.setMix(MixSound.WHOLE)
                 engine.setTempo(1.01)
                 withTimeout(5_000) { while (parts.size < 2) delay(5) }
                 engine.setTempo(1.0)
                 withTimeout(5_000) { while (parts.size < 3) delay(5) }
-                engine.setMix(echoing)
                 withTimeout(15_000) { engine.status.first { it.ended } }
             }.flatMap { it.toList() }
             val echoSeconds = 0.3 * ECHO_REPEATS

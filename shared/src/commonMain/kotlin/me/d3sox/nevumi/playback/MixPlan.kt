@@ -164,10 +164,11 @@ private fun blends(out: BeatGrid, next: BeatGrid, match: Match, length: Double, 
     // From here on, places are beats before the end of the outgoing song. At its end, a mix may be a bar shorter or some longer.
     var last = out.outroPhraseBeats
     while (last - late < length - 4) last += PHRASE
-    return phrases(out, last, length).map { anchor ->
+    return phrases(out, last, length).mapNotNull { anchor ->
         // A file can end before the last bar does, and then the mix is over on the last beat before.
         val heard = anchor - ceil((out.outroMs - soundEndMs) / beat - 0.25).coerceAtLeast(0.0)
-        val whole = if (anchor == last) heard else late + length
+        val whole = if (anchor == last) heard else min(late + length, heard)
+        if (whole - late < length / 2) return@mapNotNull null
         val anchorMs = out.outroMs - anchor * beat
         // A bass that enters before the incoming song is heard well waits for the swap like one that was there from the start.
         val entry = (next.bassInBeats * nextBeats - cue).takeIf { it - late >= (whole - late) / 4 }
@@ -185,7 +186,7 @@ private fun blends(out: BeatGrid, next: BeatGrid, match: Match, length: Double, 
         fun at(beats: Double) = anchorMs + beats * beat
         // While next to nothing is heard of the incoming song, it cannot replace a melody.
         MixPlan(at(late), at(swap), at(max(melody, min(next.bareBeats * nextBeats - cue, whole))), at(whole), anchorMs, cueMs, stretch, beat, bassEnters = entry != null)
-    }.filter { it.joinMs >= out.introMs && it.endMs - it.joinMs >= length / 2 * beat }
+    }.filter { it.joinMs >= out.introMs }
 }
 
 /**
@@ -198,8 +199,10 @@ private fun cuts(out: BeatGrid, next: BeatGrid?, soundEndMs: Double, soundStartM
     // A song often ends with one last hit on the first beat after a phrase, where the other song comes in as well.
     val last = out.outroPhraseBeats.takeIf { it <= 4 } ?: 0
     val overlap = min(next?.drumlessBeats ?: 0, if (out.outroBeats >= MEDIUM_MIX) MEDIUM_MIX else PHRASE)
-    val entry = if (overlap > 0) overlap else min(next?.bareBeats ?: 0, MAX_CUE.toInt())
-    val cueMs = if (next == null) soundStartMs else max(0.0, next.introMs + entry * next.beatMs)
+    val cueMs = if (next == null) soundStartMs else {
+        val longestCue = floor(MAX_CUE * beat / next.beatMs / PHRASE).toInt() * PHRASE
+        max(0.0, next.introMs + (if (overlap > 0) overlap else min(next.bareBeats, longestCue)) * next.beatMs)
+    }
     val overlapMs = min(cueMs, overlap * (next?.beatMs ?: 0.0))
     return phrases(out, last, 0.0).map { anchor ->
         val endMs = min(out.outroMs - anchor * beat, soundEndMs)

@@ -156,6 +156,16 @@ class MixPlanTest {
         assertEquals(620.0, assertNotNull(planMix(song(128.0), song(150.0), soundEndMs = 620 * beat)).endMs / beat, 1e-6, "Silence is not waited for")
         assertEquals(700.0, assertNotNull(planMix(song(128.0), SongRhythm(), soundStartMs = 700.0)).let { it.incomingAt(it.endMs) }, 1e-6)
         assertEquals(32 * 400.0, assertNotNull(planMix(song(128.0), song(150.0, bare = 48))).let { it.incomingAt(it.endMs) }, 1e-6)
+        assertEquals(16 * 750.0, assertNotNull(planMix(song(128.0), song(80.0, bare = 48))).let { it.incomingAt(it.endMs) }, 1e-6, "No more than 15 s are skipped")
+    }
+
+    @Test fun neverMixesOverTheSilenceAfterASong() {
+        for (quietBeats in 0..60 step 4) for (outro in listOf(0, 40, 64)) for (introMs in listOf(-2_000.0, 0.0)) {
+            val out = song(120.0, outroBeats = outro, bassOut = outro)
+            val end = 320_000.0 - quietBeats * 500
+            val plan = assertNotNull(planMix(out, song(120.0, introMs = introMs), soundEndMs = end))
+            assertTrue(plan.endMs <= end + 125, "The sound ends at $end: $plan")
+        }
     }
 
     @Test fun playsAnIntroWithoutDrumsOverTheDrumsOfAnotherTempo() {

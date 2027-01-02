@@ -11,7 +11,7 @@ import kotlin.math.roundToInt
 
 @UnstableApi
 internal class EffectsAudioProcessor(private val effects: () -> AudioEffects, private val replayGainDb: () -> Double = { 0.0 },
-    private val mix: () -> MixSound = { MixSound.WHOLE }) : BaseAudioProcessor() {
+    private val mix: () -> MixSound = { MixSound.WHOLE }, private val songEnds: () -> Boolean) : BaseAudioProcessor() {
     private var applied: Pair<AudioEffects, Double>? = null
     private var processor: AudioFrameProcessor? = null
     private var mixer: MixFilter? = null
@@ -41,14 +41,18 @@ internal class EffectsAudioProcessor(private val effects: () -> AudioEffects, pr
 
     override fun onQueueEndOfStream() {
         drained = true
-        // A change of speed ends the stream as well, but by then the song is whole again and plays on.
-        val filter = mixer?.takeIf { mix() != MixSound.WHOLE } ?: return
-        val output = replaceOutputBuffer(filter.echoFrames * 2 * frame.size).order(ByteOrder.LITTLE_ENDIAN)
-        while (output.hasRemaining()) { filter.ringOut(frame); output.putFrame() }
+        // A change of tempo ends the stream as well, but then the song and its echo go on.
+        val filter = mixer?.takeIf { songEnds() && it.echoFrames > 0 } ?: return
+        val frames = filter.echoFrames
+        // The buffer can be larger than asked for.
+        val output = replaceOutputBuffer(frames * 2 * frame.size).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(frames) { filter.ringOut(frame); output.putFrame() }
         output.flip()
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
+        // Media3 also calls this without any input, which must not replace the echo after the song.
+        if (!inputBuffer.hasRemaining()) return
         val settings = effects() to replayGainDb()
         if (settings != applied) {
             processor = AudioFrameProcessor(inputAudioFormat.sampleRate, inputAudioFormat.channelCount, settings.first, settings.second)

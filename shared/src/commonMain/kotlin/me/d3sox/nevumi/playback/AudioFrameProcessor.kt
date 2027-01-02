@@ -126,7 +126,7 @@ private class Echo(private val delay: Int, private val channels: Int) {
             past[next + channel] = (share * dry).toFloat()
         }
         next = (next + channels) % past.size
-        left = if (share > 0) delay * ECHO_LEVELS.size else left - 1
+        left = if (share > 0) delay * ECHO_LEVELS.size else (left - 1).coerceAtLeast(0)
     }
 }
 
