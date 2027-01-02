@@ -199,12 +199,11 @@ private fun cuts(out: BeatGrid, next: BeatGrid?, soundEndMs: Double, soundStartM
     // A song often ends with one last hit on the first beat after a phrase, where the other song comes in as well.
     val last = out.outroPhraseBeats.takeIf { it <= 4 } ?: 0
     val overlap = min(next?.drumlessBeats ?: 0, if (out.outroBeats >= MEDIUM_MIX) MEDIUM_MIX else PHRASE)
-    val cueMs = if (next == null) soundStartMs else {
-        val longestCue = floor(MAX_CUE * beat / next.beatMs / PHRASE).toInt() * PHRASE
-        max(0.0, next.introMs + (if (overlap > 0) overlap else min(next.bareBeats, longestCue)) * next.beatMs)
-    }
+    fun cue(beats: Int) = if (next == null) soundStartMs else max(0.0, next.introMs + beats * next.beatMs)
     // A file can start so late in the intro that no time is left for one song to rise while the other one leaves.
-    val overlapMs = min(cueMs, overlap * (next?.beatMs ?: 0.0)).takeIf { it >= 8 * beat } ?: 0.0
+    val overlapMs = min(cue(overlap), overlap * (next?.beatMs ?: 0.0)).takeIf { it >= 8 * beat } ?: 0.0
+    val bare = if (next == null) 0 else min(next.bareBeats, floor(MAX_CUE * beat / next.beatMs / PHRASE).toInt() * PHRASE)
+    val cueMs = cue(if (overlapMs > 0) overlap else max(overlap, bare))
     return phrases(out, last, 0.0).map { anchor ->
         val endMs = min(out.outroMs - anchor * beat, soundEndMs)
         val joinMs = endMs - overlapMs

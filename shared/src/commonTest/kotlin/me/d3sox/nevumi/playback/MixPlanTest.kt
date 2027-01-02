@@ -183,6 +183,8 @@ class MixPlanTest {
             assertTrue(it.levels(it.endMs).incoming.middle > 0.75, "The outgoing song is gone before the other one is there: $it")
             assertTrue(it.joinMs == it.endMs || it.levels(it.joinMs).outgoing == MixSound.WHOLE, "The outgoing song jumps: $it")
         }
+        val cut = assertNotNull(planMix(song(128.0), song(150.0, drumless = 32, bare = 32, introMs = -5_600.0)))
+        assertEquals(7_200.0, cut.incomingAt(cut.endMs), 1e-6, "The opening with next to nothing in it is left out")
     }
 
     @Test fun shortensTheMixWhenTheListenerSkipsAheadAndGivesUpWhenNoTimeIsLeft() {
