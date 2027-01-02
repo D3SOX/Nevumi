@@ -60,6 +60,7 @@ private fun PlaybackPanel(state: AppState, controller: MusicController, audioEff
             if (close != null) AppIconButton(AppIcon.CLOSE, stringResource(Res.string.close), onClick = close)
         }
         PlaybackTiles(state, controller, audioEffects)
+        if (milkDropBackgroundSupported) SettingsGroup { VisualizerBackgroundSettings(state.preferences.milkDrop, controller) }
         TransitionSection(state, controller)
         if (state.preferences.bitPerfect(controller.engine.supportsBitPerfectOutput)) SettingsNote(stringResource(Res.string.settings_bit_perfect_on_note))
     }
