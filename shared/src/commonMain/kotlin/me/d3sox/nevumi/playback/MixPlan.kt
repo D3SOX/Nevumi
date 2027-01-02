@@ -203,7 +203,8 @@ private fun cuts(out: BeatGrid, next: BeatGrid?, soundEndMs: Double, soundStartM
         val longestCue = floor(MAX_CUE * beat / next.beatMs / PHRASE).toInt() * PHRASE
         max(0.0, next.introMs + (if (overlap > 0) overlap else min(next.bareBeats, longestCue)) * next.beatMs)
     }
-    val overlapMs = min(cueMs, overlap * (next?.beatMs ?: 0.0))
+    // A file can start so late in the intro that no time is left for one song to rise while the other one leaves.
+    val overlapMs = min(cueMs, overlap * (next?.beatMs ?: 0.0)).takeIf { it >= 8 * beat } ?: 0.0
     return phrases(out, last, 0.0).map { anchor ->
         val endMs = min(out.outroMs - anchor * beat, soundEndMs)
         val joinMs = endMs - overlapMs

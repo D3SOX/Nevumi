@@ -178,6 +178,11 @@ class MixPlanTest {
         assertEquals(32 * 400.0, assertNotNull(planMix(song(128.0, outroBeats = 32), song(150.0, drumless = 32, bassIn = 64))).let { it.endMs - it.joinMs }, 1e-6)
         val faint = assertNotNull(planMix(song(128.0), song(150.0, drumless = 16, bare = 16, bassIn = 64)))
         assertEquals(faint.endMs, faint.melodySwapMs, "Next to nothing cannot replace a melody")
+        for (introMs in -6_400..0 step 400) planMix(song(128.0), song(150.0, drumless = 16, introMs = introMs.toDouble()))!!.let {
+            assertEquals(MixSound.WHOLE, it.levels(it.endMs + 8 * beat).incoming)
+            assertTrue(it.levels(it.endMs).incoming.middle > 0.75, "The outgoing song is gone before the other one is there: $it")
+            assertTrue(it.joinMs == it.endMs || it.levels(it.joinMs).outgoing == MixSound.WHOLE, "The outgoing song jumps: $it")
+        }
     }
 
     @Test fun shortensTheMixWhenTheListenerSkipsAheadAndGivesUpWhenNoTimeIsLeft() {
